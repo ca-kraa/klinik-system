@@ -1,6 +1,17 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useStore } from '@nanostores/react';
-import { CheckCircle2, Eye, EyeOff, Search, UserPlus } from 'lucide-react';
+import {
+  CalendarDays,
+  CheckCircle2,
+  DoorOpen,
+  Eye,
+  EyeOff,
+  ListOrdered,
+  Search,
+  Stethoscope,
+  UserPlus,
+  Users,
+} from 'lucide-react';
 import Drawer from '../../ui/react/Drawer';
 import Segmented from '../../ui/react/Segmented';
 import ToastHost, { pushToast } from '../../ui/react/Toast';
@@ -19,10 +30,27 @@ const VISIT_OPTIONS = [
 const inputClass =
   'h-10 w-full rounded-sm border border-border bg-surface px-3 text-sm text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg';
 
-function Kpi({ label, value, hint }: { label: string; value: number; hint: string }) {
+function Kpi({
+  label,
+  value,
+  hint,
+  icon,
+  delay,
+}: {
+  label: string;
+  value: number;
+  hint: string;
+  icon: ReactNode;
+  delay: string;
+}) {
   return (
-    <div className="rounded-md border border-border bg-surface p-4 shadow-hairline">
-      <p className="font-mono text-[26px] font-semibold leading-none tabular-nums text-ink">{value}</p>
+    <div className={`anim-fade-up ${delay} rounded-md border border-border bg-surface p-4 shadow-hairline`}>
+      <div className="flex items-start justify-between gap-2">
+        <p className="font-mono text-[26px] font-semibold leading-none tabular-nums text-ink">{value}</p>
+        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-sm bg-surface-alt text-brand">
+          {icon}
+        </span>
+      </div>
       <p className="mt-2 text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">{label}</p>
       <p className="mt-0.5 text-[11px] text-muted">{hint}</p>
     </div>
@@ -101,11 +129,35 @@ export default function RegisterView() {
 
   return (
     <div className="space-y-5">
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Kpi label="Total Bookings Today" value={today.length} hint="Termasuk walk-in" />
-        <Kpi label="Checked-In / Waiting" value={waiting} hint="Menunggu di ruang tunggu" />
-        <Kpi label="In Consultation" value={inRoom} hint={`Di ${'Suite 01'}`} />
-        <Kpi label="Walk-In Slots Left" value={slotsLeft} hint="Slot 30 menit tersisa" />
+      <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4 lg:gap-3">
+        <Kpi
+          label="Total Bookings Today"
+          value={today.length}
+          hint="Termasuk walk-in"
+          icon={<CalendarDays size={14} strokeWidth={1.7} />}
+          delay="anim-delay-1"
+        />
+        <Kpi
+          label="Checked-In / Waiting"
+          value={waiting}
+          hint="Menunggu di ruang tunggu"
+          icon={<Users size={14} strokeWidth={1.7} />}
+          delay="anim-delay-2"
+        />
+        <Kpi
+          label="In Consultation"
+          value={inRoom}
+          hint="Di Suite 01"
+          icon={<Stethoscope size={14} strokeWidth={1.7} />}
+          delay="anim-delay-3"
+        />
+        <Kpi
+          label="Walk-In Slots Left"
+          value={slotsLeft}
+          hint="Slot 30 menit tersisa"
+          icon={<DoorOpen size={14} strokeWidth={1.7} />}
+          delay="anim-delay-4"
+        />
       </div>
 
       <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
@@ -163,7 +215,16 @@ export default function RegisterView() {
         </form>
       </div>
 
-      <div className="overflow-x-auto rounded-md border border-border bg-surface shadow-hairline">
+      <div className="space-y-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
+            <ListOrdered size={13} strokeWidth={1.8} aria-hidden="true" /> Live queue
+          </p>
+          <span className="rounded-sm border border-border bg-surface px-2 py-0.5 font-mono text-[11px] tabular-nums text-muted">
+            {today.length} pasien
+          </span>
+        </div>
+        <div className="overflow-x-auto rounded-md border border-border bg-surface shadow-hairline">
         <table className="w-full min-w-[820px] border-collapse text-left text-sm">
           <thead>
             <tr className="border-b border-border text-[10px] font-semibold uppercase tracking-[0.1em] text-muted">
@@ -183,9 +244,9 @@ export default function RegisterView() {
               return (
                 <tr
                   key={booking.code}
-                  className={`border-b border-border last:border-b-0 ${isHighlighted ? 'bg-sand' : ''} ${
-                    booking.status === 'Completed' ? 'opacity-70' : ''
-                  }`}
+                  className={`border-b border-border transition-colors last:border-b-0 hover:bg-surface-alt ${
+                    isHighlighted ? 'bg-sand' : ''
+                  } ${booking.status === 'Completed' ? 'opacity-70' : ''}`}
                 >
                   <td className="px-4 py-3 font-mono text-[12px] tabular-nums text-ink">{booking.code}</td>
                   <td className="px-4 py-3">
@@ -280,6 +341,7 @@ export default function RegisterView() {
             })}
           </tbody>
         </table>
+        </div>
       </div>
 
       <Drawer

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useStore } from '@nanostores/react';
-import { Check } from 'lucide-react';
+import { Boxes, Check, ClipboardList, FlaskConical, ListChecks } from 'lucide-react';
 import ToastHost, { pushToast } from '../../ui/react/Toast';
 import { RxStatusPill } from '../../ui/react/StatusPill';
 import {
@@ -23,10 +23,12 @@ export default function ApotekerView() {
 
   return (
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_380px_200px]">
-      <section className="rounded-md border border-border bg-surface shadow-hairline">
+      <section className="anim-fade-up rounded-md border border-border bg-surface shadow-hairline">
         <div className="border-b border-border px-4 py-3">
           <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">E-prescription queue</p>
-          <p className="mt-0.5 text-[14px] font-semibold text-ink">Resep Masuk</p>
+          <p className="mt-0.5 flex items-center gap-1.5 text-[14px] font-semibold text-ink">
+            <ClipboardList size={14} strokeWidth={1.8} aria-hidden="true" /> Resep Masuk
+          </p>
           <p className="font-mono text-[11px] tabular-nums text-muted">{prescriptions.length} resep hari ini</p>
         </div>
         <ul>
@@ -63,11 +65,13 @@ export default function ApotekerView() {
         </ul>
       </section>
 
-      <section className="rounded-md border border-border bg-surface shadow-hairline">
+      <section className="anim-fade-up anim-delay-1 rounded-md border border-border bg-surface shadow-hairline">
         {selected ? (
           <div className="flex h-full flex-col">
             <div className="border-b border-border px-4 py-3">
-              <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">Detail resep</p>
+              <p className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">
+                <FlaskConical size={11} strokeWidth={1.9} aria-hidden="true" /> Detail resep
+              </p>
               <div className="mt-0.5 flex items-center justify-between gap-2">
                 <p className="text-[14px] font-semibold text-ink">{selected.patient}</p>
                 <RxStatusPill status={selected.status} />
@@ -81,7 +85,9 @@ export default function ApotekerView() {
             </div>
 
             <div className="flex-1 px-4 py-4">
-              <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">Checklist sediaan</p>
+              <p className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">
+                <ListChecks size={11} strokeWidth={1.9} aria-hidden="true" /> Checklist sediaan
+              </p>
               <ul className="mt-2 space-y-2">
                 {selected.items.map((item) => {
                   const checked = (selected.checked ?? []).includes(item.name);
@@ -213,9 +219,11 @@ export default function ApotekerView() {
         )}
       </section>
 
-      <aside className="rounded-md border border-border bg-surface p-4 shadow-hairline lg:col-span-2 xl:col-span-1">
+      <aside className="anim-fade-up anim-delay-2 rounded-md border border-border bg-surface p-4 shadow-hairline lg:col-span-2 xl:col-span-1">
         <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">Stock Watchlist</p>
-        <p className="mt-0.5 text-[13px] font-semibold text-ink">Fast-moving items</p>
+        <p className="mt-0.5 flex items-center gap-1.5 text-[13px] font-semibold text-ink">
+          <Boxes size={13} strokeWidth={1.8} aria-hidden="true" /> Fast-moving items
+        </p>
         <ul className="mt-3 space-y-2">
           {STOCK_WATCHLIST.map((item) => {
             const low = item.count < STOCK_THRESHOLD;

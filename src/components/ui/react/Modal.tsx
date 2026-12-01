@@ -34,7 +34,7 @@ export default function Modal({ open, onClose, title, eyebrow, children, footer,
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className={`relative flex max-h-[92vh] w-full ${widthClass} flex-col overflow-hidden rounded-t-md border border-border bg-surface shadow-hairline sm:rounded-md`}
+        className={`anim-scale relative flex max-h-[92vh] w-full ${widthClass} flex-col overflow-hidden rounded-t-md border border-border bg-surface shadow-hairline sm:rounded-md`}
       >
         <div className="flex items-start justify-between gap-4 border-b border-border px-6 py-4">
           <div>

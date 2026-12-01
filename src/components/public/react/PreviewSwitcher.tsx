@@ -24,7 +24,7 @@ export default function PreviewSwitcher() {
   return (
     <nav
       aria-label="Preview switcher"
-      className="no-print fixed bottom-3 left-3 right-3 z-40 overflow-x-auto rounded-sm border border-border bg-surface shadow-hairline sm:left-auto sm:right-4"
+      className="no-print anim-sheet fixed bottom-3 left-3 right-3 z-40 overflow-x-auto rounded-sm border border-border bg-surface shadow-hairline sm:left-auto sm:right-4"
     >
       <ul className="flex h-11 items-stretch">
         {LINKS.map((link) => (
@@ -32,7 +32,7 @@ export default function PreviewSwitcher() {
             <a
               href={link.href}
               aria-current={isActive(link.href) ? 'page' : undefined}
-              className={`flex items-center whitespace-nowrap px-3 font-mono text-[11px] tracking-[0.02em] focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface ${
+              className={`flex items-center whitespace-nowrap px-3 font-mono text-[11px] tracking-[0.02em] transition-colors focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface ${
                 isActive(link.href) ? 'bg-brand text-white' : 'text-muted hover:bg-surface-alt hover:text-ink'
               }`}
             >

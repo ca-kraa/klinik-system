@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useStore } from '@nanostores/react';
-import { ChevronDown, Plus, Trash2 } from 'lucide-react';
+import { AlertTriangle, ChevronDown, ClipboardList, Pill, Plus, Trash2, UserRoundCheck } from 'lucide-react';
 import Modal from '../../ui/react/Modal';
 import ToastHost, { pushToast } from '../../ui/react/Toast';
 import {
@@ -111,10 +111,12 @@ export default function DokterView() {
 
   return (
     <div className="grid gap-4 lg:grid-cols-[320px_minmax(0,1fr)]">
-      <aside className="rounded-md border border-border bg-surface shadow-hairline">
+      <aside className="anim-fade-up rounded-md border border-border bg-surface shadow-hairline">
         <div className="border-b border-border px-4 py-3">
           <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">Antrean dokter</p>
-          <p className="mt-0.5 text-[14px] font-semibold text-ink">My Waiting List</p>
+          <p className="mt-0.5 flex items-center gap-1.5 text-[14px] font-semibold text-ink">
+            <UserRoundCheck size={14} strokeWidth={1.8} aria-hidden="true" /> My Waiting List
+          </p>
           <p className="font-mono text-[11px] tabular-nums text-muted">{waiting.length} pasien menunggu</p>
         </div>
         <ul>
@@ -153,7 +155,7 @@ export default function DokterView() {
       </aside>
 
       <div className="space-y-4">
-        <div className="rounded-md border border-border bg-surface-alt p-6">
+        <div className="anim-fade-up rounded-md border border-border bg-surface-alt p-6">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
@@ -173,8 +175,9 @@ export default function DokterView() {
                 {(active.allergies ?? []).map((allergy) => (
                   <span
                     key={allergy}
-                    className="rounded-sm bg-danger-bg px-2 py-0.5 text-[11px] font-medium text-danger-ink"
+                    className="inline-flex items-center gap-1 rounded-sm bg-danger-bg px-2 py-0.5 text-[11px] font-medium text-danger-ink"
                   >
+                    <AlertTriangle size={10} strokeWidth={2} aria-hidden="true" />
                     Alergi: {allergy}
                   </span>
                 ))}
@@ -209,11 +212,13 @@ export default function DokterView() {
           )}
         </div>
 
-        <div className="rounded-md border border-border bg-surface p-6 shadow-hairline">
+        <div className="anim-fade-up anim-delay-1 rounded-md border border-border bg-surface p-6 shadow-hairline">
           <div className="flex items-center justify-between gap-3">
             <div>
               <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">Catatan klinis</p>
-              <h3 className="mt-0.5 text-[15px] font-semibold text-ink">SOAP Editor</h3>
+              <h3 className="mt-0.5 flex items-center gap-1.5 text-[15px] font-semibold text-ink">
+                <ClipboardList size={14} strokeWidth={1.8} aria-hidden="true" /> SOAP Editor
+              </h3>
             </div>
             <span className="font-mono text-[11px] tabular-nums text-muted">{active.code}</span>
           </div>
@@ -262,11 +267,13 @@ export default function DokterView() {
           </div>
         </div>
 
-        <div className="rounded-md border border-border bg-surface p-6 shadow-hairline">
+        <div className="anim-fade-up anim-delay-2 rounded-md border border-border bg-surface p-6 shadow-hairline">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">Farmasi</p>
-              <h3 className="mt-0.5 text-[15px] font-semibold text-ink">E-Prescription</h3>
+              <h3 className="mt-0.5 flex items-center gap-1.5 text-[15px] font-semibold text-ink">
+                <Pill size={14} strokeWidth={1.8} aria-hidden="true" /> E-Prescription
+              </h3>
             </div>
             <button
               type="button"

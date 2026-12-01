@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Eye, EyeOff, Lock, ShieldCheck } from 'lucide-react';
+import { ArrowRight, Eye, EyeOff, Lock, ShieldCheck } from 'lucide-react';
 
 const inputClass =
   'h-10 w-full rounded-sm border border-border bg-surface pl-9 pr-3 text-sm text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg';
@@ -22,7 +22,7 @@ export default function LoginCard() {
   };
 
   return (
-    <div className="w-full max-w-[400px] rounded-md border border-border bg-surface p-8 shadow-hairline">
+    <div className="anim-scale w-full max-w-[400px] rounded-md border border-border bg-surface p-8 shadow-hairline">
       <div className="flex h-9 w-9 items-center justify-center rounded-sm bg-sand text-sand-ink" aria-hidden="true">
         <ShieldCheck size={18} strokeWidth={1.6} />
       </div>
@@ -84,9 +84,10 @@ export default function LoginCard() {
 
         <button
           type="submit"
-          className="h-10 w-full rounded-sm border border-brand bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
+          className="tap flex h-10 w-full items-center justify-center gap-2 rounded-sm border border-brand bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
         >
           Sign In to Workspace
+          <ArrowRight size={15} strokeWidth={1.8} aria-hidden="true" />
         </button>
       </form>
 

@@ -38,10 +38,22 @@ export interface DayOption {
 }
 
 export const DAY_OPTIONS: DayOption[] = [
-  { key: 'today', label: 'Today', date: 'Sen, 1 Des 2026' },
-  { key: 'tomorrow', label: 'Tomorrow', date: 'Sel, 2 Des 2026' },
-  { key: 'week', label: 'This Week', date: 'Kam, 4 Des 2026' },
+  { key: 'today', label: 'Today', date: 'Sel, 1 Des 2026' },
+  { key: 'tomorrow', label: 'Tomorrow', date: 'Rab, 2 Des 2026' },
+  { key: 'week', label: 'This Week', date: 'Jum, 4 Des 2026' },
 ];
+
+export interface ClinicDate {
+  iso: string;
+  label: string;
+  short: string;
+}
+
+export const DATE_BY_DAY: Record<DayKey, ClinicDate> = {
+  today: { iso: '2026-12-01', label: 'Selasa, 1 Desember 2026', short: 'Sel, 1 Des 2026' },
+  tomorrow: { iso: '2026-12-02', label: 'Rabu, 2 Desember 2026', short: 'Rab, 2 Des 2026' },
+  week: { iso: '2026-12-04', label: 'Jumat, 4 Desember 2026', short: 'Jum, 4 Des 2026' },
+};
 
 export interface PastVisit {
   date: string;

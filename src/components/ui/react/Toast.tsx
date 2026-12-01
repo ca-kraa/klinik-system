@@ -32,7 +32,7 @@ export default function ToastHost() {
         <div
           key={toast.id}
           role="status"
-          className="flex items-start gap-2 rounded-sm border border-border bg-surface px-4 py-3 text-[13px] text-ink shadow-hairline"
+          className="anim-fade-up flex items-start gap-2 rounded-sm border border-border bg-surface px-4 py-3 text-[13px] text-ink shadow-hairline"
         >
           <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-ok-ink" aria-hidden="true" />
           <span>{toast.message}</span>

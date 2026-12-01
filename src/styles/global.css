@@ -74,6 +74,66 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Motion */
+@keyframes clinic-fade-up {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes clinic-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes clinic-scale {
+  from { opacity: 0; transform: scale(0.98) translateY(6px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+@keyframes clinic-slide-right {
+  from { opacity: 0.5; transform: translateX(28px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+@keyframes clinic-sheet {
+  from { opacity: 0.6; transform: translateY(16px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes clinic-pulse-dot {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.5; transform: scale(0.85); }
+}
+
+.anim-fade-up { animation: clinic-fade-up 0.42s cubic-bezier(0.22, 0.68, 0.24, 1) both; }
+.anim-fade { animation: clinic-fade 0.32s ease both; }
+.anim-scale { animation: clinic-scale 0.28s cubic-bezier(0.22, 0.68, 0.24, 1) both; }
+.anim-slide-right { animation: clinic-slide-right 0.32s cubic-bezier(0.22, 0.68, 0.24, 1) both; }
+.anim-sheet { animation: clinic-sheet 0.3s cubic-bezier(0.22, 0.68, 0.24, 1) both; }
+
+.anim-delay-1 { animation-delay: 60ms; }
+.anim-delay-2 { animation-delay: 120ms; }
+.anim-delay-3 { animation-delay: 180ms; }
+.anim-delay-4 { animation-delay: 240ms; }
+.anim-delay-5 { animation-delay: 300ms; }
+
+.live-dot { animation: clinic-pulse-dot 2.6s ease-in-out infinite; }
+
+.tap { transition: transform 0.12s ease, background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease; }
+.tap:active { transform: scale(0.985); }
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-delay: 0ms !important;
+    transition-duration: 0.001ms !important;
+  }
+
+  html { scroll-behavior: auto; }
+}
+
 /* Print: queue ticket + kasir receipt */
 @media print {
   @page {

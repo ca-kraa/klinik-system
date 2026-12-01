@@ -192,7 +192,7 @@ export default function BookingDrawer() {
       </div>
 
       {step === 1 && selected && (
-        <div className="space-y-4">
+        <div className="anim-fade space-y-4">
           <div className="rounded-md border border-border bg-surface-alt p-4">
             <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">Dokter</p>
             <p className="mt-1 text-[14px] font-medium text-ink">{DOCTOR.name}</p>
@@ -226,7 +226,7 @@ export default function BookingDrawer() {
       )}
 
       {step === 2 && (
-        <div className="space-y-4">
+        <div className="anim-fade space-y-4">
           <label className="block">
             <span className="mb-1.5 block text-[13px] font-medium text-ink">Full Name</span>
             <input
@@ -303,7 +303,7 @@ export default function BookingDrawer() {
       )}
 
       {step === 3 && created && (
-        <div className="print-area rounded-md border border-border bg-surface p-5">
+        <div className="anim-scale print-area rounded-md border border-border bg-surface p-5">
           <div className="flex items-start justify-between gap-3 border-b border-border pb-4">
             <div>
               <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted">Digital Queue Ticket</p>

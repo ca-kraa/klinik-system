@@ -3,7 +3,7 @@ import { CLINIC } from '../../stores/seed';
 ---
 
 <footer class="border-t border-border bg-surface">
-  <div class="mx-auto w-full max-w-[1100px] px-5 py-12 sm:px-8">
+  <div class="mx-auto w-full max-w-[1100px] px-5 pb-24 pt-12 sm:px-8 sm:pb-14">
     <div class="grid gap-8 sm:grid-cols-3">
       <div>
         <button
@@ -12,15 +12,33 @@ import { CLINIC } from '../../stores/seed';
           aria-label="Klinik Aura"
           class="flex h-6 w-6 items-center justify-center bg-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
         ></button>
-        <p class="mt-4 max-w-[240px] text-[13px] leading-relaxed text-muted">{CLINIC.address}</p>
+        <p class="mt-4 flex items-start gap-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted">
+          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="mt-0.5 text-brand" aria-hidden="true">
+            <path d="M12 21s7-6.1 7-11a7 7 0 1 0-14 0c0 4.9 7 11 7 11Z"></path>
+            <circle cx="12" cy="10" r="2.5"></circle>
+          </svg>
+          Lokasi Klinik
+        </p>
+        <p class="mt-2 max-w-[240px] text-[13px] leading-relaxed text-muted">{CLINIC.address}</p>
       </div>
       <div>
-        <p class="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted">WhatsApp Concierge</p>
+        <p class="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted">
+          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="text-brand" aria-hidden="true">
+            <path d="M20 15.5c0 1-.8 1.8-1.8 1.8h-2.4l-4.6 3v-3H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h12.2c1 0 1.8.8 1.8 1.8v9.7Z"></path>
+          </svg>
+          WhatsApp Concierge
+        </p>
         <p class="mt-2 font-mono text-[13px] tabular-nums text-ink">{CLINIC.whatsapp}</p>
         <p class="mt-1 text-[13px] text-muted">Respon rata-rata 6 menit pada jam praktik.</p>
       </div>
       <div>
-        <p class="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted">Operating Hours</p>
+        <p class="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted">
+          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" class="text-brand" aria-hidden="true">
+            <circle cx="12" cy="12" r="8.5"></circle>
+            <path d="M12 7.5V12l3 1.8"></path>
+          </svg>
+          Operating Hours
+        </p>
         <p class="mt-2 font-mono text-[13px] tabular-nums text-ink">Senin – Sabtu · {CLINIC.hours}</p>
         <p class="mt-1 text-[13px] text-muted">Minggu &amp; hari besar tutup.</p>
       </div>

@@ -33,7 +33,7 @@ export default function Drawer({ open, onClose, title, eyebrow, children, footer
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className="absolute right-0 top-0 flex h-full w-full flex-col border-l border-border bg-surface shadow-hairline sm:w-[480px]"
+        className="anim-slide-right absolute right-0 top-0 flex h-full w-full flex-col border-l border-border bg-surface shadow-hairline sm:w-[480px]"
       >
         <div className="flex items-start justify-between gap-4 border-b border-border px-6 py-4">
           <div>

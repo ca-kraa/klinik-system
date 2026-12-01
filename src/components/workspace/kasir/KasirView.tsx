@@ -1,6 +1,15 @@
 import { useState } from 'react';
 import { useStore } from '@nanostores/react';
-import { Check, Printer } from 'lucide-react';
+import {
+  Banknote,
+  Check,
+  CreditCard,
+  Landmark,
+  Percent,
+  Printer,
+  QrCode,
+  ReceiptText,
+} from 'lucide-react';
 import Modal from '../../ui/react/Modal';
 import Segmented from '../../ui/react/Segmented';
 import ToastHost, { pushToast } from '../../ui/react/Toast';
@@ -12,6 +21,13 @@ const DISCOUNT_OPTIONS = [
   { value: 'none', label: 'Tanpa Diskon' },
   { value: 'promo', label: 'Diskon 10%' },
 ];
+
+const METHOD_ICONS: Record<PaymentMethod, typeof Banknote> = {
+  'Cash (Tunai)': Banknote,
+  QRIS: QrCode,
+  'Debit / Credit Card': CreditCard,
+  'Bank Transfer': Landmark,
+};
 
 const receiptTotal = (invoice: Invoice) => invoice.total ?? invoiceSubtotal(invoice);
 
@@ -70,10 +86,12 @@ export default function KasirView() {
 
   return (
     <div className="grid gap-4 lg:grid-cols-[300px_minmax(0,1fr)]">
-      <section className="rounded-md border border-border bg-surface shadow-hairline">
+      <section className="anim-fade-up rounded-md border border-border bg-surface shadow-hairline">
         <div className="border-b border-border px-4 py-3">
           <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">Pending checkout</p>
-          <p className="mt-0.5 text-[14px] font-semibold text-ink">Siap Dibayar</p>
+          <p className="mt-0.5 flex items-center gap-1.5 text-[14px] font-semibold text-ink">
+            <ReceiptText size={14} strokeWidth={1.8} aria-hidden="true" /> Siap Dibayar
+          </p>
           <p className="font-mono text-[11px] tabular-nums text-muted">{open.length} transaksi terbuka</p>
         </div>
         {open.length === 0 ? (
@@ -121,11 +139,13 @@ export default function KasirView() {
       </section>
 
       {invoice ? (
-        <section className="space-y-4">
+        <section className="anim-fade-up anim-delay-1 space-y-4">
           <div className="rounded-md border border-border bg-surface p-6 shadow-hairline">
             <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border pb-4">
               <div>
-                <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">Invoice</p>
+                <p className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">
+                  <ReceiptText size={11} strokeWidth={1.9} aria-hidden="true" /> Invoice
+                </p>
                 <p className="mt-0.5 font-mono text-[13px] tabular-nums text-ink">{invoice.invoiceNo}</p>
                 <p className="mt-1 text-[13px] text-ink">{invoice.patient}</p>
                 <p className="font-mono text-[11px] tabular-nums text-muted">{invoice.code}</p>
@@ -167,7 +187,9 @@ export default function KasirView() {
           <div className="rounded-md border border-border bg-surface p-6 shadow-hairline">
             <div className="flex flex-wrap items-end justify-between gap-3">
               <div>
-                <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">Diskon</p>
+                <p className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">
+                  <Percent size={11} strokeWidth={1.9} aria-hidden="true" /> Diskon
+                </p>
                 <p className="mt-0.5 text-[12px] text-muted">Promo / Paket Estetika / Diskon Member</p>
               </div>
               <Segmented
@@ -178,22 +200,28 @@ export default function KasirView() {
               />
             </div>
 
-            <p className="mt-5 text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">Payment method</p>
+            <p className="mt-5 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">
+              <CreditCard size={11} strokeWidth={1.9} aria-hidden="true" /> Payment method
+            </p>
             <div className="mt-2 grid grid-cols-2 gap-2">
               {PAYMENT_METHODS.map((option) => {
                 const active = method === option;
+                const Icon = METHOD_ICONS[option];
                 return (
                   <button
                     key={option}
                     type="button"
                     onClick={() => setMethod(option)}
                     aria-pressed={active}
-                    className={`flex h-12 items-center justify-between gap-2 rounded-sm border px-3 text-left text-[12px] font-medium transition-colors ${
+                    className={`tap flex h-12 items-center justify-between gap-2 rounded-sm border px-3 text-left text-[12px] font-medium transition-colors ${
                       active ? 'border-brand bg-sand text-sand-ink' : 'border-border bg-surface text-ink hover:bg-surface-alt'
                     }`}
                   >
-                    {option}
-                    {active && <Check size={13} strokeWidth={2.2} aria-hidden="true" />}
+                    <span className="flex min-w-0 items-center gap-2">
+                      <Icon size={14} strokeWidth={1.6} className="shrink-0" aria-hidden="true" />
+                      <span className="truncate">{option}</span>
+                    </span>
+                    {active && <Check size={13} strokeWidth={2.2} className="shrink-0" aria-hidden="true" />}
                   </button>
                 );
               })}
