@@ -233,7 +233,7 @@ export default function RegisterView() {
             {today.length} pasien
           </span>
         </div>
-        <div className="hidden overflow-x-auto rounded-md border border-border bg-surface shadow-hairline md:block">
+        <div className="scroll-slim hidden overflow-x-auto rounded-md border border-border bg-surface shadow-hairline md:block">
         <table className="w-full min-w-[820px] border-collapse text-left text-sm">
           <thead>
             <tr className="border-b border-border text-[10px] font-semibold uppercase tracking-[0.1em] text-muted">

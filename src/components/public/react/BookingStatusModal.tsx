@@ -194,7 +194,7 @@ export default function BookingStatusModal() {
               {isClinicDay && (
                 <div className="mt-2">
                   {dayBookings.length > 0 && (
-                    <ul className="max-h-[190px] space-y-1 overflow-y-auto pr-1">
+                    <ul className="scroll-slim max-h-[190px] space-y-1 overflow-y-auto pr-1">
                       {dayBookings.map((item) => (
                         <li key={item.code} className="flex items-center justify-between gap-2 rounded-sm border border-border px-2 py-1.5">
                           <div className="min-w-0">

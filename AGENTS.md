@@ -13,7 +13,7 @@ Prototype klinik Dermatologi, Venereologi & Estetika sesuai `PRD.md`. Nama klini
 - Bahasa: semua teks UI publik ada di kamus `src/lib/i18n.ts` (default `id`, alternatif `en`), jangan menulis teks hardcode di komponen.
 - Navigasi antar halaman memakai `ClientRouter` dari `astro:transitions` (padanan View Transitions; paket `@astrojs/client-router` tidak tersedia untuk Astro 5+).
 
-Semua warna, radius, font, dan shadow wajib berasal dari token `@theme`. Jangan memakai palette default Tailwind, gradient, `backdrop-blur`, `rounded-full` (kecuali dot status/avatar), atau shadow selain `shadow-hairline`.
+Semua warna, radius, font, dan shadow wajib berasal dari token `@theme`. Scrollbar dikustom di `global.css` (tipis, warna `#D9D4C9`); pakai kelas `.scroll-slim` untuk area scroll di dalam panel seperti drawer, sidebar, dan daftar jadwal. Jangan memakai palette default Tailwind, gradient, `backdrop-blur`, `rounded-full` (kecuali dot status/avatar), atau shadow selain `shadow-hairline`.
 
 Spesifikasi lengkap (seed data, per halaman, interaction contract, acceptance criteria) ada di `PRD.md` — ikuti apa adanya, jangan menambah fitur atau halaman di luar itu.
 

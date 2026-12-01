@@ -95,7 +95,7 @@ export default function Sidebar({ active }: { active: NavKey }) {
         </span>
       </a>
 
-      <nav className="flex-1 overflow-y-auto px-2 py-4" aria-label="Workspace">
+      <nav className="scroll-slim flex-1 overflow-y-auto px-2 py-4" aria-label="Workspace">
         <p className="px-2 pb-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted max-[899px]:hidden">
           {me ? ROLE_LABEL[me.role] : 'Workspace'}
         </p>

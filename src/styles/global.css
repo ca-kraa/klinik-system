@@ -61,6 +61,50 @@
   }
 }
 
+/* Scrollbar: tipis, warna token, tanpa track yang mencolok */
+html {
+  scrollbar-width: thin;
+  scrollbar-color: #D9D4C9 transparent;
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background-color: #D9D4C9;
+  border: 3px solid transparent;
+  border-radius: var(--radius-sm);
+  background-clip: content-box;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background-color: var(--color-muted);
+}
+
+/* Area scroll di dalam panel (drawer, sidebar, daftar jadwal) */
+.scroll-slim {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-border) transparent;
+}
+
+.scroll-slim::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.scroll-slim::-webkit-scrollbar-thumb {
+  background-color: #D9D4C9;
+  border: 0;
+  border-radius: var(--radius-sm);
+}
+
 /* Auth shell: faint architectural grid, 48px cells */
 .arch-grid {
   background-image:
