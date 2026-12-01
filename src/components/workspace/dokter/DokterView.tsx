@@ -13,6 +13,8 @@ import {
   setRxDraft,
   type Soap,
 } from '../../../stores/clinic';
+import AccessDenied from '../AccessDenied';
+import { SessionCheck, useWorkspaceAccess } from '../WorkspaceGate';
 import { DEFAULT_HISTORY, DRUG_CATALOG, etiketOf, type Drug, type RxItem } from '../../../stores/seed';
 import { maskNik } from '../../../lib/format';
 import { queueOf } from '../../../lib/queue';
@@ -99,6 +101,12 @@ export default function DokterView() {
     );
     setHistoryOpen(false);
   };
+
+  const { mounted, me, allowed } = useWorkspaceAccess(['dokter']);
+
+  if (!mounted) return <SessionCheck />;
+  if (!me) return <AccessDenied signedIn={false} />;
+  if (!allowed) return <AccessDenied signedIn role={me.role} />;
 
   if (!active) {
     return (

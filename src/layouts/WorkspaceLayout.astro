@@ -1,13 +1,13 @@
 ---
 import '../styles/global.css';
 import { ClientRouter } from 'astro:transitions';
-import Sidebar from '../components/workspace/Sidebar.astro';
+import Sidebar from '../components/workspace/Sidebar';
 import Topbar from '../components/workspace/Topbar.astro';
 import PreviewSwitcher from '../components/public/react/PreviewSwitcher';
 
 interface Props {
   title: string;
-  active: 'register' | 'dokter' | 'apoteker' | 'kasir';
+  active: 'register' | 'dokter' | 'apoteker' | 'kasir' | 'staf';
   subtitle?: string;
 }
 
@@ -29,7 +29,7 @@ const { title, active, subtitle } = Astro.props;
     <ClientRouter />
   </head>
   <body class="min-h-screen bg-bg">
-    <Sidebar active={active} />
+    <Sidebar active={active} client:load />
     <div class="flex min-h-screen flex-col pl-[240px] max-[899px]:pl-[64px]">
       <Topbar title={title} subtitle={subtitle} />
       <main class="mx-auto w-full max-w-[1280px] flex-1 p-3 pb-20 sm:p-6 sm:pb-8 lg:p-8">
@@ -40,12 +40,7 @@ const { title, active, subtitle } = Astro.props;
     <PreviewSwitcher client:load />
 
     <script>
-      import { resetDemoData } from '../stores/clinic';
-
-      const globalWindow = window as unknown as {
-        __clinicClock?: number;
-        __clinicResetBound?: boolean;
-      };
+      const globalWindow = window as unknown as { __clinicClock?: number };
 
       const tickClock = () => {
         const node = document.querySelector<HTMLElement>('[data-live-clock]');
@@ -59,23 +54,6 @@ const { title, active, subtitle } = Astro.props;
 
       if (globalWindow.__clinicClock === undefined) {
         globalWindow.__clinicClock = window.setInterval(tickClock, 1000);
-      }
-
-      if (!globalWindow.__clinicResetBound) {
-        globalWindow.__clinicResetBound = true;
-        document.addEventListener('click', (event) => {
-          const button = (event.target as HTMLElement | null)?.closest<HTMLElement>('[data-reset-demo]');
-          if (!button) return;
-          resetDemoData();
-          const label = button.querySelector<HTMLElement>('[data-reset-label]');
-          if (label) {
-            const original = label.textContent ?? 'Reset demo data';
-            label.textContent = 'Demo data direset';
-            window.setTimeout(() => {
-              label.textContent = original;
-            }, 1800);
-          }
-        });
       }
     </script>
   </body>

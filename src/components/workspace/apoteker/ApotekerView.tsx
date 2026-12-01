@@ -9,6 +9,8 @@ import {
   toggleRxCheck,
   updatePrescription,
 } from '../../../stores/clinic';
+import AccessDenied from '../AccessDenied';
+import { SessionCheck, useWorkspaceAccess } from '../WorkspaceGate';
 import { DRUG_CATALOG, STOCK_THRESHOLD, STOCK_WATCHLIST, etiketOf } from '../../../stores/seed';
 import { formatIDR } from '../../../lib/format';
 
@@ -20,6 +22,12 @@ export default function ApotekerView() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
   const selected = prescriptions.find((item) => item.id === selectedId) ?? prescriptions[0] ?? null;
+
+  const { mounted, me, allowed } = useWorkspaceAccess(['apoteker', 'dokter']);
+
+  if (!mounted) return <SessionCheck />;
+  if (!me) return <AccessDenied signedIn={false} />;
+  if (!allowed) return <AccessDenied signedIn role={me.role} />;
 
   return (
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_380px_200px]">

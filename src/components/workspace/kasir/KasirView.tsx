@@ -14,6 +14,8 @@ import Modal from '../../ui/react/Modal';
 import Segmented from '../../ui/react/Segmented';
 import ToastHost, { pushToast } from '../../ui/react/Toast';
 import { $invoices, invoiceSubtotal, invoiceTotal, payInvoice } from '../../../stores/clinic';
+import AccessDenied from '../AccessDenied';
+import { SessionCheck, useWorkspaceAccess } from '../WorkspaceGate';
 import { CLINIC, DISCOUNT_RATE, PAYMENT_METHODS, type Invoice, type PaymentMethod } from '../../../stores/seed';
 import { formatIDR } from '../../../lib/format';
 
@@ -83,6 +85,12 @@ export default function KasirView() {
   const stamp = receipt?.paidAt
     ? new Date(receipt.paidAt).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' })
     : '';
+
+  const { mounted, me, allowed } = useWorkspaceAccess(['kasir', 'dokter']);
+
+  if (!mounted) return <SessionCheck />;
+  if (!me) return <AccessDenied signedIn={false} />;
+  if (!allowed) return <AccessDenied signedIn role={me.role} />;
 
   return (
     <div className="grid gap-4 lg:grid-cols-[300px_minmax(0,1fr)]">

@@ -1,0 +1,8 @@
+---
+import WorkspaceLayout from '../../layouts/WorkspaceLayout.astro';
+import StafView from '../../components/workspace/staf/StafView';
+---
+
+<WorkspaceLayout title="Manajemen Staf" subtitle="Workspace · Administrasi" active="staf">
+  <StafView client:load />
+</WorkspaceLayout>

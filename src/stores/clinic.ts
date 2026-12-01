@@ -5,8 +5,10 @@ import {
   SEED_INVOICES,
   SEED_PRESCRIPTIONS,
   SEED_SLOTS,
+  SEED_STAFF,
   SEED_UI,
   DOCTOR,
+  ROLE_HOME,
   type Booking,
   type BookingStatus,
   type DayKey,
@@ -15,6 +17,8 @@ import {
   type RxItem,
   type SlotMap,
   type SlotState,
+  type StaffMember,
+  type StaffRole,
   type UiState,
   type VisitCategory,
 } from './seed';
@@ -33,6 +37,8 @@ export const $invoices = persistentAtom<Invoice[]>('dv_clinic:invoices', SEED_IN
 export const $soap = persistentAtom<Record<string, Soap>>('dv_clinic:soap', {}, codec);
 export const $rxDrafts = persistentAtom<Record<string, RxItem[]>>('dv_clinic:rx-drafts', {}, codec);
 export const $ui = persistentAtom<UiState>('dv_clinic:ui', SEED_UI, codec);
+export const $staff = persistentAtom<StaffMember[]>('dv_clinic:staff', SEED_STAFF, codec);
+export const $sessionId = persistentAtom<string | null>('dv_clinic:session', null, codec);
 
 export const $selectedSlot = atom<{ day: DayKey; time: string } | null>(null);
 export const $activePatient = atom<string | null>(null);
@@ -221,6 +227,78 @@ export const invoiceTotal = (invoice: Invoice, discount: boolean): number => {
 export const invoiceSubtotal = (invoice: Invoice): number =>
   invoice.items.reduce((sum, item) => sum + item.qty * item.unit, 0);
 
+export interface LoginResult {
+  ok: boolean;
+  message?: string;
+  home?: string;
+}
+
+export const login = (staffId: string, password: string): LoginResult => {
+  const staff = $staff.get().find((member) => member.id.toLowerCase() === staffId.trim().toLowerCase());
+  if (!staff) return { ok: false, message: 'Staff ID tidak terdaftar.' };
+  if (!staff.active) return { ok: false, message: 'Akun staf nonaktif. Hubungi Super Admin.' };
+  if (staff.password !== password) return { ok: false, message: 'Password salah.' };
+  $sessionId.set(staff.id);
+  return { ok: true, home: ROLE_HOME[staff.role] };
+};
+
+export const logout = (): void => {
+  $sessionId.set(null);
+};
+
+export const currentStaff = (): StaffMember | null => {
+  const id = $sessionId.get();
+  if (!id) return null;
+  return $staff.get().find((member) => member.id === id) ?? null;
+};
+
+export const canAccess = (role: StaffRole | undefined, allowed: StaffRole[]): boolean =>
+  role !== undefined && allowed.includes(role);
+
+export interface NewStaffInput {
+  id: string;
+  name: string;
+  role: StaffRole;
+  shift: string;
+  password: string;
+}
+
+export const addStaff = (input: NewStaffInput): LoginResult => {
+  const staff = $staff.get();
+  const id = input.id.trim().toUpperCase();
+  if (!/^[A-Z]{2,4}-\d{3,4}$/.test(id)) {
+    return { ok: false, message: 'Format Staff ID harus seperti AB-0001.' };
+  }
+  if (staff.some((member) => member.id.toUpperCase() === id)) {
+    return { ok: false, message: 'Staff ID sudah dipakai.' };
+  }
+  if (input.name.trim().length < 3) {
+    return { ok: false, message: 'Nama staf minimal 3 karakter.' };
+  }
+  if (input.password.length < 6) {
+    return { ok: false, message: 'Password minimal 6 karakter.' };
+  }
+  $staff.set([
+    ...staff,
+    {
+      id,
+      name: input.name.trim(),
+      role: input.role,
+      password: input.password,
+      shift: input.shift.trim() || '—',
+      active: true,
+    },
+  ]);
+  return { ok: true };
+};
+
+export const toggleStaffActive = (id: string): void => {
+  if ($sessionId.get() === id) return;
+  $staff.set(
+    $staff.get().map((member) => (member.id === id ? { ...member, active: !member.active } : member)),
+  );
+};
+
 export const resetDemoData = (): void => {
   $bookings.set(SEED_BOOKINGS);
   $slots.set(SEED_SLOTS);
@@ -229,6 +307,11 @@ export const resetDemoData = (): void => {
   $soap.set({});
   $rxDrafts.set({});
   $ui.set(SEED_UI);
+  $staff.set(SEED_STAFF);
+  const activeId = $sessionId.get();
+  if (activeId && !SEED_STAFF.some((member) => member.id === activeId)) {
+    $sessionId.set(null);
+  }
   $selectedSlot.set(null);
   $activePatient.set(null);
 };

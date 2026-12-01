@@ -1,28 +1,38 @@
 import { useState } from 'react';
-import { ArrowRight, Eye, EyeOff, Lock, ShieldCheck } from 'lucide-react';
+import { useStore } from '@nanostores/react';
+import { ArrowRight, Eye, EyeOff, IdCard, Lock, ShieldCheck } from 'lucide-react';
+import { $staff, login } from '../../../stores/clinic';
+import { DEMO_PASSWORD, ROLE_LABEL } from '../../../stores/seed';
 
 const inputClass =
   'h-10 w-full rounded-sm border border-border bg-surface pl-9 pr-3 text-sm text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg';
 
-const QUICK_ACCESS = [
-  { href: '/workspace/register', label: 'Register' },
-  { href: '/workspace/dokter', label: 'Dokter Utama' },
-  { href: '/workspace/apoteker', label: 'Apoteker' },
-  { href: '/workspace/kasir', label: 'Kasir' },
-];
-
 export default function LoginCard() {
+  const staff = useStore($staff);
   const [staffId, setStaffId] = useState('');
   const [password, setPassword] = useState('');
   const [visible, setVisible] = useState(false);
+  const [error, setError] = useState('');
 
   const submit = (event: { preventDefault: () => void }) => {
     event.preventDefault();
-    window.location.href = '/workspace/register';
+    const result = login(staffId, password);
+    if (!result.ok) {
+      setError(result.message ?? 'Gagal masuk. Periksa Staff ID dan password.');
+      return;
+    }
+    setError('');
+    window.location.href = result.home ?? '/workspace/register';
+  };
+
+  const fillDemo = (id: string) => {
+    setStaffId(id);
+    setPassword(DEMO_PASSWORD);
+    setError('');
   };
 
   return (
-    <div className="anim-scale w-full max-w-[400px] rounded-md border border-border bg-surface p-8 shadow-hairline">
+    <div className="anim-scale w-full max-w-[420px] rounded-md border border-border bg-surface p-8 shadow-hairline">
       <div className="flex h-9 w-9 items-center justify-center rounded-sm bg-sand text-sand-ink" aria-hidden="true">
         <ShieldCheck size={18} strokeWidth={1.6} />
       </div>
@@ -31,14 +41,15 @@ export default function LoginCard() {
       </p>
       <h1 className="mt-1.5 text-[22px] font-semibold leading-tight text-ink">Authorized Personnel Only</h1>
       <p className="mt-2 text-[13px] leading-relaxed text-muted">
-        Akses workspace klinis untuk register, dokter, apoteker, dan kasir.
+        Masuk dengan Staff ID yang diberikan Super Admin. Setiap peran hanya membuka menu yang menjadi
+        kewenangannya.
       </p>
 
       <form onSubmit={submit} className="mt-6 space-y-4">
         <label className="block">
-          <span className="mb-1.5 block text-[13px] font-medium text-ink">Staff ID or Email</span>
+          <span className="mb-1.5 block text-[13px] font-medium text-ink">Staff ID</span>
           <div className="relative">
-            <ShieldCheck
+            <IdCard
               size={15}
               strokeWidth={1.6}
               className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted"
@@ -46,10 +57,13 @@ export default function LoginCard() {
             />
             <input
               value={staffId}
-              onChange={(event) => setStaffId(event.target.value)}
+              onChange={(event) => {
+                setStaffId(event.target.value.toUpperCase());
+                setError('');
+              }}
               placeholder="NK-0142"
               autoComplete="username"
-              className={inputClass}
+              className={`${inputClass} font-mono tabular-nums uppercase`}
             />
           </div>
         </label>
@@ -65,7 +79,10 @@ export default function LoginCard() {
             />
             <input
               value={password}
-              onChange={(event) => setPassword(event.target.value)}
+              onChange={(event) => {
+                setPassword(event.target.value);
+                setError('');
+              }}
               type={visible ? 'text' : 'password'}
               placeholder="••••••••"
               autoComplete="current-password"
@@ -82,6 +99,12 @@ export default function LoginCard() {
           </div>
         </label>
 
+        {error && (
+          <p role="alert" className="rounded-sm bg-danger-bg px-3 py-2 text-[12px] text-danger-ink">
+            {error}
+          </p>
+        )}
+
         <button
           type="submit"
           className="tap flex h-10 w-full items-center justify-center gap-2 rounded-sm border border-brand bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
@@ -92,18 +115,33 @@ export default function LoginCard() {
       </form>
 
       <div className="mt-6 border-t border-border pt-5">
-        <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted">Demo Quick-Access</p>
-        <div className="mt-3 grid grid-cols-2 gap-2">
-          {QUICK_ACCESS.map((item) => (
-            <a
-              key={item.href}
-              href={item.href}
-              className="flex h-9 items-center justify-center rounded-sm border border-border bg-surface text-[12px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
-            >
-              {item.label}
-            </a>
+        <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted">Akun demo</p>
+        <p className="mt-1 text-[11px] text-muted">
+          Password semua akun: <span className="font-mono tabular-nums text-ink">{DEMO_PASSWORD}</span>
+        </p>
+        <ul className="mt-2 space-y-1">
+          {staff.map((member) => (
+            <li key={member.id}>
+              <button
+                type="button"
+                onClick={() => fillDemo(member.id)}
+                className="tap flex w-full items-center justify-between gap-2 rounded-sm border border-border px-2 py-1.5 text-left hover:border-brand hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
+              >
+                <span className="min-w-0">
+                  <span className="block font-mono text-[11px] tabular-nums text-ink">{member.id}</span>
+                  <span className="block truncate text-[10px] text-muted">
+                    {ROLE_LABEL[member.role]}
+                    {!member.active && ' · nonaktif'}
+                  </span>
+                </span>
+                <span className="shrink-0 text-[10px] font-medium text-brand">Isi</span>
+              </button>
+            </li>
           ))}
-        </div>
+        </ul>
+        <p className="mt-3 text-[10px] leading-relaxed text-muted">
+          Tidak ada pendaftaran mandiri. Staf baru hanya dapat dibuat oleh Super Admin di Manajemen Staf.
+        </p>
       </div>
     </div>
   );

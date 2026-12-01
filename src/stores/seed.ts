@@ -469,3 +469,83 @@ export const DEFAULT_HISTORY: PastVisit[] = [
   { date: '18 Sep 2026', diagnosis: 'L30.9 Dermatitis, unspecified', note: 'Terapi topikal 2 minggu, perbaikan.' },
   { date: '02 Jun 2026', diagnosis: 'L70.0 Acne vulgaris', note: 'Skrining awal, edukasi skin care.' },
 ];
+
+export type StaffRole = 'register' | 'dokter' | 'apoteker' | 'kasir' | 'superadmin';
+
+export interface StaffMember {
+  id: string;
+  name: string;
+  role: StaffRole;
+  password: string;
+  shift: string;
+  active: boolean;
+}
+
+export const ROLE_LABEL: Record<StaffRole, string> = {
+  register: 'Register / Front Desk',
+  dokter: 'Dokter Utama',
+  apoteker: 'Apoteker',
+  kasir: 'Kasir',
+  superadmin: 'Super Admin',
+};
+
+export const ROLE_HOME: Record<StaffRole, string> = {
+  register: '/workspace/register',
+  dokter: '/workspace/dokter',
+  apoteker: '/workspace/apoteker',
+  kasir: '/workspace/kasir',
+  superadmin: '/workspace/staf',
+};
+
+export const ROLE_ACCESS: Record<StaffRole, string[]> = {
+  register: ['/workspace/register'],
+  dokter: ['/workspace/register', '/workspace/dokter', '/workspace/apoteker', '/workspace/kasir'],
+  apoteker: ['/workspace/apoteker'],
+  kasir: ['/workspace/kasir'],
+  superadmin: ['/workspace/staf'],
+};
+
+export const DEMO_PASSWORD = 'aura2026';
+
+export const SEED_STAFF: StaffMember[] = [
+  {
+    id: 'NK-0142',
+    name: 'dr. Nadine Kusuma, Sp.DVE',
+    role: 'dokter',
+    password: DEMO_PASSWORD,
+    shift: 'Pagi · 08:00–16:00',
+    active: true,
+  },
+  {
+    id: 'RG-0021',
+    name: 'Rani Puspita',
+    role: 'register',
+    password: DEMO_PASSWORD,
+    shift: 'Pagi · 08:00–16:00',
+    active: true,
+  },
+  {
+    id: 'AP-0033',
+    name: 'Dewi Larasati',
+    role: 'apoteker',
+    password: DEMO_PASSWORD,
+    shift: 'Pagi · 08:00–16:00',
+    active: true,
+  },
+  {
+    id: 'KS-0008',
+    name: 'Bagas Prakoso',
+    role: 'kasir',
+    password: DEMO_PASSWORD,
+    shift: 'Sore · 15:00–21:00',
+    active: true,
+  },
+  {
+    id: 'SA-0001',
+    name: 'Super Admin Aura',
+    role: 'superadmin',
+    password: DEMO_PASSWORD,
+    shift: 'Administratif · 08:00–17:00',
+    active: true,
+  },
+];

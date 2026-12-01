@@ -17,6 +17,8 @@ import Segmented from '../../ui/react/Segmented';
 import ToastHost, { pushToast } from '../../ui/react/Toast';
 import { BookingStatusPill } from '../../ui/react/StatusPill';
 import { $bookings, $slots, cancelBooking, createBooking, updateBookingStatus } from '../../../stores/clinic';
+import AccessDenied from '../AccessDenied';
+import { SessionCheck, useWorkspaceAccess } from '../WorkspaceGate';
 import { TIME_SLOTS, type VisitCategory } from '../../../stores/seed';
 import { formatTime, maskName } from '../../../lib/format';
 import { generateQueueCode, queueOf, walkInsLeft } from '../../../lib/queue';
@@ -126,6 +128,12 @@ export default function RegisterView() {
     setWalkCategory('Kulit');
     setWalkError('');
   };
+
+  const { mounted, me, allowed } = useWorkspaceAccess(['register', 'dokter']);
+
+  if (!mounted) return <SessionCheck />;
+  if (!me) return <AccessDenied signedIn={false} />;
+  if (!allowed) return <AccessDenied signedIn role={me.role} />;
 
   return (
     <div className="space-y-5">
