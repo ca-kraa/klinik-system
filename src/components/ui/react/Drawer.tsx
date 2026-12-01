@@ -7,9 +7,20 @@ interface DrawerProps {
   eyebrow?: string;
   children: ReactNode;
   footer?: ReactNode;
+  widthClass?: string;
+  closeLabel?: string;
 }
 
-export default function Drawer({ open, onClose, title, eyebrow, children, footer }: DrawerProps) {
+export default function Drawer({
+  open,
+  onClose,
+  title,
+  eyebrow,
+  children,
+  footer,
+  widthClass = 'sm:w-[420px]',
+  closeLabel = 'Tutup',
+}: DrawerProps) {
   useEffect(() => {
     if (!open) return;
     const onKey = (event: KeyboardEvent) => {
@@ -33,7 +44,7 @@ export default function Drawer({ open, onClose, title, eyebrow, children, footer
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className="anim-slide-right absolute right-0 top-0 flex h-full w-full flex-col border-l border-border bg-surface shadow-hairline sm:w-[480px]"
+        className={`anim-slide-right absolute right-0 top-0 flex h-full w-full flex-col border-l border-border bg-surface shadow-hairline ${widthClass}`}
       >
         <div className="flex items-start justify-between gap-4 border-b border-border px-6 py-4">
           <div>
@@ -45,7 +56,7 @@ export default function Drawer({ open, onClose, title, eyebrow, children, footer
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close"
+            aria-label={closeLabel}
             className="flex h-8 w-8 shrink-0 items-center justify-center rounded-sm border border-border text-muted hover:bg-surface-alt hover:text-ink focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
           >
             <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">

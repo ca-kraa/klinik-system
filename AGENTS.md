@@ -25,7 +25,7 @@ src/
 ├── layouts/                   PublicLayout, AuthLayout, WorkspaceLayout
 ├── components/
 │   ├── ui/                    primitives .astro
-│   ├── ui/react/              Modal, Drawer, Toast, Segmented, StatusPill, Calendar, LangSwitcher
+│   ├── ui/react/              Drawer, Toast, Segmented, StatusPill, Calendar, LangSwitcher
 │   ├── public/react/          SiteHeader, Hero, PulseStrip, DoctorCard, SlotGrid, HowItWorks, SiteFooter, BookingStatusModal, PreviewSwitcher
 │   ├── booking/react/         SchedulePicker, PatientForm, TicketCard, BookingSteps, QrCode
 │   ├── auth/react/            LoginCard

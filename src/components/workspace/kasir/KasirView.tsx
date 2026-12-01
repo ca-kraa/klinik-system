@@ -10,7 +10,7 @@ import {
   QrCode,
   ReceiptText,
 } from 'lucide-react';
-import Modal from '../../ui/react/Modal';
+import Drawer from '../../ui/react/Drawer';
 import Segmented from '../../ui/react/Segmented';
 import ToastHost, { pushToast } from '../../ui/react/Toast';
 import { $invoices, invoiceSubtotal, invoiceTotal, payInvoice } from '../../../stores/clinic';
@@ -288,12 +288,11 @@ export default function KasirView() {
         </section>
       )}
 
-      <Modal
+      <Drawer
         open={receipt !== null}
         onClose={() => setReceipt(null)}
         eyebrow="Pembayaran diterima"
-        title="Receipt"
-        widthClass="max-w-[460px]"
+        title="Struk Pembayaran"
         footer={
           <div className="flex gap-2">
             <button
@@ -391,7 +390,7 @@ export default function KasirView() {
             </p>
           </div>
         )}
-      </Modal>
+      </Drawer>
 
       <ToastHost />
     </div>

@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useStore } from '@nanostores/react';
 import { CalendarDays, CalendarX2, Clock, DoorOpen, Search, Ticket, UserRound } from 'lucide-react';
-import Modal from '../../ui/react/Modal';
+import Drawer from '../../ui/react/Drawer';
 import Calendar, { type CalendarMarker } from '../../ui/react/Calendar';
 import { BookingStatusPill } from '../../ui/react/StatusPill';
 import { $bookings, $slots, slotsOn } from '../../../stores/clinic';
@@ -81,7 +81,7 @@ export default function BookingStatusModal() {
         <span className="sm:hidden">{t('common.check')}</span>
       </button>
 
-      <Modal open={open} onClose={() => setOpen(false)} eyebrow={t('status.eyebrow')} title={t('status.title')} widthClass="max-w-[720px]">
+      <Drawer open={open} onClose={() => setOpen(false)} eyebrow={t('status.eyebrow')} title={t('status.title')} widthClass="sm:w-[460px]">
         <div className="space-y-4">
           <div className="rounded-md border border-border bg-surface-alt p-3">
             <label className="block">
@@ -154,7 +154,7 @@ export default function BookingStatusModal() {
             )}
           </div>
 
-          <div className="grid gap-3 sm:grid-cols-[258px_minmax(0,1fr)]">
+          <div className="space-y-3">
             <Calendar
               month={month}
               onMonthChange={setMonth}
@@ -243,7 +243,7 @@ export default function BookingStatusModal() {
             </div>
           </div>
         </div>
-      </Modal>
+      </Drawer>
     </>
   );
 }

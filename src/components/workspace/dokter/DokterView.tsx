@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useStore } from '@nanostores/react';
 import { AlertTriangle, ChevronDown, ClipboardList, Pill, Plus, Trash2, UserRoundCheck } from 'lucide-react';
-import Modal from '../../ui/react/Modal';
+import Drawer from '../../ui/react/Drawer';
 import ToastHost, { pushToast } from '../../ui/react/Toast';
 import {
   $activePatient,
@@ -372,13 +372,7 @@ export default function DokterView() {
         <ToastHost />
       </div>
 
-      <Modal
-        open={pickerOpen}
-        onClose={() => setPickerOpen(false)}
-        eyebrow="Katalog obat"
-        title="Tambah Obat"
-        widthClass="max-w-[620px]"
-      >
+      <Drawer open={pickerOpen} onClose={() => setPickerOpen(false)} eyebrow="Katalog obat" title="Tambah Obat">
         <ul className="divide-y divide-border">
           {DRUG_CATALOG.map((drug) => (
             <li key={drug.name} className="flex flex-wrap items-start justify-between gap-3 py-3">
@@ -403,7 +397,7 @@ export default function DokterView() {
             </li>
           ))}
         </ul>
-      </Modal>
+      </Drawer>
     </div>
   );
 }
