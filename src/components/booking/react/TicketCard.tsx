@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import { useStore } from '@nanostores/react';
-import { ArrowRight, Loader2, Printer } from 'lucide-react';
+import { ArrowRight, Printer } from 'lucide-react';
 import BookingSteps from './BookingSteps';
 import QrCode from './QrCode';
+import Skeleton, { SkeletonScreen } from '../../ui/react/Skeleton';
 import { $bookings } from '../../../stores/clinic';
 import { DOCTOR, type Booking } from '../../../stores/seed';
 import { formatDateLong } from '../../../lib/date';
@@ -22,9 +23,37 @@ export default function TicketCard() {
 
   if (!ready) {
     return (
-      <p className="flex items-center gap-2 font-mono text-[12px] text-muted">
-        <Loader2 size={14} className="animate-spin" aria-hidden="true" /> {t('common.loading')}
-      </p>
+      <SkeletonScreen label={t('common.loading')}>
+        <div className="space-y-6">
+          <div className="space-y-3">
+            <Skeleton className="h-3 w-32" />
+            <Skeleton className="h-8 w-56" />
+            <Skeleton className="h-2 w-full max-w-[320px]" />
+          </div>
+          <div className="grid gap-4 lg:grid-cols-[minmax(0,420px)_minmax(0,1fr)]">
+            <div className="space-y-3 rounded-md border border-border bg-surface p-5">
+              <div className="flex items-start justify-between gap-3 border-b border-border pb-4">
+                <div className="space-y-2">
+                  <Skeleton className="h-3 w-28" />
+                  <Skeleton className="h-7 w-32" />
+                </div>
+                <Skeleton className="h-5 w-24" />
+              </div>
+              {[0, 1, 2, 3, 4].map((item) => (
+                <Skeleton key={item} className="h-4 w-full" />
+              ))}
+              <div className="flex items-center gap-4 border-t border-border pt-4">
+                <Skeleton className="h-16 w-16" />
+                <Skeleton className="h-12 flex-1" />
+              </div>
+            </div>
+            <div className="space-y-2">
+              <Skeleton className="h-11 w-full" />
+              <Skeleton className="h-11 w-full" />
+            </div>
+          </div>
+        </div>
+      </SkeletonScreen>
     );
   }
 

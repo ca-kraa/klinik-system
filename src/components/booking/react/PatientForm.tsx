@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
-import { ArrowLeft, ArrowRight, Loader2, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, ArrowRight, ShieldCheck } from 'lucide-react';
 import Segmented from '../../ui/react/Segmented';
+import Skeleton, { SkeletonScreen } from '../../ui/react/Skeleton';
 import BookingSteps from './BookingSteps';
 import { $slotDraft, createBooking } from '../../../stores/clinic';
 import { DOCTOR, TIME_SLOTS, dayKeyOfIso, type Booking, type VisitCategory } from '../../../stores/seed';
@@ -79,9 +80,31 @@ export default function PatientForm() {
 
   if (!ready) {
     return (
-      <p className="flex items-center gap-2 font-mono text-[12px] text-muted">
-        <Loader2 size={14} className="animate-spin" aria-hidden="true" /> {t('common.loading')}
-      </p>
+      <SkeletonScreen label={t('common.loading')}>
+        <div className="space-y-6">
+          <div className="space-y-3">
+            <Skeleton className="h-3 w-36" />
+            <Skeleton className="h-8 w-56" />
+            <Skeleton className="h-3 w-full max-w-[420px]" />
+            <Skeleton className="h-2 w-full max-w-[320px]" />
+          </div>
+          <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
+            <div className="space-y-3 rounded-md border border-border bg-surface p-4 sm:p-5">
+              {[0, 1, 2, 3, 4].map((item) => (
+                <Skeleton key={item} className="h-10 w-full" />
+              ))}
+              <Skeleton className="h-24 w-full" />
+              <Skeleton className="h-10 w-40" />
+            </div>
+            <div className="space-y-3 rounded-md border border-border bg-surface-alt p-4">
+              <Skeleton className="h-3 w-24" />
+              <Skeleton className="h-4 w-40" />
+              <Skeleton className="h-3 w-32" />
+              <Skeleton className="h-24 w-full" />
+            </div>
+          </div>
+        </div>
+      </SkeletonScreen>
     );
   }
 

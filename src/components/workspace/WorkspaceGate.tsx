@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useStore } from '@nanostores/react';
 import { $sessionId, $staff, canAccess } from '../../stores/clinic';
+import Skeleton, { SkeletonScreen } from '../ui/react/Skeleton';
 import type { StaffMember, StaffRole } from '../../stores/seed';
 
 export function useMounted(): boolean {
@@ -30,8 +31,21 @@ export function useWorkspaceAccess(allowedRoles: StaffRole[]): Access {
 
 export function SessionCheck() {
   return (
-    <div className="anim-fade rounded-md border border-dashed border-border bg-surface px-6 py-10 text-center">
-      <p className="font-mono text-[11px] tabular-nums text-muted">Memeriksa sesi staf…</p>
-    </div>
+    <SkeletonScreen label="Memeriksa sesi staf…">
+      <div className="rounded-md border border-border bg-surface p-5">
+        <div className="flex items-center justify-between gap-4">
+          <div className="space-y-2">
+            <Skeleton className="h-3 w-24" />
+            <Skeleton className="h-5 w-52" />
+          </div>
+          <Skeleton className="h-8 w-24" />
+        </div>
+        <div className="mt-5 grid gap-2 sm:grid-cols-3">
+          {[0, 1, 2].map((item) => (
+            <Skeleton key={item} className="h-16 w-full" />
+          ))}
+        </div>
+      </div>
+    </SkeletonScreen>
   );
 }

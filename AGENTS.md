@@ -66,6 +66,13 @@ Default bahasa `id` (`persistentAtom('dv_clinic:lang', 'id')`), tombol `LangSwit
 - Kalender (`src/components/ui/react/Calendar.tsx`) mengikuti bulan berjalan, menandai hari ini, menonaktifkan tanggal lampau dan hari Minggu. Tidak ada tanggal hardcode.
 - Slot disimpan per tanggal ISO: `$slots[iso][time]`, dengan helper `slotsOn`, `slotsForDay`, `availableSlotsOn`. `createBooking()` menerima `date` (ISO); bila kosong, memakai `DATE_BY_DAY` untuk walk-in.
 
+## Performa & loading
+
+- Build produksi sudah meminify HTML, CSS, dan JS (`compressHTML` + minifier bawaan Vite). Jangan set `vite.build.minify: 'esbuild'`: paket `esbuild` tidak tersedia di stack ini dan build akan gagal.
+- `prefetch` Astro aktif (`prefetchAll`, strategi `hover`) sehingga halaman tujuan di-prefetch saat link disentuh.
+- Island publik di bawah lipatan memakai `client:idle`; header dan hero tetap `client:load`. Halaman booking tetap `client:load` karena membaca `?date`/`?time`.
+- Loading state memakai skeleton (`src/components/ui/react/Skeleton.tsx`, kelas `.skeleton` di `global.css`), bukan spinner teks.
+
 ## Perintah
 
 ```bash

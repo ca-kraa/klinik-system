@@ -119,6 +119,17 @@
 
 .live-dot { animation: clinic-pulse-dot 2.6s ease-in-out infinite; }
 
+/* Loading skeleton: solid token color, pulsing opacity (no gradient) */
+@keyframes clinic-skeleton {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.5; }
+}
+
+.skeleton {
+  background-color: var(--color-surface-alt);
+  animation: clinic-skeleton 1.5s ease-in-out infinite;
+}
+
 .tap { transition: transform 0.12s ease, background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease; }
 .tap:active { transform: scale(0.985); }
 
