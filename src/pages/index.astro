@@ -3,9 +3,8 @@ import PublicLayout from '../layouts/PublicLayout.astro';
 import Hero from '../components/public/react/Hero';
 import PulseStrip from '../components/public/react/PulseStrip';
 import DoctorCard from '../components/public/react/DoctorCard';
-import ClinicGallery from '../components/public/react/ClinicGallery';
+import ClinicShowcase from '../components/public/react/ClinicShowcase';
 import ClinicLocation from '../components/public/react/ClinicLocation';
-import SlotGrid from '../components/public/react/SlotGrid';
 import HowItWorks from '../components/public/react/HowItWorks';
 ---
 
@@ -13,8 +12,7 @@ import HowItWorks from '../components/public/react/HowItWorks';
   <Hero client:load />
   <PulseStrip client:idle />
   <DoctorCard client:idle />
-  <ClinicGallery client:idle />
+  <ClinicShowcase client:idle />
   <ClinicLocation client:idle />
-  <SlotGrid client:idle />
   <HowItWorks client:idle />
 </PublicLayout>

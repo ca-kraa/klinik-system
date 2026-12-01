@@ -1,4 +1,4 @@
-import { Clock3, DoorOpen, ScanFace, ShieldCheck, Sparkles } from 'lucide-react';
+import { Clock3, ScanFace, ShieldCheck, Sparkles } from 'lucide-react';
 import { DOCTOR } from '../../../stores/seed';
 import { useI18n, type TranslationKey } from '../../../lib/i18n';
 
@@ -32,10 +32,6 @@ export default function DoctorCard() {
           </div>
 
           <div className="flex shrink-0 flex-wrap items-stretch gap-2 sm:flex-col sm:items-end">
-            <span className="inline-flex items-center gap-1.5 rounded-sm border border-border bg-surface-alt px-2.5 py-1 font-mono text-[11px] tabular-nums text-ink">
-              <DoorOpen size={11} strokeWidth={1.8} className="text-brand" aria-hidden="true" />
-              {DOCTOR.room}
-            </span>
             <span className="inline-flex items-center gap-1.5 font-mono text-[12px] tabular-nums text-muted">
               <Clock3 size={11} strokeWidth={1.8} aria-hidden="true" />
               {DOCTOR.hours}

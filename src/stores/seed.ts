@@ -12,7 +12,7 @@ export const DOCTOR = {
   name: 'dr. Nadine Kusuma, Sp.DVE',
   title: 'Spesialis Dermatologi, Venereologi & Estetika',
   initials: 'NK',
-  room: 'Suite 01',
+  room: 'Ruang konsultasi',
   bio: 'Praktik dermatologi medis, venereologi dengan protokol privasi, dan estetika berbasis bukti.',
   hours: '09:00 – 21:00',
   services: ['Konsultasi Kulit', 'Konsultasi Kelamin / Privasi', 'Tindakan Estetika'],
