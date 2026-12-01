@@ -2,6 +2,7 @@ import { LockKeyhole } from 'lucide-react';
 import BookingStatusModal from './BookingStatusModal';
 import LangSwitcher from '../../ui/react/LangSwitcher';
 import { useI18n } from '../../../lib/i18n';
+import { CLINIC } from '../../../stores/seed';
 
 export default function SiteHeader() {
   const { t } = useI18n();
@@ -9,9 +10,9 @@ export default function SiteHeader() {
   return (
     <header className="sticky top-0 z-30 border-b border-border bg-bg">
       <div className="mx-auto flex h-16 w-full max-w-[1200px] items-center justify-between gap-3 px-5 sm:px-8">
-        <a href="/" className="flex items-center gap-2.5" aria-label="Klinik Aura">
+        <a href="/" className="flex items-center gap-2.5" aria-label={CLINIC.name}>
           <span className="h-5 w-5 bg-brand" aria-hidden="true" />
-          <span className="text-[14px] font-semibold uppercase tracking-[0.16em] text-ink">KLINIK AURA</span>
+          <span className="text-[14px] font-semibold uppercase tracking-[0.16em] text-ink">{CLINIC.name}</span>
         </a>
 
         <div className="flex items-center gap-2">

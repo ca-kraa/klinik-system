@@ -16,12 +16,14 @@ export default function DoctorCard() {
       <div className="anim-fade-up rounded-md border border-border bg-surface p-6 shadow-hairline sm:p-8">
         <div className="flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
           <div className="flex items-start gap-4">
-            <span
-              className="flex h-16 w-16 shrink-0 items-center justify-center rounded-sm bg-surface-alt text-lg font-semibold text-brand"
-              aria-hidden="true"
-            >
-              {DOCTOR.initials}
-            </span>
+            <img
+              src="/images/doctor.jpg"
+              alt={t('doctor.photoAlt')}
+              width={880}
+              height={1184}
+              loading="lazy"
+              className="h-20 w-20 shrink-0 rounded-sm border border-border object-cover object-top sm:h-24 sm:w-24"
+            />
             <div>
               <h2 className="text-[20px] font-semibold text-ink">{DOCTOR.name}</h2>
               <p className="mt-0.5 text-[13px] text-muted">{t('doctor.title')}</p>

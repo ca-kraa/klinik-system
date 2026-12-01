@@ -461,8 +461,10 @@ export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
 
 export const DISCOUNT_RATE = 0.1;
 
+const envClinicName = (import.meta.env.PUBLIC_CLINIC_NAME as string | undefined)?.trim();
+
 export const CLINIC = {
-  name: 'KLINIK AURA',
+  name: envClinicName || 'Klinik Badag',
   address: 'Jl. Cendana Raya No. 24, Kebayoran Baru, Jakarta Selatan',
   whatsapp: '+62 811 9000 214',
   hours: '09:00 – 21:00',

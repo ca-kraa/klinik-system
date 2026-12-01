@@ -3,7 +3,7 @@ import { useStore } from '@nanostores/react';
 import { ClipboardList, FlaskConical, LogOut, ReceiptText, RotateCcw, Stethoscope, Users } from 'lucide-react';
 import { $sessionId, $staff, logout, resetDemoData } from '../../stores/clinic';
 import { useMounted } from './WorkspaceGate';
-import { ROLE_LABEL, type StaffRole } from '../../stores/seed';
+import { CLINIC, ROLE_LABEL, type StaffRole } from '../../stores/seed';
 
 type NavKey = 'register' | 'dokter' | 'apoteker' | 'kasir' | 'staf';
 
@@ -86,12 +86,12 @@ export default function Sidebar({ active }: { active: NavKey }) {
     <aside className="fixed inset-y-0 left-0 z-30 flex w-[240px] flex-col border-r border-border bg-surface-alt max-[899px]:w-[64px]">
       <a
         href="/"
-        title="Klinik Aura"
+        title={CLINIC.name}
         className="flex h-16 shrink-0 items-center gap-2.5 border-b border-border px-4 max-[899px]:justify-center max-[899px]:px-0"
       >
         <span className="h-5 w-5 shrink-0 bg-brand" aria-hidden="true" />
         <span className="text-[12px] font-semibold uppercase tracking-[0.14em] text-ink max-[899px]:hidden">
-          Klinik Aura
+          {CLINIC.name}
         </span>
       </a>
 

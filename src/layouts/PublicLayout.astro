@@ -3,6 +3,7 @@ import '../styles/global.css';
 import { ClientRouter } from 'astro:transitions';
 import SiteHeader from '../components/public/react/SiteHeader';
 import SiteFooter from '../components/public/react/SiteFooter';
+import { CLINIC } from '../stores/seed';
 
 interface Props {
   title?: string;
@@ -10,8 +11,8 @@ interface Props {
 }
 
 const {
-  title = 'Klinik Aura — Dermatologi, Venereologi & Estetika',
-  description = 'Klinik kulit, kelamin, dan estetika dengan protokol privasi klinis dan estetika berbasis bukti.',
+  title = `${CLINIC.name} — Dermatologi, Venereologi & Estetika`,
+  description = `${CLINIC.name}: layanan kulit, kelamin, dan estetika dengan protokol privasi klinis dan estetika berbasis bukti.`,
 } = Astro.props;
 ---
 

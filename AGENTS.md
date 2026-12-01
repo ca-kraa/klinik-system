@@ -4,7 +4,7 @@ Panduan kerja untuk agent di repo **klinik-system**.
 
 ## Proyek
 
-Prototype klinik Dermatologi, Venereologi & Estetika (Klinik Aura) sesuai `PRD.md`:
+Prototype klinik Dermatologi, Venereologi & Estetika sesuai `PRD.md`. Nama klinik diambil dari env `PUBLIC_CLINIC_NAME` (default `Klinik Badag`); jangan menulis nama klinik hardcode — pakai `CLINIC.name` dari `src/stores/seed.ts`.
 
 - Astro (`output: 'static'`) + React 19 islands (`@astrojs/react`), TypeScript strict.
 - Tailwind CSS v4 lewat plugin `@tailwindcss/vite`; semua token desain ada di `src/styles/global.css` pada blok `@theme`.

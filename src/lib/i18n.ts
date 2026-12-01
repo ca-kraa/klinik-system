@@ -57,6 +57,11 @@ const id = {
   'doctor.title': 'Spesialis Dermatologi, Venereologi & Estetika',
   'doctor.bio':
     'Praktik dermatologi medis, venereologi dengan protokol privasi, dan estetika berbasis bukti.',
+  'doctor.photoAlt': 'Foto dr. Nadine Kusuma, Sp.DVE di ruang praktik.',
+
+  'gallery.altReception': 'Ruang tunggu klinik dengan sofa linen dan cahaya alami.',
+  'gallery.altRoom': 'Ruang tindakan dengan tempat tidur periksa dan meja instrumen.',
+  'gallery.altCare': 'Produk perawatan kulit di atas alas batu.',
   'doctor.room': 'Ruang',
   'doctor.hours': 'Jam praktik',
   'doctor.schedule': 'Jadwal praktik',
@@ -166,7 +171,7 @@ const id = {
   'footer.hours': 'Jam Operasional',
   'footer.hoursValue': 'Senin – Sabtu · 09:00 – 21:00',
   'footer.closedNote': 'Minggu & hari besar tutup.',
-  'footer.rights': '© 2026 Klinik Aura. Seluruh data pasien bersifat rahasia.',
+  'footer.rights': '© 2026 {clinic}. Seluruh data pasien bersifat rahasia.',
 
   'login.eyebrow': 'Workspace staf',
   'login.title': 'Masuk ke workspace',
@@ -238,6 +243,11 @@ const en: Dictionary = {
 
   'doctor.title': 'Dermatology, Venereology & Aesthetic Specialist',
   'doctor.bio': 'Medical dermatology, venereology with a privacy protocol, and evidence-based aesthetics.',
+  'doctor.photoAlt': 'Portrait of dr. Nadine Kusuma, Sp.DVE in her practice.',
+
+  'gallery.altReception': 'Clinic waiting area with linen seating and natural light.',
+  'gallery.altRoom': 'Treatment room with an examination bed and instrument tray.',
+  'gallery.altCare': 'Skincare products on a stone surface.',
   'doctor.room': 'Room',
   'doctor.hours': 'Practice hours',
   'doctor.schedule': 'Practice schedule',
@@ -345,7 +355,7 @@ const en: Dictionary = {
   'footer.hours': 'Operating hours',
   'footer.hoursValue': 'Monday – Saturday · 09:00 – 21:00',
   'footer.closedNote': 'Closed on Sundays & public holidays.',
-  'footer.rights': '© 2026 Klinik Aura. All patient data is confidential.',
+  'footer.rights': '© 2026 {clinic}. All patient data is confidential.',
 
   'login.eyebrow': 'Staff workspace',
   'login.title': 'Sign in to workspace',

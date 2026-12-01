@@ -27,7 +27,7 @@ export default function SiteFooter() {
             <button
               type="button"
               onClick={emblemClick}
-              aria-label="Klinik Aura"
+              aria-label={CLINIC.name}
               className="flex h-6 w-6 items-center justify-center bg-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
             />
             <p className="mt-4 flex items-start gap-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted">
@@ -57,7 +57,7 @@ export default function SiteFooter() {
         </div>
 
         <div className="mt-10 border-t border-border pt-5">
-          <p className="text-[12px] text-muted">{t('footer.rights')}</p>
+          <p className="text-[12px] text-muted">{t('footer.rights', { clinic: CLINIC.name })}</p>
         </div>
       </div>
     </footer>

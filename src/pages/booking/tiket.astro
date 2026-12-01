@@ -1,9 +1,10 @@
 ---
 import PublicLayout from '../../layouts/PublicLayout.astro';
 import TicketCard from '../../components/booking/react/TicketCard';
+import { CLINIC } from '../../stores/seed';
 ---
 
-<PublicLayout title="Tiket Booking — Klinik Aura">
+<PublicLayout title={`Tiket Booking — ${CLINIC.name}`}>
   <div class="mx-auto w-full max-w-[1200px] px-5 pb-16 pt-10 sm:px-8 sm:pt-14">
     <TicketCard client:load />
   </div>
