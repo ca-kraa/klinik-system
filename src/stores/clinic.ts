@@ -6,9 +6,12 @@ import {
   SEED_PRESCRIPTIONS,
   SEED_SLOTS,
   SEED_STAFF,
-  SEED_UI,
   DOCTOR,
   ROLE_HOME,
+  DATE_BY_DAY,
+  TIME_SLOTS,
+  dateOfBooking,
+  dayKeyOfIso,
   type Booking,
   type BookingStatus,
   type DayKey,
@@ -19,7 +22,6 @@ import {
   type SlotState,
   type StaffMember,
   type StaffRole,
-  type UiState,
   type VisitCategory,
 } from './seed';
 import { formatClock } from '../lib/format';
@@ -31,16 +33,15 @@ const codec = {
 };
 
 export const $bookings = persistentAtom<Booking[]>('dv_clinic:bookings', SEED_BOOKINGS, codec);
-export const $slots = persistentAtom<SlotMap>('dv_clinic:slots', SEED_SLOTS, codec);
+export const $slots = persistentAtom<SlotMap>('dv_clinic:slots:v2', SEED_SLOTS, codec);
 export const $prescriptions = persistentAtom<Prescription[]>('dv_clinic:prescriptions', SEED_PRESCRIPTIONS, codec);
 export const $invoices = persistentAtom<Invoice[]>('dv_clinic:invoices', SEED_INVOICES, codec);
 export const $soap = persistentAtom<Record<string, Soap>>('dv_clinic:soap', {}, codec);
 export const $rxDrafts = persistentAtom<Record<string, RxItem[]>>('dv_clinic:rx-drafts', {}, codec);
-export const $ui = persistentAtom<UiState>('dv_clinic:ui', SEED_UI, codec);
 export const $staff = persistentAtom<StaffMember[]>('dv_clinic:staff', SEED_STAFF, codec);
 export const $sessionId = persistentAtom<string | null>('dv_clinic:session', null, codec);
 
-export const $selectedSlot = atom<{ day: DayKey; time: string } | null>(null);
+export const $slotDraft = atom<{ date: string; time: string } | null>(null);
 export const $activePatient = atom<string | null>(null);
 
 export interface Soap {
@@ -59,6 +60,8 @@ export interface NewBookingInput {
   nik?: string;
   category: VisitCategory;
   concern?: string;
+  /** Tanggal kunjungan (ISO). Jika kosong, memakai jadwal `day`. */
+  date?: string;
   day: DayKey;
   time: string;
   online: boolean;
@@ -66,16 +69,20 @@ export interface NewBookingInput {
 
 const relabelInvoice = (stage: Invoice['stage']): Invoice['stage'] => stage;
 
-export const setDay = (day: DayKey): void => {
-  $ui.set({ ...$ui.get(), day });
-};
+export const slotsOn = (slots: SlotMap, date: string): Record<string, SlotState> => slots[date] ?? {};
 
-export const setSlotState = (day: DayKey, time: string, state: SlotState): void => {
+export const slotsForDay = (slots: SlotMap, day: DayKey): Record<string, SlotState> =>
+  slots[DATE_BY_DAY[day].iso] ?? {};
+
+export const availableSlotsOn = (slots: SlotMap, date: string): string[] =>
+  TIME_SLOTS.filter((time) => slotsOn(slots, date)[time] !== 'booked');
+
+export const setSlotState = (date: string, time: string, state: SlotState): void => {
   const slots = $slots.get();
   $slots.set({
     ...slots,
-    [day]: {
-      ...(slots[day] ?? {}),
+    [date]: {
+      ...(slots[date] ?? {}),
       [time]: state,
     },
   });
@@ -83,6 +90,7 @@ export const setSlotState = (day: DayKey, time: string, state: SlotState): void 
 
 export const createBooking = (input: NewBookingInput): Booking => {
   const bookings = $bookings.get();
+  const date = input.date ?? DATE_BY_DAY[input.day].iso;
   const booking: Booking = {
     code: generateQueueCode(bookings, input.category),
     name: input.name.trim(),
@@ -90,7 +98,8 @@ export const createBooking = (input: NewBookingInput): Booking => {
     category: input.category,
     time: input.time,
     status: 'Booked',
-    day: input.day,
+    day: dayKeyOfIso(date) ?? input.day,
+    date,
     online: input.online,
     dob: input.dob?.trim() || undefined,
     nik: input.nik?.trim() || undefined,
@@ -98,7 +107,7 @@ export const createBooking = (input: NewBookingInput): Booking => {
     allergies: [],
   };
   $bookings.set([...bookings, booking]);
-  setSlotState(input.day, input.time, 'booked');
+  setSlotState(date, input.time, 'booked');
   return booking;
 };
 
@@ -110,7 +119,7 @@ export const cancelBooking = (code: string): void => {
   const booking = $bookings.get().find((item) => item.code === code);
   if (!booking) return;
   $bookings.set($bookings.get().filter((item) => item.code !== code));
-  setSlotState(booking.day, booking.time, 'available');
+  setSlotState(dateOfBooking(booking), booking.time, 'available');
 };
 
 export const findBooking = (code: string): Booking | undefined =>
@@ -227,17 +236,20 @@ export const invoiceTotal = (invoice: Invoice, discount: boolean): number => {
 export const invoiceSubtotal = (invoice: Invoice): number =>
   invoice.items.reduce((sum, item) => sum + item.qty * item.unit, 0);
 
+export type LoginErrorCode = 'invalid-id' | 'inactive' | 'password';
+
 export interface LoginResult {
   ok: boolean;
   message?: string;
+  code?: LoginErrorCode;
   home?: string;
 }
 
 export const login = (staffId: string, password: string): LoginResult => {
   const staff = $staff.get().find((member) => member.id.toLowerCase() === staffId.trim().toLowerCase());
-  if (!staff) return { ok: false, message: 'Staff ID tidak terdaftar.' };
-  if (!staff.active) return { ok: false, message: 'Akun staf nonaktif. Hubungi Super Admin.' };
-  if (staff.password !== password) return { ok: false, message: 'Password salah.' };
+  if (!staff) return { ok: false, code: 'invalid-id', message: 'Staff ID tidak terdaftar.' };
+  if (!staff.active) return { ok: false, code: 'inactive', message: 'Akun staf nonaktif. Hubungi Super Admin.' };
+  if (staff.password !== password) return { ok: false, code: 'password', message: 'Password salah.' };
   $sessionId.set(staff.id);
   return { ok: true, home: ROLE_HOME[staff.role] };
 };
@@ -306,12 +318,11 @@ export const resetDemoData = (): void => {
   $invoices.set(SEED_INVOICES);
   $soap.set({});
   $rxDrafts.set({});
-  $ui.set(SEED_UI);
   $staff.set(SEED_STAFF);
   const activeId = $sessionId.get();
   if (activeId && !SEED_STAFF.some((member) => member.id === activeId)) {
     $sessionId.set(null);
   }
-  $selectedSlot.set(null);
+  $slotDraft.set(null);
   $activePatient.set(null);
 };

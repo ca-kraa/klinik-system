@@ -1,17 +1,16 @@
 ---
 import PublicLayout from '../layouts/PublicLayout.astro';
-import Hero from '../components/public/Hero.astro';
-import PulseStrip from '../components/public/PulseStrip.astro';
-import DoctorProfile from '../components/public/DoctorProfile.astro';
+import Hero from '../components/public/react/Hero';
+import PulseStrip from '../components/public/react/PulseStrip';
+import DoctorCard from '../components/public/react/DoctorCard';
 import SlotGrid from '../components/public/react/SlotGrid';
-import BookingDrawer from '../components/public/react/BookingDrawer';
+import HowItWorks from '../components/public/react/HowItWorks';
 ---
 
 <PublicLayout>
-  <Hero />
-  <PulseStrip />
-  <DoctorProfile>
-    <SlotGrid client:load />
-  </DoctorProfile>
-  <BookingDrawer client:load />
+  <Hero client:load />
+  <PulseStrip client:load />
+  <DoctorCard client:load />
+  <SlotGrid client:load />
+  <HowItWorks client:load />
 </PublicLayout>

@@ -16,7 +16,7 @@ import Drawer from '../../ui/react/Drawer';
 import Segmented from '../../ui/react/Segmented';
 import ToastHost, { pushToast } from '../../ui/react/Toast';
 import { BookingStatusPill } from '../../ui/react/StatusPill';
-import { $bookings, $slots, cancelBooking, createBooking, updateBookingStatus } from '../../../stores/clinic';
+import { $bookings, $slots, cancelBooking, createBooking, slotsForDay, updateBookingStatus } from '../../../stores/clinic';
 import AccessDenied from '../AccessDenied';
 import { SessionCheck, useWorkspaceAccess } from '../WorkspaceGate';
 import { TIME_SLOTS, type VisitCategory } from '../../../stores/seed';
@@ -62,6 +62,7 @@ function Kpi({
 export default function RegisterView() {
   const bookings = useStore($bookings);
   const slots = useStore($slots);
+  const todaySlots = slotsForDay(slots, 'today');
   const today = queueOf(bookings, 'today');
 
   const [maskOverrides, setMaskOverrides] = useState<Record<string, boolean>>({});
@@ -79,8 +80,8 @@ export default function RegisterView() {
 
   const waiting = today.filter((booking) => booking.status === 'Checked-In').length;
   const inRoom = today.filter((booking) => booking.status === 'In Room').length;
-  const slotsLeft = walkInsLeft(slots.today ?? {});
-  const autoSlot = TIME_SLOTS.find((time) => slots.today?.[time] !== 'booked');
+  const slotsLeft = walkInsLeft(todaySlots);
+  const autoSlot = TIME_SLOTS.find((time) => todaySlots[time] !== 'booked');
 
   const submitVerify = (event: { preventDefault: () => void }) => {
     event.preventDefault();

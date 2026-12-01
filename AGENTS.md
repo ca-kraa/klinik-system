@@ -9,7 +9,8 @@ Prototype klinik Dermatologi, Venereologi & Estetika (Klinik Aura) sesuai `PRD.m
 - Astro (`output: 'static'`) + React 19 islands (`@astrojs/react`), TypeScript strict.
 - Tailwind CSS v4 lewat plugin `@tailwindcss/vite`; semua token desain ada di `src/styles/global.css` pada blok `@theme`.
 - State: nanostores + `@nanostores/persistent` (key `localStorage` berprefix `dv_clinic:`). Zustand tidak dipakai.
-- Ikon: `lucide-react` di island React, inline SVG di komponen `.astro`.
+- Ikon: `lucide-react` di island React. Komponen `.astro` sekarang hanya pembungkus layout/primitif tanpa teks UI baru.
+- Bahasa: semua teks UI publik ada di kamus `src/lib/i18n.ts` (default `id`, alternatif `en`), jangan menulis teks hardcode di komponen.
 - Navigasi antar halaman memakai `ClientRouter` dari `astro:transitions` (padanan View Transitions; paket `@astrojs/client-router` tidak tersedia untuk Astro 5+).
 
 Semua warna, radius, font, dan shadow wajib berasal dari token `@theme`. Jangan memakai palette default Tailwind, gradient, `backdrop-blur`, `rounded-full` (kecuali dot status/avatar), atau shadow selain `shadow-hairline`.
@@ -24,14 +25,14 @@ src/
 ├── layouts/                   PublicLayout, AuthLayout, WorkspaceLayout
 ├── components/
 │   ├── ui/                    primitives .astro
-│   ├── ui/react/              Modal, Drawer, Toast, Segmented, StatusPill
-│   ├── public/                Hero, PulseStrip, DoctorProfile, Footer
-│   ├── public/react/          SlotGrid, BookingDrawer, BookingStatusModal, PreviewSwitcher
+│   ├── ui/react/              Modal, Drawer, Toast, Segmented, StatusPill, Calendar, LangSwitcher
+│   ├── public/react/          SiteHeader, Hero, PulseStrip, DoctorCard, SlotGrid, HowItWorks, SiteFooter, BookingStatusModal, PreviewSwitcher
+│   ├── booking/react/         SchedulePicker, PatientForm, TicketCard, BookingSteps, QrCode
 │   ├── auth/react/            LoginCard
-│   └── workspace/             Sidebar, Topbar, register/, dokter/, apoteker/, kasir/
+│   └── workspace/             Sidebar, Topbar, register/, dokter/, apoteker/, kasir/, staf/
 ├── stores/                    seed.ts (data seed), clinic.ts (persistent atoms + aksi)
-├── lib/                       format.ts (formatIDR, maskName, maskNik), queue.ts
-└── pages/                     index, staff-portal, workspace/{register,dokter,apoteker,kasir}
+├── lib/                       i18n.ts (kamus ID/EN), date.ts (tanggal dinamis), format.ts, queue.ts
+└── pages/                     index, staff-portal, booking/{index,data,tiket}, workspace/*
 ```
 
 ## Akses & peran
@@ -47,6 +48,23 @@ Login memakai **Staff ID** (bukan email) di `/staff-portal`; tidak ada pendaftar
 | Super Admin | `SA-0001` | semua menu (register, dokter, apoteker, kasir) + `/workspace/staf` untuk membuat & menonaktifkan staf |
 
 Password demo semua akun: `aura2026` (`DEMO_PASSWORD` di `src/stores/seed.ts`). Data staf ada di `$staff`, sesi aktif di `$sessionId` (keduanya persistent). Staf baru hanya bisa dibuat Super Admin lewat `addStaff()`.
+
+## Bahasa (i18n)
+
+Teks UI publik tidak boleh hardcode. Tambahkan kunci baru di `src/lib/i18n.ts` (objek `id` dan `en`), lalu panggil lewat hook:
+
+```tsx
+const { lang, t } = useI18n();
+t('booking.title');
+```
+
+Default bahasa `id` (`persistentAtom('dv_clinic:lang', 'id')`), tombol `LangSwitcher` ada di header publik dan kartu login. Tanggal memakai `Intl` lewat `src/lib/date.ts`/`src/lib/format.ts` sehingga ikut bahasa. Area workspace internal tetap berbahasa Indonesia.
+
+## Booking & tanggal
+
+- Alur booking sekarang halaman bertahap: `/booking` (pilih tanggal & jam) → `/booking/data` (data pasien) → `/booking/tiket` (tiket + cetak). Tombol Book adalah link yang membawa `?date=` & `?time=`, jadi perpindahan terasa seperti pindah halaman.
+- Kalender (`src/components/ui/react/Calendar.tsx`) mengikuti bulan berjalan, menandai hari ini, menonaktifkan tanggal lampau dan hari Minggu. Tidak ada tanggal hardcode.
+- Slot disimpan per tanggal ISO: `$slots[iso][time]`, dengan helper `slotsOn`, `slotsForDay`, `availableSlotsOn`. `createBooking()` menerima `date` (ISO); bila kosong, memakai `DATE_BY_DAY` untuk walk-in.
 
 ## Perintah
 

@@ -1,0 +1,203 @@
+import { useEffect, useMemo, useState } from 'react';
+import { useStore } from '@nanostores/react';
+import { ArrowRight, CalendarDays, Clock, DoorOpen, ShieldCheck } from 'lucide-react';
+import Calendar, { type CalendarMarker } from '../../ui/react/Calendar';
+import BookingSteps from './BookingSteps';
+import { $bookings, $slotDraft, $slots, availableSlotsOn } from '../../../stores/clinic';
+import { DATE_BY_DAY, DOCTOR, TIME_SLOTS, dateOfBooking } from '../../../stores/seed';
+import { formatDateLong, isBookable, monthOfIso, todayIso } from '../../../lib/date';
+import { useI18n } from '../../../lib/i18n';
+import { formatTime } from '../../../lib/format';
+
+const primary =
+  'flex h-11 w-full items-center justify-center gap-2 rounded-sm border border-brand bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg';
+
+export default function SchedulePicker() {
+  const { lang, t } = useI18n();
+  const bookings = useStore($bookings);
+  const slots = useStore($slots);
+
+  const fallbackDate = isBookable(todayIso()) ? todayIso() : DATE_BY_DAY.tomorrow.iso;
+  const [month, setMonth] = useState(() => monthOfIso(fallbackDate));
+  const [date, setDate] = useState(fallbackDate);
+  const [time, setTime] = useState<string | null>(null);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const paramDate = params.get('date');
+    const paramTime = params.get('time');
+    if (!paramDate || !isBookable(paramDate)) return;
+    setDate(paramDate);
+    setMonth(monthOfIso(paramDate));
+    if (paramTime && TIME_SLOTS.includes(paramTime)) {
+      setTime(paramTime);
+      $slotDraft.set({ date: paramDate, time: paramTime });
+    }
+  }, []);
+
+  const available = availableSlotsOn(slots, date);
+  const filled = TIME_SLOTS.length - available.length;
+
+  const markers = useMemo(() => {
+    const result: Record<string, CalendarMarker> = {};
+    bookings.forEach((booking) => {
+      const iso = dateOfBooking(booking);
+      const current = result[iso]?.count ?? 0;
+      result[iso] = { count: current + 1, label: `${current + 1}` };
+    });
+    return result;
+  }, [bookings]);
+
+  const pickDate = (iso: string) => {
+    setDate(iso);
+    setTime(null);
+  };
+
+  const bookHref = time ? `/booking/data?date=${date}&time=${time}` : undefined;
+
+  return (
+    <div className="space-y-6">
+      <header className="anim-fade-up">
+        <p className="flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-muted">
+          <span className="h-1.5 w-1.5 rounded-full bg-brand" aria-hidden="true" />
+          {t('booking.eyebrow')}
+        </p>
+        <h1 className="mt-2 text-[28px] font-semibold leading-tight text-ink sm:text-[34px]">{t('booking.title')}</h1>
+        <p className="mt-2 max-w-[560px] text-[14px] leading-relaxed text-muted">{t('booking.pickLead')}</p>
+        <div className="mt-5 max-w-[520px]">
+          <BookingSteps current={1} />
+        </div>
+      </header>
+
+      <div className="grid gap-4 lg:grid-cols-[300px_minmax(0,1fr)]">
+        <div className="anim-fade-up anim-delay-1">
+          <Calendar month={month} onMonthChange={setMonth} selected={date} onSelect={pickDate} markers={markers} />
+        </div>
+
+        <div className="space-y-4">
+          <section className="anim-fade-up anim-delay-2 rounded-md border border-border bg-surface p-4 shadow-hairline">
+            <div className="flex flex-wrap items-end justify-between gap-2">
+              <div>
+                <p className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">
+                  <CalendarDays size={11} strokeWidth={1.9} aria-hidden="true" />
+                  {t('booking.date')}
+                </p>
+                <p className="mt-1 text-[14px] font-medium capitalize text-ink">{formatDateLong(date, lang)}</p>
+              </div>
+              <span className="font-mono text-[11px] tabular-nums text-muted">
+                {available.length} / {TIME_SLOTS.length} · {t('slots.session')}
+              </span>
+            </div>
+
+            <div key={date} className="anim-fade mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
+              {TIME_SLOTS.map((slot, index) => {
+                const booked = !available.includes(slot);
+                const selected = time === slot;
+                return (
+                  <button
+                    key={slot}
+                    type="button"
+                    disabled={booked}
+                    aria-pressed={selected}
+                    style={{ animationDelay: `${index * 20}ms` }}
+                    onClick={() => {
+                      setTime(slot);
+                      $slotDraft.set({ date, time: slot });
+                    }}
+                    className={`anim-fade-up tap flex items-center justify-between gap-2 rounded-sm border px-3 py-2.5 text-left focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface ${
+                      booked
+                        ? 'cursor-not-allowed border-border bg-surface-alt text-muted line-through'
+                        : selected
+                          ? 'border-brand bg-brand text-white'
+                          : 'border-border bg-surface text-ink hover:bg-sand'
+                    }`}
+                  >
+                    <span className="font-mono text-[13px] tabular-nums">{formatTime(slot, lang)}</span>
+                    <span
+                      className={`text-[10px] font-semibold uppercase tracking-[0.1em] ${
+                        selected ? 'text-white/80' : 'text-muted'
+                      }`}
+                    >
+                      {booked ? t('common.booked') : selected ? t('common.selected') : t('common.available')}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="mt-3 flex flex-wrap items-center gap-4 border-t border-border pt-3 text-[11px] text-muted">
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-3 w-3 rounded-sm border border-border bg-surface" aria-hidden="true" />
+                {t('common.available')}
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-3 w-3 rounded-sm border border-border bg-surface-alt" aria-hidden="true" />
+                {t('common.booked')} ({filled})
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-3 w-3 rounded-sm bg-brand" aria-hidden="true" />
+                {t('common.selected')}
+              </span>
+            </div>
+          </section>
+
+          <section className="anim-fade-up anim-delay-3 rounded-md border border-border bg-surface-alt p-4">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">{t('booking.summary')}</p>
+                <p className="mt-1 text-[14px] font-medium text-ink">{DOCTOR.name}</p>
+                <p className="text-[12px] text-muted">{DOCTOR.title}</p>
+              </div>
+              <span className="rounded-sm border border-border bg-surface px-2 py-0.5 font-mono text-[10px] uppercase tracking-[0.08em] text-muted">
+                {DOCTOR.room}
+              </span>
+            </div>
+
+            <dl className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+              <div>
+                <dt className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">{t('booking.date')}</dt>
+                <dd className="mt-0.5 font-mono text-[12px] tabular-nums text-ink">{formatDateLong(date, lang)}</dd>
+              </div>
+              <div>
+                <dt className="flex items-center gap-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">
+                  <Clock size={10} strokeWidth={2} aria-hidden="true" /> {t('booking.time')}
+                </dt>
+                <dd className="mt-0.5 font-mono text-[12px] tabular-nums text-ink">
+                  {time ? formatTime(time, lang) : '—'}
+                </dd>
+              </div>
+              <div>
+                <dt className="flex items-center gap-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">
+                  <DoorOpen size={10} strokeWidth={2} aria-hidden="true" /> {t('booking.room')}
+                </dt>
+                <dd className="mt-0.5 font-mono text-[12px] tabular-nums text-ink">{DOCTOR.room}</dd>
+              </div>
+              <div>
+                <dt className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">{t('booking.duration')}</dt>
+                <dd className="mt-0.5 font-mono text-[12px] tabular-nums text-ink">30 {t('common.minutes')}</dd>
+              </div>
+            </dl>
+
+            <p className="mt-3 flex items-start gap-2 rounded-sm border border-border bg-surface p-2.5 text-[11px] leading-relaxed text-muted">
+              <ShieldCheck size={13} strokeWidth={1.8} className="mt-0.5 shrink-0 text-ok-ink" aria-hidden="true" />
+              {t('booking.privacyBody')}
+            </p>
+
+            {bookHref ? (
+              <a href={bookHref} className={`${primary} mt-4`}>
+                {t('common.book')} · {formatTime(time as string, lang)}
+                <ArrowRight size={15} strokeWidth={1.9} aria-hidden="true" />
+              </a>
+            ) : (
+              <button type="button" disabled className={`${primary} mt-4 cursor-not-allowed opacity-45`}>
+                {t('common.book')}
+                <ArrowRight size={15} strokeWidth={1.9} aria-hidden="true" />
+              </button>
+            )}
+            {!time && <p className="mt-2 text-center text-[11px] text-muted">{t('booking.noSlotHint')}</p>}
+          </section>
+        </div>
+      </div>
+    </div>
+  );
+}

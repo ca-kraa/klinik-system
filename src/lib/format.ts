@@ -2,9 +2,10 @@ const idr = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 });
 
 export const formatIDR = (value: number): string => `Rp ${idr.format(Math.round(value))}`;
 
-export const formatTime = (time: string): string => {
+export const formatTime = (time: string, lang: 'id' | 'en' = 'id'): string => {
   const [hour, minute] = time.split(':').map(Number);
   if (Number.isNaN(hour) || Number.isNaN(minute)) return time;
+  if (lang === 'id') return `${String(hour).padStart(2, '0')}.${String(minute).padStart(2, '0')}`;
   const suffix = hour >= 12 ? 'PM' : 'AM';
   const h12 = hour % 12 === 0 ? 12 : hour % 12;
   return `${String(h12).padStart(2, '0')}:${String(minute).padStart(2, '0')} ${suffix}`;

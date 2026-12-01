@@ -1,3 +1,5 @@
+import { formatDateLong, formatDateShort, upcomingOpenDates } from '../lib/date';
+
 export type VisitCategory = 'Kulit' | 'Kelamin' | 'Estetika';
 export type BookingStatus = 'Booked' | 'Checked-In' | 'In Room' | 'Completed';
 export type DayKey = 'today' | 'tomorrow' | 'week';
@@ -31,29 +33,34 @@ export const TIME_SLOTS = [
   '19:00',
 ];
 
-export interface DayOption {
-  key: DayKey;
-  label: string;
-  date: string;
-}
-
-export const DAY_OPTIONS: DayOption[] = [
-  { key: 'today', label: 'Today', date: 'Sel, 1 Des 2026' },
-  { key: 'tomorrow', label: 'Tomorrow', date: 'Rab, 2 Des 2026' },
-  { key: 'week', label: 'This Week', date: 'Jum, 4 Des 2026' },
-];
-
 export interface ClinicDate {
   iso: string;
   label: string;
   short: string;
 }
 
+const clinicDate = (iso: string): ClinicDate => ({
+  iso,
+  label: formatDateLong(iso, 'id'),
+  short: formatDateShort(iso, 'id'),
+});
+
+/** Hari buka praktik berikutnya, dihitung dari tanggal hari ini. */
+export const CLINIC_DATES: string[] = upcomingOpenDates(4);
+
 export const DATE_BY_DAY: Record<DayKey, ClinicDate> = {
-  today: { iso: '2026-12-01', label: 'Selasa, 1 Desember 2026', short: 'Sel, 1 Des 2026' },
-  tomorrow: { iso: '2026-12-02', label: 'Rabu, 2 Desember 2026', short: 'Rab, 2 Des 2026' },
-  week: { iso: '2026-12-04', label: 'Jumat, 4 Desember 2026', short: 'Jum, 4 Des 2026' },
+  today: clinicDate(CLINIC_DATES[0]),
+  tomorrow: clinicDate(CLINIC_DATES[1]),
+  week: clinicDate(CLINIC_DATES[3] ?? CLINIC_DATES[2] ?? CLINIC_DATES[1]),
 };
+
+export const dayKeyOfIso = (iso: string): DayKey | null => {
+  const match = (Object.keys(DATE_BY_DAY) as DayKey[]).find((key) => DATE_BY_DAY[key].iso === iso);
+  return match ?? null;
+};
+
+export const dateOfBooking = (booking: Booking): string =>
+  booking.date ?? DATE_BY_DAY[booking.day].iso;
 
 export interface PastVisit {
   date: string;
@@ -69,6 +76,8 @@ export interface Booking {
   time: string;
   status: BookingStatus;
   day: DayKey;
+  /** Tanggal kunjungan (ISO). Fallback ke DATE_BY_DAY untuk data lama. */
+  date?: string;
   online: boolean;
   dob?: string;
   nik?: string;
@@ -203,7 +212,7 @@ export const SEED_BOOKINGS: Booking[] = [
   },
 ];
 
-export type SlotMap = Record<DayKey, Record<string, SlotState>>;
+export type SlotMap = Record<string, Record<string, SlotState>>;
 
 const buildDay = (bookedTimes: string[]): Record<string, SlotState> =>
   TIME_SLOTS.reduce<Record<string, SlotState>>((acc, time) => {
@@ -212,9 +221,9 @@ const buildDay = (bookedTimes: string[]): Record<string, SlotState> =>
   }, {});
 
 export const SEED_SLOTS: SlotMap = {
-  today: buildDay(['09:30', '10:00', '10:30', '11:00', '13:00', '13:30', '15:30', '16:00']),
-  tomorrow: buildDay(['10:00', '14:00', '18:00']),
-  week: buildDay(['09:30', '13:30', '19:00']),
+  [DATE_BY_DAY.today.iso]: buildDay(['09:30', '10:00', '10:30', '11:00', '13:00', '13:30', '15:30', '16:00']),
+  [DATE_BY_DAY.tomorrow.iso]: buildDay(['10:00', '14:00', '18:00']),
+  [DATE_BY_DAY.week.iso]: buildDay(['09:30', '13:30', '19:00']),
 };
 
 export interface Drug {

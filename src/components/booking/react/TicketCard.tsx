@@ -1,0 +1,140 @@
+import { useEffect, useState } from 'react';
+import { useStore } from '@nanostores/react';
+import { ArrowRight, Loader2, Printer } from 'lucide-react';
+import BookingSteps from './BookingSteps';
+import QrCode from './QrCode';
+import { $bookings } from '../../../stores/clinic';
+import { DOCTOR, type Booking } from '../../../stores/seed';
+import { formatDateLong } from '../../../lib/date';
+import { categoryKey, useI18n } from '../../../lib/i18n';
+import { formatTime } from '../../../lib/format';
+
+export default function TicketCard() {
+  const { lang, t } = useI18n();
+  const bookings = useStore($bookings);
+  const [code, setCode] = useState<string | null>(null);
+  const [ready, setReady] = useState(false);
+
+  useEffect(() => {
+    setCode(new URLSearchParams(window.location.search).get('code'));
+    setReady(true);
+  }, []);
+
+  if (!ready) {
+    return (
+      <p className="flex items-center gap-2 font-mono text-[12px] text-muted">
+        <Loader2 size={14} className="animate-spin" aria-hidden="true" /> {t('common.loading')}
+      </p>
+    );
+  }
+
+  const booking: Booking | undefined = code
+    ? bookings.find((item) => item.code.toUpperCase() === code.trim().toUpperCase())
+    : undefined;
+
+  if (!booking) {
+    return (
+      <div className="anim-fade-up rounded-md border border-border bg-surface p-6 shadow-hairline">
+        <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted">{t('booking.eyebrow')}</p>
+        <h1 className="mt-2 text-[22px] font-semibold text-ink">{t('booking.missing')}</h1>
+        <p className="mt-2 max-w-[440px] text-[13px] leading-relaxed text-muted">{t('booking.missingBody')}</p>
+        <a
+          href="/booking"
+          className="tap mt-5 inline-flex h-10 items-center gap-2 rounded-sm border border-brand bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover"
+        >
+          {t('booking.startOver')}
+          <ArrowRight size={15} strokeWidth={1.9} aria-hidden="true" />
+        </a>
+      </div>
+    );
+  }
+
+  const date = booking.date ?? '';
+
+  return (
+    <div className="space-y-6">
+      <header className="anim-fade-up no-print">
+        <p className="flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-muted">
+          <span className="h-1.5 w-1.5 rounded-full bg-brand" aria-hidden="true" />
+          {t('booking.confirmed')}
+        </p>
+        <h1 className="mt-2 text-[28px] font-semibold leading-tight text-ink sm:text-[34px]">
+          {t('booking.ticketTitle', { code: booking.code })}
+        </h1>
+        <div className="mt-5 max-w-[520px]">
+          <BookingSteps current={3} />
+        </div>
+      </header>
+
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,420px)_minmax(0,1fr)]">
+        <div className="anim-scale print-area rounded-md border border-border bg-surface p-5 shadow-hairline">
+          <div className="flex items-start justify-between gap-3 border-b border-border pb-4">
+            <div>
+              <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted">{t('booking.ticketEyebrow')}</p>
+              <p className="mt-1 font-mono text-[26px] font-semibold tabular-nums leading-none text-ink">{booking.code}</p>
+            </div>
+            <span className="rounded-sm bg-ok-bg px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.1em] text-ok-ink">
+              {t('booking.confirmed')}
+            </span>
+          </div>
+
+          <dl className="mt-4 space-y-3">
+            <div className="flex items-baseline justify-between gap-3">
+              <dt className="text-[11px] uppercase tracking-[0.08em] text-muted">{t('booking.date')}</dt>
+              <dd className="text-right font-mono text-[12px] tabular-nums text-ink">{formatDateLong(date, lang)}</dd>
+            </div>
+            <div className="flex items-baseline justify-between gap-3">
+              <dt className="text-[11px] uppercase tracking-[0.08em] text-muted">{t('booking.time')}</dt>
+              <dd className="font-mono text-[12px] tabular-nums text-ink">{formatTime(booking.time, lang)}</dd>
+            </div>
+            <div className="flex items-baseline justify-between gap-3">
+              <dt className="text-[11px] uppercase tracking-[0.08em] text-muted">{t('booking.doctor')}</dt>
+              <dd className="text-right text-[12px] text-ink">{DOCTOR.name}</dd>
+            </div>
+            <div className="flex items-baseline justify-between gap-3">
+              <dt className="text-[11px] uppercase tracking-[0.08em] text-muted">{t('booking.room')}</dt>
+              <dd className="font-mono text-[12px] tabular-nums text-ink">{DOCTOR.room}</dd>
+            </div>
+            <div className="flex items-baseline justify-between gap-3">
+              <dt className="text-[11px] uppercase tracking-[0.08em] text-muted">{t('booking.visit')}</dt>
+              <dd className="text-right text-[12px] text-ink">{t(categoryKey(booking.category))}</dd>
+            </div>
+            <div className="flex items-baseline justify-between gap-3">
+              <dt className="text-[11px] uppercase tracking-[0.08em] text-muted">{t('status.patient')}</dt>
+              <dd className="text-right text-[12px] text-ink">{booking.name}</dd>
+            </div>
+          </dl>
+
+          <div className="mt-4 flex items-center gap-4 border-t border-border pt-4">
+            <QrCode code={booking.code} />
+            <p className="text-[11px] leading-relaxed text-muted">{t('booking.ticketNote')}</p>
+          </div>
+        </div>
+
+        <aside className="anim-fade-up anim-delay-1 no-print space-y-2">
+          <button
+            type="button"
+            onClick={() => window.print()}
+            className="tap flex h-11 w-full items-center justify-center gap-2 rounded-sm border border-border bg-surface text-sm font-medium text-ink hover:bg-sand"
+          >
+            <Printer size={15} strokeWidth={1.8} aria-hidden="true" />
+            {t('booking.print')}
+          </button>
+          <a
+            href="/"
+            className="tap flex h-11 w-full items-center justify-center gap-2 rounded-sm border border-brand bg-brand text-sm font-medium text-white hover:bg-brand-hover"
+          >
+            {t('booking.finish')}
+            <ArrowRight size={15} strokeWidth={1.9} aria-hidden="true" />
+          </a>
+          <a
+            href="/booking"
+            className="tap flex h-10 w-full items-center justify-center rounded-sm text-[12px] text-muted hover:text-ink"
+          >
+            {t('booking.startOver')}
+          </a>
+        </aside>
+      </div>
+    </div>
+  );
+}

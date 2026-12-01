@@ -1,13 +1,22 @@
 import { useState } from 'react';
 import { useStore } from '@nanostores/react';
 import { ArrowRight, Eye, EyeOff, IdCard, Lock, ShieldCheck } from 'lucide-react';
-import { $staff, login } from '../../../stores/clinic';
+import { $staff, login, type LoginErrorCode } from '../../../stores/clinic';
 import { DEMO_PASSWORD, ROLE_LABEL } from '../../../stores/seed';
+import LangSwitcher from '../../ui/react/LangSwitcher';
+import { useI18n, type TranslationKey } from '../../../lib/i18n';
 
 const inputClass =
   'h-10 w-full rounded-sm border border-border bg-surface pl-9 pr-3 text-sm text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg';
 
+const ERROR_KEYS: Record<LoginErrorCode, TranslationKey> = {
+  'invalid-id': 'login.errId',
+  inactive: 'login.errInactive',
+  password: 'login.errPassword',
+};
+
 export default function LoginCard() {
+  const { t } = useI18n();
   const staff = useStore($staff);
   const [staffId, setStaffId] = useState('');
   const [password, setPassword] = useState('');
@@ -18,7 +27,7 @@ export default function LoginCard() {
     event.preventDefault();
     const result = login(staffId, password);
     if (!result.ok) {
-      setError(result.message ?? 'Gagal masuk. Periksa Staff ID dan password.');
+      setError(result.code ? t(ERROR_KEYS[result.code]) : (result.message ?? t('login.errPassword')));
       return;
     }
     setError('');
@@ -33,21 +42,19 @@ export default function LoginCard() {
 
   return (
     <div className="anim-scale w-full max-w-[420px] rounded-md border border-border bg-surface p-8 shadow-hairline">
-      <div className="flex h-9 w-9 items-center justify-center rounded-sm bg-sand text-sand-ink" aria-hidden="true">
-        <ShieldCheck size={18} strokeWidth={1.6} />
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex h-9 w-9 items-center justify-center rounded-sm bg-sand text-sand-ink" aria-hidden="true">
+          <ShieldCheck size={18} strokeWidth={1.6} />
+        </div>
+        <LangSwitcher />
       </div>
-      <p className="mt-5 text-[10px] font-semibold uppercase tracking-[0.16em] text-muted">
-        Internal Clinical Operations
-      </p>
-      <h1 className="mt-1.5 text-[22px] font-semibold leading-tight text-ink">Authorized Personnel Only</h1>
-      <p className="mt-2 text-[13px] leading-relaxed text-muted">
-        Masuk dengan Staff ID yang diberikan Super Admin. Setiap peran hanya membuka menu yang menjadi
-        kewenangannya.
-      </p>
+      <p className="mt-5 text-[10px] font-semibold uppercase tracking-[0.16em] text-muted">{t('login.eyebrow')}</p>
+      <h1 className="mt-1.5 text-[22px] font-semibold leading-tight text-ink">{t('login.title')}</h1>
+      <p className="mt-2 text-[13px] leading-relaxed text-muted">{t('login.lead')}</p>
 
       <form onSubmit={submit} className="mt-6 space-y-4">
         <label className="block">
-          <span className="mb-1.5 block text-[13px] font-medium text-ink">Staff ID</span>
+          <span className="mb-1.5 block text-[13px] font-medium text-ink">{t('login.staffId')}</span>
           <div className="relative">
             <IdCard
               size={15}
@@ -63,13 +70,13 @@ export default function LoginCard() {
               }}
               placeholder="NK-0142"
               autoComplete="username"
-              className={`${inputClass} font-mono tabular-nums uppercase`}
+              className={`${inputClass} font-mono uppercase tabular-nums`}
             />
           </div>
         </label>
 
         <label className="block">
-          <span className="mb-1.5 block text-[13px] font-medium text-ink">Password</span>
+          <span className="mb-1.5 block text-[13px] font-medium text-ink">{t('login.password')}</span>
           <div className="relative">
             <Lock
               size={15}
@@ -109,15 +116,16 @@ export default function LoginCard() {
           type="submit"
           className="tap flex h-10 w-full items-center justify-center gap-2 rounded-sm border border-brand bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
         >
-          Sign In to Workspace
+          {t('login.submit')}
           <ArrowRight size={15} strokeWidth={1.8} aria-hidden="true" />
         </button>
       </form>
 
       <div className="mt-6 border-t border-border pt-5">
-        <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted">Akun demo</p>
+        <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted">{t('login.demoTitle')}</p>
         <p className="mt-1 text-[11px] text-muted">
-          Password semua akun: <span className="font-mono tabular-nums text-ink">{DEMO_PASSWORD}</span>
+          {t('login.demoHint').replace('aura2026', '')}
+          <span className="font-mono tabular-nums text-ink">{DEMO_PASSWORD}</span>
         </p>
         <ul className="mt-2 space-y-1">
           {staff.map((member) => (
@@ -134,14 +142,12 @@ export default function LoginCard() {
                     {!member.active && ' · nonaktif'}
                   </span>
                 </span>
-                <span className="shrink-0 text-[10px] font-medium text-brand">Isi</span>
+                <span className="shrink-0 text-[10px] font-medium text-brand">→</span>
               </button>
             </li>
           ))}
         </ul>
-        <p className="mt-3 text-[10px] leading-relaxed text-muted">
-          Tidak ada pendaftaran mandiri. Staf baru hanya dapat dibuat oleh Super Admin di Manajemen Staf.
-        </p>
+        <p className="mt-3 text-[10px] leading-relaxed text-muted">{t('login.noRegister')}</p>
       </div>
     </div>
   );
