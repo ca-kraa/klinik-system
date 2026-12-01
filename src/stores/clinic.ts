@@ -243,6 +243,7 @@ export interface LoginResult {
   message?: string;
   code?: LoginErrorCode;
   home?: string;
+  id?: string;
 }
 
 export const login = (staffId: string, password: string): LoginResult => {
@@ -268,18 +269,51 @@ export const canAccess = (role: StaffRole | undefined, allowed: StaffRole[]): bo
   role !== undefined && allowed.includes(role);
 
 export interface NewStaffInput {
-  id: string;
+  id?: string;
   name: string;
   role: StaffRole;
   shift: string;
   password: string;
 }
 
+// Prefix Staff ID per peran, mengikuti kode yang sudah dipakai akun demo.
+const STAFF_PREFIX: Record<StaffRole, string> = {
+  register: 'RG',
+  dokter: 'DK',
+  apoteker: 'AP',
+  kasir: 'KS',
+  superadmin: 'SA',
+};
+
+// Tanpa 0/O dan 1/I supaya tidak salah baca saat dibagikan ke staf.
+const ID_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+const randomBlock = (length: number): string => {
+  const chars = (values: number[]) => values.map((value) => ID_ALPHABET[value % ID_ALPHABET.length]).join('');
+  if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+    const values = new Uint32Array(length);
+    crypto.getRandomValues(values);
+    return chars(Array.from(values));
+  }
+  return chars(Array.from({ length }, () => Math.floor(Math.random() * ID_ALPHABET.length)));
+};
+
+/** Staff ID otomatis: kode peran + 5 karakter acak, contoh `RG-K7M2Q`. */
+export const generateStaffId = (role: StaffRole): string => {
+  const taken = new Set($staff.get().map((member) => member.id.toUpperCase()));
+  const prefix = STAFF_PREFIX[role];
+  for (let attempt = 0; attempt < 40; attempt += 1) {
+    const id = `${prefix}-${randomBlock(5)}`;
+    if (!taken.has(id)) return id;
+  }
+  return `${prefix}-${randomBlock(8)}`;
+};
+
 export const addStaff = (input: NewStaffInput): LoginResult => {
   const staff = $staff.get();
-  const id = input.id.trim().toUpperCase();
-  if (!/^[A-Z]{2,4}-\d{3,4}$/.test(id)) {
-    return { ok: false, message: 'Format Staff ID harus seperti AB-0001.' };
+  const id = input.id?.trim().toUpperCase() || generateStaffId(input.role);
+  if (!/^[A-Z]{2,4}-[A-Z0-9]{3,8}$/.test(id)) {
+    return { ok: false, message: 'Format Staff ID tidak valid.' };
   }
   if (staff.some((member) => member.id.toUpperCase() === id)) {
     return { ok: false, message: 'Staff ID sudah dipakai.' };
@@ -301,7 +335,7 @@ export const addStaff = (input: NewStaffInput): LoginResult => {
       active: true,
     },
   ]);
-  return { ok: true };
+  return { ok: true, id };
 };
 
 export const toggleStaffActive = (id: string): void => {

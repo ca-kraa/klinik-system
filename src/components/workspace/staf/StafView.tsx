@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import { useStore } from '@nanostores/react';
-import { ShieldCheck, UserPlus, Users } from 'lucide-react';
+import { RefreshCw, ShieldCheck, UserPlus, Users } from 'lucide-react';
 import Drawer from '../../ui/react/Drawer';
 import ToastHost, { pushToast } from '../../ui/react/Toast';
 import AccessDenied from '../AccessDenied';
 import { SessionCheck, useWorkspaceAccess } from '../WorkspaceGate';
-import { $sessionId, $staff, addStaff, toggleStaffActive } from '../../../stores/clinic';
+import { $sessionId, $staff, addStaff, generateStaffId, toggleStaffActive } from '../../../stores/clinic';
 import { ROLE_LABEL, type StaffRole } from '../../../stores/seed';
 
 const ROLES: StaffRole[] = ['register', 'dokter', 'apoteker', 'kasir', 'superadmin'];
@@ -57,7 +57,7 @@ export default function StafView() {
       setError(result.message ?? 'Gagal menambah staf.');
       return;
     }
-    pushToast(`Staf ${staffId.trim().toUpperCase()} ditambahkan.`);
+    pushToast(`Staf ${result.id ?? staffId} ditambahkan.`);
     setOpen(false);
     setStaffId('');
     setName('');
@@ -90,7 +90,10 @@ export default function StafView() {
           </span>
           <button
             type="button"
-            onClick={() => setOpen(true)}
+            onClick={() => {
+              setStaffId(generateStaffId(role));
+              setOpen(true);
+            }}
             className="tap inline-flex h-9 items-center gap-1.5 rounded-sm border border-brand bg-brand px-3 text-[12px] font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
           >
             <UserPlus size={14} strokeWidth={1.8} aria-hidden="true" />
@@ -193,19 +196,25 @@ export default function StafView() {
         }
       >
         <div className="space-y-4">
-          <label className="block">
+          <div>
             <span className="mb-1.5 block text-[13px] font-medium text-ink">Staff ID</span>
-            <input
-              value={staffId}
-              onChange={(event) => {
-                setStaffId(event.target.value.toUpperCase());
-                setError('');
-              }}
-              placeholder="RG-0042"
-              className={`${inputClass} font-mono uppercase tabular-nums`}
-            />
-            <span className="mt-1 block text-[11px] text-muted">Format: 2–4 huruf, tanda hubung, 3–4 digit.</span>
-          </label>
+            <div className="flex items-center gap-2">
+              <span className="flex h-10 flex-1 items-center rounded-sm border border-border bg-surface-alt px-3 font-mono text-sm uppercase tabular-nums tracking-[0.04em] text-ink">
+                {staffId}
+              </span>
+              <button
+                type="button"
+                onClick={() => setStaffId(generateStaffId(role))}
+                className="tap inline-flex h-10 shrink-0 items-center gap-1.5 rounded-sm border border-border bg-surface px-3 text-[12px] font-medium text-ink hover:bg-sand"
+              >
+                <RefreshCw size={13} strokeWidth={1.8} aria-hidden="true" />
+                Acak
+              </button>
+            </div>
+            <span className="mt-1 block text-[11px] text-muted">
+              Dibuat otomatis dari kode peran + 5 karakter acak. Bagikan ID ini ke staf untuk login.
+            </span>
+          </div>
 
           <label className="block">
             <span className="mb-1.5 block text-[13px] font-medium text-ink">Nama Lengkap</span>
@@ -224,7 +233,11 @@ export default function StafView() {
             <span className="mb-1.5 block text-[13px] font-medium text-ink">Peran</span>
             <select
               value={role}
-              onChange={(event) => setRole(event.target.value as StaffRole)}
+              onChange={(event) => {
+                const nextRole = event.target.value as StaffRole;
+                setRole(nextRole);
+                setStaffId(generateStaffId(nextRole));
+              }}
               className={inputClass}
             >
               {ROLES.map((option) => (
@@ -246,7 +259,7 @@ export default function StafView() {
           </label>
 
           <label className="block">
-            <span className="mb-1.5 block text-[13px] font-medium text-ink">Password</span>
+            <span className="mb-1.5 block text-[13px] font-medium text-ink">Kata sandi</span>
             <input
               value={password}
               onChange={(event) => {
@@ -262,7 +275,7 @@ export default function StafView() {
           {error && <p className="rounded-sm bg-danger-bg px-3 py-2 text-[12px] text-danger-ink">{error}</p>}
 
           <p className="text-[11px] leading-relaxed text-muted">
-            Staf langsung aktif dan dapat login dengan Staff ID serta password ini. Tidak ada email yang
+            Staf langsung aktif dan dapat login dengan Staff ID serta kata sandi ini. Tidak ada email yang
             digunakan.
           </p>
         </div>

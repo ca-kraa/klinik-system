@@ -461,7 +461,7 @@ export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
 
 export const DISCOUNT_RATE = 0.1;
 
-const envClinicName = (import.meta.env.PUBLIC_CLINIC_NAME as string | undefined)?.trim();
+const envClinicName = (import.meta.env?.PUBLIC_CLINIC_NAME as string | undefined)?.trim();
 
 export const CLINIC = {
   name: envClinicName || 'Klinik Badag',
