@@ -191,10 +191,6 @@ const id = {
   'map.eyebrow': 'Lokasi & akses',
   'map.title': 'Mudah dijangkau, tenang di dalam.',
   'map.directions': 'Buka di Google Maps',
-  'map.parking': 'Parkir',
-  'map.parkingNote': 'Basement gedung, validasi 1 jam di resepsionis.',
-  'map.transit': 'Transportasi umum',
-  'map.transitNote': '5 menit jalan kaki dari MRT Blok M dan halte TransJakarta.',
   'map.frameTitle': 'Peta lokasi klinik',
   'map.note': 'Peta dimuat langsung dari Google Maps. Buka tautan bila peta tidak tampil.',
 
@@ -399,10 +395,6 @@ const en: Dictionary = {
   'map.eyebrow': 'Location & access',
   'map.title': 'Easy to reach, calm inside.',
   'map.directions': 'Open in Google Maps',
-  'map.parking': 'Parking',
-  'map.parkingNote': 'Building basement, one hour validated at reception.',
-  'map.transit': 'Public transport',
-  'map.transitNote': 'A 5-minute walk from Blok M MRT and the TransJakarta stop.',
   'map.frameTitle': 'Clinic location map',
   'map.note': 'The map loads directly from Google Maps. Open the link if it does not appear.',
 

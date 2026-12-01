@@ -1,4 +1,4 @@
-import { Car, Clock3, ExternalLink, MapPin, Train } from 'lucide-react';
+import { Clock3, ExternalLink, MapPin } from 'lucide-react';
 import { useStore } from '@nanostores/react';
 import { CLINIC } from '../../../stores/seed';
 import { $settings, openDaysLabel } from '../../../stores/settings';
@@ -73,22 +73,6 @@ export default function ClinicLocation() {
               </div>
             </div>
 
-            <div className="grid gap-3 border-t border-border pt-4 sm:grid-cols-2">
-              <div className="flex items-start gap-2">
-                <Car size={14} strokeWidth={1.7} className="mt-0.5 shrink-0 text-brand" aria-hidden="true" />
-                <div>
-                  <p className="text-[12px] font-medium text-ink">{t('map.parking')}</p>
-                  <p className="mt-0.5 text-[11px] leading-relaxed text-muted">{t('map.parkingNote')}</p>
-                </div>
-              </div>
-              <div className="flex items-start gap-2">
-                <Train size={14} strokeWidth={1.7} className="mt-0.5 shrink-0 text-brand" aria-hidden="true" />
-                <div>
-                  <p className="text-[12px] font-medium text-ink">{t('map.transit')}</p>
-                  <p className="mt-0.5 text-[11px] leading-relaxed text-muted">{t('map.transitNote')}</p>
-                </div>
-              </div>
-            </div>
           </div>
 
           <p className="text-[11px] leading-relaxed text-muted">{t('map.note')}</p>
