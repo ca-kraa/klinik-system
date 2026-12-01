@@ -122,6 +122,53 @@
 .tap { transition: transform 0.12s ease, background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease; }
 .tap:active { transform: scale(0.985); }
 
+/* Card hover: subtle lift, still within the quiet design system */
+.hover-lift {
+  transition: transform 0.18s ease, border-color 0.18s ease, background-color 0.18s ease;
+}
+
+.hover-lift:hover {
+  transform: translateY(-2px);
+  border-color: #D6D1C6;
+}
+
+@keyframes clinic-rise {
+  from { opacity: 0; transform: translateY(14px) scale(0.99); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes clinic-slide-left {
+  from { opacity: 0.5; transform: translateX(-20px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+.anim-rise { animation: clinic-rise 0.5s cubic-bezier(0.22, 0.68, 0.24, 1) both; }
+.anim-slide-left { animation: clinic-slide-left 0.32s cubic-bezier(0.22, 0.68, 0.24, 1) both; }
+
+/* Animated underline for quiet text links */
+.link-underline {
+  position: relative;
+}
+
+.link-underline::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -2px;
+  height: 1px;
+  background-color: currentColor;
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 0.22s ease;
+}
+
+.link-underline:hover::after,
+.link-underline:focus-visible::after {
+  transform: scaleX(1);
+}
+
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -151,6 +198,18 @@
   .print-area,
   .print-area * {
     visibility: visible;
+  }
+
+  .no-print,
+  .hover-lift,
+  .anim-fade-up,
+  .anim-fade,
+  .anim-scale,
+  .anim-slide-right,
+  .anim-sheet,
+  .anim-rise,
+  .anim-slide-left {
+    animation: none !important;
   }
 
   .print-area {

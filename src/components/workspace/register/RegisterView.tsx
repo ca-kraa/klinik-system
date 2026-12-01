@@ -44,7 +44,7 @@ function Kpi({
   delay: string;
 }) {
   return (
-    <div className={`anim-fade-up ${delay} rounded-md border border-border bg-surface p-4 shadow-hairline`}>
+    <div className={`anim-fade-up ${delay} hover-lift rounded-md border border-border bg-surface p-4 shadow-hairline`}>
       <div className="flex items-start justify-between gap-2">
         <p className="font-mono text-[26px] font-semibold leading-none tabular-nums text-ink">{value}</p>
         <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-sm bg-surface-alt text-brand">
@@ -224,7 +224,7 @@ export default function RegisterView() {
             {today.length} pasien
           </span>
         </div>
-        <div className="overflow-x-auto rounded-md border border-border bg-surface shadow-hairline">
+        <div className="hidden overflow-x-auto rounded-md border border-border bg-surface shadow-hairline md:block">
         <table className="w-full min-w-[820px] border-collapse text-left text-sm">
           <thead>
             <tr className="border-b border-border text-[10px] font-semibold uppercase tracking-[0.1em] text-muted">
@@ -342,6 +342,101 @@ export default function RegisterView() {
           </tbody>
         </table>
         </div>
+
+        <ul className="space-y-2 md:hidden">
+          {today.map((booking) => {
+            const masked = maskOverrides[booking.code] ?? booking.category === 'Kelamin';
+            return (
+              <li
+                key={booking.code}
+                className={`anim-fade-up rounded-md border bg-surface p-3 shadow-hairline ${
+                  highlight === booking.code ? 'border-brand' : 'border-border'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-mono text-[12px] tabular-nums text-ink">{booking.code}</span>
+                  <BookingStatusPill status={booking.status} />
+                </div>
+                <div className="mt-1.5 flex items-center gap-2">
+                  <span className="text-[13px] text-ink">{masked ? maskName(booking.name) : booking.name}</span>
+                  <button
+                    type="button"
+                    onClick={() => setMaskOverrides((current) => ({ ...current, [booking.code]: !masked }))}
+                    aria-label={masked ? `Tampilkan nama ${booking.code}` : `Sembunyikan nama ${booking.code}`}
+                    className="flex h-6 w-6 items-center justify-center rounded-sm text-muted hover:bg-surface-alt hover:text-ink"
+                  >
+                    {masked ? <EyeOff size={13} strokeWidth={1.7} /> : <Eye size={13} strokeWidth={1.7} />}
+                  </button>
+                </div>
+                <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-muted">
+                  <span className="font-mono tabular-nums">{booking.phone}</span>
+                  <span aria-hidden="true">·</span>
+                  <span>{booking.category}</span>
+                  <span aria-hidden="true">·</span>
+                  <span className="font-mono tabular-nums">{booking.time}</span>
+                </p>
+                <div className="mt-2.5 flex flex-wrap items-center gap-1.5 border-t border-border pt-2.5">
+                  {booking.status === 'Booked' && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        updateBookingStatus(booking.code, 'Checked-In');
+                        pushToast(`${booking.code} check-in.`);
+                      }}
+                      className="h-7 rounded-sm border border-border bg-surface px-2.5 text-[11px] font-medium text-ink hover:bg-sand"
+                    >
+                      Check In
+                    </button>
+                  )}
+                  {booking.status === 'Checked-In' && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        updateBookingStatus(booking.code, 'In Room');
+                        pushToast(`${booking.code} dipanggil ke Suite 01.`);
+                      }}
+                      className="h-7 rounded-sm border border-border bg-surface px-2.5 text-[11px] font-medium text-ink hover:bg-sand"
+                    >
+                      Call to Room
+                    </button>
+                  )}
+                  {booking.status === 'Completed' && <span className="text-[11px] text-muted">Selesai</span>}
+                  {booking.status !== 'Completed' &&
+                    (confirmCode === booking.code ? (
+                      <span className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            cancelBooking(booking.code);
+                            setConfirmCode(null);
+                            pushToast(`${booking.code} dibatalkan.`);
+                          }}
+                          className="h-7 rounded-sm bg-danger-bg px-2 text-[11px] font-medium text-danger-ink"
+                        >
+                          Ya
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmCode(null)}
+                          className="h-7 rounded-sm px-2 text-[11px] text-muted"
+                        >
+                          Tidak
+                        </button>
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmCode(booking.code)}
+                        className="h-7 rounded-sm px-2 text-[11px] text-muted hover:text-danger-ink"
+                      >
+                        Cancel
+                      </button>
+                    ))}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
       </div>
 
       <Drawer

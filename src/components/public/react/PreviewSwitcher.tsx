@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react';
+import { ClipboardList, Home, LogIn, Pill, ReceiptText, Stethoscope } from 'lucide-react';
 
 const LINKS = [
-  { href: '/', label: 'Publik' },
-  { href: '/staff-portal', label: 'Login' },
-  { href: '/workspace/register', label: 'Register' },
-  { href: '/workspace/dokter', label: 'Dokter' },
-  { href: '/workspace/apoteker', label: 'Apoteker' },
-  { href: '/workspace/kasir', label: 'Kasir' },
+  { href: '/', label: 'Publik', icon: Home },
+  { href: '/staff-portal', label: 'Login', icon: LogIn },
+  { href: '/workspace/register', label: 'Register', icon: ClipboardList },
+  { href: '/workspace/dokter', label: 'Dokter', icon: Stethoscope },
+  { href: '/workspace/apoteker', label: 'Apoteker', icon: Pill },
+  { href: '/workspace/kasir', label: 'Kasir', icon: ReceiptText },
 ];
 
 export default function PreviewSwitcher() {
@@ -24,22 +25,28 @@ export default function PreviewSwitcher() {
   return (
     <nav
       aria-label="Preview switcher"
-      className="no-print anim-sheet fixed bottom-3 left-3 right-3 z-40 overflow-x-auto rounded-sm border border-border bg-surface shadow-hairline sm:left-auto sm:right-4"
+      className="no-print fixed bottom-0 left-0 right-0 z-40 border-t border-border bg-surface sm:bottom-4 sm:left-auto sm:right-4 sm:rounded-sm sm:border sm:shadow-hairline"
     >
-      <ul className="flex h-11 items-stretch">
-        {LINKS.map((link) => (
-          <li key={link.href} className="flex">
-            <a
-              href={link.href}
-              aria-current={isActive(link.href) ? 'page' : undefined}
-              className={`flex items-center whitespace-nowrap px-3 font-mono text-[11px] tracking-[0.02em] transition-colors focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface ${
-                isActive(link.href) ? 'bg-brand text-white' : 'text-muted hover:bg-surface-alt hover:text-ink'
-              }`}
-            >
-              {link.label}
-            </a>
-          </li>
-        ))}
+      <ul className="flex h-14 items-stretch sm:h-11">
+        {LINKS.map((link) => {
+          const Icon = link.icon;
+          const active = isActive(link.href);
+          return (
+            <li key={link.href} className="flex flex-1 sm:flex-none">
+              <a
+                href={link.href}
+                title={link.label}
+                aria-current={active ? 'page' : undefined}
+                className={`tap flex w-full flex-col items-center justify-center gap-0.5 px-1.5 font-mono text-[9px] tracking-[0.02em] transition-colors focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface sm:h-full sm:flex-row sm:gap-1.5 sm:px-2.5 sm:text-[10px] ${
+                  active ? 'bg-brand text-white' : 'text-muted hover:bg-surface-alt hover:text-ink'
+                }`}
+              >
+                <Icon size={14} strokeWidth={1.7} className="shrink-0" aria-hidden="true" />
+                <span className="truncate">{link.label}</span>
+              </a>
+            </li>
+          );
+        })}
       </ul>
     </nav>
   );

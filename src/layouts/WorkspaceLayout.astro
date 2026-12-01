@@ -3,6 +3,7 @@ import '../styles/global.css';
 import { ClientRouter } from 'astro:transitions';
 import Sidebar from '../components/workspace/Sidebar.astro';
 import Topbar from '../components/workspace/Topbar.astro';
+import PreviewSwitcher from '../components/public/react/PreviewSwitcher';
 
 interface Props {
   title: string;
@@ -31,10 +32,12 @@ const { title, active, subtitle } = Astro.props;
     <Sidebar active={active} />
     <div class="flex min-h-screen flex-col pl-[240px] max-[899px]:pl-[64px]">
       <Topbar title={title} subtitle={subtitle} />
-      <main class="mx-auto w-full max-w-[1280px] flex-1 p-4 sm:p-6 lg:p-8">
+      <main class="mx-auto w-full max-w-[1280px] flex-1 p-3 pb-20 sm:p-6 sm:pb-8 lg:p-8">
         <slot />
       </main>
     </div>
+
+    <PreviewSwitcher client:load />
 
     <script>
       import { resetDemoData } from '../stores/clinic';

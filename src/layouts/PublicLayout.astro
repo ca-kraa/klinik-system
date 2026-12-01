@@ -42,7 +42,7 @@ const {
           <span
             class="hidden items-center gap-2 rounded-sm bg-ok-bg px-2.5 py-1 text-[11px] font-medium tracking-[0.02em] text-ok-ink sm:inline-flex"
           >
-            <span class="h-1.5 w-1.5 rounded-full bg-current" aria-hidden="true"></span>
+            <span class="live-dot h-1.5 w-1.5 rounded-full bg-current" aria-hidden="true"></span>
             Clinic Open · 09:00 – 21:00
           </span>
           <BookingStatusModal client:load />
@@ -50,7 +50,7 @@ const {
       </div>
     </header>
 
-    <main>
+    <main class="pb-14 sm:pb-0">
       <slot />
     </main>
 

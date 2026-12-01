@@ -34,7 +34,7 @@ export default function SlotGrid() {
       </div>
 
       <div key={ui.day} className="anim-fade mt-5 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
-        {TIME_SLOTS.map((time) => {
+        {TIME_SLOTS.map((time, index) => {
           const booked = daySlots[time] === 'booked';
           const isSelected = !booked && selected?.day === ui.day && selected?.time === time;
 
@@ -44,8 +44,9 @@ export default function SlotGrid() {
               type="button"
               disabled={booked}
               aria-pressed={isSelected}
+              style={{ animationDelay: `${index * 22}ms` }}
               onClick={() => $selectedSlot.set({ day: ui.day, time })}
-              className={`tap flex items-center justify-between gap-2 rounded-sm border px-3 py-2.5 text-left transition-colors focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface ${
+              className={`anim-fade-up tap flex items-center justify-between gap-2 rounded-sm border px-3 py-2.5 text-left transition-colors focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface ${
                 booked
                   ? 'cursor-not-allowed border-border bg-surface-alt text-muted line-through'
                   : isSelected

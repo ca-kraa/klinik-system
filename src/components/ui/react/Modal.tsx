@@ -29,7 +29,7 @@ export default function Modal({ open, onClose, title, eyebrow, children, footer,
 
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center p-0 sm:items-center sm:p-6">
-      <div className="absolute inset-0 bg-ink/25" onClick={onClose} aria-hidden="true" />
+      <div className="anim-fade absolute inset-0 bg-ink/25" onClick={onClose} aria-hidden="true" />
       <div
         role="dialog"
         aria-modal="true"

@@ -28,7 +28,7 @@ export default function Drawer({ open, onClose, title, eyebrow, children, footer
 
   return (
     <div className="fixed inset-0 z-50">
-      <div className="absolute inset-0 bg-ink/25" onClick={onClose} aria-hidden="true" />
+      <div className="anim-fade absolute inset-0 bg-ink/25" onClick={onClose} aria-hidden="true" />
       <aside
         role="dialog"
         aria-modal="true"
