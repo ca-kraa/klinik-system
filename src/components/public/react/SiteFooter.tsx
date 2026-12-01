@@ -1,12 +1,15 @@
 import { useRef } from 'react';
+import { useStore } from '@nanostores/react';
 import { Clock3, MapPin, MessageCircle } from 'lucide-react';
 import { CLINIC } from '../../../stores/seed';
+import { $settings, openDaysLabel } from '../../../stores/settings';
 import { useI18n } from '../../../lib/i18n';
 
 const TRIPLE_WINDOW = 900;
 
 export default function SiteFooter() {
-  const { t } = useI18n();
+  const { lang, t } = useI18n();
+  const settings = useStore($settings);
   const clicks = useRef<number[]>([]);
 
   const emblemClick = () => {
@@ -51,13 +54,25 @@ export default function SiteFooter() {
               <Clock3 size={11} strokeWidth={1.8} className="text-brand" aria-hidden="true" />
               {t('footer.hours')}
             </p>
-            <p className="mt-2 font-mono text-[13px] tabular-nums text-ink">{t('footer.hoursValue')}</p>
+            <p className="mt-2 font-mono text-[13px] tabular-nums text-ink">
+              {t('footer.hoursValue', {
+                days: openDaysLabel(settings, lang),
+                open: settings.openTime,
+                close: settings.closeTime,
+              })}
+            </p>
             <p className="mt-1 text-[13px] text-muted">{t('footer.closedNote')}</p>
           </div>
         </div>
 
-        <div className="mt-10 border-t border-border pt-5">
+        <div className="mt-10 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-5">
           <p className="text-[12px] text-muted">{t('footer.rights', { clinic: CLINIC.name })}</p>
+          <a
+            href="/staff-portal"
+            className="link-underline text-[11px] text-muted hover:text-ink focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
+          >
+            {t('footer.staffAccess')} →
+          </a>
         </div>
       </div>
     </footer>

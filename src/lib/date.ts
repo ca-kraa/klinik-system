@@ -10,17 +10,40 @@ export const parseIso = (iso: string): Date => {
   return new Date(year, month - 1, day);
 };
 
-export const todayIso = (): string => {
+/** Jadwal klinik memakai WIB (GMT+7), bukan zona perangkat pengunjung. */
+export const WIB_OFFSET_MINUTES = 7 * 60;
+
+/** Waktu sekarang diproyeksikan ke WIB (getter lokal menghasilkan jam WIB). */
+export const nowWib = (): Date => {
   const now = new Date();
+  return new Date(now.getTime() + (WIB_OFFSET_MINUTES + now.getTimezoneOffset()) * 60000);
+};
+
+/** Offset zona perangkat dalam jam, contoh 3 untuk GMT+3. */
+export const deviceOffsetHours = (): number => -new Date().getTimezoneOffset() / 60;
+
+export const deviceOffsetLabel = (): string => {
+  const hours = deviceOffsetHours();
+  const absolute = Math.abs(hours);
+  const value = Number.isInteger(absolute) ? String(absolute) : absolute.toFixed(1);
+  return `GMT${hours >= 0 ? '+' : '-'}${value}`;
+};
+
+export const isDeviceWib = (): boolean => new Date().getTimezoneOffset() === -WIB_OFFSET_MINUTES;
+
+export const todayIso = (): string => {
+  const now = nowWib();
   return isoOf(now.getFullYear(), now.getMonth(), now.getDate());
 };
 
-/** Klinik tutup setiap Minggu. */
-export const isClosed = (iso: string): boolean => parseIso(iso).getDay() === 0;
+/** Hari tutup mengikuti pengaturan klinik (default Minggu). */
+export const isClosed = (iso: string, closedDays: number[] = [0]): boolean =>
+  closedDays.includes(parseIso(iso).getDay());
 
 export const isPast = (iso: string): boolean => iso < todayIso();
 
-export const isBookable = (iso: string): boolean => !isClosed(iso) && !isPast(iso);
+export const isBookable = (iso: string, closedDays: number[] = [0]): boolean =>
+  !isClosed(iso, closedDays) && !isPast(iso);
 
 /** Waktu mulai sebuah slot jam pada tanggal ISO. */
 export const slotStart = (iso: string, time: string): Date => {
@@ -31,7 +54,7 @@ export const slotStart = (iso: string, time: string): Date => {
 };
 
 /** Slot yang jamnya sudah lewat tidak bisa dipesan lagi. */
-export const isSlotPast = (iso: string, time: string, now: Date = new Date()): boolean =>
+export const isSlotPast = (iso: string, time: string, now: Date = nowWib()): boolean =>
   slotStart(iso, time).getTime() <= now.getTime();
 
 export const startOfMonth = (date: Date): Date => new Date(date.getFullYear(), date.getMonth(), 1);
@@ -91,12 +114,16 @@ export const formatDayMonth = (iso: string, lang: Lang): string =>
   new Intl.DateTimeFormat(localeOf(lang), { day: 'numeric', month: 'short' }).format(parseIso(iso));
 
 /** Daftar tanggal buka praktik berikutnya, dimulai dari hari ini. */
-export const upcomingOpenDates = (count: number, from: string = todayIso()): string[] => {
+export const upcomingOpenDates = (
+  count: number,
+  closedDays: number[] = [0],
+  from: string = todayIso(),
+): string[] => {
   const dates: string[] = [];
   const cursor = parseIso(from);
   for (let guard = 0; dates.length < count && guard < 90; guard += 1) {
     const iso = isoOf(cursor.getFullYear(), cursor.getMonth(), cursor.getDate());
-    if (isBookable(iso)) dates.push(iso);
+    if (isBookable(iso, closedDays)) dates.push(iso);
     cursor.setDate(cursor.getDate() + 1);
   }
   return dates;

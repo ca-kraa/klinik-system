@@ -1,6 +1,7 @@
 import { useStore } from '@nanostores/react';
 import { ArrowRight, ShieldCheck, Sparkles, Stethoscope } from 'lucide-react';
 import { $bookings, $slots, availableSlotsOn, nextOpenDate } from '../../../stores/clinic';
+import { $settings } from '../../../stores/settings';
 import { formatDateLong, formatDayMonth, todayIso, weekdayShort } from '../../../lib/date';
 import { useI18n, type TranslationKey } from '../../../lib/i18n';
 import { formatTime } from '../../../lib/format';
@@ -45,16 +46,24 @@ export default function Hero() {
   const { lang, t } = useI18n();
   const slots = useStore($slots);
   const bookings = useStore($bookings);
+  const settings = useStore($settings);
 
   const today = todayIso();
-  const todayTimes = availableSlotsOn(slots, bookings, today);
-  const date = todayTimes.length > 0 ? today : (nextOpenDate(slots, bookings, 14) ?? today);
+  const todayTimes = availableSlotsOn(slots, bookings, today, settings);
+  const date = todayTimes.length > 0 ? today : (nextOpenDate(slots, bookings, 14, settings) ?? today);
   const isToday = date === today;
-  const times = isToday ? todayTimes : availableSlotsOn(slots, bookings, date);
+  const times = isToday ? todayTimes : availableSlotsOn(slots, bookings, date, settings);
 
   return (
-    <section className="mx-auto w-full max-w-[1200px] px-5 pb-8 pt-12 sm:px-8 sm:pt-20">
-      <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start lg:gap-12">
+    <section className="relative mx-auto w-full max-w-[1200px] overflow-hidden px-5 pb-8 pt-12 sm:px-8 sm:pt-20">
+      <img
+        src="/images/clinic-hallway.jpg"
+        alt=""
+        aria-hidden="true"
+        loading="lazy"
+        className="pointer-events-none absolute right-0 top-0 hidden h-[420px] w-[38%] rounded-bl-md object-cover opacity-[0.14] lg:block"
+      />
+      <div className="relative z-10 grid gap-8 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start lg:gap-12">
         <div>
           <p className="flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-muted">
             <span className="h-1.5 w-1.5 rounded-full bg-brand" aria-hidden="true" />
@@ -90,7 +99,7 @@ export default function Hero() {
                 {formatDayMonth(date, lang)}
               </p>
               <p className="mt-1 text-[12px] capitalize text-muted">
-                {weekdayShort(date, lang)} · {formatDateLong(date, lang)}
+                {weekdayShort(date, lang)} · {formatDateLong(date, lang)} · WIB
               </p>
             </div>
             <span className="flex shrink-0 items-center gap-1.5 rounded-sm bg-ok-bg px-1.5 py-0.5 font-mono text-[10px] text-ok-ink">

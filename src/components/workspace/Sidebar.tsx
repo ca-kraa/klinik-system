@@ -1,11 +1,20 @@
 import { useState } from 'react';
 import { useStore } from '@nanostores/react';
-import { ClipboardList, FlaskConical, LogOut, ReceiptText, RotateCcw, Stethoscope, Users } from 'lucide-react';
+import {
+  ClipboardList,
+  FlaskConical,
+  LogOut,
+  ReceiptText,
+  RotateCcw,
+  Settings2,
+  Stethoscope,
+  Users,
+} from 'lucide-react';
 import { $sessionId, $staff, logout, resetDemoData } from '../../stores/clinic';
 import { useMounted } from './WorkspaceGate';
 import { CLINIC, ROLE_LABEL, type StaffRole } from '../../stores/seed';
 
-type NavKey = 'register' | 'dokter' | 'apoteker' | 'kasir' | 'staf';
+type NavKey = 'register' | 'dokter' | 'apoteker' | 'kasir' | 'staf' | 'pengaturan';
 
 interface NavItem {
   key: NavKey;
@@ -50,6 +59,13 @@ const ITEMS: NavItem[] = [
     href: '/workspace/staf',
     roles: ['superadmin'],
     icon: Users,
+  },
+  {
+    key: 'pengaturan',
+    label: 'Pengaturan',
+    href: '/workspace/pengaturan',
+    roles: ['dokter', 'superadmin'],
+    icon: Settings2,
   },
 ];
 

@@ -4,7 +4,8 @@ import Segmented from '../../ui/react/Segmented';
 import Skeleton, { SkeletonScreen } from '../../ui/react/Skeleton';
 import BookingSteps from './BookingSteps';
 import { $slotDraft, createBooking } from '../../../stores/clinic';
-import { DOCTOR, TIME_SLOTS, dayKeyOfIso, type Booking, type VisitCategory } from '../../../stores/seed';
+import { DOCTOR, dayKeyOfIso, type Booking, type VisitCategory } from '../../../stores/seed';
+import { $settings, timeSlotsOf } from '../../../stores/settings';
 import { formatDateLong, isBookable, todayIso } from '../../../lib/date';
 import { categoryKey, useI18n, type TranslationKey } from '../../../lib/i18n';
 import { formatTime } from '../../../lib/format';
@@ -43,8 +44,14 @@ export default function PatientForm() {
     const date = params.get('date');
     const time = params.get('time');
     const draft = $slotDraft.get();
-    const fromUrl = date && time && TIME_SLOTS.includes(time) && isBookable(date) ? { date, time } : null;
-    setSlot(fromUrl ?? (draft && isBookable(draft.date) && TIME_SLOTS.includes(draft.time) ? draft : null));
+    const settings = $settings.get();
+    const slotTimes = timeSlotsOf(settings);
+    const fromUrl =
+      date && time && slotTimes.includes(time) && isBookable(date, settings.closedDays) ? { date, time } : null;
+    setSlot(
+      fromUrl ??
+        (draft && isBookable(draft.date, settings.closedDays) && slotTimes.includes(draft.time) ? draft : null),
+    );
     setReady(true);
   }, []);
 
@@ -248,11 +255,7 @@ export default function PatientForm() {
             </div>
             <div className="flex items-baseline justify-between gap-3">
               <dt className="text-muted">{t('booking.time')}</dt>
-              <dd className="font-mono tabular-nums text-ink">{formatTime(slot.time, lang)}</dd>
-            </div>
-            <div className="flex items-baseline justify-between gap-3">
-              <dt className="text-muted">{t('booking.room')}</dt>
-              <dd className="font-mono tabular-nums text-ink">{DOCTOR.room}</dd>
+              <dd className="font-mono tabular-nums text-ink">{formatTime(slot.time, lang)} WIB</dd>
             </div>
             <div className="flex items-baseline justify-between gap-3">
               <dt className="text-muted">{t('booking.visitType')}</dt>

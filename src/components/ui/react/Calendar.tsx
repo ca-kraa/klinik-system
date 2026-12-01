@@ -23,12 +23,13 @@ interface CalendarProps {
   selected: string | null;
   onSelect: (iso: string) => void;
   markers: Record<string, CalendarMarker>;
+  closedDays?: number[];
 }
 
 const navButton =
   'tap flex h-7 w-7 items-center justify-center rounded-sm border border-border text-muted hover:bg-surface-alt hover:text-ink focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-1 focus-visible:ring-offset-surface';
 
-export default function Calendar({ month, onMonthChange, selected, onSelect, markers }: CalendarProps) {
+export default function Calendar({ month, onMonthChange, selected, onSelect, markers, closedDays = [0] }: CalendarProps) {
   const { lang, t } = useI18n();
   const today = todayIso();
   const cells = monthCells(month);
@@ -46,7 +47,7 @@ export default function Calendar({ month, onMonthChange, selected, onSelect, mar
             type="button"
             onClick={() => {
               onMonthChange(monthOfIso(today));
-              if (isBookable(today)) onSelect(today);
+              if (isBookable(today, closedDays)) onSelect(today);
             }}
             className="tap rounded-sm border border-border px-1.5 py-0.5 text-[10px] font-medium text-muted hover:bg-surface-alt hover:text-ink"
           >
@@ -69,8 +70,8 @@ export default function Calendar({ month, onMonthChange, selected, onSelect, mar
       <div key={`${month.getFullYear()}-${month.getMonth()}`} className="anim-fade mt-1 grid grid-cols-7 gap-1">
         {cells.map((cell, index) => {
           if (!cell.iso || cell.day === null) return <span key={`empty-${index}`} aria-hidden="true" />;
-          const closed = isClosed(cell.iso);
-          const disabled = !isBookable(cell.iso);
+          const closed = isClosed(cell.iso, closedDays);
+          const disabled = !isBookable(cell.iso, closedDays);
           const marker = markers[cell.iso];
           const isSelected = selected === cell.iso;
           const isToday = cell.iso === today;

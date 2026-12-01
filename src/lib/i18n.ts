@@ -24,7 +24,7 @@ const id = {
   'common.loading': 'Memuat…',
   'common.live': 'Aktif',
 
-  'header.open': 'Klinik Buka · 09:00 – 21:00',
+  'header.open': 'Klinik buka · {open} – {close} WIB',
   'header.checkBooking': 'Cek Status Booking',
   'header.staff': 'Portal Staf',
 
@@ -62,6 +62,7 @@ const id = {
   'gallery.altReception': 'Ruang tunggu klinik dengan sofa linen dan cahaya alami.',
   'gallery.altRoom': 'Ruang tindakan dengan tempat tidur periksa dan meja instrumen.',
   'gallery.altCare': 'Produk perawatan kulit di atas alas batu.',
+  'gallery.altDetail': 'Nampan instrumen steril dengan kasa dan botol kaca.',
   'doctor.room': 'Ruang',
   'doctor.hours': 'Jam praktik',
   'doctor.schedule': 'Jadwal praktik',
@@ -80,11 +81,15 @@ const id = {
   'cal.closed': '{date} — klinik tutup',
   'cal.legend': 'Tanggal dengan reservasi',
   'cal.pastNote': 'Tanggal lampau tidak dapat dipilih.',
-  'cal.closedNote': 'Minggu & hari besar tutup.',
+  'cal.closedNote': 'Tanggal tutup mengikuti pengaturan klinik.',
 
   'slots.availableCount': '{count} slot tersedia',
   'slots.session': '30 menit / sesi',
   'slots.seeAll': 'Lihat kalender lengkap',
+  'time.wib': 'WIB',
+  'time.wibNote': 'Semua jam dalam WIB (GMT+7).',
+  'time.localNote': 'Waktu perangkat Anda {offset}; jadwal tetap mengikuti WIB.',
+
   'slots.past': 'Lewat',
   'slots.perSlot': 'pasien/slot',
   'slots.seatsLeft': 'sisa {count}',
@@ -172,9 +177,10 @@ const id = {
   'footer.whatsapp': 'Layanan WhatsApp',
   'footer.whatsappNote': 'Respon rata-rata 6 menit pada jam praktik.',
   'footer.hours': 'Jam Operasional',
-  'footer.hoursValue': 'Senin – Sabtu · 09:00 – 21:00',
-  'footer.closedNote': 'Minggu & hari besar tutup.',
+  'footer.hoursValue': '{days} · {open} – {close} WIB',
+  'footer.closedNote': 'Hari tutup mengikuti pengaturan klinik.',
   'footer.rights': '© 2026 {clinic}. Seluruh data pasien bersifat rahasia.',
+  'footer.staffAccess': 'Portal staf',
 
   'login.eyebrow': 'Workspace staf',
   'login.title': 'Masuk ke workspace',
@@ -214,7 +220,7 @@ const en: Dictionary = {
   'common.loading': 'Loading…',
   'common.live': 'Live',
 
-  'header.open': 'Clinic open · 09:00 – 21:00',
+  'header.open': 'Clinic open · {open} – {close} WIB',
   'header.checkBooking': 'Check Booking Status',
   'header.staff': 'Staff portal',
 
@@ -251,6 +257,7 @@ const en: Dictionary = {
   'gallery.altReception': 'Clinic waiting area with linen seating and natural light.',
   'gallery.altRoom': 'Treatment room with an examination bed and instrument tray.',
   'gallery.altCare': 'Skincare products on a stone surface.',
+  'gallery.altDetail': 'A sterile instrument tray with gauze and a glass bottle.',
   'doctor.room': 'Room',
   'doctor.hours': 'Practice hours',
   'doctor.schedule': 'Practice schedule',
@@ -269,11 +276,15 @@ const en: Dictionary = {
   'cal.closed': '{date} — clinic closed',
   'cal.legend': 'Date with reservations',
   'cal.pastNote': 'Past dates cannot be selected.',
-  'cal.closedNote': 'Closed on Sundays & public holidays.',
+  'cal.closedNote': 'Closed dates follow the clinic settings.',
 
   'slots.availableCount': '{count} slots available',
   'slots.session': '30 minutes / session',
   'slots.seeAll': 'See full calendar',
+  'time.wib': 'WIB',
+  'time.wibNote': 'All times are in WIB (GMT+7).',
+  'time.localNote': 'Your device is set to {offset}; the schedule stays in WIB.',
+
   'slots.past': 'Passed',
   'slots.perSlot': 'patients/slot',
   'slots.seatsLeft': '{count} left',
@@ -359,9 +370,10 @@ const en: Dictionary = {
   'footer.whatsapp': 'WhatsApp concierge',
   'footer.whatsappNote': 'Average reply in 6 minutes during practice hours.',
   'footer.hours': 'Operating hours',
-  'footer.hoursValue': 'Monday – Saturday · 09:00 – 21:00',
-  'footer.closedNote': 'Closed on Sundays & public holidays.',
+  'footer.hoursValue': '{days} · {open} – {close} WIB',
+  'footer.closedNote': 'Closed days follow the clinic settings.',
   'footer.rights': '© 2026 {clinic}. All patient data is confidential.',
+  'footer.staffAccess': 'Staff portal',
 
   'login.eyebrow': 'Staff workspace',
   'login.title': 'Sign in to workspace',

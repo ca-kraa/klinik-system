@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { useStore } from '@nanostores/react';
 import { ArrowRight, CalendarDays } from 'lucide-react';
 import { $bookings, $slots, SLOT_CAPACITY, availableSlotsOn, seatsLeft } from '../../../stores/clinic';
-import { TIME_SLOTS } from '../../../stores/seed';
+import { $settings, timeSlotsOf } from '../../../stores/settings';
 import { formatDateLong, formatDayMonth, isSlotPast, upcomingOpenDates, weekdayShort } from '../../../lib/date';
 import { useI18n } from '../../../lib/i18n';
 import { formatTime } from '../../../lib/format';
@@ -11,11 +11,13 @@ export default function SlotGrid() {
   const { lang, t } = useI18n();
   const slots = useStore($slots);
   const bookings = useStore($bookings);
-  const dates = useMemo(() => upcomingOpenDates(3), []);
+  const settings = useStore($settings);
+  const dates = useMemo(() => upcomingOpenDates(3, settings.closedDays), [settings.closedDays]);
+  const slotTimes = timeSlotsOf(settings);
   const [active, setActive] = useState(
-    () => dates.find((date) => availableSlotsOn(slots, bookings, date).length > 0) ?? dates[0],
+    () => dates.find((date) => availableSlotsOn(slots, bookings, date, settings).length > 0) ?? dates[0],
   );
-  const available = availableSlotsOn(slots, bookings, active);
+  const available = availableSlotsOn(slots, bookings, active, settings);
 
   return (
     <section id="slots" className="mx-auto w-full max-w-[1200px] scroll-mt-24 px-5 pb-6 pt-4 sm:px-8">
@@ -62,10 +64,12 @@ export default function SlotGrid() {
           })}
         </div>
 
-        <p className="mt-2 text-[11px] capitalize text-muted">{formatDateLong(active, lang)}</p>
+        <p className="mt-2 text-[11px] capitalize text-muted">
+          {formatDateLong(active, lang)} · {t('time.wibNote')}
+        </p>
 
         <div key={active} className="anim-fade mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
-          {TIME_SLOTS.map((time, index) => {
+          {slotTimes.map((time, index) => {
             const past = isSlotPast(active, time);
             const seats = seatsLeft(slots, bookings, active, time);
             if (past || seats === 0) {

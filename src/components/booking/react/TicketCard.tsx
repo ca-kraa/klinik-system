@@ -114,15 +114,11 @@ export default function TicketCard() {
             </div>
             <div className="flex items-baseline justify-between gap-3">
               <dt className="text-[11px] uppercase tracking-[0.08em] text-muted">{t('booking.time')}</dt>
-              <dd className="font-mono text-[12px] tabular-nums text-ink">{formatTime(booking.time, lang)}</dd>
+              <dd className="font-mono text-[12px] tabular-nums text-ink">{formatTime(booking.time, lang)} WIB</dd>
             </div>
             <div className="flex items-baseline justify-between gap-3">
               <dt className="text-[11px] uppercase tracking-[0.08em] text-muted">{t('booking.doctor')}</dt>
               <dd className="text-right text-[12px] text-ink">{DOCTOR.name}</dd>
-            </div>
-            <div className="flex items-baseline justify-between gap-3">
-              <dt className="text-[11px] uppercase tracking-[0.08em] text-muted">{t('booking.room')}</dt>
-              <dd className="font-mono text-[12px] tabular-nums text-ink">{DOCTOR.room}</dd>
             </div>
             <div className="flex items-baseline justify-between gap-3">
               <dt className="text-[11px] uppercase tracking-[0.08em] text-muted">{t('booking.visit')}</dt>

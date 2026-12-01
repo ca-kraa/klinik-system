@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useStore } from '@nanostores/react';
-import { ArrowRight, CalendarDays, Clock, DoorOpen, ShieldCheck } from 'lucide-react';
+import { ArrowRight, CalendarDays, Clock, ShieldCheck } from 'lucide-react';
 import Calendar, { type CalendarMarker } from '../../ui/react/Calendar';
 import BookingSteps from './BookingSteps';
 import {
@@ -12,8 +12,17 @@ import {
   nextOpenDate,
   seatsLeft,
 } from '../../../stores/clinic';
-import { DATE_BY_DAY, DOCTOR, TIME_SLOTS, dateOfBooking } from '../../../stores/seed';
-import { formatDateLong, isBookable, isSlotPast, monthOfIso, todayIso } from '../../../lib/date';
+import { DATE_BY_DAY, DOCTOR, dateOfBooking } from '../../../stores/seed';
+import { $settings, timeSlotsOf } from '../../../stores/settings';
+import {
+  deviceOffsetLabel,
+  formatDateLong,
+  isBookable,
+  isDeviceWib,
+  isSlotPast,
+  monthOfIso,
+  todayIso,
+} from '../../../lib/date';
 import { useI18n } from '../../../lib/i18n';
 import { formatTime } from '../../../lib/format';
 
@@ -24,11 +33,13 @@ export default function SchedulePicker() {
   const { lang, t } = useI18n();
   const bookings = useStore($bookings);
   const slots = useStore($slots);
+  const settings = useStore($settings);
+  const slotTimes = timeSlotsOf(settings);
 
   const fallbackDate =
-    availableSlotsOn(slots, bookings, todayIso()).length > 0
+    availableSlotsOn(slots, bookings, todayIso(), settings).length > 0
       ? todayIso()
-      : (nextOpenDate(slots, bookings, 14) ?? DATE_BY_DAY.tomorrow.iso);
+      : (nextOpenDate(slots, bookings, 14, settings) ?? DATE_BY_DAY.tomorrow.iso);
   const [month, setMonth] = useState(() => monthOfIso(fallbackDate));
   const [date, setDate] = useState(fallbackDate);
   const [time, setTime] = useState<string | null>(null);
@@ -37,17 +48,17 @@ export default function SchedulePicker() {
     const params = new URLSearchParams(window.location.search);
     const paramDate = params.get('date');
     const paramTime = params.get('time');
-    if (!paramDate || !isBookable(paramDate)) return;
+    if (!paramDate || !isBookable(paramDate, settings.closedDays)) return;
     setDate(paramDate);
     setMonth(monthOfIso(paramDate));
-    if (paramTime && TIME_SLOTS.includes(paramTime)) {
+    if (paramTime && slotTimes.includes(paramTime)) {
       setTime(paramTime);
       $slotDraft.set({ date: paramDate, time: paramTime });
     }
   }, []);
 
-  const available = availableSlotsOn(slots, bookings, date);
-  const filled = TIME_SLOTS.length - available.length;
+  const available = availableSlotsOn(slots, bookings, date, settings);
+  const filled = slotTimes.length - available.length;
 
   const markers = useMemo(() => {
     const result: Record<string, CalendarMarker> = {};
@@ -82,7 +93,14 @@ export default function SchedulePicker() {
 
       <div className="grid gap-4 lg:grid-cols-[300px_minmax(0,1fr)]">
         <div className="anim-fade-up anim-delay-1">
-          <Calendar month={month} onMonthChange={setMonth} selected={date} onSelect={pickDate} markers={markers} />
+          <Calendar
+            month={month}
+            onMonthChange={setMonth}
+            selected={date}
+            onSelect={pickDate}
+            markers={markers}
+            closedDays={settings.closedDays}
+          />
         </div>
 
         <div className="space-y-4">
@@ -96,12 +114,12 @@ export default function SchedulePicker() {
                 <p className="mt-1 text-[14px] font-medium capitalize text-ink">{formatDateLong(date, lang)}</p>
               </div>
               <span className="font-mono text-[11px] tabular-nums text-muted">
-                {available.length} / {TIME_SLOTS.length} · {SLOT_CAPACITY} {t('slots.perSlot')} · {t('slots.session')}
+                {available.length} / {slotTimes.length} · {SLOT_CAPACITY} {t('slots.perSlot')} · {settings.slotMinutes} {t('common.minutes')}
               </span>
             </div>
 
             <div key={date} className="anim-fade mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
-              {TIME_SLOTS.map((slot, index) => {
+              {slotTimes.map((slot, index) => {
                 const past = isSlotPast(date, slot);
                 const seats = seatsLeft(slots, bookings, date, slot);
                 const booked = seats === 0;
@@ -171,11 +189,11 @@ export default function SchedulePicker() {
                 <p className="text-[12px] text-muted">{DOCTOR.title}</p>
               </div>
               <span className="rounded-sm border border-border bg-surface px-2 py-0.5 font-mono text-[10px] uppercase tracking-[0.08em] text-muted">
-                {DOCTOR.room}
+                {t('time.wib')}
               </span>
             </div>
 
-            <dl className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <dl className="mt-4 grid grid-cols-2 gap-3">
               <div>
                 <dt className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">{t('booking.date')}</dt>
                 <dd className="mt-0.5 font-mono text-[12px] tabular-nums text-ink">{formatDateLong(date, lang)}</dd>
@@ -185,20 +203,15 @@ export default function SchedulePicker() {
                   <Clock size={10} strokeWidth={2} aria-hidden="true" /> {t('booking.time')}
                 </dt>
                 <dd className="mt-0.5 font-mono text-[12px] tabular-nums text-ink">
-                  {time ? formatTime(time, lang) : '—'}
+                  {time ? `${formatTime(time, lang)} ${t('time.wib')}` : '—'}
                 </dd>
               </div>
-              <div>
-                <dt className="flex items-center gap-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">
-                  <DoorOpen size={10} strokeWidth={2} aria-hidden="true" /> {t('booking.room')}
-                </dt>
-                <dd className="mt-0.5 font-mono text-[12px] tabular-nums text-ink">{DOCTOR.room}</dd>
-              </div>
-              <div>
-                <dt className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">{t('booking.duration')}</dt>
-                <dd className="mt-0.5 font-mono text-[12px] tabular-nums text-ink">30 {t('common.minutes')}</dd>
-              </div>
             </dl>
+
+            <p className="mt-2 text-[10px] leading-relaxed text-muted">
+              {t('time.wibNote')}
+              {!isDeviceWib() && ` ${t('time.localNote', { offset: deviceOffsetLabel() })}`}
+            </p>
 
             <p className="mt-3 flex items-start gap-2 rounded-sm border border-border bg-surface p-2.5 text-[11px] leading-relaxed text-muted">
               <ShieldCheck size={13} strokeWidth={1.8} className="mt-0.5 shrink-0 text-ok-ink" aria-hidden="true" />

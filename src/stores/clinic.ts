@@ -9,7 +9,6 @@ import {
   DOCTOR,
   ROLE_HOME,
   DATE_BY_DAY,
-  TIME_SLOTS,
   dateOfBooking,
   dayKeyOfIso,
   type Booking,
@@ -26,6 +25,7 @@ import {
 } from './seed';
 import { formatClock } from '../lib/format';
 import { isBookable, isSlotPast, upcomingOpenDates } from '../lib/date';
+import { $settings, timeSlotsOf, type ClinicSettings } from './settings';
 import { generateQueueCode } from '../lib/queue';
 
 const codec = {
@@ -92,14 +92,28 @@ export const seatsTaken = (slots: SlotMap, bookings: Booking[], iso: string, tim
   SLOT_CAPACITY - seatsLeft(slots, bookings, iso, time);
 
 /** Jam yang masih bisa dipesan: klinik buka, jam belum lewat, dan kursi tersisa. */
-export const availableSlotsOn = (slots: SlotMap, bookings: Booking[], iso: string): string[] => {
-  if (!isBookable(iso)) return [];
-  return TIME_SLOTS.filter((time) => !isSlotPast(iso, time) && seatsLeft(slots, bookings, iso, time) > 0);
+export const availableSlotsOn = (
+  slots: SlotMap,
+  bookings: Booking[],
+  iso: string,
+  settings: ClinicSettings = $settings.get(),
+): string[] => {
+  if (!isBookable(iso, settings.closedDays)) return [];
+  return timeSlotsOf(settings).filter(
+    (time) => !isSlotPast(iso, time) && seatsLeft(slots, bookings, iso, time) > 0,
+  );
 };
 
 /** Tanggal buka terdekat yang masih punya jam kosong. */
-export const nextOpenDate = (slots: SlotMap, bookings: Booking[], days = 14): string | null =>
-  upcomingOpenDates(days).find((iso) => availableSlotsOn(slots, bookings, iso).length > 0) ?? null;
+export const nextOpenDate = (
+  slots: SlotMap,
+  bookings: Booking[],
+  days = 14,
+  settings: ClinicSettings = $settings.get(),
+): string | null =>
+  upcomingOpenDates(days, settings.closedDays).find(
+    (iso) => availableSlotsOn(slots, bookings, iso, settings).length > 0,
+  ) ?? null;
 
 export const setSlotState = (date: string, time: string, state: SlotState): void => {
   const slots = $slots.get();
