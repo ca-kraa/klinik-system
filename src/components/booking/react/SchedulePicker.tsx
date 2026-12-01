@@ -3,9 +3,17 @@ import { useStore } from '@nanostores/react';
 import { ArrowRight, CalendarDays, Clock, DoorOpen, ShieldCheck } from 'lucide-react';
 import Calendar, { type CalendarMarker } from '../../ui/react/Calendar';
 import BookingSteps from './BookingSteps';
-import { $bookings, $slotDraft, $slots, availableSlotsOn } from '../../../stores/clinic';
+import {
+  $bookings,
+  $slotDraft,
+  $slots,
+  SLOT_CAPACITY,
+  availableSlotsOn,
+  nextOpenDate,
+  seatsLeft,
+} from '../../../stores/clinic';
 import { DATE_BY_DAY, DOCTOR, TIME_SLOTS, dateOfBooking } from '../../../stores/seed';
-import { formatDateLong, isBookable, monthOfIso, todayIso } from '../../../lib/date';
+import { formatDateLong, isBookable, isSlotPast, monthOfIso, todayIso } from '../../../lib/date';
 import { useI18n } from '../../../lib/i18n';
 import { formatTime } from '../../../lib/format';
 
@@ -17,7 +25,10 @@ export default function SchedulePicker() {
   const bookings = useStore($bookings);
   const slots = useStore($slots);
 
-  const fallbackDate = isBookable(todayIso()) ? todayIso() : DATE_BY_DAY.tomorrow.iso;
+  const fallbackDate =
+    availableSlotsOn(slots, bookings, todayIso()).length > 0
+      ? todayIso()
+      : (nextOpenDate(slots, bookings, 14) ?? DATE_BY_DAY.tomorrow.iso);
   const [month, setMonth] = useState(() => monthOfIso(fallbackDate));
   const [date, setDate] = useState(fallbackDate);
   const [time, setTime] = useState<string | null>(null);
@@ -35,7 +46,7 @@ export default function SchedulePicker() {
     }
   }, []);
 
-  const available = availableSlotsOn(slots, date);
+  const available = availableSlotsOn(slots, bookings, date);
   const filled = TIME_SLOTS.length - available.length;
 
   const markers = useMemo(() => {
@@ -85,19 +96,22 @@ export default function SchedulePicker() {
                 <p className="mt-1 text-[14px] font-medium capitalize text-ink">{formatDateLong(date, lang)}</p>
               </div>
               <span className="font-mono text-[11px] tabular-nums text-muted">
-                {available.length} / {TIME_SLOTS.length} · {t('slots.session')}
+                {available.length} / {TIME_SLOTS.length} · {SLOT_CAPACITY} {t('slots.perSlot')} · {t('slots.session')}
               </span>
             </div>
 
             <div key={date} className="anim-fade mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
               {TIME_SLOTS.map((slot, index) => {
-                const booked = !available.includes(slot);
+                const past = isSlotPast(date, slot);
+                const seats = seatsLeft(slots, bookings, date, slot);
+                const booked = seats === 0;
+                const disabled = past || booked;
                 const selected = time === slot;
                 return (
                   <button
                     key={slot}
                     type="button"
-                    disabled={booked}
+                    disabled={disabled}
                     aria-pressed={selected}
                     style={{ animationDelay: `${index * 20}ms` }}
                     onClick={() => {
@@ -105,20 +119,28 @@ export default function SchedulePicker() {
                       $slotDraft.set({ date, time: slot });
                     }}
                     className={`anim-fade-up tap flex items-center justify-between gap-2 rounded-sm border px-3 py-2.5 text-left focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface ${
-                      booked
-                        ? 'cursor-not-allowed border-border bg-surface-alt text-muted line-through'
+                      disabled
+                        ? 'cursor-not-allowed border-border bg-surface-alt text-muted'
                         : selected
                           ? 'border-brand bg-brand text-white'
                           : 'border-border bg-surface text-ink hover:bg-sand'
                     }`}
                   >
-                    <span className="font-mono text-[13px] tabular-nums">{formatTime(slot, lang)}</span>
+                    <span className={`font-mono text-[13px] tabular-nums ${booked ? 'line-through' : ''}`}>
+                      {formatTime(slot, lang)}
+                    </span>
                     <span
                       className={`text-[10px] font-semibold uppercase tracking-[0.1em] ${
                         selected ? 'text-white/80' : 'text-muted'
                       }`}
                     >
-                      {booked ? t('common.booked') : selected ? t('common.selected') : t('common.available')}
+                      {past
+                        ? t('slots.past')
+                        : booked
+                          ? t('common.booked')
+                          : selected
+                            ? t('common.selected')
+                            : t('slots.seatsLeft', { count: seats })}
                     </span>
                   </button>
                 );

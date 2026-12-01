@@ -25,6 +25,7 @@ import {
   type VisitCategory,
 } from './seed';
 import { formatClock } from '../lib/format';
+import { isBookable, isSlotPast, upcomingOpenDates } from '../lib/date';
 import { generateQueueCode } from '../lib/queue';
 
 const codec = {
@@ -74,8 +75,31 @@ export const slotsOn = (slots: SlotMap, date: string): Record<string, SlotState>
 export const slotsForDay = (slots: SlotMap, day: DayKey): Record<string, SlotState> =>
   slots[DATE_BY_DAY[day].iso] ?? {};
 
-export const availableSlotsOn = (slots: SlotMap, date: string): string[] =>
-  TIME_SLOTS.filter((time) => slotsOn(slots, date)[time] !== 'booked');
+/** Kapasitas pasien untuk satu jam praktik. */
+export const SLOT_CAPACITY = 4;
+
+const bookingsAt = (bookings: Booking[], iso: string, time: string): Booking[] =>
+  bookings.filter((booking) => dateOfBooking(booking) === iso && booking.time === time);
+
+/** Sisa kursi pada satu jam. Slot yang ditandai penuh dihitung 0. */
+export const seatsLeft = (slots: SlotMap, bookings: Booking[], iso: string, time: string): number =>
+  slotsOn(slots, iso)[time] === 'booked'
+    ? 0
+    : Math.max(0, SLOT_CAPACITY - bookingsAt(bookings, iso, time).length);
+
+/** Kursi terisi pada satu jam, untuk label `2/4`. */
+export const seatsTaken = (slots: SlotMap, bookings: Booking[], iso: string, time: string): number =>
+  SLOT_CAPACITY - seatsLeft(slots, bookings, iso, time);
+
+/** Jam yang masih bisa dipesan: klinik buka, jam belum lewat, dan kursi tersisa. */
+export const availableSlotsOn = (slots: SlotMap, bookings: Booking[], iso: string): string[] => {
+  if (!isBookable(iso)) return [];
+  return TIME_SLOTS.filter((time) => !isSlotPast(iso, time) && seatsLeft(slots, bookings, iso, time) > 0);
+};
+
+/** Tanggal buka terdekat yang masih punya jam kosong. */
+export const nextOpenDate = (slots: SlotMap, bookings: Booking[], days = 14): string | null =>
+  upcomingOpenDates(days).find((iso) => availableSlotsOn(slots, bookings, iso).length > 0) ?? null;
 
 export const setSlotState = (date: string, time: string, state: SlotState): void => {
   const slots = $slots.get();
@@ -107,7 +131,10 @@ export const createBooking = (input: NewBookingInput): Booking => {
     allergies: [],
   };
   $bookings.set([...bookings, booking]);
-  setSlotState(date, input.time, 'booked');
+  // Slot baru ditandai penuh setelah kursinya habis (kapasitas SLOT_CAPACITY).
+  if (bookingsAt([...bookings, booking], date, input.time).length >= SLOT_CAPACITY) {
+    setSlotState(date, input.time, 'booked');
+  }
   return booking;
 };
 

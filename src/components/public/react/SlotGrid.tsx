@@ -1,18 +1,21 @@
 import { useMemo, useState } from 'react';
 import { useStore } from '@nanostores/react';
 import { ArrowRight, CalendarDays } from 'lucide-react';
-import { $slots, availableSlotsOn } from '../../../stores/clinic';
+import { $bookings, $slots, SLOT_CAPACITY, availableSlotsOn, seatsLeft } from '../../../stores/clinic';
 import { TIME_SLOTS } from '../../../stores/seed';
-import { formatDateLong, formatDayMonth, upcomingOpenDates, weekdayShort } from '../../../lib/date';
+import { formatDateLong, formatDayMonth, isSlotPast, upcomingOpenDates, weekdayShort } from '../../../lib/date';
 import { useI18n } from '../../../lib/i18n';
 import { formatTime } from '../../../lib/format';
 
 export default function SlotGrid() {
   const { lang, t } = useI18n();
   const slots = useStore($slots);
+  const bookings = useStore($bookings);
   const dates = useMemo(() => upcomingOpenDates(3), []);
-  const [active, setActive] = useState(dates[0]);
-  const available = availableSlotsOn(slots, active);
+  const [active, setActive] = useState(
+    () => dates.find((date) => availableSlotsOn(slots, bookings, date).length > 0) ?? dates[0],
+  );
+  const available = availableSlotsOn(slots, bookings, active);
 
   return (
     <section id="slots" className="mx-auto w-full max-w-[1200px] scroll-mt-24 px-5 pb-6 pt-4 sm:px-8">
@@ -63,15 +66,20 @@ export default function SlotGrid() {
 
         <div key={active} className="anim-fade mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
           {TIME_SLOTS.map((time, index) => {
-            const booked = !available.includes(time);
-            if (booked) {
+            const past = isSlotPast(active, time);
+            const seats = seatsLeft(slots, bookings, active, time);
+            if (past || seats === 0) {
               return (
                 <span
                   key={time}
                   className="flex items-center justify-between gap-2 rounded-sm border border-border bg-surface-alt px-3 py-2.5 text-left text-muted"
                 >
-                  <span className="font-mono text-[13px] tabular-nums line-through">{formatTime(time, lang)}</span>
-                  <span className="text-[10px] font-semibold uppercase tracking-[0.1em]">{t('common.booked')}</span>
+                  <span className={`font-mono text-[13px] tabular-nums ${past ? '' : 'line-through'}`}>
+                    {formatTime(time, lang)}
+                  </span>
+                  <span className="text-[10px] font-semibold uppercase tracking-[0.1em]">
+                    {past ? t('slots.past') : t('common.booked')}
+                  </span>
                 </span>
               );
             }
@@ -83,7 +91,12 @@ export default function SlotGrid() {
                 className="anim-fade-up tap flex items-center justify-between gap-2 rounded-sm border border-border bg-surface px-3 py-2.5 text-left text-ink hover:border-brand hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
               >
                 <span className="font-mono text-[13px] tabular-nums">{formatTime(time, lang)}</span>
-                <ArrowRight size={13} strokeWidth={1.9} className="text-muted" aria-hidden="true" />
+                <span className="flex items-center gap-1.5">
+                  <span className="font-mono text-[10px] tabular-nums text-muted">
+                    {seats}/{SLOT_CAPACITY}
+                  </span>
+                  <ArrowRight size={13} strokeWidth={1.9} className="text-muted" aria-hidden="true" />
+                </span>
               </a>
             );
           })}

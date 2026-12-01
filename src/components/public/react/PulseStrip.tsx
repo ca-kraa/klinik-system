@@ -1,13 +1,14 @@
 import { useStore } from '@nanostores/react';
 import { Clock, DoorOpen, Users } from 'lucide-react';
-import { $slots, availableSlotsOn } from '../../../stores/clinic';
+import { $bookings, $slots, availableSlotsOn } from '../../../stores/clinic';
 import { useI18n } from '../../../lib/i18n';
 import { DATE_BY_DAY } from '../../../stores/seed';
 
 export default function PulseStrip() {
   const { t } = useI18n();
   const slots = useStore($slots);
-  const left = availableSlotsOn(slots, DATE_BY_DAY.today.iso).length;
+  const bookings = useStore($bookings);
+  const left = availableSlotsOn(slots, bookings, DATE_BY_DAY.today.iso).length;
 
   const pulses = [
     { key: 'pulse.wait', label: t('pulse.wait'), icon: Clock },

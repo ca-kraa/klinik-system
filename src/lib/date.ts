@@ -22,6 +22,18 @@ export const isPast = (iso: string): boolean => iso < todayIso();
 
 export const isBookable = (iso: string): boolean => !isClosed(iso) && !isPast(iso);
 
+/** Waktu mulai sebuah slot jam pada tanggal ISO. */
+export const slotStart = (iso: string, time: string): Date => {
+  const date = parseIso(iso);
+  const [hour = 0, minute = 0] = time.split(':').map(Number);
+  date.setHours(hour, minute, 0, 0);
+  return date;
+};
+
+/** Slot yang jamnya sudah lewat tidak bisa dipesan lagi. */
+export const isSlotPast = (iso: string, time: string, now: Date = new Date()): boolean =>
+  slotStart(iso, time).getTime() <= now.getTime();
+
 export const startOfMonth = (date: Date): Date => new Date(date.getFullYear(), date.getMonth(), 1);
 
 export const shiftMonth = (date: Date, delta: number): Date =>

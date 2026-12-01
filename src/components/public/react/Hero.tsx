@@ -1,7 +1,7 @@
 import { useStore } from '@nanostores/react';
 import { ArrowRight, ShieldCheck, Sparkles, Stethoscope } from 'lucide-react';
-import { $slots, availableSlotsOn } from '../../../stores/clinic';
-import { formatDateLong, formatDayMonth, isBookable, todayIso, upcomingOpenDates, weekdayShort } from '../../../lib/date';
+import { $bookings, $slots, availableSlotsOn, nextOpenDate } from '../../../stores/clinic';
+import { formatDateLong, formatDayMonth, todayIso, weekdayShort } from '../../../lib/date';
 import { useI18n, type TranslationKey } from '../../../lib/i18n';
 import { formatTime } from '../../../lib/format';
 
@@ -44,11 +44,13 @@ const HIGHLIGHTS: Highlight[] = [
 export default function Hero() {
   const { lang, t } = useI18n();
   const slots = useStore($slots);
+  const bookings = useStore($bookings);
 
   const today = todayIso();
-  const date = isBookable(today) ? today : (upcomingOpenDates(7)[0] ?? today);
+  const todayTimes = availableSlotsOn(slots, bookings, today);
+  const date = todayTimes.length > 0 ? today : (nextOpenDate(slots, bookings, 14) ?? today);
   const isToday = date === today;
-  const times = availableSlotsOn(slots, date);
+  const times = isToday ? todayTimes : availableSlotsOn(slots, bookings, date);
 
   return (
     <section className="mx-auto w-full max-w-[1200px] px-5 pb-8 pt-12 sm:px-8 sm:pt-20">

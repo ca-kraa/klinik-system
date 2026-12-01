@@ -4,7 +4,7 @@ import { CalendarDays, CalendarX2, Clock, DoorOpen, Search, Ticket, UserRound } 
 import Drawer from '../../ui/react/Drawer';
 import Calendar, { type CalendarMarker } from '../../ui/react/Calendar';
 import { BookingStatusPill } from '../../ui/react/StatusPill';
-import { $bookings, $slots, slotsOn } from '../../../stores/clinic';
+import { $bookings, $slots, seatsLeft } from '../../../stores/clinic';
 import { DATE_BY_DAY, DOCTOR, TIME_SLOTS, dateOfBooking } from '../../../stores/seed';
 import { formatDateLong, formatDateShort, isBookable, monthOfIso, todayIso } from '../../../lib/date';
 import { categoryKey, useI18n } from '../../../lib/i18n';
@@ -37,8 +37,8 @@ export default function BookingStatusModal() {
       result[iso] = { count: (result[iso]?.count ?? 0) + 1, label: '' };
     });
     Object.keys(slots).forEach((iso) => {
-      const booked = Object.values(slotsOn(slots, iso)).filter((state) => state === 'booked').length;
-      result[iso] = { count: Math.max(result[iso]?.count ?? 0, booked), label: '' };
+      const full = TIME_SLOTS.filter((time) => seatsLeft(slots, bookings, iso, time) === 0).length;
+      result[iso] = { count: Math.max(result[iso]?.count ?? 0, full), label: '' };
     });
     return result;
   }, [bookings, slots]);
@@ -47,10 +47,7 @@ export default function BookingStatusModal() {
     .filter((item) => dateOfBooking(item) === selectedIso)
     .slice()
     .sort((a, b) => a.time.localeCompare(b.time));
-  const bookedTimes = Object.entries(slotsOn(slots, selectedIso))
-    .filter(([, state]) => state === 'booked')
-    .map(([time]) => time)
-    .sort();
+  const bookedTimes = TIME_SLOTS.filter((time) => seatsLeft(slots, bookings, selectedIso, time) === 0);
 
   const isClinicDay = isBookable(selectedIso);
 

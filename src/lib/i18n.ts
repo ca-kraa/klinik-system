@@ -85,6 +85,9 @@ const id = {
   'slots.availableCount': '{count} slot tersedia',
   'slots.session': '30 menit / sesi',
   'slots.seeAll': 'Lihat kalender lengkap',
+  'slots.past': 'Lewat',
+  'slots.perSlot': 'pasien/slot',
+  'slots.seatsLeft': 'sisa {count}',
   'slots.pickFirst': 'Pilih tanggal pada kalender untuk melihat jam praktik.',
   'slots.dayEmpty': 'Tidak ada slot untuk tanggal ini.',
 
@@ -271,6 +274,9 @@ const en: Dictionary = {
   'slots.availableCount': '{count} slots available',
   'slots.session': '30 minutes / session',
   'slots.seeAll': 'See full calendar',
+  'slots.past': 'Passed',
+  'slots.perSlot': 'patients/slot',
+  'slots.seatsLeft': '{count} left',
   'slots.pickFirst': 'Pick a date on the calendar to see practice hours.',
   'slots.dayEmpty': 'No slots for this date.',
 

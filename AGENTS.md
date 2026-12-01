@@ -64,7 +64,9 @@ Default bahasa `id` (`persistentAtom('dv_clinic:lang', 'id')`), tombol `LangSwit
 
 - Alur booking sekarang halaman bertahap: `/booking` (pilih tanggal & jam) → `/booking/data` (data pasien) → `/booking/tiket` (tiket + cetak). Tombol Book adalah link yang membawa `?date=` & `?time=`, jadi perpindahan terasa seperti pindah halaman.
 - Kalender (`src/components/ui/react/Calendar.tsx`) mengikuti bulan berjalan, menandai hari ini, menonaktifkan tanggal lampau dan hari Minggu. Tidak ada tanggal hardcode.
-- Slot disimpan per tanggal ISO: `$slots[iso][time]`, dengan helper `slotsOn`, `slotsForDay`, `availableSlotsOn`. `createBooking()` menerima `date` (ISO); bila kosong, memakai `DATE_BY_DAY` untuk walk-in.
+- Slot disimpan per tanggal ISO: `$slots[iso][time]`, dengan helper `slotsOn`, `slotsForDay`, `availableSlotsOn(slots, bookings, iso)`. `createBooking()` menerima `date` (ISO); bila kosong, memakai `DATE_BY_DAY` untuk walk-in.
+- Satu jam praktik menampung `SLOT_CAPACITY = 4` pasien; `seatsLeft()`/`seatsTaken()` menghitung kursi dari `$bookings`, dan slot baru ditandai `booked` setelah kursinya penuh.
+- Jam yang sudah lewat tidak bisa dipesan (`isSlotPast()`); `availableSlotsOn()` mengembalikan array kosong untuk hari tutup/lampau, dan `nextOpenDate()` memberi tanggal buka terdekat yang masih punya kursi.
 
 ## Performa & loading
 
