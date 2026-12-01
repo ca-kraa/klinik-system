@@ -1,0 +1,79 @@
+---
+import '../styles/global.css';
+import { ClientRouter } from 'astro:transitions';
+import Sidebar from '../components/workspace/Sidebar.astro';
+import Topbar from '../components/workspace/Topbar.astro';
+
+interface Props {
+  title: string;
+  active: 'register' | 'dokter' | 'apoteker' | 'kasir';
+  subtitle?: string;
+}
+
+const { title, active, subtitle } = Astro.props;
+---
+
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title} — Klinik Aura Workspace</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap"
+      rel="stylesheet"
+    />
+    <ClientRouter />
+  </head>
+  <body class="min-h-screen bg-bg">
+    <Sidebar active={active} />
+    <div class="flex min-h-screen flex-col pl-[240px] max-[899px]:pl-[64px]">
+      <Topbar title={title} subtitle={subtitle} />
+      <main class="mx-auto w-full max-w-[1280px] flex-1 p-4 sm:p-6 lg:p-8">
+        <slot />
+      </main>
+    </div>
+
+    <script>
+      import { resetDemoData } from '../stores/clinic';
+
+      const globalWindow = window as unknown as {
+        __clinicClock?: number;
+        __clinicResetBound?: boolean;
+      };
+
+      const tickClock = () => {
+        const node = document.querySelector<HTMLElement>('[data-live-clock]');
+        if (!node) return;
+        const now = new Date();
+        node.textContent = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}:${String(now.getSeconds()).padStart(2, '0')}`;
+      };
+
+      document.addEventListener('astro:page-load', tickClock);
+      tickClock();
+
+      if (globalWindow.__clinicClock === undefined) {
+        globalWindow.__clinicClock = window.setInterval(tickClock, 1000);
+      }
+
+      if (!globalWindow.__clinicResetBound) {
+        globalWindow.__clinicResetBound = true;
+        document.addEventListener('click', (event) => {
+          const button = (event.target as HTMLElement | null)?.closest<HTMLElement>('[data-reset-demo]');
+          if (!button) return;
+          resetDemoData();
+          const label = button.querySelector<HTMLElement>('[data-reset-label]');
+          if (label) {
+            const original = label.textContent ?? 'Reset demo data';
+            label.textContent = 'Demo data direset';
+            window.setTimeout(() => {
+              label.textContent = original;
+            }, 1800);
+          }
+        });
+      }
+    </script>
+  </body>
+</html>

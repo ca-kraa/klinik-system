@@ -1,0 +1,459 @@
+export type VisitCategory = 'Kulit' | 'Kelamin' | 'Estetika';
+export type BookingStatus = 'Booked' | 'Checked-In' | 'In Room' | 'Completed';
+export type DayKey = 'today' | 'tomorrow' | 'week';
+export type RxStatus = 'Pending' | 'Compounding' | 'Ready for Pickup';
+export type DrugRoute = 'oral' | 'topical' | 'compounded' | 'skincare';
+export type SlotState = 'available' | 'booked';
+
+export const DOCTOR = {
+  id: 'd1',
+  name: 'dr. Nadine Kusuma, Sp.DVE',
+  title: 'Spesialis Dermatologi, Venereologi & Estetika',
+  initials: 'NK',
+  room: 'Suite 01',
+  bio: 'Praktik dermatologi medis, venereologi dengan protokol privasi, dan estetika berbasis bukti.',
+  hours: '09:00 – 21:00',
+  services: ['Konsultasi Kulit', 'Konsultasi Kelamin / Privasi', 'Tindakan Estetika'],
+};
+
+export const TIME_SLOTS = [
+  '09:30',
+  '10:00',
+  '10:30',
+  '11:00',
+  '13:00',
+  '13:30',
+  '14:00',
+  '15:30',
+  '16:00',
+  '16:30',
+  '18:00',
+  '19:00',
+];
+
+export interface DayOption {
+  key: DayKey;
+  label: string;
+  date: string;
+}
+
+export const DAY_OPTIONS: DayOption[] = [
+  { key: 'today', label: 'Today', date: 'Sen, 1 Des 2026' },
+  { key: 'tomorrow', label: 'Tomorrow', date: 'Sel, 2 Des 2026' },
+  { key: 'week', label: 'This Week', date: 'Kam, 4 Des 2026' },
+];
+
+export interface PastVisit {
+  date: string;
+  diagnosis: string;
+  note: string;
+}
+
+export interface Booking {
+  code: string;
+  name: string;
+  phone: string;
+  category: VisitCategory;
+  time: string;
+  status: BookingStatus;
+  day: DayKey;
+  online: boolean;
+  dob?: string;
+  nik?: string;
+  gender?: 'Perempuan' | 'Laki-laki';
+  age?: number;
+  fitzpatrick?: string;
+  allergies?: string[];
+  concern?: string;
+  history?: PastVisit[];
+}
+
+export const SEED_BOOKINGS: Booking[] = [
+  {
+    code: 'DV-001',
+    name: 'Sari Wulandari',
+    phone: '0812xxxxx21',
+    category: 'Kulit',
+    time: '09:30',
+    status: 'Checked-In',
+    day: 'today',
+    online: true,
+    dob: '1994-03-12',
+    nik: '3273014203940002',
+    gender: 'Perempuan',
+    age: 32,
+    fitzpatrick: 'Fitzpatrick III',
+    allergies: ['Hidroquinon', 'Sulfa'],
+    concern: 'Bercak gelap di pipi kanan sejak 3 bulan, terasa gatal saat berkeringat.',
+    history: [
+      { date: '12 Okt 2026', diagnosis: 'L70.0 Acne vulgaris', note: 'Kontrol, terapi topikal dilanjutkan.' },
+      { date: '03 Agu 2026', diagnosis: 'L23.9 Allergic contact dermatitis', note: 'Patch test negatif, hindari kosmetik beraroma.' },
+    ],
+  },
+  {
+    code: 'DV-002',
+    name: 'Budi Santoso',
+    phone: '0813xxxxx44',
+    category: 'Kelamin',
+    time: '10:00',
+    status: 'Booked',
+    day: 'today',
+    online: true,
+    gender: 'Laki-laki',
+    age: 29,
+    fitzpatrick: 'Fitzpatrick IV',
+    allergies: [],
+  },
+  {
+    code: 'ES-003',
+    name: 'Maya Anggraini',
+    phone: '0815xxxxx90',
+    category: 'Estetika',
+    time: '10:30',
+    status: 'In Room',
+    day: 'today',
+    online: true,
+    gender: 'Perempuan',
+    age: 27,
+    fitzpatrick: 'Fitzpatrick III',
+    allergies: ['Hidroquinon'],
+  },
+  {
+    code: 'DV-004',
+    name: 'Rina Kartika',
+    phone: '0817xxxxx12',
+    category: 'Kulit',
+    time: '11:00',
+    status: 'Booked',
+    day: 'today',
+    online: false,
+    gender: 'Perempuan',
+    age: 35,
+    fitzpatrick: 'Fitzpatrick IV',
+    allergies: [],
+  },
+  {
+    code: 'ES-005',
+    name: 'Dinda Pratiwi',
+    phone: '0819xxxxx07',
+    category: 'Estetika',
+    time: '13:00',
+    status: 'Checked-In',
+    day: 'today',
+    online: true,
+    gender: 'Perempuan',
+    age: 24,
+    fitzpatrick: 'Fitzpatrick III',
+    allergies: ['Hidroquinon', 'Sulfa'],
+    concern: 'Kontrol jerawat hormonal, ingin lanjut laser toning.',
+  },
+  {
+    code: 'DV-006',
+    name: 'Agus Setiawan',
+    phone: '0812xxxxx55',
+    category: 'Kelamin',
+    time: '13:30',
+    status: 'Booked',
+    day: 'today',
+    online: true,
+    gender: 'Laki-laki',
+    age: 41,
+    fitzpatrick: 'Fitzpatrick IV',
+    allergies: [],
+  },
+  {
+    code: 'DV-007',
+    name: 'Fitri Handayani',
+    phone: '0813xxxxx88',
+    category: 'Kulit',
+    time: '15:30',
+    status: 'Completed',
+    day: 'today',
+    online: true,
+    gender: 'Perempuan',
+    age: 30,
+    fitzpatrick: 'Fitzpatrick III',
+    allergies: [],
+  },
+  {
+    code: 'ES-008',
+    name: 'Nadia Putri',
+    phone: '0815xxxxx33',
+    category: 'Estetika',
+    time: '16:00',
+    status: 'Booked',
+    day: 'today',
+    online: true,
+    gender: 'Perempuan',
+    age: 26,
+    fitzpatrick: 'Fitzpatrick III',
+    allergies: [],
+  },
+];
+
+export type SlotMap = Record<DayKey, Record<string, SlotState>>;
+
+const buildDay = (bookedTimes: string[]): Record<string, SlotState> =>
+  TIME_SLOTS.reduce<Record<string, SlotState>>((acc, time) => {
+    acc[time] = bookedTimes.includes(time) ? 'booked' : 'available';
+    return acc;
+  }, {});
+
+export const SEED_SLOTS: SlotMap = {
+  today: buildDay(['09:30', '10:00', '10:30', '11:00', '13:00', '13:30', '15:30', '16:00']),
+  tomorrow: buildDay(['10:00', '14:00', '18:00']),
+  week: buildDay(['09:30', '13:30', '19:00']),
+};
+
+export interface Drug {
+  name: string;
+  route: DrugRoute;
+  dosage: string;
+  application: string;
+  price: number;
+}
+
+export const DRUG_CATALOG: Drug[] = [
+  {
+    name: 'Doxycycline 100mg',
+    route: 'oral',
+    dosage: '2 × 1 kapsul',
+    application: 'Sesudah makan, pagi dan malam.',
+    price: 45000,
+  },
+  {
+    name: 'Ketoconazole 2% Cream',
+    route: 'topical',
+    dosage: '2 × sehari',
+    application: 'Oles tipis pada area lesi setelah kulit dibersihkan.',
+    price: 95000,
+  },
+  {
+    name: 'Tretinoin 0.05% Cream',
+    route: 'topical',
+    dosage: '1 × malam',
+    application: 'Oles tipis pada lesi, hindari area mata dan lipatan hidung.',
+    price: 150000,
+  },
+  {
+    name: 'Krim Malam Racikan',
+    route: 'compounded',
+    dosage: '1 × malam',
+    application: 'Racikan malam, oles merata pada wajah sebelum tidur.',
+    price: 180000,
+  },
+  {
+    name: 'Sunscreen SPF 50',
+    route: 'skincare',
+    dosage: '3 × sehari',
+    application: 'Aplikasi ulang setiap 3 jam pemaparan matahari.',
+    price: 220000,
+  },
+  {
+    name: 'Hydroquinone 4%',
+    route: 'topical',
+    dosage: '2 × sehari',
+    application: 'Oles tipis pada hiperpigmentasi, maksimal 8 minggu.',
+    price: 140000,
+  },
+  {
+    name: 'Cetirizine 10mg',
+    route: 'oral',
+    dosage: '1 × malam',
+    application: 'Diminum sebelum tidur bila gatal mengganggu.',
+    price: 35000,
+  },
+  {
+    name: 'Clindamycin 1% Gel',
+    route: 'topical',
+    dosage: '2 × sehari',
+    application: 'Oles pada lesi jerawat pagi dan malam.',
+    price: 120000,
+  },
+];
+
+export const etiketOf = (route: DrugRoute): string =>
+  route === 'oral' ? 'Etiket Putih (Obat Dalam)' : 'Etiket Biru (Obat Luar)';
+
+export interface StockItem {
+  name: string;
+  count: number;
+  unit: string;
+}
+
+export const STOCK_WATCHLIST: StockItem[] = [
+  { name: 'Doxycycline 100mg', count: 12, unit: 'kapsul' },
+  { name: 'Ketoconazole 2% Cream', count: 34, unit: 'tube' },
+  { name: 'Tretinoin 0.05% Cream', count: 8, unit: 'tube' },
+  { name: 'Krim Malam Racikan', count: 46, unit: 'pot' },
+  { name: 'Sunscreen SPF 50', count: 17, unit: 'botol' },
+  { name: 'Cetirizine 10mg', count: 62, unit: 'tablet' },
+];
+
+export const STOCK_THRESHOLD = 20;
+
+export interface RxItem {
+  name: string;
+  route: DrugRoute;
+  dosage: string;
+  application: string;
+  qty: number;
+  notes?: string;
+}
+
+export interface Prescription {
+  id: string;
+  code: string;
+  patient: string;
+  doctor: string;
+  items: RxItem[];
+  status: RxStatus;
+  type: 'Obat Oral' | 'Topikal / Krim Racikan';
+  arrival: string;
+  notes?: string;
+  batchVerified?: boolean;
+  checked?: string[];
+}
+
+const rxItem = (name: string, qty: number): RxItem => {
+  const drug = DRUG_CATALOG.find((d) => d.name === name);
+  if (!drug) {
+    return { name, route: 'topical', dosage: '1 × sehari', application: 'Sesuai instruksi dokter.', qty };
+  }
+  return {
+    name: drug.name,
+    route: drug.route,
+    dosage: drug.dosage,
+    application: drug.application,
+    qty,
+  };
+};
+
+export const SEED_PRESCRIPTIONS: Prescription[] = [
+  {
+    id: 'Rx-01',
+    code: 'DV-003',
+    patient: 'Maya Anggraini',
+    doctor: DOCTOR.name,
+    items: [rxItem('Krim Malam Racikan', 1), rxItem('Sunscreen SPF 50', 1)],
+    status: 'Pending',
+    type: 'Topikal / Krim Racikan',
+    arrival: '10:52',
+  },
+  {
+    id: 'Rx-02',
+    code: 'DV-001',
+    patient: 'Sari Wulandari',
+    doctor: DOCTOR.name,
+    items: [rxItem('Doxycycline 100mg', 30), rxItem('Ketoconazole 2% Cream', 1)],
+    status: 'Compounding',
+    type: 'Obat Oral',
+    arrival: '09:48',
+    batchVerified: true,
+  },
+  {
+    id: 'Rx-03',
+    code: 'ES-005',
+    patient: 'Dinda Pratiwi',
+    doctor: DOCTOR.name,
+    items: [rxItem('Tretinoin 0.05% Cream', 1)],
+    status: 'Ready for Pickup',
+    type: 'Topikal / Krim Racikan',
+    arrival: '13:05',
+  },
+];
+
+export interface InvoiceItem {
+  label: string;
+  qty: number;
+  unit: number;
+}
+
+export type CheckoutStage = 'Waiting Pharmacy' | 'Ready';
+export type InvoiceStatus = 'Open' | 'Paid';
+
+export interface Invoice {
+  id: string;
+  invoiceNo: string;
+  code: string;
+  patient: string;
+  items: InvoiceItem[];
+  stage: CheckoutStage;
+  status: InvoiceStatus;
+  method?: string;
+  tendered?: number;
+  total?: number;
+  discountApplied?: boolean;
+  paidAt?: string;
+}
+
+export const SEED_INVOICES: Invoice[] = [
+  {
+    id: 'in-1',
+    invoiceNo: 'INV-2026-0114',
+    code: 'DV-003',
+    patient: 'Maya Anggraini',
+    items: [
+      { label: 'Konsultasi Spesialis', qty: 1, unit: 250000 },
+      { label: 'Laser Toning', qty: 1, unit: 1200000 },
+      { label: 'Krim Malam Racikan', qty: 1, unit: 180000 },
+      { label: 'Sunscreen SPF 50', qty: 1, unit: 220000 },
+      { label: 'Biaya Admin', qty: 1, unit: 25000 },
+    ],
+    stage: 'Ready',
+    status: 'Open',
+  },
+  {
+    id: 'in-2',
+    invoiceNo: 'INV-2026-0115',
+    code: 'DV-001',
+    patient: 'Sari Wulandari',
+    items: [
+      { label: 'Konsultasi Spesialis', qty: 1, unit: 250000 },
+      { label: 'Chemical Peeling', qty: 1, unit: 650000 },
+      { label: 'Doxycycline 100mg', qty: 1, unit: 45000 },
+      { label: 'Ketoconazole 2% Cream', qty: 1, unit: 95000 },
+      { label: 'Biaya Admin', qty: 1, unit: 25000 },
+    ],
+    stage: 'Waiting Pharmacy',
+    status: 'Open',
+  },
+  {
+    id: 'in-3',
+    invoiceNo: 'INV-2026-0116',
+    code: 'ES-005',
+    patient: 'Dinda Pratiwi',
+    items: [
+      { label: 'Konsultasi Spesialis', qty: 1, unit: 250000 },
+      { label: 'Laser Toning', qty: 1, unit: 1200000 },
+      { label: 'Tretinoin 0.05% Cream', qty: 1, unit: 150000 },
+      { label: 'Sunscreen SPF 50', qty: 1, unit: 220000 },
+      { label: 'Biaya Admin', qty: 1, unit: 25000 },
+    ],
+    stage: 'Ready',
+    status: 'Open',
+  },
+];
+
+export const PAYMENT_METHODS = ['Cash (Tunai)', 'QRIS', 'Debit / Credit Card', 'Bank Transfer'] as const;
+export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
+
+export const DISCOUNT_RATE = 0.1;
+
+export const CLINIC = {
+  name: 'KLINIK AURA',
+  address: 'Jl. Cendana Raya No. 24, Kebayoran Baru, Jakarta Selatan',
+  whatsapp: '+62 811 9000 214',
+  hours: '09:00 – 21:00',
+};
+
+export interface UiState {
+  day: DayKey;
+}
+
+export const SEED_UI: UiState = { day: 'today' };
+
+export const DEFAULT_HISTORY: PastVisit[] = [
+  { date: '18 Sep 2026', diagnosis: 'L30.9 Dermatitis, unspecified', note: 'Terapi topikal 2 minggu, perbaikan.' },
+  { date: '02 Jun 2026', diagnosis: 'L70.0 Acne vulgaris', note: 'Skrining awal, edukasi skin care.' },
+];

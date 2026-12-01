@@ -1,0 +1,394 @@
+import { useState } from 'react';
+import { useStore } from '@nanostores/react';
+import { ChevronDown, Plus, Trash2 } from 'lucide-react';
+import Modal from '../../ui/react/Modal';
+import ToastHost, { pushToast } from '../../ui/react/Toast';
+import {
+  $activePatient,
+  $bookings,
+  $rxDrafts,
+  $soap,
+  completeConsultation,
+  saveSoap,
+  setRxDraft,
+  type Soap,
+} from '../../../stores/clinic';
+import { DEFAULT_HISTORY, DRUG_CATALOG, etiketOf, type Drug, type RxItem } from '../../../stores/seed';
+import { maskNik } from '../../../lib/format';
+import { queueOf } from '../../../lib/queue';
+
+const PLAN_CHIPS = ['Chemical Peeling', 'Laser Nd:YAG', 'Kauterisasi', 'Injeksi Intralesi'];
+
+const soapLabels: { key: keyof Soap; label: string; hint: string; rows: number }[] = [
+  { key: 's', label: 'S — Subjective / Keluhan', hint: 'Keluhan utama, durasi, faktor pemicu.', rows: 3 },
+  { key: 'o', label: 'O — Objective / Status Dermatologis & Lokalis', hint: 'Deskripsi lesi, lokasi, distribusi.', rows: 4 },
+  { key: 'a', label: 'A — Assessment / Diagnosa (ICD-10)', hint: 'Diagnosa kerja & banding.', rows: 3 },
+  { key: 'p', label: 'P — Plan & Tindakan Klinis', hint: 'Terapi, tindakan, edukasi, kontrol.', rows: 4 },
+];
+
+export default function DokterView() {
+  const bookings = useStore($bookings);
+  const activeCode = useStore($activePatient);
+  const soapMap = useStore($soap);
+  const drafts = useStore($rxDrafts);
+
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [pickerOpen, setPickerOpen] = useState(false);
+
+  const waiting = queueOf(bookings, 'today').filter(
+    (booking) => booking.status === 'Checked-In' || booking.status === 'In Room',
+  );
+  const active = waiting.find((booking) => booking.code === activeCode) ?? waiting[0] ?? null;
+  const soap: Soap = active ? soapMap[active.code] ?? { s: active.concern ?? '', o: '', a: '', p: '' } : { s: '', o: '', a: '', p: '' };
+  const items: RxItem[] = active ? drafts[active.code] ?? [] : [];
+
+  const updateSoap = (key: keyof Soap, value: string) => {
+    if (!active) return;
+    saveSoap(active.code, { ...soap, [key]: value } as Soap);
+  };
+
+  const appendTo = (key: keyof Soap, text: string) => {
+    if (!active) return;
+    const current = soap[key];
+    saveSoap(active.code, { ...soap, [key]: current ? `${current}\n${text}` : text } as Soap);
+  };
+
+  const addDrug = (drug: Drug) => {
+    if (!active) return;
+    setRxDraft(active.code, [
+      ...items,
+      {
+        name: drug.name,
+        route: drug.route,
+        dosage: drug.dosage,
+        application: drug.application,
+        qty: 1,
+      },
+    ]);
+  };
+
+  const changeQty = (index: number, delta: number) => {
+    if (!active) return;
+    setRxDraft(
+      active.code,
+      items.map((item, itemIndex) =>
+        itemIndex === index ? { ...item, qty: Math.max(1, item.qty + delta) } : item,
+      ),
+    );
+  };
+
+  const removeItem = (index: number) => {
+    if (!active) return;
+    setRxDraft(
+      active.code,
+      items.filter((_, itemIndex) => itemIndex !== index),
+    );
+  };
+
+  const complete = () => {
+    if (!active) return;
+    if (items.length === 0) {
+      pushToast('Tambahkan minimal satu obat sebelum menyelesaikan konsultasi.');
+      return;
+    }
+    const prescription = completeConsultation(active.code, items);
+    pushToast(
+      prescription
+        ? `Konsultasi ${active.code} selesai · ${prescription.id} dikirim ke apoteker.`
+        : `Konsultasi ${active.code} selesai.`,
+    );
+    setHistoryOpen(false);
+  };
+
+  if (!active) {
+    return (
+      <div className="rounded-md border border-dashed border-border bg-surface px-6 py-16 text-center">
+        <p className="text-sm font-medium text-ink">Tidak ada pasien dalam antrean dokter.</p>
+        <p className="mt-1 text-[13px] text-muted">Pasien akan muncul setelah check-in di halaman Register.</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="grid gap-4 lg:grid-cols-[320px_minmax(0,1fr)]">
+      <aside className="rounded-md border border-border bg-surface shadow-hairline">
+        <div className="border-b border-border px-4 py-3">
+          <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">Antrean dokter</p>
+          <p className="mt-0.5 text-[14px] font-semibold text-ink">My Waiting List</p>
+          <p className="font-mono text-[11px] tabular-nums text-muted">{waiting.length} pasien menunggu</p>
+        </div>
+        <ul>
+          {waiting.map((booking) => {
+            const isActive = booking.code === active.code;
+            return (
+              <li key={booking.code} className="border-b border-border last:border-b-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    $activePatient.set(booking.code);
+                    setHistoryOpen(false);
+                  }}
+                  className={`w-full border-2 px-4 py-3 text-left transition-colors ${
+                    isActive ? 'border-brand bg-surface' : 'border-transparent hover:bg-surface-alt'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[13px] font-medium text-ink">{booking.name}</span>
+                    <span className="font-mono text-[11px] tabular-nums text-muted">{booking.code}</span>
+                  </div>
+                  <div className="mt-1 flex items-center gap-2">
+                    <span className="rounded-sm border border-border bg-bg px-1.5 py-0.5 text-[10px] uppercase tracking-[0.06em] text-muted">
+                      {booking.category}
+                    </span>
+                    <span className="font-mono text-[11px] tabular-nums text-muted">{booking.time}</span>
+                    {booking.category === 'Kelamin' && (
+                      <span className="text-[10px] uppercase tracking-[0.06em] text-muted">Privasi</span>
+                    )}
+                  </div>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      </aside>
+
+      <div className="space-y-4">
+        <div className="rounded-md border border-border bg-surface-alt p-6">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-[18px] font-semibold text-ink">{active.name}</h2>
+                <span className="font-mono text-[12px] tabular-nums text-muted">{active.code}</span>
+              </div>
+              <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-muted">
+                <span>{active.age ?? '—'} th</span>
+                <span aria-hidden="true">·</span>
+                <span>{active.gender ?? '—'}</span>
+                <span aria-hidden="true">·</span>
+                <span className="font-mono tabular-nums">NIK {maskNik(active.nik)}</span>
+                <span aria-hidden="true">·</span>
+                <span>{active.fitzpatrick ?? 'Fitzpatrick III'}</span>
+              </p>
+              <div className="mt-3 flex flex-wrap gap-1.5">
+                {(active.allergies ?? []).map((allergy) => (
+                  <span
+                    key={allergy}
+                    className="rounded-sm bg-danger-bg px-2 py-0.5 text-[11px] font-medium text-danger-ink"
+                  >
+                    Alergi: {allergy}
+                  </span>
+                ))}
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setHistoryOpen((current) => !current)}
+              aria-expanded={historyOpen}
+              className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-sm border border-border bg-surface px-2.5 text-[11px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface-alt"
+            >
+              Riwayat Kunjungan
+              <ChevronDown
+                size={13}
+                strokeWidth={1.8}
+                className={historyOpen ? 'rotate-180 transition-transform' : 'transition-transform'}
+                aria-hidden="true"
+              />
+            </button>
+          </div>
+
+          {historyOpen && (
+            <div className="mt-4 grid gap-2 border-t border-border pt-4 sm:grid-cols-2">
+              {(active.history ?? DEFAULT_HISTORY).map((visit) => (
+                <div key={visit.date} className="rounded-sm border border-border bg-surface p-3">
+                  <p className="font-mono text-[11px] tabular-nums text-muted">{visit.date}</p>
+                  <p className="mt-0.5 text-[12px] font-medium text-ink">{visit.diagnosis}</p>
+                  <p className="mt-0.5 text-[11px] leading-relaxed text-muted">{visit.note}</p>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div className="rounded-md border border-border bg-surface p-6 shadow-hairline">
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">Catatan klinis</p>
+              <h3 className="mt-0.5 text-[15px] font-semibold text-ink">SOAP Editor</h3>
+            </div>
+            <span className="font-mono text-[11px] tabular-nums text-muted">{active.code}</span>
+          </div>
+
+          <div className="mt-4 space-y-3">
+            {soapLabels.map((field) => (
+              <div key={field.key}>
+                <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
+                  <label htmlFor={`soap-${field.key}`} className="text-[12px] font-medium text-ink">
+                    {field.label}
+                  </label>
+                  {field.key === 'a' && (
+                    <button
+                      type="button"
+                      onClick={() => appendTo('a', 'L70.0 Acne vulgaris')}
+                      className="rounded-sm border border-border bg-bg px-2 py-0.5 font-mono text-[10px] tabular-nums text-muted hover:bg-sand hover:text-ink"
+                    >
+                      L70.0 Acne vulgaris
+                    </button>
+                  )}
+                </div>
+                <textarea
+                  id={`soap-${field.key}`}
+                  rows={field.rows}
+                  value={soap[field.key]}
+                  onChange={(event) => updateSoap(field.key, event.target.value)}
+                  placeholder={field.hint}
+                  className="w-full rounded-sm border border-border bg-surface p-3 text-[13px] leading-relaxed text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
+                />
+                {field.key === 'p' && (
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    {PLAN_CHIPS.map((chip) => (
+                      <button
+                        key={chip}
+                        type="button"
+                        onClick={() => appendTo('p', `Tindakan: ${chip}`)}
+                        className="rounded-sm border border-border bg-bg px-2 py-1 text-[11px] text-muted hover:bg-sand hover:text-ink focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
+                      >
+                        + {chip}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div className="rounded-md border border-border bg-surface p-6 shadow-hairline">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">Farmasi</p>
+              <h3 className="mt-0.5 text-[15px] font-semibold text-ink">E-Prescription</h3>
+            </div>
+            <button
+              type="button"
+              onClick={() => setPickerOpen(true)}
+              className="inline-flex h-8 items-center gap-1.5 rounded-sm border border-border bg-surface px-3 text-[12px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
+            >
+              <Plus size={13} strokeWidth={1.9} aria-hidden="true" />
+              Tambah Obat
+            </button>
+          </div>
+
+          {items.length === 0 ? (
+            <p className="mt-4 rounded-sm border border-dashed border-border px-4 py-6 text-center text-[12px] text-muted">
+              Belum ada obat diresepkan. Gunakan “Tambah Obat” untuk memilih dari katalog.
+            </p>
+          ) : (
+            <ul className="mt-4 border-t border-border">
+              {items.map((item, index) => (
+                <li key={`${item.name}-${index}`} className="border-b border-border py-3">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-[13px] font-medium text-ink">{item.name}</span>
+                        <span
+                          className={`rounded-sm px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-[0.06em] ${
+                            item.route === 'oral' ? 'bg-surface-alt text-muted' : 'bg-sand text-sand-ink'
+                          }`}
+                        >
+                          {etiketOf(item.route)}
+                        </span>
+                      </div>
+                      <p className="mt-0.5 text-[11px] text-muted">
+                        <span className="font-mono tabular-nums">{item.dosage}</span> · {item.application}
+                      </p>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      <div className="flex items-center rounded-sm border border-border">
+                        <button
+                          type="button"
+                          onClick={() => changeQty(index, -1)}
+                          className="h-7 w-7 text-[13px] text-muted hover:bg-surface-alt hover:text-ink"
+                          aria-label={`Kurangi jumlah ${item.name}`}
+                        >
+                          −
+                        </button>
+                        <span className="w-7 text-center font-mono text-[12px] tabular-nums text-ink">{item.qty}</span>
+                        <button
+                          type="button"
+                          onClick={() => changeQty(index, 1)}
+                          className="h-7 w-7 text-[13px] text-muted hover:bg-surface-alt hover:text-ink"
+                          aria-label={`Tambah jumlah ${item.name}`}
+                        >
+                          +
+                        </button>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => removeItem(index)}
+                        aria-label={`Hapus ${item.name}`}
+                        className="flex h-7 w-7 items-center justify-center rounded-sm text-muted hover:bg-danger-bg hover:text-danger-ink"
+                      >
+                        <Trash2 size={13} strokeWidth={1.7} />
+                      </button>
+                    </div>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+
+        <div>
+          <button
+            type="button"
+            onClick={complete}
+            disabled={items.length === 0}
+            className="h-11 w-full rounded-sm border border-brand bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            Complete Consultation &amp; Send to Pharmacy
+          </button>
+          <p className="mt-2 text-[11px] text-muted">
+            {items.length === 0
+              ? 'Tambahkan minimal satu obat untuk menyelesaikan konsultasi.'
+              : `${items.length} item resep akan dikirim ke apoteker dan pasien ditandai selesai.`}
+          </p>
+        </div>
+
+        <ToastHost />
+      </div>
+
+      <Modal
+        open={pickerOpen}
+        onClose={() => setPickerOpen(false)}
+        eyebrow="Katalog obat"
+        title="Tambah Obat"
+        widthClass="max-w-[620px]"
+      >
+        <ul className="divide-y divide-border">
+          {DRUG_CATALOG.map((drug) => (
+            <li key={drug.name} className="flex flex-wrap items-start justify-between gap-3 py-3">
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-[13px] font-medium text-ink">{drug.name}</span>
+                  <span className="rounded-sm bg-surface-alt px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-[0.06em] text-muted">
+                    {etiketOf(drug.route)}
+                  </span>
+                </div>
+                <p className="mt-0.5 text-[11px] text-muted">
+                  <span className="font-mono tabular-nums">{drug.dosage}</span> · {drug.application}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => addDrug(drug)}
+                className="h-7 shrink-0 rounded-sm border border-border bg-surface px-2.5 text-[11px] font-medium text-ink hover:bg-sand"
+              >
+                Tambah
+              </button>
+            </li>
+          ))}
+        </ul>
+      </Modal>
+    </div>
+  );
+}

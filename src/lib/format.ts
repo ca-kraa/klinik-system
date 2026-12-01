@@ -1,0 +1,30 @@
+const idr = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 });
+
+export const formatIDR = (value: number): string => `Rp ${idr.format(Math.round(value))}`;
+
+export const formatTime = (time: string): string => {
+  const [hour, minute] = time.split(':').map(Number);
+  if (Number.isNaN(hour) || Number.isNaN(minute)) return time;
+  const suffix = hour >= 12 ? 'PM' : 'AM';
+  const h12 = hour % 12 === 0 ? 12 : hour % 12;
+  return `${String(h12).padStart(2, '0')}:${String(minute).padStart(2, '0')} ${suffix}`;
+};
+
+export const formatClock = (date: Date): string =>
+  `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
+
+export const maskName = (name: string): string =>
+  name
+    .trim()
+    .split(/\s+/)
+    .map((word) => `${word.charAt(0)}${'*'.repeat(Math.max(4, word.length - 1))}`)
+    .join(' ');
+
+export const maskNik = (nik?: string): string => {
+  if (!nik) return '—';
+  const digits = nik.replace(/\s/g, '');
+  if (digits.length <= 8) return '*'.repeat(digits.length);
+  return `${digits.slice(0, 4)}${'*'.repeat(digits.length - 8)}${digits.slice(-4)}`;
+};
+
+export const formatPhone = (phone: string): string => phone;

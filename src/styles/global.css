@@ -1,0 +1,118 @@
+@import "tailwindcss";
+
+@theme {
+  --color-bg: #F8F7F4;
+  --color-surface: #FFFFFF;
+  --color-surface-alt: #F1EFEA;
+  --color-border: #E2DFD7;
+  --color-ink: #1F1D1A;
+  --color-muted: #6E6A63;
+  --color-brand: #6B4C35;
+  --color-brand-hover: #543B28;
+  --color-sand: #EFE9E1;
+  --color-sand-ink: #4A3423;
+  --color-ok-bg: #EBF2EE;   --color-ok-ink: #3F624D;
+  --color-warn-bg: #F9F0E1; --color-warn-ink: #8A5A19;
+  --color-danger-bg: #F9EAE7; --color-danger-ink: #8C3B2B;
+
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --shadow-hairline: 0 1px 2px rgba(31,29,26,0.04);
+}
+
+@layer base {
+  html {
+    background-color: var(--color-bg);
+    scroll-behavior: smooth;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    margin: 0;
+    background-color: var(--color-bg);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    font-size: 15px;
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  h1, h2, h3 {
+    letter-spacing: -0.02em;
+    font-weight: 600;
+  }
+
+  button, input, select, textarea {
+    font: inherit;
+    color: inherit;
+  }
+
+  ::selection {
+    background-color: var(--color-sand);
+    color: var(--color-sand-ink);
+  }
+
+  :focus-visible {
+    outline: none;
+  }
+}
+
+/* Auth shell: faint architectural grid, 48px cells */
+.arch-grid {
+  background-image:
+    repeating-linear-gradient(to right, rgb(226 223 215 / 0.06) 0 1px, transparent 1px 48px),
+    repeating-linear-gradient(to bottom, rgb(226 223 215 / 0.06) 0 1px, transparent 1px 48px);
+}
+
+/* Numerals */
+.num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Print: queue ticket + kasir receipt */
+@media print {
+  @page {
+    margin: 14mm;
+  }
+
+  html, body {
+    background: #fff !important;
+  }
+
+  body * {
+    visibility: hidden;
+  }
+
+  .print-area,
+  .print-area * {
+    visibility: visible;
+  }
+
+  .print-area {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    max-width: none;
+    padding: 0;
+    border: 0 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    background: #fff !important;
+  }
+
+  .print-area * {
+    color: #111 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+  }
+
+  .print-area .no-print {
+    display: none !important;
+  }
+}

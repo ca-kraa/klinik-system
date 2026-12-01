@@ -1,0 +1,29 @@
+import type { Booking, VisitCategory } from '../stores/seed';
+
+export const prefixOf = (category: VisitCategory): string => (category === 'Estetika' ? 'ES' : 'DV');
+
+export const generateQueueCode = (bookings: Booking[], category: VisitCategory): string => {
+  const prefix = prefixOf(category);
+  const highest = bookings
+    .filter((booking) => booking.code.startsWith(`${prefix}-`))
+    .reduce((max, booking) => {
+      const value = Number.parseInt(booking.code.slice(prefix.length + 1), 10);
+      return Number.isNaN(value) ? max : Math.max(max, value);
+    }, 0);
+  return `${prefix}-${String(highest + 1).padStart(3, '0')}`;
+};
+
+export const queueOf = (bookings: Booking[], day: Booking['day']): Booking[] =>
+  bookings
+    .filter((booking) => booking.day === day)
+    .slice()
+    .sort((a, b) => a.time.localeCompare(b.time));
+
+export const positionOf = (bookings: Booking[], code: string): number => {
+  const queue = queueOf(bookings, 'today').filter((booking) => booking.status !== 'Completed');
+  const index = queue.findIndex((booking) => booking.code === code);
+  return index === -1 ? 0 : index + 1;
+};
+
+export const walkInsLeft = (slots: Record<string, 'available' | 'booked'>): number =>
+  Object.values(slots).filter((state) => state === 'available').length;

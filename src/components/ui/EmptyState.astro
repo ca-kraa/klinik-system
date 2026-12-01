@@ -1,0 +1,21 @@
+---
+interface Props {
+  title: string;
+  description?: string;
+  class?: string;
+}
+
+const { title, description, class: className = '' } = Astro.props;
+---
+
+<div
+  class={`flex flex-col items-center justify-center gap-2 rounded-md border border-dashed border-border bg-surface px-6 py-12 text-center ${className}`}
+>
+  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" class="text-muted" aria-hidden="true">
+    <rect x="3.5" y="4.5" width="17" height="15" rx="1" stroke-linejoin="round"></rect>
+    <path d="M3.5 9.5h17M8 4.5v15" stroke-linecap="round"></path>
+  </svg>
+  <p class="text-sm font-medium text-ink">{title}</p>
+  {description && <p class="max-w-sm text-[13px] text-muted">{description}</p>}
+  <slot />
+</div>

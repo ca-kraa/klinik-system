@@ -1,0 +1,358 @@
+import { useState } from 'react';
+import { useStore } from '@nanostores/react';
+import { CheckCircle2, Eye, EyeOff, Search, UserPlus } from 'lucide-react';
+import Drawer from '../../ui/react/Drawer';
+import Segmented from '../../ui/react/Segmented';
+import ToastHost, { pushToast } from '../../ui/react/Toast';
+import { BookingStatusPill } from '../../ui/react/StatusPill';
+import { $bookings, $slots, cancelBooking, createBooking, updateBookingStatus } from '../../../stores/clinic';
+import { TIME_SLOTS, type VisitCategory } from '../../../stores/seed';
+import { formatTime, maskName } from '../../../lib/format';
+import { generateQueueCode, queueOf, walkInsLeft } from '../../../lib/queue';
+
+const VISIT_OPTIONS = [
+  { value: 'Kulit', label: 'Kulit' },
+  { value: 'Kelamin', label: 'Kelamin' },
+  { value: 'Estetika', label: 'Estetika' },
+];
+
+const inputClass =
+  'h-10 w-full rounded-sm border border-border bg-surface px-3 text-sm text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg';
+
+function Kpi({ label, value, hint }: { label: string; value: number; hint: string }) {
+  return (
+    <div className="rounded-md border border-border bg-surface p-4 shadow-hairline">
+      <p className="font-mono text-[26px] font-semibold leading-none tabular-nums text-ink">{value}</p>
+      <p className="mt-2 text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">{label}</p>
+      <p className="mt-0.5 text-[11px] text-muted">{hint}</p>
+    </div>
+  );
+}
+
+export default function RegisterView() {
+  const bookings = useStore($bookings);
+  const slots = useStore($slots);
+  const today = queueOf(bookings, 'today');
+
+  const [maskOverrides, setMaskOverrides] = useState<Record<string, boolean>>({});
+  const [verify, setVerify] = useState('');
+  const [verifyResult, setVerifyResult] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
+  const [highlight, setHighlight] = useState<string | null>(null);
+  const [confirmCode, setConfirmCode] = useState<string | null>(null);
+
+  const [walkOpen, setWalkOpen] = useState(false);
+  const [walkName, setWalkName] = useState('');
+  const [walkPhone, setWalkPhone] = useState('');
+  const [walkCategory, setWalkCategory] = useState<VisitCategory>('Kulit');
+  const [walkConcern, setWalkConcern] = useState('');
+  const [walkError, setWalkError] = useState('');
+
+  const waiting = today.filter((booking) => booking.status === 'Checked-In').length;
+  const inRoom = today.filter((booking) => booking.status === 'In Room').length;
+  const slotsLeft = walkInsLeft(slots.today ?? {});
+  const autoSlot = TIME_SLOTS.find((time) => slots.today?.[time] !== 'booked');
+
+  const submitVerify = (event: { preventDefault: () => void }) => {
+    event.preventDefault();
+    const clean = verify.trim().toUpperCase();
+    const match = bookings.find((booking) => booking.code.toUpperCase() === clean);
+    if (!match) {
+      setHighlight(null);
+      setVerifyResult({ tone: 'error', text: `Kode "${clean}" tidak ditemukan pada antrean hari ini.` });
+      return;
+    }
+    setHighlight(match.code);
+    setVerifyResult({
+      tone: 'ok',
+      text: `${match.code} · ${match.name} · ${match.status} · ${formatTime(match.time)}`,
+    });
+  };
+
+  const submitWalkIn = () => {
+    if (walkName.trim().length < 3) {
+      setWalkError('Nama pasien minimal 3 karakter.');
+      return;
+    }
+    if (!/^[0-9+\s-]{9,18}$/.test(walkPhone.trim())) {
+      setWalkError('Nomor WhatsApp tidak valid.');
+      return;
+    }
+    if (!autoSlot) {
+      setWalkError('Tidak ada slot tersisa untuk walk-in hari ini.');
+      return;
+    }
+    const booking = createBooking({
+      name: walkName,
+      phone: walkPhone,
+      category: walkCategory,
+      concern: walkConcern,
+      day: 'today',
+      time: autoSlot,
+      online: false,
+    });
+    pushToast(`Walk-in ${booking.code} terdaftar pada ${autoSlot}.`);
+    setWalkOpen(false);
+    setWalkName('');
+    setWalkPhone('');
+    setWalkConcern('');
+    setWalkCategory('Kulit');
+    setWalkError('');
+  };
+
+  return (
+    <div className="space-y-5">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <Kpi label="Total Bookings Today" value={today.length} hint="Termasuk walk-in" />
+        <Kpi label="Checked-In / Waiting" value={waiting} hint="Menunggu di ruang tunggu" />
+        <Kpi label="In Consultation" value={inRoom} hint={`Di ${'Suite 01'}`} />
+        <Kpi label="Walk-In Slots Left" value={slotsLeft} hint="Slot 30 menit tersisa" />
+      </div>
+
+      <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+        <div className="flex flex-col justify-between gap-3 rounded-md border border-border bg-surface p-4 shadow-hairline sm:flex-row sm:items-center">
+          <div>
+            <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">Quick action</p>
+            <p className="mt-0.5 text-[13px] text-ink">Daftarkan pasien tanpa reservasi.</p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setWalkOpen(true)}
+            className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-sm border border-brand bg-brand px-4 text-[13px] font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
+          >
+            <UserPlus size={15} strokeWidth={1.7} aria-hidden="true" />
+            Register Walk-In Patient
+          </button>
+        </div>
+
+        <form onSubmit={submitVerify} className="rounded-md border border-border bg-surface p-4 shadow-hairline">
+          <label className="block">
+            <span className="text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">Verify Online Booking Code</span>
+            <div className="mt-2 flex gap-2">
+              <div className="relative flex-1">
+                <Search
+                  size={15}
+                  strokeWidth={1.6}
+                  className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted"
+                  aria-hidden="true"
+                />
+                <input
+                  value={verify}
+                  onChange={(event) => setVerify(event.target.value.toUpperCase())}
+                  placeholder="DV-001"
+                  className={`${inputClass} pl-9 font-mono tabular-nums`}
+                />
+              </div>
+              <button
+                type="submit"
+                className="h-10 shrink-0 rounded-sm border border-border bg-surface px-4 text-[13px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
+              >
+                Verify
+              </button>
+            </div>
+          </label>
+          {verifyResult && (
+            <p
+              className={`mt-2 flex items-center gap-1.5 text-[11px] ${
+                verifyResult.tone === 'ok' ? 'text-ok-ink' : 'text-danger-ink'
+              }`}
+            >
+              {verifyResult.tone === 'ok' && <CheckCircle2 size={13} strokeWidth={1.8} aria-hidden="true" />}
+              {verifyResult.text}
+            </p>
+          )}
+        </form>
+      </div>
+
+      <div className="overflow-x-auto rounded-md border border-border bg-surface shadow-hairline">
+        <table className="w-full min-w-[820px] border-collapse text-left text-sm">
+          <thead>
+            <tr className="border-b border-border text-[10px] font-semibold uppercase tracking-[0.1em] text-muted">
+              <th className="px-4 py-3 font-semibold">Queue ID</th>
+              <th className="px-4 py-3 font-semibold">Patient</th>
+              <th className="px-4 py-3 font-semibold">Phone</th>
+              <th className="px-4 py-3 font-semibold">Visit Type</th>
+              <th className="px-4 py-3 font-semibold">Time</th>
+              <th className="px-4 py-3 font-semibold">Status</th>
+              <th className="px-4 py-3 text-right font-semibold">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {today.map((booking) => {
+              const masked = maskOverrides[booking.code] ?? booking.category === 'Kelamin';
+              const isHighlighted = highlight === booking.code;
+              return (
+                <tr
+                  key={booking.code}
+                  className={`border-b border-border last:border-b-0 ${isHighlighted ? 'bg-sand' : ''} ${
+                    booking.status === 'Completed' ? 'opacity-70' : ''
+                  }`}
+                >
+                  <td className="px-4 py-3 font-mono text-[12px] tabular-nums text-ink">{booking.code}</td>
+                  <td className="px-4 py-3">
+                    <div className="flex items-center gap-2">
+                      <span className="text-[13px] text-ink">{masked ? maskName(booking.name) : booking.name}</span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setMaskOverrides((current) => ({ ...current, [booking.code]: !masked }))
+                        }
+                        aria-label={masked ? `Tampilkan nama ${booking.code}` : `Sembunyikan nama ${booking.code}`}
+                        className="flex h-6 w-6 shrink-0 items-center justify-center rounded-sm text-muted hover:bg-surface-alt hover:text-ink focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
+                      >
+                        {masked ? <EyeOff size={13} strokeWidth={1.7} /> : <Eye size={13} strokeWidth={1.7} />}
+                      </button>
+                    </div>
+                  </td>
+                  <td className="px-4 py-3 font-mono text-[12px] tabular-nums text-muted">{booking.phone}</td>
+                  <td className="px-4 py-3">
+                    <span className="rounded-sm border border-border bg-bg px-2 py-0.5 text-[11px] text-ink">
+                      {booking.category}
+                    </span>
+                  </td>
+                  <td className="px-4 py-3 font-mono text-[12px] tabular-nums text-ink">{booking.time}</td>
+                  <td className="px-4 py-3">
+                    <BookingStatusPill status={booking.status} />
+                  </td>
+                  <td className="px-4 py-3">
+                    <div className="flex items-center justify-end gap-1.5">
+                      {booking.status === 'Booked' && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            updateBookingStatus(booking.code, 'Checked-In');
+                            pushToast(`${booking.code} check-in.`);
+                          }}
+                          className="h-7 rounded-sm border border-border bg-surface px-2.5 text-[11px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
+                        >
+                          Check In
+                        </button>
+                      )}
+                      {booking.status === 'Checked-In' && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            updateBookingStatus(booking.code, 'In Room');
+                            pushToast(`${booking.code} dipanggil ke Suite 01.`);
+                          }}
+                          className="h-7 rounded-sm border border-border bg-surface px-2.5 text-[11px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
+                        >
+                          Call to Room
+                        </button>
+                      )}
+                      {booking.status === 'Completed' && (
+                        <span className="text-[11px] text-muted">Selesai</span>
+                      )}
+                      {booking.status !== 'Completed' &&
+                        (confirmCode === booking.code ? (
+                          <span className="flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                cancelBooking(booking.code);
+                                setConfirmCode(null);
+                                pushToast(`${booking.code} dibatalkan.`);
+                              }}
+                              className="h-7 rounded-sm bg-danger-bg px-2 text-[11px] font-medium text-danger-ink hover:opacity-80"
+                            >
+                              Ya
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmCode(null)}
+                              className="h-7 rounded-sm px-2 text-[11px] text-muted hover:text-ink"
+                            >
+                              Tidak
+                            </button>
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setConfirmCode(booking.code)}
+                            className="h-7 rounded-sm px-2 text-[11px] text-muted hover:text-danger-ink"
+                          >
+                            Cancel
+                          </button>
+                        ))}
+                    </div>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+
+      <Drawer
+        open={walkOpen}
+        onClose={() => setWalkOpen(false)}
+        eyebrow="Walk-In"
+        title="Register Walk-In Patient"
+        footer={
+          <button
+            type="button"
+            onClick={submitWalkIn}
+            className="h-10 w-full rounded-sm border border-brand bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
+          >
+            Daftarkan Pasien
+          </button>
+        }
+      >
+        <div className="space-y-4">
+          <div className="rounded-md border border-border bg-surface-alt p-3">
+            <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">Auto-assigned</p>
+            <div className="mt-1 flex items-center justify-between gap-3">
+              <span className="font-mono text-[15px] font-semibold tabular-nums text-ink">
+                {generateQueueCode(bookings, walkCategory)}
+              </span>
+              <span className="font-mono text-[12px] tabular-nums text-muted">
+                Slot {autoSlot ?? '—'}
+              </span>
+            </div>
+          </div>
+
+          <label className="block">
+            <span className="mb-1.5 block text-[13px] font-medium text-ink">Nama Lengkap</span>
+            <input value={walkName} onChange={(event) => setWalkName(event.target.value)} className={inputClass} placeholder="Nama sesuai identitas" />
+          </label>
+
+          <label className="block">
+            <span className="mb-1.5 block text-[13px] font-medium text-ink">WhatsApp Number</span>
+            <input
+              value={walkPhone}
+              onChange={(event) => setWalkPhone(event.target.value)}
+              inputMode="tel"
+              className={`${inputClass} font-mono tabular-nums`}
+              placeholder="0812xxxxxxx"
+            />
+          </label>
+
+          <div>
+            <span className="mb-1.5 block text-[13px] font-medium text-ink">Visit Type</span>
+            <Segmented
+              ariaLabel="Visit type"
+              value={walkCategory}
+              onChange={(value) => setWalkCategory(value as VisitCategory)}
+              options={VISIT_OPTIONS}
+              className="w-full"
+            />
+          </div>
+
+          <label className="block">
+            <span className="mb-1.5 block text-[13px] font-medium text-ink">Keluhan (opsional)</span>
+            <textarea
+              rows={3}
+              value={walkConcern}
+              onChange={(event) => setWalkConcern(event.target.value)}
+              className="w-full rounded-sm border border-border bg-surface p-3 text-sm leading-relaxed text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
+              placeholder="Catatan singkat resepsionis"
+            />
+          </label>
+
+          {walkError && <p className="text-[11px] text-danger-ink">{walkError}</p>}
+        </div>
+      </Drawer>
+
+      <ToastHost />
+    </div>
+  );
+}

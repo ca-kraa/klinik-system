@@ -1,0 +1,14 @@
+---
+interface Props {
+  class?: string;
+  minWidth?: string;
+}
+
+const { class: className = '', minWidth = 'min-w-[720px]' } = Astro.props;
+---
+
+<div class="w-full overflow-x-auto rounded-md border border-border bg-surface shadow-hairline">
+  <table class={`w-full border-collapse text-left text-sm ${minWidth} ${className}`}>
+    <slot />
+  </table>
+</div>

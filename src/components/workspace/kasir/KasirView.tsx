@@ -1,0 +1,363 @@
+import { useState } from 'react';
+import { useStore } from '@nanostores/react';
+import { Check, Printer } from 'lucide-react';
+import Modal from '../../ui/react/Modal';
+import Segmented from '../../ui/react/Segmented';
+import ToastHost, { pushToast } from '../../ui/react/Toast';
+import { $invoices, invoiceSubtotal, invoiceTotal, payInvoice } from '../../../stores/clinic';
+import { CLINIC, DISCOUNT_RATE, PAYMENT_METHODS, type Invoice, type PaymentMethod } from '../../../stores/seed';
+import { formatIDR } from '../../../lib/format';
+
+const DISCOUNT_OPTIONS = [
+  { value: 'none', label: 'Tanpa Diskon' },
+  { value: 'promo', label: 'Diskon 10%' },
+];
+
+const receiptTotal = (invoice: Invoice) => invoice.total ?? invoiceSubtotal(invoice);
+
+function ReceiptLine({ label, qty, unit }: { label: string; qty: number; unit: number }) {
+  return (
+    <div className="flex items-start justify-between gap-3 py-1.5">
+      <div className="min-w-0">
+        <p className="text-[12px] text-ink">{label}</p>
+        <p className="font-mono text-[10px] tabular-nums text-muted">
+          {qty} × {formatIDR(unit)}
+        </p>
+      </div>
+      <p className="shrink-0 font-mono text-[12px] tabular-nums text-ink">{formatIDR(qty * unit)}</p>
+    </div>
+  );
+}
+
+export default function KasirView() {
+  const invoices = useStore($invoices);
+  const open = invoices.filter((invoice) => invoice.status === 'Open');
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const invoice = open.find((item) => item.id === selectedId) ?? open[0] ?? null;
+
+  const [discount, setDiscount] = useState<'none' | 'promo'>('none');
+  const [method, setMethod] = useState<PaymentMethod>('Cash (Tunai)');
+  const [tendered, setTendered] = useState('');
+  const [receipt, setReceipt] = useState<Invoice | null>(null);
+
+  const subtotal = invoice ? invoiceSubtotal(invoice) : 0;
+  const total = invoice ? invoiceTotal(invoice, discount === 'promo') : 0;
+  const discountValue = subtotal - total;
+  const tenderedValue = Number(tendered.replace(/\D/g, '')) || 0;
+  const change = tenderedValue - total;
+  const canPay = invoice !== null && (method !== 'Cash (Tunai)' || tenderedValue >= total);
+
+  const confirm = () => {
+    if (!invoice || !canPay) return;
+    const paid = payInvoice(
+      invoice.id,
+      method,
+      method === 'Cash (Tunai)' ? tenderedValue : total,
+      total,
+      discount === 'promo',
+    );
+    if (!paid) return;
+    setReceipt(paid);
+    setSelectedId(null);
+    setTendered('');
+    setDiscount('none');
+    pushToast(`Pembayaran ${invoice.invoiceNo} berhasil.`);
+  };
+
+  const stamp = receipt?.paidAt
+    ? new Date(receipt.paidAt).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' })
+    : '';
+
+  return (
+    <div className="grid gap-4 lg:grid-cols-[300px_minmax(0,1fr)]">
+      <section className="rounded-md border border-border bg-surface shadow-hairline">
+        <div className="border-b border-border px-4 py-3">
+          <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">Pending checkout</p>
+          <p className="mt-0.5 text-[14px] font-semibold text-ink">Siap Dibayar</p>
+          <p className="font-mono text-[11px] tabular-nums text-muted">{open.length} transaksi terbuka</p>
+        </div>
+        {open.length === 0 ? (
+          <p className="px-4 py-10 text-center text-[12px] text-muted">Semua transaksi sudah lunas.</p>
+        ) : (
+          <ul>
+            {open.map((item) => {
+              const isSelected = invoice?.id === item.id;
+              return (
+                <li key={item.id} className="border-b border-border last:border-b-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedId(item.id);
+                      setDiscount('none');
+                      setTendered('');
+                    }}
+                    className={`w-full border-l-2 px-4 py-3 text-left transition-colors ${
+                      isSelected ? 'border-brand bg-surface-alt' : 'border-transparent hover:bg-surface-alt'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[13px] font-medium text-ink">{item.patient}</span>
+                      <span className="font-mono text-[11px] tabular-nums text-muted">{item.code}</span>
+                    </div>
+                    <p className="mt-0.5 font-mono text-[10px] tabular-nums text-muted">{item.invoiceNo}</p>
+                    <div className="mt-1.5 flex items-center justify-between gap-2">
+                      <span
+                        className={`rounded-sm px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-[0.05em] ${
+                          item.stage === 'Ready' ? 'bg-ok-bg text-ok-ink' : 'bg-warn-bg text-warn-ink'
+                        }`}
+                      >
+                        {item.stage === 'Ready' ? 'Farmasi siap' : 'Menunggu farmasi'}
+                      </span>
+                      <span className="font-mono text-[11px] tabular-nums text-ink">
+                        {formatIDR(invoiceSubtotal(item))}
+                      </span>
+                    </div>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </section>
+
+      {invoice ? (
+        <section className="space-y-4">
+          <div className="rounded-md border border-border bg-surface p-6 shadow-hairline">
+            <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border pb-4">
+              <div>
+                <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">Invoice</p>
+                <p className="mt-0.5 font-mono text-[13px] tabular-nums text-ink">{invoice.invoiceNo}</p>
+                <p className="mt-1 text-[13px] text-ink">{invoice.patient}</p>
+                <p className="font-mono text-[11px] tabular-nums text-muted">{invoice.code}</p>
+              </div>
+              <div className="text-right">
+                <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">Total</p>
+                <p className="mt-0.5 font-mono text-[20px] font-semibold tabular-nums text-ink">
+                  {formatIDR(total)}
+                </p>
+              </div>
+            </div>
+
+            <div className="divide-y divide-border">
+              {invoice.items.map((item) => (
+                <ReceiptLine key={item.label} label={item.label} qty={item.qty} unit={item.unit} />
+              ))}
+            </div>
+
+            <div className="mt-3 space-y-1.5 border-t border-border pt-3">
+              <div className="flex items-center justify-between text-[12px]">
+                <span className="text-muted">Subtotal</span>
+                <span className="font-mono tabular-nums text-ink">{formatIDR(subtotal)}</span>
+              </div>
+              <div className="flex items-center justify-between text-[12px]">
+                <span className="text-muted">
+                  Diskon <span className="font-mono tabular-nums">({Math.round(DISCOUNT_RATE * 100)}%)</span>
+                </span>
+                <span className="font-mono tabular-nums text-danger-ink">
+                  {discountValue > 0 ? `− ${formatIDR(discountValue)}` : formatIDR(0)}
+                </span>
+              </div>
+              <div className="flex items-center justify-between border-t border-border pt-2">
+                <span className="text-[12px] font-semibold uppercase tracking-[0.08em] text-muted">Total</span>
+                <span className="font-mono text-[18px] font-semibold tabular-nums text-ink">{formatIDR(total)}</span>
+              </div>
+            </div>
+          </div>
+
+          <div className="rounded-md border border-border bg-surface p-6 shadow-hairline">
+            <div className="flex flex-wrap items-end justify-between gap-3">
+              <div>
+                <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">Diskon</p>
+                <p className="mt-0.5 text-[12px] text-muted">Promo / Paket Estetika / Diskon Member</p>
+              </div>
+              <Segmented
+                ariaLabel="Diskon"
+                value={discount}
+                onChange={(value) => setDiscount(value as 'none' | 'promo')}
+                options={DISCOUNT_OPTIONS}
+              />
+            </div>
+
+            <p className="mt-5 text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">Payment method</p>
+            <div className="mt-2 grid grid-cols-2 gap-2">
+              {PAYMENT_METHODS.map((option) => {
+                const active = method === option;
+                return (
+                  <button
+                    key={option}
+                    type="button"
+                    onClick={() => setMethod(option)}
+                    aria-pressed={active}
+                    className={`flex h-12 items-center justify-between gap-2 rounded-sm border px-3 text-left text-[12px] font-medium transition-colors ${
+                      active ? 'border-brand bg-sand text-sand-ink' : 'border-border bg-surface text-ink hover:bg-surface-alt'
+                    }`}
+                  >
+                    {option}
+                    {active && <Check size={13} strokeWidth={2.2} aria-hidden="true" />}
+                  </button>
+                );
+              })}
+            </div>
+
+            {method === 'Cash (Tunai)' && (
+              <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                <label className="block">
+                  <span className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
+                    Uang Diterima
+                  </span>
+                  <input
+                    value={tendered}
+                    onChange={(event) => setTendered(event.target.value.replace(/\D/g, ''))}
+                    inputMode="numeric"
+                    placeholder="0"
+                    className="h-10 w-full rounded-sm border border-border bg-surface px-3 font-mono text-sm tabular-nums text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
+                  />
+                </label>
+                <div>
+                  <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">Kembalian</p>
+                  <div className="flex h-10 items-center rounded-sm border border-border bg-surface-alt px-3">
+                    <span
+                      className={`font-mono text-[14px] tabular-nums ${
+                        tenderedValue === 0 ? 'text-muted' : change < 0 ? 'text-danger-ink' : 'text-ink'
+                      }`}
+                    >
+                      {formatIDR(Math.max(0, change))}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={confirm}
+              disabled={!canPay}
+              className="mt-4 h-11 w-full rounded-sm border border-brand bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              Confirm Payment &amp; Issue Receipt
+            </button>
+            {!canPay && (
+              <p className="mt-2 text-[11px] text-danger-ink">
+                Uang diterima kurang dari total tagihan ({formatIDR(total)}).
+              </p>
+            )}
+          </div>
+        </section>
+      ) : (
+        <section className="rounded-md border border-dashed border-border bg-surface px-6 py-16 text-center">
+          <p className="text-sm font-medium text-ink">Tidak ada transaksi terbuka.</p>
+          <p className="mt-1 text-[12px] text-muted">
+            Transaksi baru muncul setelah farmasi menandai resep siap diambil.
+          </p>
+        </section>
+      )}
+
+      <Modal
+        open={receipt !== null}
+        onClose={() => setReceipt(null)}
+        eyebrow="Pembayaran diterima"
+        title="Receipt"
+        widthClass="max-w-[460px]"
+        footer={
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={() => window.print()}
+              className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-sm border border-brand bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover"
+            >
+              <Printer size={14} strokeWidth={1.7} aria-hidden="true" />
+              Cetak
+            </button>
+            <button
+              type="button"
+              onClick={() => setReceipt(null)}
+              className="h-10 shrink-0 rounded-sm border border-border bg-surface px-4 text-sm font-medium text-ink hover:bg-sand"
+            >
+              Tutup
+            </button>
+          </div>
+        }
+      >
+        {receipt && (
+          <div className="print-area">
+            <div className="border-b border-border pb-3">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-ink">{CLINIC.name}</p>
+              <p className="mt-1 text-[11px] leading-relaxed text-muted">{CLINIC.address}</p>
+              <p className="font-mono text-[10px] tabular-nums text-muted">WhatsApp {CLINIC.whatsapp}</p>
+            </div>
+
+            <div className="mt-3 flex items-start justify-between gap-3">
+              <div>
+                <p className="font-mono text-[11px] tabular-nums text-ink">{receipt.invoiceNo}</p>
+                <p className="mt-0.5 text-[12px] text-ink">{receipt.patient}</p>
+                <p className="font-mono text-[10px] tabular-nums text-muted">{receipt.code}</p>
+              </div>
+              <div className="text-right">
+                <p className="text-[10px] uppercase tracking-[0.08em] text-muted">Lunas</p>
+                <p className="font-mono text-[11px] tabular-nums text-muted">{stamp}</p>
+              </div>
+            </div>
+
+            <div className="mt-3 divide-y divide-border border-y border-border">
+              {receipt.items.map((item) => (
+                <ReceiptLine key={item.label} label={item.label} qty={item.qty} unit={item.unit} />
+              ))}
+            </div>
+
+            <div className="mt-3 space-y-1">
+              <div className="flex items-center justify-between text-[11px]">
+                <span className="text-muted">Subtotal</span>
+                <span className="font-mono tabular-nums text-ink">{formatIDR(invoiceSubtotal(receipt))}</span>
+              </div>
+              {receipt.discountApplied && (
+                <div className="flex items-center justify-between text-[11px]">
+                  <span className="text-muted">Diskon ({Math.round(DISCOUNT_RATE * 100)}%)</span>
+                  <span className="font-mono tabular-nums text-ink">
+                    − {formatIDR(invoiceSubtotal(receipt) - receiptTotal(receipt))}
+                  </span>
+                </div>
+              )}
+              <div className="flex items-center justify-between text-[11px]">
+                <span className="text-muted">Total</span>
+                <span className="font-mono text-[15px] font-semibold tabular-nums text-ink">
+                  {formatIDR(receiptTotal(receipt))}
+                </span>
+              </div>
+            </div>
+
+            <div className="mt-3 grid grid-cols-2 gap-2 border-t border-border pt-3 text-[10px]">
+              <div>
+                <p className="uppercase tracking-[0.08em] text-muted">Metode</p>
+                <p className="mt-0.5 text-[11px] text-ink">{receipt.method}</p>
+              </div>
+              <div>
+                <p className="uppercase tracking-[0.08em] text-muted">Kasir</p>
+                <p className="mt-0.5 text-[11px] text-ink">Kasir · Shift Pagi</p>
+              </div>
+              {receipt.tendered !== undefined && (
+                <div>
+                  <p className="uppercase tracking-[0.08em] text-muted">Diterima</p>
+                  <p className="mt-0.5 font-mono text-[11px] tabular-nums text-ink">{formatIDR(receipt.tendered)}</p>
+                </div>
+              )}
+              {receipt.tendered !== undefined && (
+                <div>
+                  <p className="uppercase tracking-[0.08em] text-muted">Kembalian</p>
+                  <p className="mt-0.5 font-mono text-[11px] tabular-nums text-ink">
+                    {formatIDR(Math.max(0, receipt.tendered - receiptTotal(receipt)))}
+                  </p>
+                </div>
+              )}
+            </div>
+
+            <p className="mt-3 border-t border-border pt-3 text-[10px] leading-relaxed text-muted">
+              Terima kasih. Simpan struk ini sebagai bukti pembayaran. Data kunjungan bersifat rahasia.
+            </p>
+          </div>
+        )}
+      </Modal>
+
+      <ToastHost />
+    </div>
+  );
+}

@@ -1,0 +1,28 @@
+---
+interface Props {
+  label: string;
+  type?: 'text' | 'email' | 'password' | 'number' | 'tel' | 'date';
+  placeholder?: string;
+  id?: string;
+  name?: string;
+  required?: boolean;
+  autocomplete?: string;
+  hint?: string;
+}
+
+const { label, type = 'text', placeholder, id, name, required = false, autocomplete, hint } = Astro.props;
+---
+
+<label class="block" for={id}>
+  <span class="mb-1.5 block text-[13px] font-medium text-ink">{label}</span>
+  <input
+    id={id}
+    name={name}
+    type={type}
+    placeholder={placeholder}
+    required={required}
+    autocomplete={autocomplete}
+    class="h-10 w-full rounded-sm border border-border bg-surface px-3 text-sm text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
+  />
+  {hint && <span class="mt-1 block text-xs text-muted">{hint}</span>}
+</label>

@@ -1,0 +1,22 @@
+---
+interface Props {
+  label: string;
+  id?: string;
+  name?: string;
+  options: string[];
+  value?: string;
+}
+
+const { label, id, name, options, value } = Astro.props;
+---
+
+<label class="block" for={id}>
+  <span class="mb-1.5 block text-[13px] font-medium text-ink">{label}</span>
+  <select
+    id={id}
+    name={name}
+    class="h-10 w-full rounded-sm border border-border bg-surface px-3 text-sm text-ink focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
+  >
+    {options.map((option) => <option value={option} selected={option === value}>{option}</option>)}
+  </select>
+</label>

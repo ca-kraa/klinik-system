@@ -1,0 +1,29 @@
+---
+interface Props {
+  class?: string;
+  padding?: 'none' | 'sm' | 'md' | 'lg';
+  tone?: 'surface' | 'surface-alt';
+}
+
+const { class: className = '', padding = 'md', tone = 'surface' } = Astro.props;
+
+const paddings: Record<string, string> = {
+  none: '',
+  sm: 'p-4',
+  md: 'p-6',
+  lg: 'p-8',
+};
+
+const cls = [
+  'rounded-md border border-border shadow-hairline',
+  tone === 'surface' ? 'bg-surface' : 'bg-surface-alt',
+  paddings[padding],
+  className,
+]
+  .filter(Boolean)
+  .join(' ');
+---
+
+<div class={cls}>
+  <slot />
+</div>

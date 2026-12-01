@@ -1,0 +1,8 @@
+---
+import WorkspaceLayout from '../../layouts/WorkspaceLayout.astro';
+import DokterView from '../../components/workspace/dokter/DokterView';
+---
+
+<WorkspaceLayout title="Dokter Utama" subtitle="Workspace · Klinis" active="dokter">
+  <DokterView client:load />
+</WorkspaceLayout>
