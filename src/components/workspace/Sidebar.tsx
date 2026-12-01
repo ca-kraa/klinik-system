@@ -4,6 +4,7 @@ import {
   ClipboardList,
   FlaskConical,
   LogOut,
+  Megaphone,
   ReceiptText,
   RotateCcw,
   Settings2,
@@ -14,7 +15,7 @@ import { $sessionId, $staff, logout, resetDemoData } from '../../stores/clinic';
 import { useMounted } from './WorkspaceGate';
 import { CLINIC, ROLE_LABEL, type StaffRole } from '../../stores/seed';
 
-type NavKey = 'register' | 'dokter' | 'apoteker' | 'kasir' | 'staf' | 'pengaturan';
+type NavKey = 'register' | 'panggilan' | 'dokter' | 'apoteker' | 'kasir' | 'staf' | 'pengaturan';
 
 interface NavItem {
   key: NavKey;
@@ -31,6 +32,13 @@ const ITEMS: NavItem[] = [
     href: '/workspace/register',
     roles: ['register', 'dokter', 'superadmin'],
     icon: ClipboardList,
+  },
+  {
+    key: 'panggilan',
+    label: 'Panggilan',
+    href: '/workspace/panggilan',
+    roles: ['register', 'dokter', 'apoteker', 'superadmin'],
+    icon: Megaphone,
   },
   {
     key: 'dokter',

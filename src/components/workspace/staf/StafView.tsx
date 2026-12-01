@@ -12,9 +12,9 @@ import { ROLE_LABEL, type StaffRole } from '../../../stores/seed';
 const ROLES: StaffRole[] = ['register', 'dokter', 'apoteker', 'kasir'];
 
 const ACCESS_MATRIX: { role: StaffRole; menus: string }[] = [
-  { role: 'register', menus: 'Register' },
-  { role: 'dokter', menus: 'Register, Dokter, Apoteker, Kasir' },
-  { role: 'apoteker', menus: 'Apoteker' },
+  { role: 'register', menus: 'Register, Panggilan' },
+  { role: 'dokter', menus: 'Register, Dokter, Apoteker, Kasir, Panggilan' },
+  { role: 'apoteker', menus: 'Apoteker, Panggilan' },
   { role: 'kasir', menus: 'Kasir' },
   { role: 'superadmin', menus: 'Semua menu + Manajemen Staf' },
 ];
