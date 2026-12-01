@@ -74,6 +74,6 @@ EOF
 )"
 ```
 
-Jangan menambahkan trailer atau footer lain (tidak ada `Generated with Codebuff`, tidak ada `Co-Authored-By: Codebuff`). Satu-satunya co-author adalah `nbmuf` dengan email noreply di atas — jangan pakai email asli siapa pun.
+Jangan menambahkan trailer atau footer co-author lain. Satu-satunya co-author adalah `nbmuf` dengan email noreply di atas — jangan pakai email asli siapa pun.
 
 Jangan mengubah konfigurasi git global, jangan push ke remote selain `origin`, dan jangan commit `node_modules`, `dist`, `.astro`, atau file `.env`.
