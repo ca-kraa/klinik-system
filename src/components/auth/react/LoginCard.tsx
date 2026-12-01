@@ -98,7 +98,7 @@ export default function LoginCard() {
             <button
               type="button"
               onClick={() => setVisible((current) => !current)}
-              aria-label={visible ? 'Hide password' : 'Show password'}
+              aria-label={visible ? t('login.hidePassword') : t('login.showPassword')}
               className="absolute right-2 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-sm text-muted hover:bg-surface-alt hover:text-ink focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
             >
               {visible ? <EyeOff size={15} strokeWidth={1.6} /> : <Eye size={15} strokeWidth={1.6} />}

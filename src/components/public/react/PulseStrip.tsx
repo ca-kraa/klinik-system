@@ -16,7 +16,7 @@ export default function PulseStrip() {
   ];
 
   return (
-    <section className="mx-auto w-full max-w-[1100px] px-5 sm:px-8">
+    <section className="mx-auto w-full max-w-[1200px] px-5 sm:px-8">
       <div className="anim-fade-up flex flex-wrap items-center gap-x-6 gap-y-2 rounded-md border border-border bg-surface-alt px-4 py-3 font-mono text-[12px] tabular-nums text-muted">
         {pulses.map((pulse) => {
           const Icon = pulse.icon;

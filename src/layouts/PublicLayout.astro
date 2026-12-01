@@ -3,7 +3,6 @@ import '../styles/global.css';
 import { ClientRouter } from 'astro:transitions';
 import SiteHeader from '../components/public/react/SiteHeader';
 import SiteFooter from '../components/public/react/SiteFooter';
-import PreviewSwitcher from '../components/public/react/PreviewSwitcher';
 
 interface Props {
   title?: string;
@@ -47,6 +46,5 @@ const {
     </main>
 
     <SiteFooter client:load />
-    <PreviewSwitcher client:load />
   </body>
 </html>

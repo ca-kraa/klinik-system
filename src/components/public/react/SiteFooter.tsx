@@ -21,7 +21,7 @@ export default function SiteFooter() {
 
   return (
     <footer className="border-t border-border bg-surface">
-      <div className="mx-auto w-full max-w-[1100px] px-5 pb-24 pt-12 sm:px-8 sm:pb-14">
+      <div className="mx-auto w-full max-w-[1200px] px-5 pb-16 pt-12 sm:px-8 sm:pb-14">
         <div className="grid gap-8 sm:grid-cols-3">
           <div>
             <button
@@ -56,14 +56,8 @@ export default function SiteFooter() {
           </div>
         </div>
 
-        <div className="mt-10 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-5">
+        <div className="mt-10 border-t border-border pt-5">
           <p className="text-[12px] text-muted">{t('footer.rights')}</p>
-          <a
-            href="/staff-portal"
-            className="link-underline text-[11px] text-muted hover:text-ink focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
-          >
-            {t('footer.staffAccess')} →
-          </a>
         </div>
       </div>
     </footer>

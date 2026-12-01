@@ -15,7 +15,7 @@ export default function SlotGrid() {
   const available = availableSlotsOn(slots, active);
 
   return (
-    <section id="slots" className="mx-auto w-full max-w-[1100px] scroll-mt-24 px-5 pb-6 pt-4 sm:px-8">
+    <section id="slots" className="mx-auto w-full max-w-[1200px] scroll-mt-24 px-5 pb-6 pt-4 sm:px-8">
       <div className="border-t border-border pt-6">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <div>

@@ -11,7 +11,7 @@ export default function HowItWorks() {
   const { t } = useI18n();
 
   return (
-    <section className="mx-auto w-full max-w-[1100px] px-5 pb-16 pt-8 sm:px-8">
+    <section className="mx-auto w-full max-w-[1200px] px-5 pb-16 pt-8 sm:px-8">
       <div className="rounded-md border border-border bg-surface-alt p-5 sm:p-6">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
