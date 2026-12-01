@@ -1,9 +1,21 @@
+import { useEffect } from 'react';
 import { useStore } from '@nanostores/react';
 import { Globe } from 'lucide-react';
 import { $lang, $lang as langAtom, LANGS, setLang, type Lang } from '../../../lib/i18n';
 
 export default function LangSwitcher({ className = '' }: { className?: string }) {
   const lang = useStore($lang);
+
+  useEffect(() => {
+    document.documentElement.lang = lang;
+  }, [lang]);
+
+  const choose = (next: Lang) => {
+    if (next === lang) return;
+    setLang(next);
+    // Muat ulang agar seluruh halaman (termasuk teks .astro) ikut bahasa tersimpan.
+    window.location.reload();
+  };
 
   return (
     <div
@@ -18,7 +30,7 @@ export default function LangSwitcher({ className = '' }: { className?: string })
           <button
             key={option.value}
             type="button"
-            onClick={() => setLang(option.value as Lang)}
+            onClick={() => choose(option.value as Lang)}
             aria-pressed={active}
             title={option.value === 'id' ? 'Bahasa Indonesia' : 'English'}
             className={`tap rounded-sm px-1.5 py-0.5 font-mono text-[10px] font-semibold tracking-[0.04em] focus-visible:ring-2 focus-visible:ring-brand ${

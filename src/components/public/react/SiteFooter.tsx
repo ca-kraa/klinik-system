@@ -46,7 +46,6 @@ export default function SiteFooter() {
               {t('footer.whatsapp')}
             </p>
             <p className="mt-2 font-mono text-[13px] tabular-nums text-ink">{CLINIC.whatsapp}</p>
-            <p className="mt-1 text-[13px] text-muted">{t('footer.whatsappNote')}</p>
           </div>
 
           <div>
@@ -61,7 +60,6 @@ export default function SiteFooter() {
                 close: settings.closeTime,
               })}
             </p>
-            <p className="mt-1 text-[13px] text-muted">{t('footer.closedNote')}</p>
           </div>
         </div>
 

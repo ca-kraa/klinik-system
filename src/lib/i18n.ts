@@ -181,10 +181,8 @@ const id = {
 
   'footer.location': 'Lokasi Klinik',
   'footer.whatsapp': 'Layanan WhatsApp',
-  'footer.whatsappNote': 'Respon rata-rata 6 menit pada jam praktik.',
   'footer.hours': 'Jam Operasional',
   'footer.hoursValue': '{days} · {open} – {close} WIB',
-  'footer.closedNote': 'Hari tutup mengikuti pengaturan klinik.',
   'footer.rights': '© 2026 {clinic}. Seluruh data pasien bersifat rahasia.',
   'footer.staffAccess': 'Portal staf',
 
@@ -385,10 +383,8 @@ const en: Dictionary = {
 
   'footer.location': 'Clinic location',
   'footer.whatsapp': 'WhatsApp concierge',
-  'footer.whatsappNote': 'Average reply in 6 minutes during practice hours.',
   'footer.hours': 'Operating hours',
   'footer.hoursValue': '{days} · {open} – {close} WIB',
-  'footer.closedNote': 'Closed days follow the clinic settings.',
   'footer.rights': '© 2026 {clinic}. All patient data is confidential.',
   'footer.staffAccess': 'Staff portal',
 
