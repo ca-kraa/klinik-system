@@ -44,7 +44,7 @@ Login memakai **Staff ID** (bukan email) di `/staff-portal`; tidak ada pendaftar
 | Dokter Utama | `NK-0142` | register, dokter, apoteker, kasir |
 | Apoteker | `AP-0033` | `/workspace/apoteker` |
 | Kasir | `KS-0008` | `/workspace/kasir` |
-| Super Admin | `SA-0001` | `/workspace/staf` (membuat & menonaktifkan staf) |
+| Super Admin | `SA-0001` | semua menu (register, dokter, apoteker, kasir) + `/workspace/staf` untuk membuat & menonaktifkan staf |
 
 Password demo semua akun: `aura2026` (`DEMO_PASSWORD` di `src/stores/seed.ts`). Data staf ada di `$staff`, sesi aktif di `$sessionId` (keduanya persistent). Staf baru hanya bisa dibuat Super Admin lewat `addStaff()`.
 

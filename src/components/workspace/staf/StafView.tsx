@@ -15,7 +15,7 @@ const ACCESS_MATRIX: { role: StaffRole; menus: string }[] = [
   { role: 'dokter', menus: 'Register, Dokter, Apoteker, Kasir' },
   { role: 'apoteker', menus: 'Apoteker' },
   { role: 'kasir', menus: 'Kasir' },
-  { role: 'superadmin', menus: 'Manajemen Staf' },
+  { role: 'superadmin', menus: 'Semua menu + Manajemen Staf' },
 ];
 
 const inputClass =

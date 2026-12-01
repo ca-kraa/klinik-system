@@ -502,7 +502,13 @@ export const ROLE_ACCESS: Record<StaffRole, string[]> = {
   dokter: ['/workspace/register', '/workspace/dokter', '/workspace/apoteker', '/workspace/kasir'],
   apoteker: ['/workspace/apoteker'],
   kasir: ['/workspace/kasir'],
-  superadmin: ['/workspace/staf'],
+  superadmin: [
+    '/workspace/register',
+    '/workspace/dokter',
+    '/workspace/apoteker',
+    '/workspace/kasir',
+    '/workspace/staf',
+  ],
 };
 
 export const DEMO_PASSWORD = 'aura2026';

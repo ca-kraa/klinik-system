@@ -102,7 +102,7 @@ export default function DokterView() {
     setHistoryOpen(false);
   };
 
-  const { mounted, me, allowed } = useWorkspaceAccess(['dokter']);
+  const { mounted, me, allowed } = useWorkspaceAccess(['dokter', 'superadmin']);
 
   if (!mounted) return <SessionCheck />;
   if (!me) return <AccessDenied signedIn={false} />;

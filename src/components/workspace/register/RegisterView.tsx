@@ -129,7 +129,7 @@ export default function RegisterView() {
     setWalkError('');
   };
 
-  const { mounted, me, allowed } = useWorkspaceAccess(['register', 'dokter']);
+  const { mounted, me, allowed } = useWorkspaceAccess(['register', 'dokter', 'superadmin']);
 
   if (!mounted) return <SessionCheck />;
   if (!me) return <AccessDenied signedIn={false} />;

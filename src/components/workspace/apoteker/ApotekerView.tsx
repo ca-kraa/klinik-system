@@ -23,7 +23,7 @@ export default function ApotekerView() {
 
   const selected = prescriptions.find((item) => item.id === selectedId) ?? prescriptions[0] ?? null;
 
-  const { mounted, me, allowed } = useWorkspaceAccess(['apoteker', 'dokter']);
+  const { mounted, me, allowed } = useWorkspaceAccess(['apoteker', 'dokter', 'superadmin']);
 
   if (!mounted) return <SessionCheck />;
   if (!me) return <AccessDenied signedIn={false} />;

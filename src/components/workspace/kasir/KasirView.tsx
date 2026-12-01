@@ -86,7 +86,7 @@ export default function KasirView() {
     ? new Date(receipt.paidAt).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' })
     : '';
 
-  const { mounted, me, allowed } = useWorkspaceAccess(['kasir', 'dokter']);
+  const { mounted, me, allowed } = useWorkspaceAccess(['kasir', 'dokter', 'superadmin']);
 
   if (!mounted) return <SessionCheck />;
   if (!me) return <AccessDenied signedIn={false} />;
