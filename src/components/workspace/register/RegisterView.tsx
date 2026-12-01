@@ -23,6 +23,7 @@ import type { VisitCategory } from '../../../stores/seed';
 import { formatTime, maskName } from '../../../lib/format';
 import { generateQueueCode, queueOf } from '../../../lib/queue';
 import { todayIso } from '../../../lib/date';
+import { announceCallToRoom } from '../../../lib/announce';
 
 const VISIT_OPTIONS = [
   { value: 'Kulit', label: 'Kulit' },
@@ -157,7 +158,7 @@ export default function RegisterView() {
         <Kpi
           label="In Consultation"
           value={inRoom}
-          hint="Di Suite 01"
+          hint="Di ruang konsultasi"
           icon={<Stethoscope size={14} strokeWidth={1.7} />}
           delay="anim-delay-3"
         />
@@ -303,7 +304,8 @@ export default function RegisterView() {
                           type="button"
                           onClick={() => {
                             updateBookingStatus(booking.code, 'In Room');
-                            pushToast(`${booking.code} dipanggil ke Suite 01.`);
+                            announceCallToRoom(booking.code);
+                            pushToast(`${booking.code} dipanggil ke ruang konsultasi.`);
                           }}
                           className="h-7 rounded-sm border border-border bg-surface px-2.5 text-[11px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
                         >
@@ -403,7 +405,8 @@ export default function RegisterView() {
                       type="button"
                       onClick={() => {
                         updateBookingStatus(booking.code, 'In Room');
-                        pushToast(`${booking.code} dipanggil ke Suite 01.`);
+                        announceCallToRoom(booking.code);
+                        pushToast(`${booking.code} dipanggil ke ruang konsultasi.`);
                       }}
                       className="h-7 rounded-sm border border-border bg-surface px-2.5 text-[11px] font-medium text-ink hover:bg-sand"
                     >
