@@ -272,7 +272,7 @@ export interface NewStaffInput {
   id?: string;
   name: string;
   role: StaffRole;
-  shift: string;
+  shift?: string;
   password: string;
 }
 
@@ -331,7 +331,7 @@ export const addStaff = (input: NewStaffInput): LoginResult => {
       name: input.name.trim(),
       role: input.role,
       password: input.password,
-      shift: input.shift.trim() || '—',
+      shift: input.shift?.trim() || '—',
       active: true,
     },
   ]);

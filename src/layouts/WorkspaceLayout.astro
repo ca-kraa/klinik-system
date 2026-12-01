@@ -2,6 +2,7 @@
 import '../styles/global.css';
 import { ClientRouter } from 'astro:transitions';
 import Sidebar from '../components/workspace/Sidebar';
+import SessionTimeout from '../components/workspace/SessionTimeout';
 import Topbar from '../components/workspace/Topbar.astro';
 import PreviewSwitcher from '../components/public/react/PreviewSwitcher';
 import { CLINIC } from '../stores/seed';
@@ -39,6 +40,7 @@ const { title, active, subtitle } = Astro.props;
     </div>
 
     <PreviewSwitcher client:load />
+    <SessionTimeout client:load />
 
     <script>
       const globalWindow = window as unknown as { __clinicClock?: number };

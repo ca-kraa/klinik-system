@@ -2,13 +2,14 @@ import { useState } from 'react';
 import { useStore } from '@nanostores/react';
 import { RefreshCw, ShieldCheck, UserPlus, Users } from 'lucide-react';
 import Drawer from '../../ui/react/Drawer';
+import Select from '../../ui/react/Select';
 import ToastHost, { pushToast } from '../../ui/react/Toast';
 import AccessDenied from '../AccessDenied';
 import { SessionCheck, useWorkspaceAccess } from '../WorkspaceGate';
 import { $sessionId, $staff, addStaff, generateStaffId, toggleStaffActive } from '../../../stores/clinic';
 import { ROLE_LABEL, type StaffRole } from '../../../stores/seed';
 
-const ROLES: StaffRole[] = ['register', 'dokter', 'apoteker', 'kasir', 'superadmin'];
+const ROLES: StaffRole[] = ['register', 'dokter', 'apoteker', 'kasir'];
 
 const ACCESS_MATRIX: { role: StaffRole; menus: string }[] = [
   { role: 'register', menus: 'Register' },
@@ -38,8 +39,7 @@ export default function StafView() {
   const [open, setOpen] = useState(false);
   const [staffId, setStaffId] = useState('');
   const [name, setName] = useState('');
-  const [role, setRole] = useState<StaffRole>('register');
-  const [shift, setShift] = useState('');
+  const [role, setRole] = useState<StaffRole | null>(null);
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
 
@@ -52,7 +52,11 @@ export default function StafView() {
   const activeCount = staff.filter((member) => member.active).length;
 
   const submit = () => {
-    const result = addStaff({ id: staffId, name, role, shift, password });
+    if (!role) {
+      setError('Pilih peran staf terlebih dahulu.');
+      return;
+    }
+    const result = addStaff({ id: staffId || undefined, name, role, password });
     if (!result.ok) {
       setError(result.message ?? 'Gagal menambah staf.');
       return;
@@ -61,8 +65,7 @@ export default function StafView() {
     setOpen(false);
     setStaffId('');
     setName('');
-    setRole('register');
-    setShift('');
+    setRole(null);
     setPassword('');
     setError('');
   };
@@ -91,7 +94,7 @@ export default function StafView() {
           <button
             type="button"
             onClick={() => {
-              setStaffId(generateStaffId(role));
+              setStaffId(role ? generateStaffId(role) : '');
               setOpen(true);
             }}
             className="tap inline-flex h-9 items-center gap-1.5 rounded-sm border border-brand bg-brand px-3 text-[12px] font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
@@ -135,12 +138,10 @@ export default function StafView() {
                   <p className="font-mono text-[11px] tabular-nums text-muted">
                     {member.id} · {ROLE_LABEL[member.role]}
                   </p>
-                  <p className="text-[10px] text-muted sm:hidden">{member.shift}</p>
                 </div>
               </div>
 
               <div className="flex items-center gap-2.5">
-                <span className="hidden text-[11px] text-muted sm:inline">{member.shift}</span>
                 <span
                   className={`inline-flex items-center gap-1 rounded-sm px-2 py-0.5 text-[10px] font-medium uppercase tracking-[0.06em] ${
                     member.active ? 'bg-ok-bg text-ok-ink' : 'bg-danger-bg text-danger-ink'
@@ -199,13 +200,20 @@ export default function StafView() {
           <div>
             <span className="mb-1.5 block text-[13px] font-medium text-ink">Staff ID</span>
             <div className="flex items-center gap-2">
-              <span className="flex h-10 flex-1 items-center rounded-sm border border-border bg-surface-alt px-3 font-mono text-sm uppercase tabular-nums tracking-[0.04em] text-ink">
-                {staffId}
+              <span
+                className={`flex h-10 flex-1 items-center rounded-sm border border-border bg-surface-alt px-3 font-mono text-sm uppercase tabular-nums tracking-[0.04em] ${
+                  staffId ? 'text-ink' : 'text-muted'
+                }`}
+              >
+                {staffId || 'Pilih peran dulu'}
               </span>
               <button
                 type="button"
-                onClick={() => setStaffId(generateStaffId(role))}
-                className="tap inline-flex h-10 shrink-0 items-center gap-1.5 rounded-sm border border-border bg-surface px-3 text-[12px] font-medium text-ink hover:bg-sand"
+                disabled={!role}
+                onClick={() => {
+                  if (role) setStaffId(generateStaffId(role));
+                }}
+                className="tap inline-flex h-10 shrink-0 items-center gap-1.5 rounded-sm border border-border bg-surface px-3 text-[12px] font-medium text-ink hover:bg-sand disabled:cursor-not-allowed disabled:opacity-40"
               >
                 <RefreshCw size={13} strokeWidth={1.8} aria-hidden="true" />
                 Acak
@@ -229,34 +237,21 @@ export default function StafView() {
             />
           </label>
 
-          <label className="block">
+          <div>
             <span className="mb-1.5 block text-[13px] font-medium text-ink">Peran</span>
-            <select
+            <Select
               value={role}
-              onChange={(event) => {
-                const nextRole = event.target.value as StaffRole;
+              ariaLabel="Peran staf"
+              placeholder="Silahkan dipilih"
+              options={ROLES.map((option) => ({ value: option, label: ROLE_LABEL[option] }))}
+              onChange={(next) => {
+                const nextRole = next as StaffRole;
                 setRole(nextRole);
                 setStaffId(generateStaffId(nextRole));
+                setError('');
               }}
-              className={inputClass}
-            >
-              {ROLES.map((option) => (
-                <option key={option} value={option}>
-                  {ROLE_LABEL[option]}
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <label className="block">
-            <span className="mb-1.5 block text-[13px] font-medium text-ink">Shift</span>
-            <input
-              value={shift}
-              onChange={(event) => setShift(event.target.value)}
-              placeholder="Pagi · 08:00–16:00"
-              className={inputClass}
             />
-          </label>
+          </div>
 
           <label className="block">
             <span className="mb-1.5 block text-[13px] font-medium text-ink">Kata sandi</span>
@@ -276,7 +271,7 @@ export default function StafView() {
 
           <p className="text-[11px] leading-relaxed text-muted">
             Staf langsung aktif dan dapat login dengan Staff ID serta kata sandi ini. Tidak ada email yang
-            digunakan.
+            digunakan. Sesi staf otomatis berakhir setelah 30 menit tanpa aktivitas.
           </p>
         </div>
       </Drawer>
