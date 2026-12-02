@@ -12,7 +12,6 @@ import {
   CALL_POINTS,
   announceCall,
   canSpeak,
-  femaleIndonesianVoices,
   isFemaleVoice,
   listVoices,
   type CallLanguage,
@@ -107,36 +106,32 @@ export default function PanggilanView() {
     };
   }, []);
 
-  // Hanya audio Indonesia dan Inggris yang ditawarkan.
-  const sortedVoices = useMemo(() => {
-    const langRank = (voice: SpeechSynthesisVoice) =>
-      voice.lang.toLowerCase().startsWith('id') ? 0 : 1;
-    return voices
-      .filter((voice) => {
-        const code = voice.lang.toLowerCase();
-        return code.startsWith('id') || code.startsWith('en');
-      })
-      .sort((a, b) => {
-        return (
-          langRank(a) - langRank(b) ||
-          Number(isFemaleVoice(b)) - Number(isFemaleVoice(a)) ||
-          a.name.localeCompare(b.name)
-        );
-      });
-  }, [voices]);
+  // Voice mengikuti bahasa panggilan: Indonesia hanya id-ID, English hanya en-*.
+  const languageVoices = useMemo(
+    () => voices.filter((voice) => voice.lang.toLowerCase().startsWith(lang)),
+    [voices, lang],
+  );
+
+  const sortedVoices = useMemo(
+    () =>
+      languageVoices.slice().sort((a, b) => {
+        return Number(isFemaleVoice(b)) - Number(isFemaleVoice(a)) || a.name.localeCompare(b.name);
+      }),
+    [languageVoices],
+  );
 
   const voiceOptions = useMemo(
     () => [
-      { value: 'auto', label: 'Otomatis (sesuai bahasa panggilan)' },
+      { value: 'auto', label: `Otomatis (voice ${CALL_LANGUAGES[lang].label} terbaik)` },
       ...sortedVoices.map((voice) => ({
         value: voice.voiceURI,
         label: `${voice.name} · ${voice.lang}${isFemaleVoice(voice) ? ' · perempuan' : ''}`,
       })),
     ],
-    [sortedVoices],
+    [sortedVoices, lang],
   );
 
-  const femaleIdVoices = femaleIndonesianVoices(voices);
+  const femaleLanguageVoices = languageVoices.filter(isFemaleVoice);
 
   const voiceValue = voiceOptions.some((option) => option.value === voiceURI) ? voiceURI : 'auto';
 
@@ -175,6 +170,16 @@ export default function PanggilanView() {
 
   const changeLang = (value: CallLanguage) => {
     setLang(value);
+    // Voice yang dipilih manual ikut direset kalau bahasanya tidak cocok lagi.
+    const chosen = voices.find((voice) => voice.voiceURI === voiceURI);
+    if (chosen && !chosen.lang.toLowerCase().startsWith(value)) {
+      setVoiceURI('auto');
+      try {
+        window.localStorage.setItem(VOICE_KEY, 'auto');
+      } catch {
+        /* abaikan */
+      }
+    }
     try {
       window.localStorage.setItem(LANG_KEY, value);
     } catch {
@@ -296,15 +301,16 @@ export default function PanggilanView() {
         </div>
         <p className="mt-3 text-[11px] leading-relaxed text-muted">
           {CALL_LANGUAGES[lang].label} ·{' '}
-          {voiceReady ? `${sortedVoices.length} voice ID/EN terdeteksi` : 'browser ini tanpa Web Speech API'} ·{' '}
-          {femaleIdVoices.length} voice perempuan Indonesia.
-          {voiceReady && femaleIdVoices.length === 0 && (
+          {voiceReady
+            ? `${languageVoices.length} voice ${CALL_LANGUAGES[lang].label} terdeteksi`
+            : 'browser ini tanpa Web Speech API'}{' '}
+          · {femaleLanguageVoices.length} voice perempuan.
+          {voiceReady && femaleLanguageVoices.length === 0 && (
             <>
-              {' '}Belum ada voice perempuan berbahasa Indonesia di perangkat ini, jadi teks Indonesia memakai
-              voice id-ID yang tersedia (bisa terdengar pria). Voice perempuan yang ada di daftar berbahasa
-              Inggris. Untuk suara perempuan Indonesia yang natural, pasang voice id-ID perempuan di
-              pengaturan bahasa Windows, atau pakai voice natural “Microsoft Gadis Online” bila tersedia di
-              perangkat lain.
+              {' '}
+              {lang === 'id'
+                ? 'Belum ada voice perempuan berbahasa Indonesia di perangkat ini, jadi teks Indonesia memakai voice id-ID yang tersedia (bisa terdengar pria). Pasang voice id-ID perempuan di pengaturan bahasa Windows, atau pakai voice natural “Microsoft Gadis Online” bila tersedia.'
+                : 'Belum ada voice perempuan berbahasa Inggris di perangkat ini, jadi teks Inggris memakai voice en-* yang tersedia.'}
             </>
           )}
         </p>
