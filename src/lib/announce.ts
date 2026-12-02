@@ -56,10 +56,15 @@ const MALE_HINTS = [
   'fred',
 ];
 
+export const isMaleVoice = (voice: SpeechSynthesisVoice): boolean => {
+  const name = voice.name.toLowerCase();
+  return MALE_HINTS.some((hint) => name.includes(hint));
+};
+
 export const isFemaleVoice = (voice: SpeechSynthesisVoice): boolean => {
   const name = voice.name.toLowerCase();
-  if (FEMALE_HINTS.some((hint) => name.includes(hint))) return true;
   if (MALE_HINTS.some((hint) => name.includes(hint))) return false;
+  if (FEMALE_HINTS.some((hint) => name.includes(hint))) return true;
   return true;
 };
 
@@ -69,24 +74,35 @@ export const listVoices = (): SpeechSynthesisVoice[] =>
 const NATURAL_HINTS = ['natural', 'neural', 'online', 'google'];
 
 const scoreVoice = (voice: SpeechSynthesisVoice, lang: CallLanguage): number => {
-  let score = 0;
-  if (voice.lang.toLowerCase().startsWith(lang)) score += 100;
-  else if (voice.lang.toLowerCase().startsWith('id')) score += 10;
+  // Suara pria tidak dipakai untuk panggilan otomatis.
+  if (isMaleVoice(voice)) return -1000;
+  let score = 50;
+  const code = voice.lang.toLowerCase();
+  if (code.startsWith(lang)) score += 100;
+  else if (code.startsWith('id')) score += 10;
+  // Fallback tetap ke voice Inggris, bukan bahasa lain yang kebetulan perempuan.
+  else if (code.startsWith('en')) score += 30;
   if (NATURAL_HINTS.some((hint) => voice.name.toLowerCase().includes(hint))) score += 20;
   if (voice.localService === false) score += 10;
-  if (isFemaleVoice(voice)) score += 25;
   return score;
 };
 
 /**
- * Voice terbaik untuk bahasa panggilan: cocok bahasa dulu, baru perempuan/natural.
- * Voice perempuan bersuara Inggris tidak dipakai untuk teks Indonesia.
+ * Voice perempuan terbaik untuk bahasa panggilan: cocok bahasa diprioritaskan,
+ * tetapi suara pria selalu dihindari meski itu satu-satunya voice bahasa tersebut.
  */
 export const bestVoice = (
   lang: CallLanguage,
   voices: SpeechSynthesisVoice[] = listVoices(),
-): SpeechSynthesisVoice | null =>
-  voices.slice().sort((a, b) => scoreVoice(b, lang) - scoreVoice(a, lang))[0] ?? null;
+): SpeechSynthesisVoice | null => {
+  // Panggilan hanya memakai voice Indonesia/Inggris; bahasa lain tidak dipakai.
+  const idOrEn = voices.filter((voice) => {
+    const code = voice.lang.toLowerCase();
+    return code.startsWith('id') || code.startsWith('en');
+  });
+  const pool = idOrEn.length > 0 ? idOrEn : voices;
+  return pool.slice().sort((a, b) => scoreVoice(b, lang) - scoreVoice(a, lang))[0] ?? null;
+};
 
 export const femaleIndonesianVoices = (voices: SpeechSynthesisVoice[]): SpeechSynthesisVoice[] =>
   voices.filter((voice) => isFemaleVoice(voice) && voice.lang.toLowerCase().startsWith('id'));
