@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { useStore } from '@nanostores/react';
-import { Megaphone, Volume2, VolumeX } from 'lucide-react';
+import { Lock, Megaphone, Volume2, VolumeX } from 'lucide-react';
 import { $activeCall, $bookings, $prescriptions } from '../../../stores/clinic';
-import AccessDenied from '../AccessDenied';
-import { SessionCheck, useWorkspaceAccess } from '../WorkspaceGate';
+import Skeleton, { SkeletonScreen } from '../../ui/react/Skeleton';
 import { CALL_POINTS, announceCall, canSpeak } from '../../../lib/announce';
 import { maskName } from '../../../lib/format';
 import { queueOf } from '../../../lib/queue';
 import { CLINIC } from '../../../stores/seed';
+import { $displayCode, DISPLAY_UNLOCK_KEY } from '../../../stores/settings';
 
 const pad = (value: number) => String(value).padStart(2, '0');
 
@@ -15,9 +15,25 @@ export default function PanggilanView() {
   const bookings = useStore($bookings);
   const prescriptions = useStore($prescriptions);
   const activeCall = useStore($activeCall);
+  const displayCode = useStore($displayCode);
   const [now, setNow] = useState(() => new Date());
   const lastSpoken = useRef<number | null>(activeCall?.calledAt ?? null);
   const firstEffect = useRef(true);
+
+  // Layar panggilan tidak memakai login staf: cukup kode akses yang diisi sekali per tab.
+  const [checked, setChecked] = useState(false);
+  const [unlocked, setUnlocked] = useState(false);
+  const [entry, setEntry] = useState('');
+  const [codeError, setCodeError] = useState('');
+
+  useEffect(() => {
+    try {
+      setUnlocked(window.sessionStorage.getItem(DISPLAY_UNLOCK_KEY) === '1');
+    } catch {
+      setUnlocked(false);
+    }
+    setChecked(true);
+  }, []);
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(new Date()), 1000);
@@ -42,11 +58,95 @@ export default function PanggilanView() {
     announceCall(activeCall.point, activeCall.code);
   }, [activeCall]);
 
-  const { mounted, me, allowed } = useWorkspaceAccess(['register', 'dokter', 'apoteker', 'superadmin']);
+  const submitCode = (event: { preventDefault: () => void }) => {
+    event.preventDefault();
+    if (entry.trim() !== displayCode) {
+      setCodeError('Kode akses salah. Periksa kembali atau tanyakan ke admin klinik.');
+      setEntry('');
+      return;
+    }
+    try {
+      window.sessionStorage.setItem(DISPLAY_UNLOCK_KEY, '1');
+    } catch {
+      // Mode privat bisa memblokir sessionStorage; layar tetap terbuka di tab ini.
+    }
+    setCodeError('');
+    setEntry('');
+    setUnlocked(true);
+  };
 
-  if (!mounted) return <SessionCheck />;
-  if (!me) return <AccessDenied signedIn={false} />;
-  if (!allowed) return <AccessDenied signedIn role={me.role} />;
+  if (!checked) {
+    return (
+      <SkeletonScreen label="Memeriksa kode akses layar…">
+        <div className="flex min-h-screen items-center justify-center p-4">
+          <div className="w-full max-w-[360px] rounded-md border border-border bg-surface p-6 shadow-hairline">
+            <Skeleton className="h-9 w-9" />
+            <Skeleton className="mt-4 h-4 w-40" />
+            <Skeleton className="mt-3 h-10 w-full" />
+            <Skeleton className="mt-3 h-10 w-full" />
+          </div>
+        </div>
+      </SkeletonScreen>
+    );
+  }
+
+  if (!unlocked) {
+    return (
+      <div className="flex min-h-screen items-center justify-center p-4">
+        <form
+          onSubmit={submitCode}
+          className="anim-fade-up w-full max-w-[380px] rounded-md border border-border bg-surface p-6 shadow-hairline"
+        >
+          <span
+            className="flex h-10 w-10 items-center justify-center rounded-sm bg-sand text-sand-ink"
+            aria-hidden="true"
+          >
+            <Lock size={18} strokeWidth={1.7} />
+          </span>
+          <p className="mt-4 text-[11px] font-semibold uppercase tracking-[0.16em] text-muted">
+            {CLINIC.name}
+          </p>
+          <h1 className="mt-0.5 text-[22px] font-semibold leading-tight text-ink">Layar Panggilan</h1>
+          <p className="mt-1 text-[12px] leading-relaxed text-muted">
+            Masukkan kode akses layar untuk membuka daftar panggilan. Kode dapat diubah staf di
+            menu Pengaturan.
+          </p>
+
+          <label htmlFor="display-code" className="mt-4 block text-[13px] font-medium text-ink">
+            Kode akses
+          </label>
+          <input
+            id="display-code"
+            type="password"
+            inputMode="numeric"
+            autoComplete="off"
+            autoFocus
+            value={entry}
+            onChange={(event) => {
+              setEntry(event.target.value);
+              setCodeError('');
+            }}
+            placeholder="••••••"
+            className="mt-1.5 h-11 w-full rounded-sm border border-border bg-surface px-3 font-mono text-[16px] tabular-nums tracking-[0.3em] text-ink focus-visible:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
+          />
+
+          {codeError && (
+            <p className="mt-2 rounded-sm bg-danger-bg px-3 py-2 text-[12px] text-danger-ink">
+              {codeError}
+            </p>
+          )}
+
+          <button
+            type="submit"
+            className="tap mt-4 inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-sm border border-brand bg-brand px-4 text-[13px] font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
+          >
+            <Lock size={14} strokeWidth={1.8} aria-hidden="true" />
+            Buka layar
+          </button>
+        </form>
+      </div>
+    );
+  }
 
   const waiting = queueOf(bookings, 'today').filter((booking) => booking.status === 'Checked-In');
   const readyPrescriptions = prescriptions.filter((rx) => rx.status === 'Ready for Pickup');

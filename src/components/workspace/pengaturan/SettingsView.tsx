@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useStore } from '@nanostores/react';
-import { Clock3, Megaphone, RotateCcw, Save, Settings2, ShieldCheck } from 'lucide-react';
+import { Clock3, KeyRound, Megaphone, RotateCcw, Save, Settings2, ShieldCheck } from 'lucide-react';
 import Select from '../../ui/react/Select';
 import ToastHost, { pushToast } from '../../ui/react/Toast';
 import AccessDenied from '../AccessDenied';
@@ -19,13 +19,17 @@ import {
   type CallPreferences,
 } from '../../../lib/announce';
 import {
+  $displayCode,
   $settings,
+  DEFAULT_DISPLAY_CODE,
   DEFAULT_SETTINGS,
   HOUR_OPTIONS,
   SLOT_MINUTE_OPTIONS,
   WEEKDAYS,
+  isValidDisplayCode,
   minutesOf,
   openDaysLabel,
+  saveDisplayCode,
   saveSettings,
   timeSlotsOf,
   type ClinicSettings,
@@ -55,6 +59,13 @@ export default function SettingsView() {
   const [error, setError] = useState('');
   const [callPrefs, setCallPrefs] = useState<CallPreferences>(() => readCallPreferences());
   const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
+  const displayCode = useStore($displayCode);
+  const [codeDraft, setCodeDraft] = useState(displayCode);
+  const [codeError, setCodeError] = useState('');
+
+  useEffect(() => {
+    setCodeDraft(displayCode);
+  }, [displayCode]);
 
   useEffect(() => {
     if (!canSpeak()) return;
@@ -110,6 +121,17 @@ export default function SettingsView() {
     pushToast(
       spoken ? 'Memutar contoh panggilan.' : 'Browser ini tidak mendukung suara panggilan.',
     );
+  };
+
+  const saveCode = () => {
+    const next = codeDraft.trim();
+    if (!isValidDisplayCode(next)) {
+      setCodeError('Kode harus 4–12 angka.');
+      return;
+    }
+    saveDisplayCode(next);
+    setCodeError('');
+    pushToast('Kode layar panggilan diperbarui.');
   };
 
   const slots = useMemo(() => timeSlotsOf(draft), [draft]);
@@ -343,6 +365,71 @@ export default function SettingsView() {
             {autoCallVoice ? autoCallVoice.name : 'tidak ada voice terdeteksi'}
           </span>
         </div>
+      </section>
+
+      <section className="anim-fade-up anim-delay-2 rounded-md border border-border bg-surface p-4 shadow-hairline">
+        <div className="flex items-start gap-3">
+          <span
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-sm bg-sand text-sand-ink"
+            aria-hidden="true"
+          >
+            <KeyRound size={16} strokeWidth={1.7} />
+          </span>
+          <div>
+            <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
+              Kode Layar Panggilan
+            </p>
+            <p className="mt-1 text-[12px] text-muted">
+              Layar Panggilan dibuka tanpa login staf, hanya dengan kode ini. Bagikan kode kepada
+              petugas yang mengawasi layar ruang tunggu.
+            </p>
+          </div>
+        </div>
+
+        <div className="mt-4 flex flex-wrap items-end gap-2">
+          <div className="w-full max-w-[220px]">
+            <label htmlFor="display-code-setting" className="mb-1.5 block text-[13px] font-medium text-ink">
+              Kode akses
+            </label>
+            <input
+              id="display-code-setting"
+              type="text"
+              inputMode="numeric"
+              autoComplete="off"
+              value={codeDraft}
+              onChange={(event) => {
+                setCodeDraft(event.target.value.replace(/\D/g, '').slice(0, 12));
+                setCodeError('');
+              }}
+              className="h-10 w-full rounded-sm border border-border bg-surface px-3 font-mono text-[14px] tabular-nums tracking-[0.2em] text-ink focus-visible:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
+            />
+          </div>
+          <button
+            type="button"
+            onClick={saveCode}
+            disabled={codeDraft.trim() === displayCode}
+            className="tap inline-flex h-10 items-center gap-1.5 rounded-sm border border-border bg-surface px-3 text-[12px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            <Save size={13} strokeWidth={1.8} aria-hidden="true" />
+            Simpan kode
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setCodeDraft(DEFAULT_DISPLAY_CODE);
+              setCodeError('');
+            }}
+            className="tap inline-flex h-10 items-center gap-1.5 rounded-sm border border-border bg-surface px-3 text-[12px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
+          >
+            <RotateCcw size={13} strokeWidth={1.8} aria-hidden="true" />
+            Kode awal
+          </button>
+        </div>
+        <p className="mt-2 text-[11px] text-muted">
+          Default {DEFAULT_DISPLAY_CODE} · 4–12 angka. Layar yang sudah terbuka tetap terbuka sampai
+          tab ditutup.
+        </p>
+        {codeError && <p className="mt-2 text-[11px] text-danger-ink">{codeError}</p>}
       </section>
 
       {error && (

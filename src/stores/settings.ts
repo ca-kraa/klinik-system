@@ -29,6 +29,20 @@ export const saveSettings = (next: ClinicSettings): void => {
   $settings.set(next);
 };
 
+/** Kode akses layar panggilan. Layar panggilan tidak memakai login staf. */
+export const DEFAULT_DISPLAY_CODE = '123456';
+
+export const $displayCode = persistentAtom<string>('dv_clinic:display_code', DEFAULT_DISPLAY_CODE);
+
+export const isValidDisplayCode = (code: string): boolean => /^\d{4,12}$/.test(code);
+
+export const saveDisplayCode = (code: string): void => {
+  $displayCode.set(code.trim());
+};
+
+/** Kunci sesi layar panggilan per tab; hilang saat tab ditutup. */
+export const DISPLAY_UNLOCK_KEY = 'dv_clinic:display_unlocked';
+
 export const minutesOf = (time: string): number => {
   const [hour = 0, minute = 0] = time.split(':').map(Number);
   return hour * 60 + minute;
