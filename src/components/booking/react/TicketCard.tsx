@@ -5,10 +5,10 @@ import BookingSteps from './BookingSteps';
 import QrCode from './QrCode';
 import Skeleton, { SkeletonScreen } from '../../ui/react/Skeleton';
 import { $bookings } from '../../../stores/clinic';
-import { DOCTOR, type Booking } from '../../../stores/seed';
+import { CLINIC, DOCTOR, type Booking } from '../../../stores/seed';
 import { formatDateLong } from '../../../lib/date';
 import { categoryKey, useI18n } from '../../../lib/i18n';
-import { formatTime } from '../../../lib/format';
+import { ageDetail, formatTime } from '../../../lib/format';
 
 export default function TicketCard() {
   const { lang, t } = useI18n();
@@ -80,6 +80,18 @@ export default function TicketCard() {
 
   const date = booking.date ?? '';
 
+  // QR berisi data tiket yang bisa dibaca petugas saat verifikasi di klinik.
+  // Dibuat ringkas (satu baris per field) agar QR tetap tajam dan mudah dipindai.
+  const qrPayload = [
+    `TVS|${CLINIC.name}`,
+    `KODE|${booking.code}`,
+    `RM|${booking.rm ?? '-'}`,
+    `NAMA|${booking.name}`,
+    `HP|${booking.phone}`,
+    `JADWAL|${date} ${booking.time}`,
+    `DOKTER|${DOCTOR.name}`,
+  ].join('\n');
+
   return (
     <div className="space-y-6">
       <header className="anim-fade-up no-print">
@@ -124,15 +136,35 @@ export default function TicketCard() {
               <dt className="text-[11px] uppercase tracking-[0.08em] text-muted">{t('booking.visit')}</dt>
               <dd className="text-right text-[12px] text-ink">{t(categoryKey(booking.category))}</dd>
             </div>
+            {booking.dob && (
+              <div className="flex items-baseline justify-between gap-3">
+                <dt className="text-[11px] uppercase tracking-[0.08em] text-muted">{t('booking.age')}</dt>
+                <dd className="text-right text-[12px] text-ink">{ageDetail(booking.dob)}</dd>
+              </div>
+            )}
             <div className="flex items-baseline justify-between gap-3">
               <dt className="text-[11px] uppercase tracking-[0.08em] text-muted">{t('status.patient')}</dt>
               <dd className="text-right text-[12px] text-ink">{booking.name}</dd>
             </div>
           </dl>
 
-          <div className="mt-4 flex items-center gap-4 border-t border-border pt-4">
-            <QrCode code={booking.code} />
-            <p className="text-[11px] leading-relaxed text-muted">{t('booking.ticketNote')}</p>
+          <div className="mt-4 rounded-sm border border-border bg-bg p-3 sm:p-4">
+            <div className="flex flex-col items-center gap-3 text-center sm:flex-row sm:items-start sm:text-left">
+              <div className="shrink-0">
+                <QrCode value={qrPayload} size={132} />
+              </div>
+              <div className="min-w-0 space-y-1.5">
+                <p className="text-[11px] font-semibold leading-relaxed text-ink">{t('booking.bringProof')}</p>
+                <p className="text-[10px] leading-relaxed text-muted">{t('booking.qrHint')}</p>
+                <p className="text-[10px] leading-relaxed text-muted">{t('booking.ticketNote')}</p>
+              </div>
+            </div>
+
+            {booking.profileIncomplete && (
+              <p className="mt-3 border-t border-border pt-2.5 text-[10px] leading-relaxed text-warn-ink">
+                {t('booking.verifyFirst')}
+              </p>
+            )}
           </div>
         </div>
 
@@ -151,12 +183,6 @@ export default function TicketCard() {
           >
             {t('booking.finish')}
             <ArrowRight size={15} strokeWidth={1.9} aria-hidden="true" />
-          </a>
-          <a
-            href="/booking"
-            className="tap flex h-10 w-full items-center justify-center rounded-sm text-[12px] text-muted hover:text-ink"
-          >
-            {t('booking.startOver')}
           </a>
         </aside>
       </div>

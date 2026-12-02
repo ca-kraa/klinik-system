@@ -1,26 +1,60 @@
-export default function QrCode({ code }: { code: string }) {
-  const size = 12;
-  let hash = 7;
-  for (let index = 0; index < code.length; index += 1) {
-    hash = (hash * 31 + code.charCodeAt(index)) % 99991;
-  }
-  const cells: boolean[] = [];
-  for (let index = 0; index < size * size; index += 1) {
-    hash = (hash * 1103515245 + 12345) % 2147483648;
-    cells.push(hash % 3 !== 0);
-  }
-  const isFinder = (x: number, y: number) => (x < 3 && y < 3) || (x > size - 4 && y < 3) || (x < 3 && y > size - 4);
+import { useEffect, useState } from 'react';
+import QRCode from 'qrcode';
+
+interface QrCodeProps {
+  /** Isi QR: data tiket pasien yang dipindai petugas. */
+  value: string;
+  size?: number;
+  label?: string;
+}
+
+export default function QrCode({ value, size = 112, label }: QrCodeProps) {
+  const [markup, setMarkup] = useState('');
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    setFailed(false);
+    QRCode.toString(value, {
+      type: 'svg',
+      margin: 1,
+      width: size,
+      errorCorrectionLevel: 'Q',
+      color: { dark: '#1F1D1A', light: '#FFFFFF' },
+    })
+      .then((svg) => {
+        if (!cancelled) setMarkup(svg);
+      })
+      .catch(() => {
+        if (!cancelled) setFailed(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [value, size]);
 
   return (
-    <div className="h-24 w-24 border border-border bg-surface p-1.5 text-ink" aria-hidden="true">
-      <svg viewBox={`0 0 ${size} ${size}`} className="h-full w-full">
-        {Array.from({ length: size }).map((_, y) =>
-          Array.from({ length: size }).map((__, x) => {
-            const on = isFinder(x, y) ? !(x % 3 === 2 || y % 3 === 2) : cells[y * size + x];
-            return on ? <rect key={`${x}-${y}`} x={x} y={y} width={1} height={1} fill="currentColor" /> : null;
-          }),
+    <div className="flex flex-col items-center gap-1.5">
+      <div
+        className="rounded-sm border border-border bg-white p-1.5 text-ink"
+        style={{ width: size + 12, height: size + 12 }}
+        role="img"
+        aria-label={label ?? 'QR tiket'}
+      >
+        {failed ? (
+          <span className="flex h-full w-full items-center justify-center text-center text-[10px] leading-tight text-muted">
+            QR gagal dibuat
+          </span>
+        ) : markup ? (
+          <div
+            className="h-full w-full [&>svg]:h-full [&>svg]:w-full [&>svg]:[shape-rendering:crispEdges]"
+            dangerouslySetInnerHTML={{ __html: markup }}
+          />
+        ) : (
+          <span className="skeleton block h-full w-full rounded-sm" aria-hidden="true" />
         )}
-      </svg>
+      </div>
+      {label && <p className="max-w-[160px] text-center text-[10px] leading-tight text-muted">{label}</p>}
     </div>
   );
 }

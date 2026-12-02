@@ -46,3 +46,33 @@ export const maskBirthDate = (iso?: string): string => {
 };
 
 export const formatPhone = (phone: string): string => phone;
+
+/** Umur lengkap sampai hari & bulan, mis. `32 tahun 2 bulan 5 hari`. */
+export const ageDetail = (iso?: string): string => {
+  if (!iso) return '—';
+  const birth = new Date(`${iso}T00:00:00`);
+  if (Number.isNaN(birth.getTime()) || birth > new Date()) return '—';
+  const now = new Date();
+  let years = now.getFullYear() - birth.getFullYear();
+  let months = now.getMonth() - birth.getMonth();
+  let days = now.getDate() - birth.getDate();
+  if (days < 0) {
+    months -= 1;
+    days += new Date(now.getFullYear(), now.getMonth(), 0).getDate();
+  }
+  if (months < 0) {
+    years -= 1;
+    months += 12;
+  }
+  const parts: string[] = [];
+  if (years > 0) parts.push(`${years} tahun`);
+  if (months > 0) parts.push(`${months} bulan`);
+  if (days > 0 || parts.length === 0) parts.push(`${days} hari`);
+  return parts.join(' ');
+};
+
+/** Nomor HP Indonesia maksimal 13 digit. */
+export const MAX_PHONE_DIGITS = 13;
+
+export const digitsOnly = (value: string, max = MAX_PHONE_DIGITS): string =>
+  value.replace(/\D/g, '').slice(0, max);

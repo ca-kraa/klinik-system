@@ -151,7 +151,9 @@ const id = {
   'booking.rmFound': 'Data pasien ditemukan',
   'booking.maskedNote': 'Data pribadi disamarkan untuk keamanan.',
   'booking.patientData': 'Data pasien',
-  'booking.regNote': 'Tanggal lahir, NIK, dan alamat dilengkapi di meja registrasi sebelum konsultasi.',
+  'booking.verifyNote': 'Data diri akan diverifikasi di meja registrasi. Cukup bawa KTP saat datang ke klinik.',
+  'booking.requiredHint': 'Wajib diisi.',
+  'booking.errConcern': 'Keluhan wajib diisi agar dokter bisa menyiapkan konsultasi.',
   'booking.errRm': 'Masukkan No. RM yang valid.',
   'booking.name': 'Nama lengkap',
   'booking.namePh': 'Nama sesuai identitas',
@@ -160,7 +162,7 @@ const id = {
   'booking.nik': 'NIK',
   'booking.nikPh': '16 digit',
   'booking.visitType': 'Jenis kunjungan',
-  'booking.concern': 'Keluhan (opsional)',
+  'booking.concern': 'Keluhan',
   'booking.concernPh': 'Deskripsi singkat keluhan Anda',
   'booking.note':
     'Data keluhan hanya dibaca oleh dokter yang menangani dan tidak ditampilkan pada antrean publik.',
@@ -175,6 +177,12 @@ const id = {
   'booking.visit': 'Kunjungan',
   'booking.ticketNote':
     'Datang 15 menit sebelum jadwal dan tunjukkan tiket ini di resepsionis. Bawa kartu identitas asli untuk verifikasi.',
+  'booking.bringProof':
+    'Bawa bukti tiket ini ke klinik untuk verifikasi data pasien di resepsionis.',
+  'booking.qrHint': 'Pindai QR untuk membaca data tiket pasien.',
+  'booking.age': 'Umur',
+  'booking.verifyFirst':
+    'Data diri Anda belum lengkap. Cukup bawa KTP ke meja registrasi untuk verifikasi sebelum konsultasi.',
   'booking.print': 'Unduh / Cetak Tiket',
   'booking.finish': 'Selesai',
   'booking.toast': 'Booking {code} berhasil dibuat.',
@@ -367,7 +375,9 @@ const en: Dictionary = {
   'booking.rmFound': 'Patient found',
   'booking.maskedNote': 'Personal data is masked for security.',
   'booking.patientData': 'Patient data',
-  'booking.regNote': 'Date of birth, national ID, and address are completed at the registration desk before consultation.',
+  'booking.verifyNote': 'Your identity will be verified at the registration desk. Just bring your ID when you arrive at the clinic.',
+  'booking.requiredHint': 'Required.',
+  'booking.errConcern': 'Please describe your complaint so the doctor can prepare for the consultation.',
   'booking.errRm': 'Enter a valid medical record number.',
   'booking.name': 'Full name',
   'booking.namePh': 'Name as on your ID',
@@ -376,7 +386,7 @@ const en: Dictionary = {
   'booking.nik': 'National ID (NIK)',
   'booking.nikPh': '16 digits',
   'booking.visitType': 'Visit type',
-  'booking.concern': 'Concern (optional)',
+  'booking.concern': 'Concern',
   'booking.concernPh': 'Briefly describe your concern',
   'booking.note': 'Concern notes are read only by the treating doctor and are hidden from the public queue.',
   'booking.submit': 'Confirm booking',
@@ -390,6 +400,12 @@ const en: Dictionary = {
   'booking.visit': 'Visit',
   'booking.ticketNote':
     'Arrive 15 minutes before your schedule and show this ticket at reception. Bring your original ID for verification.',
+  'booking.bringProof':
+    'Bring this ticket as proof to the clinic for patient data verification at reception.',
+  'booking.qrHint': 'Scan the QR to read the ticket data.',
+  'booking.age': 'Age',
+  'booking.verifyFirst':
+    'Your personal data is incomplete. Just bring your ID to the registration desk for verification before the consultation.',
   'booking.print': 'Download / Print ticket',
   'booking.finish': 'Done',
   'booking.toast': 'Booking {code} created.',

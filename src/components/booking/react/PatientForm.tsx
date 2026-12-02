@@ -8,7 +8,7 @@ import { DOCTOR, dayKeyOfIso, type Booking, type Patient, type VisitCategory } f
 import { $settings, timeSlotsOf } from '../../../stores/settings';
 import { formatDateLong, isBookable } from '../../../lib/date';
 import { categoryKey, useI18n, type TranslationKey } from '../../../lib/i18n';
-import { formatTime, maskBirthDate, maskName, maskPhone } from '../../../lib/format';
+import { digitsOnly, formatTime, maskBirthDate, maskName, maskPhone } from '../../../lib/format';
 
 type PatientMode = 'new' | 'existing';
 
@@ -21,7 +21,15 @@ interface FormState {
 
 const BLANK: FormState = { name: '', phone: '', category: 'Kulit', concern: '' };
 
-type Errors = Partial<Record<'name' | 'phone' | 'rm', string>>;
+type Errors = Partial<Record<'name' | 'phone' | 'rm' | 'concern', string>>;
+
+function RequiredMark() {
+  return (
+    <span className="ml-0.5 text-danger-ink" aria-hidden="true">
+      *
+    </span>
+  );
+}
 
 const inputClass =
   'h-10 w-full rounded-sm border border-border bg-surface px-3 text-sm text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg';
@@ -82,12 +90,13 @@ export default function PatientForm() {
     const next: Errors = {};
     if (mode === 'new') {
       if (form.name.trim().length < 3) next.name = t('booking.errName');
-      if (!/^[0-9+\s-]{9,18}$/.test(form.phone.trim())) next.phone = t('booking.errPhone');
+      if (!/^\d{9,13}$/.test(form.phone.trim())) next.phone = t('booking.errPhone');
     } else if (!rm.trim()) {
       next.rm = t('booking.errRm');
     } else if (!matched) {
       next.rm = t('booking.rmNotFound');
     }
+    if (!form.concern.trim()) next.concern = t('booking.errConcern');
     setErrors(next);
     return Object.keys(next).length === 0;
   };
@@ -178,6 +187,9 @@ export default function PatientForm() {
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
         <form onSubmit={submit} className="anim-fade-up anim-delay-1 space-y-4 rounded-md border border-border bg-surface p-4 shadow-hairline sm:p-5">
+          <p className="text-[10px] text-muted">
+            <span className="text-danger-ink">*</span> {t('booking.requiredHint')}
+          </p>
           <div>
             <span className="mb-1.5 block text-[13px] font-medium text-ink">{t('booking.mode')}</span>
             <Segmented
@@ -199,33 +211,42 @@ export default function PatientForm() {
                 {t('booking.newLead')}
               </p>
 
-              <label className="block">
-                <span className="mb-1.5 block text-[13px] font-medium text-ink">{t('booking.name')}</span>
-                <input
-                  value={form.name}
-                  onChange={(event) => update('name', event.target.value)}
-                  placeholder={t('booking.namePh')}
-                  className={inputClass}
-                />
-                {errors.name && <span className="mt-1 block text-[11px] text-danger-ink">{errors.name}</span>}
-              </label>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <label className="block">
+                  <span className="mb-1.5 block text-[13px] font-medium text-ink">
+                    {t('booking.name')} <RequiredMark />
+                  </span>
+                  <input
+                    value={form.name}
+                    onChange={(event) => update('name', event.target.value)}
+                    placeholder={t('booking.namePh')}
+                    className={inputClass}
+                  />
+                  {errors.name && <span className="mt-1 block text-[11px] text-danger-ink">{errors.name}</span>}
+                </label>
 
-              <label className="block">
-                <span className="mb-1.5 block text-[13px] font-medium text-ink">{t('booking.phone')}</span>
-                <input
-                  value={form.phone}
-                  onChange={(event) => update('phone', event.target.value)}
-                  placeholder="0812xxxxxxx"
-                  inputMode="tel"
-                  className={`${inputClass} font-mono tabular-nums`}
-                />
-                {errors.phone && <span className="mt-1 block text-[11px] text-danger-ink">{errors.phone}</span>}
-              </label>
+                <label className="block">
+                  <span className="mb-1.5 block text-[13px] font-medium text-ink">
+                    {t('booking.phone')} <RequiredMark />
+                  </span>
+                  <input
+                    value={form.phone}
+                    onChange={(event) => update('phone', digitsOnly(event.target.value))}
+                    placeholder="0812xxxxxxx"
+                    inputMode="tel"
+                    maxLength={13}
+                    className={`${inputClass} font-mono tabular-nums`}
+                  />
+                  {errors.phone && <span className="mt-1 block text-[11px] text-danger-ink">{errors.phone}</span>}
+                </label>
+              </div>
             </>
           ) : (
             <>
               <label className="block">
-                <span className="mb-1.5 block text-[13px] font-medium text-ink">{t('booking.rm')}</span>
+                <span className="mb-1.5 block text-[13px] font-medium text-ink">
+                  {t('booking.rm')} <RequiredMark />
+                </span>
                 <input
                   value={rm}
                   onChange={(event) => lookupRm(event.target.value)}
@@ -285,7 +306,9 @@ export default function PatientForm() {
           </div>
 
           <label className="block">
-            <span className="mb-1.5 block text-[13px] font-medium text-ink">{t('booking.concern')}</span>
+            <span className="mb-1.5 block text-[13px] font-medium text-ink">
+              {t('booking.concern')} <RequiredMark />
+            </span>
             <textarea
               rows={3}
               value={form.concern}
@@ -293,10 +316,11 @@ export default function PatientForm() {
               placeholder={t('booking.concernPh')}
               className="w-full rounded-sm border border-border bg-surface p-3 text-sm leading-relaxed text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
             />
+            {errors.concern && <span className="mt-1 block text-[11px] text-danger-ink">{errors.concern}</span>}
           </label>
 
           <p className="text-[11px] leading-relaxed text-muted">
-            {mode === 'new' ? t('booking.regNote') : t('booking.note')}
+            {mode === 'new' ? t('booking.verifyNote') : t('booking.note')}
           </p>
 
           <div className="flex flex-col gap-2 border-t border-border pt-4 sm:flex-row">
