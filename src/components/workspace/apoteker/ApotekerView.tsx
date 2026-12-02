@@ -56,6 +56,9 @@ export default function ApotekerView() {
   const priceOf = (name: string) => catalog.find((drug) => drug.name === name)?.price ?? 0;
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [picked, setPicked] = useState<string[]>([]);
+  const [lastCall, setLastCall] = useState<{ at: string; patients: { code: string; name: string }[] } | null>(
+    null,
+  );
 
   const stockOf = (name: string) => stock.find((item) => item.name === name);
 
@@ -154,16 +157,19 @@ export default function ApotekerView() {
   const callPicked = () => {
     if (pickedReady.length === 0) return;
     const calledAt = formatClock(new Date());
+    const patients = pickedReady.map((rx) => ({ code: rx.code, name: rx.patient }));
     setActiveCall({
       code: pickedReady[0].code,
       codes: pickedReady.map((rx) => rx.code),
+      patients,
       name: pickedReady[0].patient,
       point: 'apoteker',
     });
     pickedReady.forEach((rx) => updatePrescription(rx.id, { calledAt }));
+    setLastCall({ at: calledAt, patients });
     pushToast(
       pickedReady.length > 1
-        ? `${pickedReady.length} resep dipanggil sekaligus ke Apotek.`
+        ? `${pickedReady.length} pasien dipanggil sekaligus ke Apotek.`
         : `${pickedReady[0].code} dipanggil ke Apotek.`,
     );
     setPicked([]);
@@ -171,13 +177,16 @@ export default function ApotekerView() {
 
   const callOne = () => {
     if (!selected) return;
+    const calledAt = formatClock(new Date());
     setActiveCall({
       code: selected.code,
       codes: [selected.code],
+      patients: [{ code: selected.code, name: selected.patient }],
       name: selected.patient,
       point: 'apoteker',
     });
-    updatePrescription(selected.id, { calledAt: formatClock(new Date()) });
+    updatePrescription(selected.id, { calledAt });
+    setLastCall({ at: calledAt, patients: [{ code: selected.code, name: selected.patient }] });
     pushToast(`${selected.code} dipanggil ke Apotek.`);
   };
 
@@ -347,17 +356,47 @@ export default function ApotekerView() {
         </ul>
 
         <div className="border-t border-border p-2">
+          {(pickedReady.length > 0 || lastCall) && (
+            <div className="mb-2 rounded-sm border border-border bg-surface-alt">
+              <div className="flex items-center justify-between gap-2 border-b border-border px-2 py-1">
+                <p className="text-[9.5px] font-semibold uppercase tracking-[0.08em] text-muted">
+                  {pickedReady.length > 0 ? 'Daftar pasien dipanggil' : 'Panggilan terakhir'}
+                </p>
+                <span className="font-mono text-[10px] tabular-nums text-muted">
+                  {pickedReady.length > 0
+                    ? `${pickedReady.length} pasien`
+                    : `${lastCall?.at ?? ''} WIB`}
+                </span>
+              </div>
+              <ul className="scroll-slim max-h-[112px] divide-y divide-border overflow-y-auto">
+                {(pickedReady.length > 0
+                  ? pickedReady.map((rx) => ({ code: rx.code, name: rx.patient }))
+                  : lastCall?.patients ?? []
+                ).map((patient) => (
+                  <li
+                    key={patient.code}
+                    className="flex items-baseline justify-between gap-2 px-2 py-1"
+                  >
+                    <span className="font-mono text-[10.5px] font-semibold tabular-nums text-ink">
+                      {patient.code}
+                    </span>
+                    <span className="truncate text-[10.5px] text-muted">{patient.name}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
           <button
             type="button"
             disabled={pickedReady.length === 0}
             onClick={callPicked}
-            className="tap flex h-9 w-full items-center justify-center gap-1.5 rounded-sm border border-brand bg-brand px-3 text-[12px] font-medium text-white hover:bg-brand-hover disabled:cursor-not-allowed disabled:border-border disabled:bg-surface disabled:text-muted focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
+            className="tap flex h-9 w-full items-center justify-center gap-1.5 rounded-sm border border-brand bg-brand px-3 text-[11.5px] font-medium text-white hover:bg-brand-hover disabled:cursor-not-allowed disabled:border-border disabled:bg-surface disabled:text-muted focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
           >
             <Megaphone size={13} strokeWidth={1.8} aria-hidden="true" />
-            Panggil ke Apotek{pickedReady.length > 0 ? ` (${pickedReady.length})` : ''}
+            Panggil ke Apotek Sekaligus{pickedReady.length > 0 ? ` (${pickedReady.length})` : ''}
           </button>
           <p className="mt-1 text-center text-[10px] leading-snug text-muted">
-            Centang resep Ready for Pickup untuk memanggil beberapa pasien sekaligus.
+            Centang resep Ready for Pickup, lalu panggil beberapa pasien sekaligus.
           </p>
         </div>
       </section>
@@ -367,7 +406,7 @@ export default function ApotekerView() {
           <div className="flex h-full flex-col">
             <div className="flex flex-wrap items-start justify-between gap-2 border-b border-border px-4 py-2.5">
               <div className="min-w-0">
-                <p className="truncate text-[13.5px] font-semibold text-ink">{selected.patient}</p>
+                <p className="truncate text-[12.5px] font-semibold text-ink">{selected.patient}</p>
                 <p className="mt-0.5 truncate font-mono text-[10.5px] tabular-nums text-muted">
                   {selected.code} · {selected.id} · {selected.arrival}
                 </p>

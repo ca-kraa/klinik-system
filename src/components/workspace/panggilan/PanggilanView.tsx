@@ -210,9 +210,28 @@ export default function PanggilanView() {
                 </p>
               )}
               {activeCall.codes && activeCall.codes.length > 1 ? (
-                <p className="mt-4 text-[22px] font-semibold text-ink sm:text-[28px]">
-                  {activeCall.codes.length} pasien dipanggil sekaligus
-                </p>
+                <div className="mt-4">
+                  <p className="text-[18px] font-semibold text-ink sm:text-[22px]">
+                    {activeCall.codes.length} pasien dipanggil sekaligus
+                  </p>
+                  <ul className="mt-2 max-w-[520px] divide-y divide-border rounded-sm border border-border">
+                    {(activeCall.patients ?? activeCall.codes.map((code) => ({ code, name: '' }))).map(
+                      (patient) => (
+                        <li
+                          key={patient.code}
+                          className="flex items-baseline justify-between gap-3 px-3 py-1.5"
+                        >
+                          <span className="font-mono text-[15px] font-semibold tabular-nums text-ink">
+                            {patient.code}
+                          </span>
+                          <span className="truncate text-[13px] text-muted">
+                            {patient.name ? maskName(patient.name) : '—'}
+                          </span>
+                        </li>
+                      ),
+                    )}
+                  </ul>
+                </div>
               ) : (
                 <p className="mt-4 text-[22px] font-semibold text-ink sm:text-[28px]">
                   {maskName(activeCall.name)}

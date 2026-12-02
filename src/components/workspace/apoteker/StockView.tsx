@@ -121,13 +121,13 @@ export default function StockView() {
           <p className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.1em] text-muted">
             <Boxes size={12} strokeWidth={1.8} aria-hidden="true" /> Jenis obat
           </p>
-          <p className="mt-1 font-mono text-[24px] font-semibold leading-none tabular-nums text-ink">
+          <p className="mt-1 font-mono text-[20px] font-semibold leading-none tabular-nums text-ink">
             {stock.length}
           </p>
         </div>
         <div className="rounded-md border border-border bg-surface p-4 shadow-hairline">
           <p className="text-[10px] font-semibold uppercase tracking-[0.1em] text-muted">Total unit</p>
-          <p className="mt-1 font-mono text-[24px] font-semibold leading-none tabular-nums text-ink">
+          <p className="mt-1 font-mono text-[20px] font-semibold leading-none tabular-nums text-ink">
             {totalUnits}
           </p>
         </div>
@@ -136,7 +136,7 @@ export default function StockView() {
             <TriangleAlert size={12} strokeWidth={1.8} aria-hidden="true" /> Stok rendah
           </p>
           <p
-            className={`mt-1 font-mono text-[24px] font-semibold leading-none tabular-nums ${
+            className={`mt-1 font-mono text-[20px] font-semibold leading-none tabular-nums ${
               lowCount > 0 ? 'text-danger-ink' : 'text-ink'
             }`}
           >
@@ -172,12 +172,12 @@ export default function StockView() {
             inputMode="numeric"
             placeholder="Jumlah"
             aria-label="Jumlah stok masuk"
-            className="h-10 w-full rounded-sm border border-border bg-surface px-3 font-mono text-sm tabular-nums text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
+            className="h-10 w-full rounded-sm border border-border bg-surface px-3 font-mono text-[12px] tabular-nums text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
           />
           <button
             type="button"
             onClick={submit}
-            className="inline-flex h-10 items-center justify-center gap-1.5 rounded-sm border border-brand bg-brand px-4 text-[13px] font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
+            className="inline-flex h-10 items-center justify-center gap-1.5 rounded-sm border border-brand bg-brand px-4 text-[12px] font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
           >
             <Plus size={14} strokeWidth={2} aria-hidden="true" />
             Tambah Stok
@@ -194,7 +194,7 @@ export default function StockView() {
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3">
           <div>
             <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">Persediaan</p>
-            <p className="mt-0.5 text-[14px] font-semibold text-ink">Daftar stok obat</p>
+            <p className="mt-0.5 text-[13px] font-semibold text-ink">Daftar stok obat</p>
           </div>
           <div className="relative w-full sm:w-[280px]">
             <Search
@@ -220,7 +220,7 @@ export default function StockView() {
         ) : (
           <>
             <div className="scroll-slim hidden overflow-x-auto md:block">
-              <table className="w-full min-w-[640px] border-collapse text-left text-sm">
+              <table className="w-full min-w-[640px] border-collapse text-left text-[12px]">
                 <thead>
                   <tr className="border-b border-border text-[10px] font-semibold uppercase tracking-[0.1em] text-muted">
                     <th className="px-4 py-2.5 font-semibold">Obat</th>
@@ -237,7 +237,7 @@ export default function StockView() {
                     const low = item.count < STOCK_THRESHOLD;
                     return (
                       <tr key={item.name} className="border-b border-border last:border-b-0 hover:bg-surface-alt">
-                        <td className="px-4 py-2.5 text-[13px] text-ink">{item.name}</td>
+                        <td className="px-4 py-2.5 text-[12px] text-ink">{item.name}</td>
                         <td className="px-4 py-2.5 text-[11px] text-muted">
                           {drug ? etiketOf(drug.route) : '—'}
                         </td>
@@ -297,7 +297,7 @@ export default function StockView() {
                 return (
                   <li key={item.name} className="flex items-start justify-between gap-3 px-4 py-3">
                     <div className="min-w-0">
-                      <p className="text-[13px] text-ink">{item.name}</p>
+                      <p className="text-[12px] text-ink">{item.name}</p>
                       <p className="mt-0.5 text-[11px] text-muted">
                         <span className={`font-mono tabular-nums ${low ? 'text-danger-ink' : 'text-ink'}`}>
                           {item.count} {item.unit}

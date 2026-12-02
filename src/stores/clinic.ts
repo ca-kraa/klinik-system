@@ -185,6 +185,8 @@ export interface ActiveCall {
   code: string;
   /** Diisi bila beberapa pasien dipanggil sekaligus dari apotek. */
   codes?: string[];
+  /** Pasangan kode & nama untuk daftar pasien pada panggilan sekaligus. */
+  patients?: { code: string; name: string }[];
   name: string;
   point: CallDestination;
   at: string;
@@ -197,6 +199,7 @@ export const $activeCall = persistentAtom<ActiveCall | null>('dv_clinic:active-c
 export const setActiveCall = (call: {
   code: string;
   codes?: string[];
+  patients?: { code: string; name: string }[];
   name: string;
   point: CallDestination;
 }): void => {
