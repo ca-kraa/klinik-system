@@ -70,6 +70,8 @@ export interface PastVisit {
 
 export interface Booking {
   code: string;
+  /** No. RM pasien di master pasien. */
+  rm?: string;
   name: string;
   phone: string;
   category: VisitCategory;
@@ -89,9 +91,98 @@ export interface Booking {
   history?: PastVisit[];
 }
 
+export interface Patient {
+  rm: string;
+  name: string;
+  birthPlace: string;
+  birthDate: string;
+  sex: 'L' | 'P' | '';
+  phone: string;
+  address: string;
+  occupation: string;
+  maritalStatus: string;
+  createdAt: string;
+}
+
+export const SEED_PATIENTS: Patient[] = [
+  {
+    rm: 'RM-0001',
+    name: 'Sari Wulandari',
+    birthPlace: 'Bandung',
+    birthDate: '1994-03-12',
+    sex: 'P',
+    phone: '081234567821',
+    address: 'Jl. Melati No. 18, Jakarta Selatan',
+    occupation: 'Karyawan swasta',
+    maritalStatus: 'Menikah',
+    createdAt: '2026-01-14T09:12:00.000Z',
+  },
+  {
+    rm: 'RM-0002',
+    name: 'Budi Santoso',
+    birthPlace: 'Surabaya',
+    birthDate: '1997-06-05',
+    sex: 'L',
+    phone: '081345678044',
+    address: 'Jl. Kenanga No. 7, Jakarta Timur',
+    occupation: 'Wiraswasta',
+    maritalStatus: 'Belum menikah',
+    createdAt: '2026-02-02T10:40:00.000Z',
+  },
+  {
+    rm: 'RM-0003',
+    name: 'Maya Anggraini',
+    birthPlace: 'Yogyakarta',
+    birthDate: '1999-01-19',
+    sex: 'P',
+    phone: '081567890190',
+    address: 'Jl. Cempaka No. 3, Depok',
+    occupation: 'Desainer grafis',
+    maritalStatus: 'Belum menikah',
+    createdAt: '2026-03-21T14:05:00.000Z',
+  },
+  {
+    rm: 'RM-0004',
+    name: 'Dinda Pratiwi',
+    birthPlace: 'Jakarta',
+    birthDate: '2002-09-08',
+    sex: 'P',
+    phone: '081987654307',
+    address: 'Jl. Anggrek No. 21, Tangerang',
+    occupation: 'Mahasiswi',
+    maritalStatus: 'Belum menikah',
+    createdAt: '2026-04-09T08:30:00.000Z',
+  },
+  {
+    rm: 'RM-0005',
+    name: 'Rina Kartika',
+    birthPlace: 'Semarang',
+    birthDate: '1991-11-02',
+    sex: 'P',
+    phone: '081765432112',
+    address: 'Jl. Dahlia No. 9, Bekasi',
+    occupation: 'Guru',
+    maritalStatus: 'Menikah',
+    createdAt: '2026-05-18T11:20:00.000Z',
+  },
+  {
+    rm: 'RM-0006',
+    name: 'Agus Setiawan',
+    birthPlace: 'Medan',
+    birthDate: '1985-04-23',
+    sex: 'L',
+    phone: '081298765455',
+    address: 'Jl. Flamboyan No. 12, Jakarta Pusat',
+    occupation: 'Pegawai negeri',
+    maritalStatus: 'Menikah',
+    createdAt: '2026-06-27T16:45:00.000Z',
+  },
+];
+
 export const SEED_BOOKINGS: Booking[] = [
   {
     code: 'DV-001',
+    rm: 'RM-0001',
     name: 'Sari Wulandari',
     phone: '0812xxxxx21',
     category: 'Kulit',
@@ -113,6 +204,7 @@ export const SEED_BOOKINGS: Booking[] = [
   },
   {
     code: 'DV-002',
+    rm: 'RM-0002',
     name: 'Budi Santoso',
     phone: '0813xxxxx44',
     category: 'Kelamin',
@@ -127,6 +219,7 @@ export const SEED_BOOKINGS: Booking[] = [
   },
   {
     code: 'ES-003',
+    rm: 'RM-0003',
     name: 'Maya Anggraini',
     phone: '0815xxxxx90',
     category: 'Estetika',
@@ -141,6 +234,7 @@ export const SEED_BOOKINGS: Booking[] = [
   },
   {
     code: 'DV-004',
+    rm: 'RM-0005',
     name: 'Rina Kartika',
     phone: '0817xxxxx12',
     category: 'Kulit',
@@ -155,6 +249,7 @@ export const SEED_BOOKINGS: Booking[] = [
   },
   {
     code: 'ES-005',
+    rm: 'RM-0004',
     name: 'Dinda Pratiwi',
     phone: '0819xxxxx07',
     category: 'Estetika',
@@ -170,6 +265,7 @@ export const SEED_BOOKINGS: Booking[] = [
   },
   {
     code: 'DV-006',
+    rm: 'RM-0006',
     name: 'Agus Setiawan',
     phone: '0812xxxxx55',
     category: 'Kelamin',

@@ -3,6 +3,7 @@ import { persistentAtom } from '@nanostores/persistent';
 import {
   SEED_BOOKINGS,
   SEED_INVOICES,
+  SEED_PATIENTS,
   SEED_PRESCRIPTIONS,
   SEED_SLOTS,
   SEED_STAFF,
@@ -15,6 +16,7 @@ import {
   type BookingStatus,
   type DayKey,
   type Invoice,
+  type Patient,
   type Prescription,
   type RxItem,
   type SlotMap,
@@ -35,6 +37,7 @@ const codec = {
 
 export const $bookings = persistentAtom<Booking[]>('dv_clinic:bookings', SEED_BOOKINGS, codec);
 export const $slots = persistentAtom<SlotMap>('dv_clinic:slots:v2', SEED_SLOTS, codec);
+export const $patients = persistentAtom<Patient[]>('dv_clinic:patients', SEED_PATIENTS, codec);
 export const $prescriptions = persistentAtom<Prescription[]>('dv_clinic:prescriptions', SEED_PRESCRIPTIONS, codec);
 export const $invoices = persistentAtom<Invoice[]>('dv_clinic:invoices', SEED_INVOICES, codec);
 export const $soap = persistentAtom<Record<string, Soap>>('dv_clinic:soap', {}, codec);
@@ -57,7 +60,10 @@ export const EMPTY_SOAP: Soap = { s: '', o: '', a: '', p: '' };
 export interface NewBookingInput {
   name: string;
   phone: string;
+  /** No. RM pasien lama; jika kosong dicari lewat No. HP. */
+  rm?: string;
   dob?: string;
+  sex?: 'L' | 'P';
   nik?: string;
   category: VisitCategory;
   concern?: string;
@@ -126,11 +132,100 @@ export const setSlotState = (date: string, time: string, state: SlotState): void
   });
 };
 
+export interface NewPatientInput {
+  name: string;
+  phone: string;
+  birthPlace?: string;
+  birthDate?: string;
+  sex?: 'L' | 'P';
+  address?: string;
+  occupation?: string;
+  maritalStatus?: string;
+}
+
+const nextRm = (): string => {
+  const highest = $patients.get().reduce((max, patient) => {
+    const value = Number.parseInt(patient.rm.replace(/\D/g, ''), 10);
+    return Number.isNaN(value) ? max : Math.max(max, value);
+  }, 0);
+  return `RM-${String(highest + 1).padStart(4, '0')}`;
+};
+
+/** Simpan pasien baru ke master dan kembalikan No. RM yang dibuat otomatis. */
+export const addPatient = (input: NewPatientInput): Patient => {
+  const patient: Patient = {
+    rm: nextRm(),
+    name: input.name.trim(),
+    phone: input.phone.trim(),
+    birthPlace: input.birthPlace?.trim() ?? '',
+    birthDate: input.birthDate?.trim() ?? '',
+    sex: input.sex ?? '',
+    address: input.address?.trim() ?? '',
+    occupation: input.occupation?.trim() ?? '',
+    maritalStatus: input.maritalStatus?.trim() ?? '',
+    createdAt: new Date().toISOString(),
+  };
+  $patients.set([...$patients.get(), patient]);
+  return patient;
+};
+
+export const updatePatient = (rm: string, patch: Partial<NewPatientInput>): Patient | null => {
+  const patients = $patients.get();
+  const target = patients.find((patient) => patient.rm === rm);
+  if (!target) return null;
+  const next: Patient = {
+    ...target,
+    name: patch.name?.trim() || target.name,
+    phone: patch.phone?.trim() || target.phone,
+    birthPlace: patch.birthPlace?.trim() ?? target.birthPlace,
+    birthDate: patch.birthDate?.trim() ?? target.birthDate,
+    sex: patch.sex ?? target.sex,
+    address: patch.address?.trim() ?? target.address,
+    occupation: patch.occupation?.trim() ?? target.occupation,
+    maritalStatus: patch.maritalStatus?.trim() ?? target.maritalStatus,
+  };
+  $patients.set(patients.map((patient) => (patient.rm === rm ? next : patient)));
+  return next;
+};
+
+export const findPatientByRm = (rm: string): Patient | undefined =>
+  $patients.get().find((patient) => patient.rm.toUpperCase() === rm.trim().toUpperCase());
+
+export const findPatientByPhone = (phone: string): Patient | undefined => {
+  const digits = phone.replace(/\D/g, '');
+  if (digits.length < 6) return undefined;
+  return $patients.get().find((patient) => patient.phone.replace(/\D/g, '') === digits);
+};
+
+/** Cari pasien lama berdasarkan nama, No. RM, atau No. HP. */
+export const searchPatients = (query: string): Patient[] => {
+  const q = query.trim().toLowerCase();
+  if (q.length < 2) return [];
+  const digits = q.replace(/\D/g, '');
+  return $patients.get().filter(
+    (patient) =>
+      patient.name.toLowerCase().includes(q) ||
+      patient.rm.toLowerCase().includes(q) ||
+      (digits.length >= 3 && patient.phone.replace(/\D/g, '').includes(digits)),
+  );
+};
+
 export const createBooking = (input: NewBookingInput): Booking => {
   const bookings = $bookings.get();
   const date = input.date ?? DATE_BY_DAY[input.day].iso;
+  // Pasien lama dikenali lewat No. RM atau No. HP; pasien baru otomatis masuk master.
+  const patient =
+    (input.rm ? findPatientByRm(input.rm) : undefined) ??
+    findPatientByPhone(input.phone) ??
+    addPatient({
+      name: input.name,
+      phone: input.phone,
+      birthDate: input.dob,
+      sex: input.sex,
+    });
   const booking: Booking = {
     code: generateQueueCode(bookings, input.category),
+    rm: patient.rm,
     name: input.name.trim(),
     phone: input.phone.trim(),
     category: input.category,
@@ -388,6 +483,7 @@ export const toggleStaffActive = (id: string): void => {
 
 export const resetDemoData = (): void => {
   $bookings.set(SEED_BOOKINGS);
+  $patients.set(SEED_PATIENTS);
   $slots.set(SEED_SLOTS);
   $prescriptions.set(SEED_PRESCRIPTIONS);
   $invoices.set(SEED_INVOICES);

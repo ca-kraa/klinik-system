@@ -14,12 +14,24 @@ import {
 } from 'lucide-react';
 import Drawer from '../../ui/react/Drawer';
 import Segmented from '../../ui/react/Segmented';
+import Select from '../../ui/react/Select';
 import ToastHost, { pushToast } from '../../ui/react/Toast';
 import { BookingStatusPill } from '../../ui/react/StatusPill';
-import { $bookings, $slots, availableSlotsOn, cancelBooking, createBooking, updateBookingStatus } from '../../../stores/clinic';
+import {
+  $bookings,
+  $slots,
+  addPatient,
+  availableSlotsOn,
+  cancelBooking,
+  createBooking,
+  searchPatients,
+  updateBookingStatus,
+  updatePatient,
+  type NewPatientInput,
+} from '../../../stores/clinic';
 import AccessDenied from '../AccessDenied';
 import { SessionCheck, useWorkspaceAccess } from '../WorkspaceGate';
-import type { VisitCategory } from '../../../stores/seed';
+import type { Patient, VisitCategory } from '../../../stores/seed';
 import { formatTime, maskName } from '../../../lib/format';
 import { generateQueueCode, queueOf } from '../../../lib/queue';
 import { todayIso } from '../../../lib/date';
@@ -30,6 +42,28 @@ const VISIT_OPTIONS = [
   { value: 'Kelamin', label: 'Kelamin' },
   { value: 'Estetika', label: 'Estetika' },
 ];
+
+const SEX_OPTIONS = [
+  { value: 'L', label: 'Laki-laki' },
+  { value: 'P', label: 'Perempuan' },
+];
+
+const MARITAL_OPTIONS = [
+  { value: 'Belum menikah', label: 'Belum menikah' },
+  { value: 'Menikah', label: 'Menikah' },
+  { value: 'Cerai', label: 'Cerai' },
+];
+
+const ageOf = (iso: string): string => {
+  if (!iso) return '—';
+  const birth = new Date(`${iso}T00:00:00`);
+  if (Number.isNaN(birth.getTime())) return '—';
+  const now = new Date();
+  let age = now.getFullYear() - birth.getFullYear();
+  const month = now.getMonth() - birth.getMonth();
+  if (month < 0 || (month === 0 && now.getDate() < birth.getDate())) age -= 1;
+  return age > 0 ? `${age} tahun` : '—';
+};
 
 const inputClass =
   'h-10 w-full rounded-sm border border-border bg-surface px-3 text-sm text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg';
@@ -73,11 +107,22 @@ export default function RegisterView() {
   const [confirmCode, setConfirmCode] = useState<string | null>(null);
 
   const [walkOpen, setWalkOpen] = useState(false);
-  const [walkName, setWalkName] = useState('');
-  const [walkPhone, setWalkPhone] = useState('');
+  const [patientQuery, setPatientQuery] = useState('');
+  const [selectedRm, setSelectedRm] = useState<string | null>(null);
+  const [form, setForm] = useState({
+    name: '',
+    phone: '',
+    birthPlace: '',
+    birthDate: '',
+    sex: '',
+    address: '',
+    occupation: '',
+    maritalStatus: '',
+  });
   const [walkCategory, setWalkCategory] = useState<VisitCategory>('Kulit');
   const [walkConcern, setWalkConcern] = useState('');
   const [walkError, setWalkError] = useState('');
+  const patientResults = patientQuery.trim().length >= 2 ? searchPatients(patientQuery).slice(0, 4) : [];
 
   const waiting = today.filter((booking) => booking.status === 'Checked-In').length;
   const inRoom = today.filter((booking) => booking.status === 'In Room').length;
@@ -101,35 +146,92 @@ export default function RegisterView() {
     });
   };
 
-  const submitWalkIn = () => {
-    if (walkName.trim().length < 3) {
+  const setField = (key: keyof typeof form, value: string) =>
+    setForm((current) => ({ ...current, [key]: value }));
+
+  const resetPatientDraft = () => {
+    setSelectedRm(null);
+    setPatientQuery('');
+    setForm({
+      name: '',
+      phone: '',
+      birthPlace: '',
+      birthDate: '',
+      sex: '',
+      address: '',
+      occupation: '',
+      maritalStatus: '',
+    });
+  };
+
+  const selectPatient = (patient: Patient) => {
+    setSelectedRm(patient.rm);
+    setPatientQuery('');
+    setForm({
+      name: patient.name,
+      phone: patient.phone,
+      birthPlace: patient.birthPlace,
+      birthDate: patient.birthDate,
+      sex: patient.sex,
+      address: patient.address,
+      occupation: patient.occupation,
+      maritalStatus: patient.maritalStatus,
+    });
+    setWalkError('');
+  };
+
+  const closeDrawer = () => {
+    setWalkOpen(false);
+    resetPatientDraft();
+    setWalkConcern('');
+    setWalkCategory('Kulit');
+    setWalkError('');
+  };
+
+  const submitRegistration = () => {
+    const name = form.name.trim();
+    if (name.length < 3) {
       setWalkError('Nama pasien minimal 3 karakter.');
       return;
     }
-    if (!/^[0-9+\s-]{9,18}$/.test(walkPhone.trim())) {
-      setWalkError('Nomor WhatsApp tidak valid.');
+    if (!/^[0-9+\s-]{9,18}$/.test(form.phone.trim())) {
+      setWalkError('Nomor HP tidak valid.');
       return;
     }
     if (!autoSlot) {
-      setWalkError('Tidak ada slot tersisa untuk walk-in hari ini.');
+      setWalkError('Tidak ada slot tersisa untuk hari ini.');
+      return;
+    }
+    const sex = form.sex === 'L' || form.sex === 'P' ? form.sex : undefined;
+    const details: NewPatientInput = {
+      name,
+      phone: form.phone,
+      birthPlace: form.birthPlace,
+      birthDate: form.birthDate,
+      sex,
+      address: form.address,
+      occupation: form.occupation,
+      maritalStatus: form.maritalStatus,
+    };
+    const patient = selectedRm ? updatePatient(selectedRm, details) : addPatient(details);
+    if (!patient) {
+      setWalkError('No. RM tidak ditemukan. Cari ulang pasien.');
       return;
     }
     const booking = createBooking({
-      name: walkName,
-      phone: walkPhone,
+      name,
+      phone: form.phone,
+      rm: patient.rm,
+      dob: form.birthDate || undefined,
+      sex,
       category: walkCategory,
       concern: walkConcern,
       day: 'today',
       time: autoSlot,
       online: false,
     });
-    pushToast(`Walk-in ${booking.code} terdaftar pada ${autoSlot}.`);
-    setWalkOpen(false);
-    setWalkName('');
-    setWalkPhone('');
-    setWalkConcern('');
-    setWalkCategory('Kulit');
-    setWalkError('');
+    pushToast(`${patient.rm} · ${booking.code} terdaftar pada ${autoSlot}.`);
+    closeDrawer();
   };
 
   const { mounted, me, allowed } = useWorkspaceAccess(['register', 'dokter', 'superadmin']);
@@ -175,7 +277,9 @@ export default function RegisterView() {
         <div className="flex flex-col justify-between gap-3 rounded-md border border-border bg-surface p-4 shadow-hairline sm:flex-row sm:items-center">
           <div>
             <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">Quick action</p>
-            <p className="mt-0.5 text-[13px] text-ink">Daftarkan pasien tanpa reservasi.</p>
+            <p className="mt-0.5 text-[13px] text-ink">
+              Data pasien tersimpan; kunjungan berikutnya tinggal ambil antrean.
+            </p>
           </div>
           <button
             type="button"
@@ -183,7 +287,7 @@ export default function RegisterView() {
             className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-sm border border-brand bg-brand px-4 text-[13px] font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
           >
             <UserPlus size={15} strokeWidth={1.7} aria-hidden="true" />
-            Register Walk-In Patient
+            Daftarkan Pasien
           </button>
         </div>
 
@@ -263,6 +367,9 @@ export default function RegisterView() {
                   <td className="px-4 py-3">
                     <div className="flex items-center gap-2">
                       <span className="text-[13px] text-ink">{masked ? maskName(booking.name) : booking.name}</span>
+                      {booking.rm && (
+                        <span className="font-mono text-[11px] tabular-nums text-muted">{booking.rm}</span>
+                      )}
                       <button
                         type="button"
                         onClick={() =>
@@ -381,6 +488,12 @@ export default function RegisterView() {
                   </button>
                 </div>
                 <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-muted">
+                  {booking.rm && (
+                    <>
+                      <span className="font-mono tabular-nums">{booking.rm}</span>
+                      <span aria-hidden="true">·</span>
+                    </>
+                  )}
                   <span className="font-mono tabular-nums">{booking.phone}</span>
                   <span aria-hidden="true">·</span>
                   <span>{booking.category}</span>
@@ -454,52 +567,203 @@ export default function RegisterView() {
 
       <Drawer
         open={walkOpen}
-        onClose={() => setWalkOpen(false)}
-        eyebrow="Walk-In"
-        title="Register Walk-In Patient"
+        onClose={closeDrawer}
+        eyebrow="Register"
+        title="Daftarkan Pasien"
+        widthClass="sm:w-[520px]"
         footer={
           <button
             type="button"
-            onClick={submitWalkIn}
+            onClick={submitRegistration}
             className="h-10 w-full rounded-sm border border-brand bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
           >
-            Daftarkan Pasien
+            Daftarkan &amp; Ambil Antrean
           </button>
         }
       >
         <div className="space-y-4">
           <div className="rounded-md border border-border bg-surface-alt p-3">
-            <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">Auto-assigned</p>
+            <label className="block">
+              <span className="text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
+                Cari data pasien lama
+              </span>
+              <div className="relative mt-2">
+                <Search
+                  size={15}
+                  strokeWidth={1.6}
+                  className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted"
+                  aria-hidden="true"
+                />
+                <input
+                  value={patientQuery}
+                  onChange={(event) => setPatientQuery(event.target.value)}
+                  className={`${inputClass} pl-9`}
+                  placeholder="Nama, No. RM, atau No. HP"
+                  aria-label="Cari data pasien lama"
+                />
+              </div>
+            </label>
+            {patientQuery.trim().length >= 2 && (
+              <ul className="mt-2 space-y-1">
+                {patientResults.length === 0 ? (
+                  <li className="text-[11px] text-muted">
+                    Tidak ada data cocok. Isi formulir di bawah untuk pasien baru.
+                  </li>
+                ) : (
+                  patientResults.map((patient) => (
+                    <li key={patient.rm}>
+                      <button
+                        type="button"
+                        onClick={() => selectPatient(patient)}
+                        className="flex w-full items-center justify-between gap-2 rounded-sm border border-border bg-surface px-2.5 py-2 text-left hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand"
+                      >
+                        <span className="min-w-0">
+                          <span className="block truncate text-[13px] text-ink">{patient.name}</span>
+                          <span className="block font-mono text-[11px] tabular-nums text-muted">
+                            {patient.rm} · {patient.phone}
+                          </span>
+                        </span>
+                        <span className="shrink-0 text-[11px] text-brand">Gunakan</span>
+                      </button>
+                    </li>
+                  ))
+                )}
+              </ul>
+            )}
+            {selectedRm && (
+              <p className="mt-2 flex items-center justify-between gap-2 text-[11px] text-ok-ink">
+                <span>Pasien lama · {selectedRm} · data otomatis terisi.</span>
+                <button
+                  type="button"
+                  onClick={resetPatientDraft}
+                  className="shrink-0 text-muted underline-offset-2 hover:text-ink hover:underline"
+                >
+                  Pasien baru
+                </button>
+              </p>
+            )}
+          </div>
+
+          <div className="rounded-md border border-border bg-surface-alt p-3">
+            <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">Antrean otomatis</p>
             <div className="mt-1 flex items-center justify-between gap-3">
               <span className="font-mono text-[15px] font-semibold tabular-nums text-ink">
                 {generateQueueCode(bookings, walkCategory)}
               </span>
               <span className="font-mono text-[12px] tabular-nums text-muted">
-                Slot {autoSlot ?? '—'}
+                Hari ini · {autoSlot ?? '—'}
               </span>
             </div>
           </div>
 
-          <label className="block">
-            <span className="mb-1.5 block text-[13px] font-medium text-ink">Nama Lengkap</span>
-            <input value={walkName} onChange={(event) => setWalkName(event.target.value)} className={inputClass} placeholder="Nama sesuai identitas" />
-          </label>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="block sm:col-span-2">
+              <span className="mb-1.5 block text-[13px] font-medium text-ink">Nama Lengkap</span>
+              <input
+                value={form.name}
+                onChange={(event) => setField('name', event.target.value)}
+                className={inputClass}
+                placeholder="Nama sesuai identitas"
+              />
+            </label>
 
-          <label className="block">
-            <span className="mb-1.5 block text-[13px] font-medium text-ink">WhatsApp Number</span>
-            <input
-              value={walkPhone}
-              onChange={(event) => setWalkPhone(event.target.value)}
-              inputMode="tel"
-              className={`${inputClass} font-mono tabular-nums`}
-              placeholder="0812xxxxxxx"
-            />
-          </label>
+            <label className="block">
+              <span className="mb-1.5 block text-[13px] font-medium text-ink">No. RM</span>
+              <input
+                readOnly
+                value={selectedRm ?? 'Otomatis saat disimpan'}
+                className={`${inputClass} font-mono tabular-nums ${selectedRm ? 'text-ink' : 'text-muted'}`}
+                aria-label="No. RM"
+              />
+            </label>
+
+            <label className="block">
+              <span className="mb-1.5 block text-[13px] font-medium text-ink">Tempat Lahir</span>
+              <input
+                value={form.birthPlace}
+                onChange={(event) => setField('birthPlace', event.target.value)}
+                className={inputClass}
+                placeholder="Kota kelahiran"
+              />
+            </label>
+
+            <label className="block">
+              <span className="mb-1.5 block text-[13px] font-medium text-ink">Tanggal Lahir</span>
+              <input
+                type="date"
+                value={form.birthDate}
+                onChange={(event) => setField('birthDate', event.target.value)}
+                className={`${inputClass} font-mono tabular-nums`}
+                aria-label="Tanggal lahir"
+              />
+            </label>
+
+            <div>
+              <span className="mb-1.5 block text-[13px] font-medium text-ink">Umur</span>
+              <div className="flex h-10 items-center rounded-sm border border-border bg-surface-alt px-3 font-mono text-[13px] tabular-nums text-muted">
+                {ageOf(form.birthDate)}
+              </div>
+            </div>
+
+            <div className="sm:col-span-2">
+              <span className="mb-1.5 block text-[13px] font-medium text-ink">Jenis Kelamin</span>
+              <Segmented
+                ariaLabel="Jenis kelamin"
+                value={form.sex}
+                onChange={(value) => setField('sex', value)}
+                options={SEX_OPTIONS}
+                className="w-full"
+              />
+            </div>
+
+            <label className="block sm:col-span-2">
+              <span className="mb-1.5 block text-[13px] font-medium text-ink">No. HP</span>
+              <input
+                value={form.phone}
+                onChange={(event) => setField('phone', event.target.value)}
+                inputMode="tel"
+                className={`${inputClass} font-mono tabular-nums`}
+                placeholder="0812xxxxxxx"
+              />
+            </label>
+
+            <label className="block sm:col-span-2">
+              <span className="mb-1.5 block text-[13px] font-medium text-ink">Alamat</span>
+              <textarea
+                rows={2}
+                value={form.address}
+                onChange={(event) => setField('address', event.target.value)}
+                className="w-full rounded-sm border border-border bg-surface p-3 text-sm leading-relaxed text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
+                placeholder="Alamat domisili"
+              />
+            </label>
+
+            <label className="block">
+              <span className="mb-1.5 block text-[13px] font-medium text-ink">Pekerjaan</span>
+              <input
+                value={form.occupation}
+                onChange={(event) => setField('occupation', event.target.value)}
+                className={inputClass}
+                placeholder="Pekerjaan"
+              />
+            </label>
+
+            <div>
+              <span className="mb-1.5 block text-[13px] font-medium text-ink">Status Perkawinan</span>
+              <Select
+                value={form.maritalStatus || null}
+                options={MARITAL_OPTIONS}
+                onChange={(value) => setField('maritalStatus', value)}
+                placeholder="Pilih status"
+                ariaLabel="Status perkawinan"
+              />
+            </div>
+          </div>
 
           <div>
-            <span className="mb-1.5 block text-[13px] font-medium text-ink">Visit Type</span>
+            <span className="mb-1.5 block text-[13px] font-medium text-ink">Tujuan kunjungan</span>
             <Segmented
-              ariaLabel="Visit type"
+              ariaLabel="Tujuan kunjungan"
               value={walkCategory}
               onChange={(value) => setWalkCategory(value as VisitCategory)}
               options={VISIT_OPTIONS}
