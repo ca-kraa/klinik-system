@@ -23,6 +23,7 @@ interface NavItem {
   href: string;
   roles: StaffRole[];
   icon: typeof Users;
+  newTab?: boolean;
 }
 
 const ITEMS: NavItem[] = [
@@ -39,6 +40,7 @@ const ITEMS: NavItem[] = [
     href: '/workspace/panggilan',
     roles: ['register', 'dokter', 'apoteker', 'superadmin'],
     icon: Megaphone,
+    newTab: true,
   },
   {
     key: 'dokter',
@@ -131,7 +133,9 @@ export default function Sidebar({ active }: { active: NavKey }) {
               <li key={item.key}>
                 <a
                   href={item.href}
-                  title={item.label}
+                  title={item.newTab ? `${item.label} (tab baru)` : item.label}
+                  target={item.newTab ? '_blank' : undefined}
+                  rel={item.newTab ? 'noopener' : undefined}
                   aria-current={isActive ? 'page' : undefined}
                   className={`tap flex h-10 items-center gap-3 border-l-2 px-3 text-[13px] font-medium transition-colors focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface-alt ${
                     isActive

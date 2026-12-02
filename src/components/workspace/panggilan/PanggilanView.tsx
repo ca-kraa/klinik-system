@@ -1,12 +1,23 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useStore } from '@nanostores/react';
 import { ClipboardList, Megaphone, Pill, RotateCcw, Stethoscope, Volume2 } from 'lucide-react';
 import Segmented from '../../ui/react/Segmented';
+import Select from '../../ui/react/Select';
 import ToastHost, { pushToast } from '../../ui/react/Toast';
 import { $bookings, $prescriptions, updateBookingStatus } from '../../../stores/clinic';
 import AccessDenied from '../AccessDenied';
 import { SessionCheck, useWorkspaceAccess } from '../WorkspaceGate';
-import { CALL_POINTS, announceCall, canSpeak, type CallPoint } from '../../../lib/announce';
+import {
+  CALL_LANGUAGES,
+  CALL_POINTS,
+  announceCall,
+  canSpeak,
+  femaleIndonesianVoices,
+  isFemaleVoice,
+  listVoices,
+  type CallLanguage,
+  type CallPoint,
+} from '../../../lib/announce';
 import { formatClock } from '../../../lib/format';
 import { queueOf } from '../../../lib/queue';
 import { ROLE_LABEL, type StaffRole } from '../../../stores/seed';
@@ -17,11 +28,19 @@ const POINT_OPTIONS: { value: CallPoint; label: string }[] = [
   { value: 'apoteker', label: 'Apoteker' },
 ];
 
+const LANGUAGE_OPTIONS: { value: CallLanguage; label: string }[] = [
+  { value: 'id', label: 'Indonesia' },
+  { value: 'en', label: 'English' },
+];
+
 const POINT_ICON: Record<CallPoint, typeof Megaphone> = {
   register: ClipboardList,
   dokter: Stethoscope,
   apoteker: Pill,
 };
+
+const LANG_KEY = 'dv_clinic:call-lang';
+const VOICE_KEY = 'dv_clinic:call-voice';
 
 const initialPoint = (role: StaffRole): CallPoint => {
   if (role === 'dokter') return 'dokter';
@@ -50,10 +69,60 @@ export default function PanggilanView() {
   const [manualPoint, setManualPoint] = useState<CallPoint | null>(null);
   const [current, setCurrent] = useState<CurrentCall | null>(null);
   const [voiceReady, setVoiceReady] = useState(true);
+  const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
+  const [lang, setLang] = useState<CallLanguage>('id');
+  const [voiceURI, setVoiceURI] = useState('auto');
 
   useEffect(() => {
     setVoiceReady(canSpeak());
+
+    try {
+      const savedLang = window.localStorage.getItem(LANG_KEY);
+      if (savedLang === 'id' || savedLang === 'en') setLang(savedLang);
+      const savedVoice = window.localStorage.getItem(VOICE_KEY);
+      if (savedVoice) setVoiceURI(savedVoice);
+    } catch {
+      /* localStorage bisa diblokir; preferensi cukup berlaku di sesi ini. */
+    }
+
+    if (!canSpeak()) return;
+    const loadVoices = () => setVoices(listVoices());
+    loadVoices();
+    window.speechSynthesis.addEventListener('voiceschanged', loadVoices);
+    // Chrome kadang mengisi daftar voice setelah beberapa ratus milidetik.
+    const retry = window.setTimeout(loadVoices, 500);
+    return () => {
+      window.clearTimeout(retry);
+      window.speechSynthesis.removeEventListener('voiceschanged', loadVoices);
+    };
   }, []);
+
+  const sortedVoices = useMemo(() => {
+    const langRank = (voice: SpeechSynthesisVoice) =>
+      voice.lang.toLowerCase().startsWith('id') ? 0 : voice.lang.toLowerCase().startsWith('en') ? 1 : 2;
+    return voices.slice().sort((a, b) => {
+      return (
+        langRank(a) - langRank(b) ||
+        Number(isFemaleVoice(b)) - Number(isFemaleVoice(a)) ||
+        a.name.localeCompare(b.name)
+      );
+    });
+  }, [voices]);
+
+  const voiceOptions = useMemo(
+    () => [
+      { value: 'auto', label: 'Otomatis (sesuai bahasa panggilan)' },
+      ...sortedVoices.map((voice) => ({
+        value: voice.voiceURI,
+        label: `${voice.name} · ${voice.lang}${isFemaleVoice(voice) ? ' · perempuan' : ''}`,
+      })),
+    ],
+    [sortedVoices],
+  );
+
+  const femaleIdVoices = femaleIndonesianVoices(voices);
+
+  const voiceValue = voiceOptions.some((option) => option.value === voiceURI) ? voiceURI : 'auto';
 
   const { mounted, me, allowed } = useWorkspaceAccess(['register', 'dokter', 'apoteker', 'superadmin']);
 
@@ -63,7 +132,7 @@ export default function PanggilanView() {
 
   const canSwitch = me.role === 'superadmin';
   const point: CallPoint = canSwitch ? manualPoint ?? 'register' : initialPoint(me.role);
-  const destination = CALL_POINTS[point].destination;
+  const destination = CALL_POINTS[point][lang];
 
   const todayQueue = queueOf(bookings, 'today');
 
@@ -86,27 +155,47 @@ export default function PanggilanView() {
             meta: `${booking.category} · ${booking.time}`,
           }));
 
+  const voiceArg = voiceValue === 'auto' ? null : voiceValue;
+
+  const changeLang = (value: CallLanguage) => {
+    setLang(value);
+    try {
+      window.localStorage.setItem(LANG_KEY, value);
+    } catch {
+      /* abaikan */
+    }
+  };
+
+  const changeVoice = (value: string) => {
+    setVoiceURI(value);
+    try {
+      window.localStorage.setItem(VOICE_KEY, value);
+    } catch {
+      /* abaikan */
+    }
+  };
+
   const call = (candidate: Candidate) => {
-    const spoken = announceCall(point, candidate.code);
+    const spoken = announceCall(point, candidate.code, { lang, voiceURI: voiceArg });
     setCurrent({ code: candidate.code, name: candidate.name, point, at: formatClock(new Date()) });
 
     if (point === 'dokter') updateBookingStatus(candidate.code, 'In Room');
 
     pushToast(
       spoken
-        ? `${candidate.code} dipanggil ke ${CALL_POINTS[point].destination}.`
+        ? `${candidate.code} dipanggil ke ${destination}.`
         : `${candidate.code} dipanggil, tetapi browser ini tidak mendukung suara.`,
     );
   };
 
   const repeat = () => {
     if (!current) return;
-    const spoken = announceCall(current.point, current.code);
+    const spoken = announceCall(current.point, current.code, { lang, voiceURI: voiceArg });
     pushToast(spoken ? `Panggilan ${current.code} diulang.` : 'Browser ini tidak mendukung suara.');
   };
 
   const testSpeaker = () => {
-    const spoken = announceCall(point, 'TES-000');
+    const spoken = announceCall(point, 'TES-000', { lang, voiceURI: voiceArg });
     pushToast(spoken ? 'Tes suara diputar lewat speaker perangkat ini.' : 'Browser ini tidak mendukung suara.');
   };
 
@@ -147,6 +236,45 @@ export default function PanggilanView() {
         )}
       </div>
 
+      <div className="anim-fade-up rounded-md border border-border bg-surface p-4 shadow-hairline">
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div>
+            <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">Bahasa panggilan</p>
+            <Segmented
+              ariaLabel="Bahasa panggilan"
+              value={lang}
+              onChange={(value) => changeLang(value as CallLanguage)}
+              options={LANGUAGE_OPTIONS}
+            />
+          </div>
+          <div>
+            <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">Suara</p>
+            <Select
+              value={voiceValue}
+              options={voiceOptions}
+              onChange={changeVoice}
+              ariaLabel="Suara panggilan"
+              placeholder={voiceReady ? 'Mendeteksi voice…' : 'Browser tanpa suara'}
+              disabled={!voiceReady}
+            />
+          </div>
+        </div>
+        <p className="mt-3 text-[11px] leading-relaxed text-muted">
+          {CALL_LANGUAGES[lang].label} ·{' '}
+          {voiceReady ? `${voices.length} voice terdeteksi` : 'browser ini tanpa Web Speech API'} ·{' '}
+          {femaleIdVoices.length} voice perempuan Indonesia.
+          {voiceReady && femaleIdVoices.length === 0 && (
+            <>
+              {' '}Belum ada voice perempuan berbahasa Indonesia di perangkat ini, jadi teks Indonesia memakai
+              voice id-ID yang tersedia (bisa terdengar pria). Voice perempuan yang ada di daftar berbahasa
+              Inggris/Jerman. Untuk suara perempuan Indonesia yang natural, pasang voice id-ID perempuan di
+              pengaturan bahasa Windows, atau pakai voice natural “Microsoft Gadis Online” bila tersedia di
+              perangkat lain.
+            </>
+          )}
+        </p>
+      </div>
+
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
         <section className="anim-fade-up anim-delay-1 rounded-md border border-border bg-surface p-5 shadow-hairline sm:p-6">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
@@ -164,7 +292,9 @@ export default function PanggilanView() {
               </p>
               <p className="mt-3 text-[15px] font-medium text-ink">{current.name}</p>
               <p className="mt-1 text-[12px] text-muted">
-                Silakan menuju {CALL_POINTS[current.point].destination} · dipanggil{' '}
+                {lang === 'en' ? 'Please proceed to the' : 'Silakan menuju'}{' '}
+                {CALL_POINTS[current.point][lang]} ·{' '}
+                {lang === 'en' ? 'called at' : 'dipanggil'}{' '}
                 <span className="font-mono tabular-nums">{current.at}</span> WIB
               </p>
             </div>
