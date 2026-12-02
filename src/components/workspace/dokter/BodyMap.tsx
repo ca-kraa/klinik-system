@@ -6,7 +6,7 @@ const VIEW_OPTIONS = [
   { value: 'belakang', label: 'Tampak belakang' },
 ];
 
-const LABELS: Record<string, string> = {
+export const BODY_MAP_LABELS: Record<string, string> = {
   'depan:kepala': 'Kepala & wajah',
   'depan:leher': 'Leher',
   'depan:dada': 'Dada',
@@ -56,7 +56,7 @@ export default function BodyMap({ value, onChange }: Props) {
     role: 'button',
     tabIndex: 0,
     'aria-pressed': value.includes(id),
-    'aria-label': LABELS[id],
+    'aria-label': BODY_MAP_LABELS[id],
     onClick: () => toggle(id),
     onKeyDown: (event: React.KeyboardEvent<SVGElement>) => {
       if (event.key === 'Enter' || event.key === ' ') {
@@ -209,9 +209,9 @@ export default function BodyMap({ value, onChange }: Props) {
               type="button"
               onClick={() => toggle(id)}
               className="inline-flex items-center gap-1 rounded-sm border border-border bg-sand px-2 py-1 text-[11px] text-sand-ink hover:bg-sand/80"
-              aria-label={`Hapus tanda ${LABELS[id] ?? id}`}
+              aria-label={`Hapus tanda ${BODY_MAP_LABELS[id] ?? id}`}
             >
-              {LABELS[id] ?? id}
+              {BODY_MAP_LABELS[id] ?? id}
               <span aria-hidden="true">×</span>
             </button>
           ))}

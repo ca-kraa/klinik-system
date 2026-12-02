@@ -236,6 +236,13 @@ html {
   html { scroll-behavior: auto; }
 }
 
+/* Blok yang hanya muncul saat dicetak (mis. rekam medis). */
+@media screen {
+  .print-area.print-only {
+    display: none;
+  }
+}
+
 /* Print: queue ticket + kasir receipt */
 @media print {
   @page {
@@ -265,6 +272,10 @@ html {
   .anim-rise,
   .anim-slide-left {
     animation: none !important;
+  }
+
+  .print-area.print-only {
+    display: block;
   }
 
   .print-area {

@@ -1,8 +1,9 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Printer } from 'lucide-react';
 import Drawer from '../../ui/react/Drawer';
-import BodyMap from './BodyMap';
+import BodyMap, { BODY_MAP_LABELS } from './BodyMap';
 import type { MedicalRecord } from '../../../stores/clinic';
-import type { Booking } from '../../../stores/seed';
+import { CLINIC, DOCTOR, type Booking } from '../../../stores/seed';
 
 const inputClass =
   'h-10 w-full rounded-sm border border-border bg-surface px-3 text-sm text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg';
@@ -136,6 +137,24 @@ function ChipGroup({
   );
 }
 
+function PrintField({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="grid grid-cols-[140px_1fr] gap-2 border-b border-border py-1 text-[11px]">
+      <span className="text-muted">{label}</span>
+      <span className="whitespace-pre-wrap text-ink">{value || '—'}</span>
+    </div>
+  );
+}
+
+function PrintSection({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section className="mt-3">
+      <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-ink">{title}</p>
+      <div className="mt-1">{children}</div>
+    </section>
+  );
+}
+
 interface Props {
   open: boolean;
   onClose: () => void;
@@ -146,6 +165,7 @@ interface Props {
 
 export default function MedicalRecordDrawer({ open, onClose, booking, record, onSave }: Props) {
   const [draft, setDraft] = useState<MedicalRecord>(record);
+  const printRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (open) setDraft(record);
@@ -156,6 +176,34 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
   const set = <K extends keyof MedicalRecord>(key: K, value: MedicalRecord[K]) =>
     setDraft((current) => ({ ...current, [key]: value }));
 
+  const recordDate = booking.date
+    ? new Date(`${booking.date}T00:00:00`).toLocaleDateString('id-ID', { dateStyle: 'long' })
+    : new Date().toLocaleDateString('id-ID', { dateStyle: 'long' });
+  const bodyMapText = draft.bodyMap.map((id) => BODY_MAP_LABELS[id] ?? id).join(', ');
+
+  // Cetak di jendela baru agar rekam medis panjang bisa terpotong rapi per halaman.
+  const printRecord = () => {
+    const node = printRef.current;
+    if (!node) {
+      window.print();
+      return;
+    }
+    const win = window.open('', '_blank', 'width=900,height=800');
+    if (!win) {
+      window.print();
+      return;
+    }
+    const styles = Array.from(document.querySelectorAll('link[rel="stylesheet"], style'))
+      .map((element) => element.outerHTML)
+      .join('');
+    win.document.title = `Rekam Medis — ${booking.name}`;
+    win.document.head.innerHTML = `<meta charset="utf-8" />${styles}<style>body{background:#fff;padding:24px;color:#111}.print-area{display:block!important;position:static!important;width:auto!important}</style>`;
+    win.document.body.innerHTML = node.outerHTML;
+    win.document.close();
+    win.focus();
+    window.setTimeout(() => win.print(), 300);
+  };
+
   return (
     <Drawer
       open={open}
@@ -164,13 +212,23 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
       title="Formulir Rekam Medis"
       widthClass="sm:w-[640px]"
       footer={
-        <button
-          type="button"
-          onClick={() => onSave(draft)}
-          className="h-10 w-full rounded-sm border border-brand bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
-        >
-          Simpan Rekam Medis
-        </button>
+        <div className="flex gap-2">
+          <button
+            type="button"
+            onClick={printRecord}
+            className="inline-flex h-10 shrink-0 items-center gap-2 rounded-sm border border-border bg-surface px-4 text-sm font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
+          >
+            <Printer size={14} strokeWidth={1.7} aria-hidden="true" />
+            Cetak
+          </button>
+          <button
+            type="button"
+            onClick={() => onSave(draft)}
+            className="h-10 flex-1 rounded-sm border border-brand bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
+          >
+            Simpan Rekam Medis
+          </button>
+        </div>
       }
     >
       <div className="space-y-4">
@@ -486,6 +544,124 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
             </p>
           )}
         </Section>
+
+        <div ref={printRef} className="print-area print-only">
+          <div className="border-b border-border pb-2">
+            <p className="text-[12px] font-semibold uppercase tracking-[0.14em] text-ink">{CLINIC.name}</p>
+            <p className="mt-0.5 text-[10px] text-muted">{CLINIC.address}</p>
+            <p className="mt-1 text-[11px] font-semibold tracking-[0.1em] text-ink">REKAM MEDIS RAWAT JALAN</p>
+          </div>
+
+          <div className="mt-2 grid grid-cols-2 gap-x-6 text-[11px]">
+            <div>
+              <p className="text-muted">No. RM</p>
+              <p className="font-mono text-ink">{booking.rm ?? '—'}</p>
+            </div>
+            <div>
+              <p className="text-muted">Kode kunjungan</p>
+              <p className="font-mono text-ink">{booking.code}</p>
+            </div>
+            <div>
+              <p className="text-muted">Nama pasien</p>
+              <p className="text-ink">{booking.name}</p>
+            </div>
+            <div>
+              <p className="text-muted">Tanggal / jam</p>
+              <p className="font-mono text-ink">
+                {recordDate} · {booking.time}
+              </p>
+            </div>
+          </div>
+
+          <PrintSection title="B. Anamnesis">
+            <PrintField label="Keluhan utama" value={draft.chiefComplaint} />
+            <PrintField label="Riwayat sekarang" value={draft.presentIllness} />
+            <PrintField label="Riwayat dahulu" value={draft.pastHistory} />
+            <PrintField label="Riwayat keluarga" value={draft.familyHistory} />
+            <PrintField label="Alergi" value={draft.allergies} />
+            <PrintField label="Obat digunakan" value={draft.currentMeds} />
+          </PrintSection>
+
+          <PrintSection title="C. Pemeriksaan fisik umum">
+            <PrintField label="Keadaan umum" value={draft.generalCondition} />
+            <PrintField
+              label="Kesadaran"
+              value={draft.consciousness === 'Lainnya' ? `Lainnya — ${draft.consciousnessNote}` : draft.consciousness}
+            />
+            <PrintField
+              label="Vital signs"
+              value={`TD ${draft.bloodPressure || '—'} mmHg · Nadi ${draft.pulse || '—'} x/menit · Suhu ${draft.temperature || '—'} °C · RR ${draft.respiratoryRate || '—'} x/menit · BB ${draft.weight || '—'} kg · TB ${draft.height || '—'} cm`}
+            />
+            <PrintField label="Catatan" value={draft.generalNotes} />
+          </PrintSection>
+
+          <PrintSection title="D. Pemeriksaan dermatologi — kulit dan adneksa">
+            <PrintField label="Lokasi lesi" value={draft.lesionLocation} />
+            <PrintField label="Jumlah/distribusi" value={draft.lesionDistribution} />
+            <PrintField label="Morfologi" value={draft.lesionMorphology} />
+            <PrintField label="Ukuran/warna/karakter" value={draft.lesionCharacter} />
+            <PrintField label="Deskripsi klinis" value={draft.skinDescription} />
+            <PrintField label="Adneksa" value={draft.adnexa.join(', ')} />
+            <PrintField label="Penunjang" value={draft.dermSupport.join(', ')} />
+            <PrintField label="Peta lokasi lesi" value={bodyMapText} />
+          </PrintSection>
+
+          <PrintSection title="E. Pemeriksaan venereologi">
+            <PrintField label="Riwayat/keluhan" value={draft.veneralHistory} />
+            <PrintField label="Gejala" value={draft.veneralSymptoms.join(', ')} />
+            <PrintField label="Pemeriksaan" value={draft.genitalExam} />
+            <PrintField label="Penunjang" value={draft.veneralSupport.join(', ')} />
+            <PrintField label="Hasil/konseling" value={draft.veneralResult} />
+          </PrintSection>
+
+          <PrintSection title="F. Pemeriksaan estetika">
+            <PrintField label="Tujuan/ekspektasi" value={draft.aestheticGoals} />
+            <PrintField label="Jenis kulit" value={draft.skinType} />
+            <PrintField label="Temuan" value={draft.aestheticFindings.join(', ')} />
+            <PrintField label="Fitzpatrick" value={draft.fitzpatrick} />
+            <PrintField label="Skor/derajat" value={draft.aestheticScore} />
+            <PrintField label="Riwayat tindakan" value={draft.aestheticHistory} />
+            <PrintField label="Foto klinis" value={draft.clinicalPhoto} />
+            <PrintField label="Penilaian/area" value={draft.aestheticAssessment} />
+            <PrintField label="Rencana tindakan" value={draft.aestheticPlan} />
+          </PrintSection>
+
+          <PrintSection title="G. Diagnosis">
+            <PrintField label="Diagnosis utama" value={draft.primaryDiagnosis} />
+            <PrintField label="Tambahan/banding" value={draft.secondaryDiagnosis} />
+            <PrintField label="Kode ICD-10" value={draft.icd10} />
+            <PrintField label="Jenis diagnosis" value={draft.diagnosisType} />
+          </PrintSection>
+
+          <PrintSection title="H. Pemeriksaan penunjang">
+            <PrintField label="Jenis/hasil" value={draft.supportExamResults} />
+          </PrintSection>
+
+          <PrintSection title="I. Terapi dan tatalaksana">
+            <PrintField label="Obat/tindakan" value={draft.therapy} />
+            <PrintField label="Edukasi" value={draft.education} />
+          </PrintSection>
+
+          <PrintSection title="J. Rencana kontrol dan pengesahan">
+            <PrintField
+              label="Tanggal kontrol"
+              value={
+                draft.followUpDate
+                  ? new Date(`${draft.followUpDate}T00:00:00`).toLocaleDateString('id-ID', { dateStyle: 'long' })
+                  : ''
+              }
+            />
+            <PrintField label="Evaluasi" value={draft.followUpPlan} />
+          </PrintSection>
+
+          <div className="mt-6 flex items-end justify-between text-[11px]">
+            <p className="text-muted">Dokumen rahasia medis — jaga kerahasiaan dan akses sesuai ketentuan.</p>
+            <div className="text-center">
+              <p className="text-muted">Pemeriksa</p>
+              <div className="mt-8 border-t border-border pt-1 text-ink">{DOCTOR.name}</div>
+            </div>
+          </div>
+        </div>
       </div>
     </Drawer>
   );

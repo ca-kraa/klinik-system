@@ -5,6 +5,7 @@ import {
   Check,
   CreditCard,
   Landmark,
+  Mail,
   Percent,
   Printer,
   QrCode,
@@ -57,6 +58,8 @@ export default function KasirView() {
   const [method, setMethod] = useState<PaymentMethod>('Cash (Tunai)');
   const [tendered, setTendered] = useState('');
   const [receipt, setReceipt] = useState<Invoice | null>(null);
+  const [emailTo, setEmailTo] = useState('');
+  const [emailError, setEmailError] = useState('');
 
   const subtotal = invoice ? invoiceSubtotal(invoice) : 0;
   const total = invoice ? invoiceTotal(invoice, discount === 'promo') : 0;
@@ -85,6 +88,49 @@ export default function KasirView() {
   const stamp = receipt?.paidAt
     ? new Date(receipt.paidAt).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' })
     : '';
+
+  const closeReceipt = () => {
+    setReceipt(null);
+    setEmailError('');
+  };
+
+  const emailReceipt = () => {
+    if (!receipt) return;
+    const email = emailTo.trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      setEmailError('Masukkan alamat email yang valid.');
+      return;
+    }
+    const lines = [
+      CLINIC.name,
+      CLINIC.address,
+      '',
+      `Struk: ${receipt.invoiceNo}`,
+      `Pasien: ${receipt.patient} (${receipt.code})`,
+      `Tanggal: ${stamp}`,
+      '',
+      ...receipt.items.map(
+        (item) => `${item.label} — ${item.qty} × ${formatIDR(item.unit)} = ${formatIDR(item.qty * item.unit)}`,
+      ),
+      '',
+      `Subtotal: ${formatIDR(invoiceSubtotal(receipt))}`,
+    ];
+    if (receipt.discountApplied) {
+      lines.push(`Diskon: -${formatIDR(invoiceSubtotal(receipt) - receiptTotal(receipt))}`);
+    }
+    lines.push(
+      `Total: ${formatIDR(receiptTotal(receipt))}`,
+      `Metode: ${receipt.method ?? '—'}`,
+      '',
+      'Terima kasih. Simpan struk ini sebagai bukti pembayaran.',
+    );
+    const subject = `Struk ${receipt.invoiceNo} — ${CLINIC.name}`;
+    window.location.href = `mailto:${email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(
+      lines.join('\n'),
+    )}`;
+    setEmailError('');
+    pushToast(`Aplikasi email dibuka untuk ${email}.`);
+  };
 
   const { mounted, me, allowed } = useWorkspaceAccess(['kasir', 'dokter', 'superadmin']);
 
@@ -290,7 +336,7 @@ export default function KasirView() {
 
       <Drawer
         open={receipt !== null}
-        onClose={() => setReceipt(null)}
+        onClose={closeReceipt}
         eyebrow="Pembayaran diterima"
         title="Struk Pembayaran"
         footer={
@@ -305,7 +351,15 @@ export default function KasirView() {
             </button>
             <button
               type="button"
-              onClick={() => setReceipt(null)}
+              onClick={emailReceipt}
+              className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-sm border border-border bg-surface px-4 text-sm font-medium text-ink hover:bg-sand"
+            >
+              <Mail size={14} strokeWidth={1.7} aria-hidden="true" />
+              Email
+            </button>
+            <button
+              type="button"
+              onClick={closeReceipt}
               className="h-10 shrink-0 rounded-sm border border-border bg-surface px-4 text-sm font-medium text-ink hover:bg-sand"
             >
               Tutup
@@ -387,6 +441,40 @@ export default function KasirView() {
 
             <p className="mt-3 border-t border-border pt-3 text-[10px] leading-relaxed text-muted">
               Terima kasih. Simpan struk ini sebagai bukti pembayaran. Data kunjungan bersifat rahasia.
+            </p>
+          </div>
+        )}
+
+        {receipt && (
+          <div className="no-print mt-4 rounded-md border border-border bg-surface-alt p-3">
+            <label className="block">
+              <span className="text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
+                Kirim struk via email
+              </span>
+              <div className="mt-2 flex gap-2">
+                <input
+                  type="email"
+                  value={emailTo}
+                  onChange={(event) => {
+                    setEmailTo(event.target.value);
+                    setEmailError('');
+                  }}
+                  placeholder="nama@email.com"
+                  aria-label="Email pasien"
+                  className="h-10 w-full rounded-sm border border-border bg-surface px-3 text-sm text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
+                />
+                <button
+                  type="button"
+                  onClick={emailReceipt}
+                  className="h-10 shrink-0 rounded-sm border border-border bg-surface px-3 text-[12px] font-medium text-ink hover:bg-sand"
+                >
+                  Kirim
+                </button>
+              </div>
+            </label>
+            {emailError && <p className="mt-1.5 text-[11px] text-danger-ink">{emailError}</p>}
+            <p className="mt-1.5 text-[11px] text-muted">
+              Membuka aplikasi email dengan struk sudah terisi otomatis.
             </p>
           </div>
         )}
