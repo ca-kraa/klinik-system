@@ -4,6 +4,7 @@ import { ClientRouter } from 'astro:transitions';
 import SiteHeader from '../components/public/react/SiteHeader';
 import SiteFooter from '../components/public/react/SiteFooter';
 import { CLINIC } from '../stores/seed';
+import bootLangScript from '../scripts/boot-lang.js?raw';
 
 interface Props {
   title?: string;
@@ -29,14 +30,7 @@ const {
       href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap"
       rel="stylesheet"
     />
-    <script is:inline>
-      try {
-        const saved = localStorage.getItem('dv_clinic:lang');
-        if (saved === 'id' || saved === 'en') document.documentElement.lang = saved;
-      } catch (error) {
-        /* storage unavailable */
-      }
-    </script>
+    <script is:inline set:html={bootLangScript}></script>
     <ClientRouter />
   </head>
   <body class="min-h-screen bg-bg">
