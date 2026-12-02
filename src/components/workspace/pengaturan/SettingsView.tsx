@@ -1,11 +1,23 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useStore } from '@nanostores/react';
-import { Clock3, RotateCcw, Save, Settings2, ShieldCheck } from 'lucide-react';
+import { Clock3, Megaphone, RotateCcw, Save, Settings2, ShieldCheck } from 'lucide-react';
 import Select from '../../ui/react/Select';
 import ToastHost, { pushToast } from '../../ui/react/Toast';
 import AccessDenied from '../AccessDenied';
 import { SessionCheck, useWorkspaceAccess } from '../WorkspaceGate';
 import { SLOT_CAPACITY } from '../../../stores/clinic';
+import {
+  CALL_LANGUAGES,
+  announceCall,
+  bestVoice,
+  canSpeak,
+  isMaleVoice,
+  listVoices,
+  readCallPreferences,
+  saveCallPreferences,
+  type CallLanguage,
+  type CallPreferences,
+} from '../../../lib/announce';
 import {
   $settings,
   DEFAULT_SETTINGS,
@@ -22,6 +34,12 @@ import {
 const hourOptions = HOUR_OPTIONS.map((value) => ({ value, label: value }));
 const minuteOptions = SLOT_MINUTE_OPTIONS.map((value) => ({ value: String(value), label: `${value} menit` }));
 
+const rateOptions = [
+  { value: '0.8', label: 'Lambat (0.8×)' },
+  { value: '1', label: 'Normal (1×)' },
+  { value: '1.2', label: 'Cepat (1.2×)' },
+];
+
 const sameSettings = (a: ClinicSettings, b: ClinicSettings): boolean =>
   a.openTime === b.openTime &&
   a.closeTime === b.closeTime &&
@@ -35,6 +53,64 @@ export default function SettingsView() {
 
   const [draft, setDraft] = useState<ClinicSettings>(settings);
   const [error, setError] = useState('');
+  const [callPrefs, setCallPrefs] = useState<CallPreferences>(() => readCallPreferences());
+  const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
+
+  useEffect(() => {
+    if (!canSpeak()) return;
+    const load = () => setVoices(listVoices());
+    load();
+    window.speechSynthesis.addEventListener('voiceschanged', load);
+    return () => window.speechSynthesis.removeEventListener('voiceschanged', load);
+  }, []);
+
+  const callLanguageVoices = useMemo(
+    () =>
+      voices.filter(
+        (voice) => voice.lang.toLowerCase().startsWith(callPrefs.lang) && !isMaleVoice(voice),
+      ),
+    [voices, callPrefs.lang],
+  );
+  const autoCallVoice = bestVoice(callPrefs.lang, voices);
+  const callVoiceOptions = useMemo(
+    () => [
+      {
+        value: 'auto',
+        label: autoCallVoice
+          ? `Otomatis (${autoCallVoice.name})`
+          : 'Otomatis (suara perempuan terbaik)',
+      },
+      ...callLanguageVoices.map((voice) => ({ value: voice.voiceURI, label: voice.name })),
+    ],
+    [autoCallVoice, callLanguageVoices],
+  );
+
+  const changeCallLanguage = (lang: CallLanguage) => {
+    const next = { ...callPrefs, lang, voiceURI: 'auto' };
+    setCallPrefs(next);
+    saveCallPreferences({ lang, voiceURI: 'auto' });
+  };
+
+  const changeCallRate = (rate: number) => {
+    setCallPrefs((current) => ({ ...current, rate }));
+    saveCallPreferences({ rate });
+  };
+
+  const changeCallVoice = (voiceURI: string) => {
+    setCallPrefs((current) => ({ ...current, voiceURI }));
+    saveCallPreferences({ voiceURI });
+  };
+
+  const testCall = () => {
+    const spoken = announceCall('dokter', 'DV-001', {
+      lang: callPrefs.lang,
+      voiceURI: callPrefs.voiceURI,
+      rate: callPrefs.rate,
+    });
+    pushToast(
+      spoken ? 'Memutar contoh panggilan.' : 'Browser ini tidak mendukung suara panggilan.',
+    );
+  };
 
   const slots = useMemo(() => timeSlotsOf(draft), [draft]);
   const openMinutes = minutesOf(draft.openTime);
@@ -189,6 +265,83 @@ export default function SettingsView() {
           Kapasitas {SLOT_CAPACITY} pasien per jam. Jam yang sudah lewat otomatis dilewati pada hari
           berjalan.
         </p>
+      </section>
+
+      <section className="anim-fade-up anim-delay-2 rounded-md border border-border bg-surface p-4 shadow-hairline">
+        <div className="flex items-start gap-3">
+          <span
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-sm bg-sand text-sand-ink"
+            aria-hidden="true"
+          >
+            <Megaphone size={16} strokeWidth={1.7} />
+          </span>
+          <div>
+            <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
+              Suara Panggilan
+            </p>
+            <p className="mt-1 text-[12px] text-muted">
+              Dipakai tombol Panggil di dashboard dokter, apoteker, dan register. Hanya suara
+              perempuan yang ditawarkan.
+            </p>
+          </div>
+        </div>
+
+        <div className="mt-4 grid gap-4 sm:grid-cols-3">
+          <div>
+            <span className="mb-1.5 block text-[13px] font-medium text-ink">Bahasa</span>
+            <Select
+              value={callPrefs.lang}
+              ariaLabel="Bahasa panggilan"
+              options={[
+                { value: 'id', label: CALL_LANGUAGES.id.label },
+                { value: 'en', label: CALL_LANGUAGES.en.label },
+              ]}
+              onChange={(value) => changeCallLanguage(value as CallLanguage)}
+            />
+          </div>
+          <div>
+            <span className="mb-1.5 block text-[13px] font-medium text-ink">Kecepatan bicara</span>
+            <Select
+              value={String(callPrefs.rate)}
+              ariaLabel="Kecepatan bicara panggilan"
+              options={rateOptions}
+              onChange={(value) => changeCallRate(Number(value))}
+            />
+          </div>
+          <div>
+            <span className="mb-1.5 block text-[13px] font-medium text-ink">Suara</span>
+            <Select
+              value={callPrefs.voiceURI}
+              ariaLabel="Suara panggilan"
+              options={callVoiceOptions}
+              onChange={changeCallVoice}
+            />
+          </div>
+        </div>
+
+        {canSpeak() && callLanguageVoices.length === 0 && (
+          <p className="mt-3 rounded-sm bg-sand px-3 py-2 text-[11px] leading-relaxed text-sand-ink">
+            {callPrefs.lang === 'id'
+              ? 'Belum ada suara perempuan Indonesia di perangkat ini. Panggilan memakai suara perempuan lain yang tersedia; pasang voice id-ID perempuan (mis. “Microsoft Gadis”) di pengaturan bahasa Windows agar aksennya Indonesia.'
+              : 'Belum ada suara perempuan Inggris di perangkat ini. Panggilan memakai suara perempuan lain yang tersedia.'}
+          </p>
+        )}
+
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={testCall}
+            className="tap inline-flex h-9 items-center gap-1.5 rounded-sm border border-border bg-surface px-3 text-[12px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
+          >
+            <Megaphone size={13} strokeWidth={1.8} aria-hidden="true" />
+            Tes suara
+          </button>
+          <span className="text-[11px] text-muted">
+            {callLanguageVoices.length} suara perempuan {CALL_LANGUAGES[callPrefs.lang].label}
+            {' · '}
+            {autoCallVoice ? autoCallVoice.name : 'tidak ada voice terdeteksi'}
+          </span>
+        </div>
       </section>
 
       {error && (

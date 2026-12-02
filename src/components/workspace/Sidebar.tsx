@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useStore } from '@nanostores/react';
 import {
   ClipboardList,
+  ExternalLink,
   FlaskConical,
   LogOut,
   Megaphone,
@@ -96,6 +97,8 @@ export default function Sidebar({ active }: { active: NavKey }) {
 
   const [resetLabel, setResetLabel] = useState('Reset demo data');
   const items = me ? ITEMS.filter((item) => item.roles.includes(me.role)) : [];
+  const callItem = items.find((item) => item.key === 'panggilan') ?? null;
+  const navItems = items.filter((item) => item.key !== 'panggilan');
 
   const handleReset = () => {
     resetDemoData();
@@ -126,7 +129,7 @@ export default function Sidebar({ active }: { active: NavKey }) {
           {me ? ROLE_LABEL[me.role] : 'Workspace'}
         </p>
         <ul className="space-y-1">
-          {items.map((item) => {
+          {navItems.map((item) => {
             const Icon = item.icon;
             const isActive = active === item.key;
             return (
@@ -149,6 +152,34 @@ export default function Sidebar({ active }: { active: NavKey }) {
               </li>
             );
           })}
+
+          {callItem && (
+            <li className="!mt-4 pt-4 before:block before:border-t before:border-border">
+              <a
+                href={callItem.href}
+                title={`${callItem.label} — buka di tab baru`}
+                target="_blank"
+                rel="noopener"
+                aria-current={active === callItem.key ? 'page' : undefined}
+                className={`tap flex h-11 items-center gap-3 border-l-2 px-3 text-[13px] font-medium transition-colors focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface-alt ${
+                  active === callItem.key
+                    ? 'border-brand bg-surface text-ink'
+                    : 'border-transparent text-muted hover:bg-surface hover:text-ink'
+                } max-[899px]:justify-center max-[899px]:gap-0 max-[899px]:px-0`}
+              >
+                <Megaphone size={17} strokeWidth={1.6} className="shrink-0" aria-hidden="true" />
+                <span className="flex min-w-0 flex-1 items-center justify-between gap-1.5 max-[899px]:hidden">
+                  <span>{callItem.label}</span>
+                  <span className="inline-flex shrink-0 items-center gap-1 rounded-sm border border-border bg-surface-alt px-1.5 py-0.5 text-[10px] font-medium text-muted">
+                    <ExternalLink size={10} strokeWidth={2} aria-hidden="true" /> Tab baru
+                  </span>
+                </span>
+              </a>
+              <p className="mt-1.5 px-3 text-[10px] leading-snug text-muted max-[899px]:hidden">
+                Layar antrean untuk monitor ruang tunggu.
+              </p>
+            </li>
+          )}
         </ul>
 
         {me && items.length === 0 && (

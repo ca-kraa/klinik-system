@@ -13,6 +13,47 @@ export const CALL_POINTS: Record<CallPoint, { label: string; id: string; en: str
   apoteker: { label: 'Apotek', id: 'apotek untuk mengambil obat', en: 'pharmacy counter' },
 };
 
+export const CALL_PREF_KEYS = {
+  lang: 'dv_clinic:call-lang',
+  voice: 'dv_clinic:call-voice',
+  rate: 'dv_clinic:call-rate',
+} as const;
+
+export interface CallPreferences {
+  lang: CallLanguage;
+  voiceURI: string;
+  rate: number;
+}
+
+/** Preferensi suara panggilan disimpan di localStorage dan dipakai semua tombol panggil. */
+export const readCallPreferences = (): CallPreferences => {
+  const fallback: CallPreferences = { lang: 'id', voiceURI: 'auto', rate: 1 };
+  if (typeof window === 'undefined') return fallback;
+  try {
+    const lang = window.localStorage.getItem(CALL_PREF_KEYS.lang);
+    const voiceURI = window.localStorage.getItem(CALL_PREF_KEYS.voice);
+    const rate = Number(window.localStorage.getItem(CALL_PREF_KEYS.rate));
+    return {
+      lang: lang === 'en' ? 'en' : 'id',
+      voiceURI: voiceURI || 'auto',
+      rate: Number.isFinite(rate) && rate >= 0.5 && rate <= 1.5 ? rate : 1,
+    };
+  } catch {
+    return fallback;
+  }
+};
+
+export const saveCallPreferences = (patch: Partial<CallPreferences>): void => {
+  if (typeof window === 'undefined') return;
+  try {
+    if (patch.lang) window.localStorage.setItem(CALL_PREF_KEYS.lang, patch.lang);
+    if (patch.voiceURI) window.localStorage.setItem(CALL_PREF_KEYS.voice, patch.voiceURI);
+    if (patch.rate !== undefined) window.localStorage.setItem(CALL_PREF_KEYS.rate, String(patch.rate));
+  } catch {
+    /* localStorage bisa diblokir; preferensi cukup berlaku di sesi ini. */
+  }
+};
+
 /** `DV-001` dibaca “DV 001”, bukan “DV minus nol nol satu”. */
 const spokenCode = (code: string): string => code.replace(/-/g, ' ');
 
@@ -118,10 +159,14 @@ export interface SpeakOptions {
 export const speak = (text: string, options: SpeakOptions = {}): boolean => {
   if (!canSpeak()) return false;
 
-  const { lang = 'id', voiceURI = null, rate = 1 } = options;
+  const prefs = readCallPreferences();
+  const lang = options.lang ?? prefs.lang;
+  const voiceURI = options.voiceURI !== undefined ? options.voiceURI : prefs.voiceURI;
+  const rate = options.rate ?? prefs.rate;
   const synth = window.speechSynthesis;
   const voices = synth.getVoices();
-  const chosen = voiceURI ? voices.find((voice) => voice.voiceURI === voiceURI) ?? null : null;
+  const chosen =
+    voiceURI && voiceURI !== 'auto' ? voices.find((voice) => voice.voiceURI === voiceURI) ?? null : null;
   const voice = chosen ?? bestVoice(lang, voices);
 
   const utterance = new SpeechSynthesisUtterance(text);
@@ -142,7 +187,10 @@ export const announceCall = (
   point: CallPoint,
   code: string,
   options: SpeakOptions = {},
-): boolean => speak(callScript(point, code, options.lang ?? 'id'), options);
+): boolean => {
+  const lang = options.lang ?? readCallPreferences().lang;
+  return speak(callScript(point, code, lang), { ...options, lang });
+};
 
 /** Panggilan ke ruang konsultasi, dipakai tombol Call to Room di halaman Register. */
 export const announceCallToRoom = (code: string): boolean => announceCall('dokter', code);
