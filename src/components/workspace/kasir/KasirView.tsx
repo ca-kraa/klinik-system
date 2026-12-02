@@ -26,6 +26,7 @@ import AccessDenied from '../AccessDenied';
 import { SessionCheck, useWorkspaceAccess } from '../WorkspaceGate';
 import { CLINIC, DISCOUNT_RATE, PAYMENT_METHODS, type Invoice, type PaymentMethod } from '../../../stores/seed';
 import { formatIDR } from '../../../lib/format';
+import { documentHead, escapeHtml, printDocument } from '../../../lib/print';
 
 const DISCOUNT_OPTIONS = [
   { value: 'none', label: 'Tanpa Diskon' },
@@ -108,6 +109,105 @@ export default function KasirView() {
     pushToast(`Kunjungan ${receipt.code} · ${receipt.patient} diselesaikan.`);
     closeReceipt();
     setEmailTo('');
+  };
+
+  /** Struk dicetak di jendela sendiri: satu salinan, dengan tabel berwarna. */
+  const printReceipt = () => {
+    if (!receipt) return;
+    const subtotalValue = invoiceSubtotal(receipt);
+    const totalValue = receiptTotal(receipt);
+    const discountValue = receipt.discountApplied ? subtotalValue - totalValue : 0;
+    const changeValue =
+      receipt.tendered !== undefined ? Math.max(0, receipt.tendered - totalValue) : undefined;
+    const rows = receipt.items
+      .map(
+        (item) => `
+          <tr>
+            <td>${escapeHtml(item.label)}</td>
+            <td class="num">${item.qty}</td>
+            <td class="num">${escapeHtml(formatIDR(item.unit))}</td>
+            <td class="num">${escapeHtml(formatIDR(item.qty * item.unit))}</td>
+          </tr>`,
+      )
+      .join('');
+
+    const body = `
+      ${documentHead('Struk Pembayaran', receipt.invoiceNo, stamp)}
+      <div class="section">
+        <table class="sheet">
+          <thead>
+            <tr><th colspan="2">Pasien</th><th colspan="2">Transaksi</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th class="label">Nama</th><td>${escapeHtml(receipt.patient)}</td>
+              <th class="label">Kode antrean</th><td class="mono">${escapeHtml(receipt.code)}</td>
+            </tr>
+            <tr>
+              <th class="label">Metode</th><td>${escapeHtml(receipt.method ?? '—')}</td>
+              <th class="label">Status</th><td><span class="badge">Lunas</span></td>
+            </tr>
+            <tr>
+              <th class="label">Waktu bayar</th><td colspan="3">${escapeHtml(stamp)}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="section">
+        <p class="section-title">Rincian layanan &amp; obat</p>
+        <table class="sheet">
+          <thead>
+            <tr>
+              <th>Layanan / Obat</th>
+              <th class="num">Qty</th>
+              <th class="num">Harga</th>
+              <th class="num">Jumlah</th>
+            </tr>
+          </thead>
+          <tbody>${rows}</tbody>
+          <tfoot>
+            <tr>
+              <td colspan="3">Subtotal</td>
+              <td class="num">${escapeHtml(formatIDR(subtotalValue))}</td>
+            </tr>
+            ${discountValue > 0
+              ? `<tr>
+                  <td colspan="3">Diskon (${Math.round(DISCOUNT_RATE * 100)}%)</td>
+                  <td class="num">− ${escapeHtml(formatIDR(discountValue))}</td>
+                </tr>`
+              : ''}
+            <tr>
+              <td colspan="3">Total dibayar</td>
+              <td class="num">${escapeHtml(formatIDR(totalValue))}</td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+      <div class="section">
+        <table class="sheet">
+          <tbody>
+            <tr><th class="label">Diterima</th><td class="mono">${escapeHtml(formatIDR(receipt.tendered ?? totalValue))}</td></tr>
+            ${changeValue !== undefined ? `<tr><th class="label">Kembalian</th><td class="mono">${escapeHtml(formatIDR(changeValue))}</td></tr>` : ''}
+            <tr><th class="label">Kasir</th><td>Kasir · Shift Pagi</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="sign">
+        <div class="box">
+          <p>Pasien / Keluarga</p>
+          <p class="line">${escapeHtml(receipt.patient)}</p>
+        </div>
+        <div class="box">
+          <p>Kasir</p>
+          <p class="line">Kasir · Shift Pagi</p>
+        </div>
+      </div>
+      <p class="foot">
+        Terima kasih. Simpan struk ini sebagai bukti pembayaran yang sah.
+        Data kunjungan dan rekam medis bersifat rahasia.
+      </p>
+    `;
+    printDocument(`Struk — ${receipt.invoiceNo}`, body);
   };
 
   const emailReceipt = () => {
@@ -368,7 +468,7 @@ export default function KasirView() {
             <div className="flex gap-2">
               <button
                 type="button"
-                onClick={() => window.print()}
+                onClick={printReceipt}
                 className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-sm border border-border bg-surface px-4 text-sm font-medium text-ink hover:bg-sand"
               >
                 <Printer size={14} strokeWidth={1.7} aria-hidden="true" />
@@ -394,7 +494,7 @@ export default function KasirView() {
         }
       >
         {receipt && (
-          <div className="print-area">
+          <div>
             <div className="border-b border-border pb-3">
               <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-ink">{CLINIC.name}</p>
               <p className="mt-1 text-[11px] leading-relaxed text-muted">{CLINIC.address}</p>

@@ -1,10 +1,13 @@
 import { useState } from 'react';
 import { useStore } from '@nanostores/react';
-import { Boxes, Check, ClipboardList, FlaskConical, ListChecks, Megaphone, Printer } from 'lucide-react';
+import { Boxes, Check, ClipboardList, FlaskConical, ListChecks, Megaphone, Plus, Printer, Search } from 'lucide-react';
+import Select from '../../ui/react/Select';
 import ToastHost, { pushToast } from '../../ui/react/Toast';
 import { RxStatusPill } from '../../ui/react/StatusPill';
 import {
   $prescriptions,
+  $stock,
+  addStock,
   advancePrescription,
   setActiveCall,
   toggleRxCheck,
@@ -16,12 +19,10 @@ import {
   CLINIC,
   DRUG_CATALOG,
   STOCK_THRESHOLD,
-  STOCK_WATCHLIST,
   etiketOf,
 } from '../../../stores/seed';
 import { formatIDR } from '../../../lib/format';
 
-const stockOf = (name: string) => STOCK_WATCHLIST.find((item) => item.name === name);
 const priceOf = (name: string) => DRUG_CATALOG.find((drug) => drug.name === name)?.price ?? 0;
 
 const escapeHtml = (value: string): string =>
@@ -56,7 +57,38 @@ body { font-family: "Segoe UI", system-ui, -apple-system, sans-serif; }
 
 export default function ApotekerView() {
   const prescriptions = useStore($prescriptions);
+  const stock = useStore($stock);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [stockQuery, setStockQuery] = useState('');
+  const [stockPick, setStockPick] = useState('');
+  const [stockAmount, setStockAmount] = useState('');
+  const [stockError, setStockError] = useState('');
+
+  const stockOf = (name: string) => stock.find((item) => item.name === name);
+  const stockQueryClean = stockQuery.trim().toLowerCase();
+  const visibleStock = stockQueryClean
+    ? stock.filter((item) => item.name.toLowerCase().includes(stockQueryClean))
+    : stock;
+
+  /** Hanya jumlah yang ditambah; dosis & jadwal minum tetap milik dokter. */
+  const submitStock = () => {
+    const name = stockPick.trim();
+    const amount = Number(stockAmount.replace(/\D/g, ''));
+    if (!name) {
+      setStockError('Pilih obat yang akan ditambah stoknya.');
+      return;
+    }
+    if (!Number.isFinite(amount) || amount <= 0) {
+      setStockError('Jumlah stok harus lebih dari 0.');
+      return;
+    }
+    const unit = stockOf(name)?.unit ?? 'unit';
+    addStock(name, amount, unit);
+    pushToast(`Stok ${name} ditambah ${amount} ${unit}.`);
+    setStockPick('');
+    setStockAmount('');
+    setStockError('');
+  };
 
   const selected = prescriptions.find((item) => item.id === selectedId) ?? prescriptions[0] ?? null;
 
@@ -184,6 +216,9 @@ export default function ApotekerView() {
             <div className="flex-1 px-4 py-4">
               <p className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">
                 <ListChecks size={11} strokeWidth={1.9} aria-hidden="true" /> Checklist sediaan
+              </p>
+              <p className="mt-1 text-[10px] leading-relaxed text-muted">
+                Dosis &amp; jadwal minum obat ditetapkan dokter pada resep; apoteker menyiapkan sesuai resep.
               </p>
               <ul className="mt-2 space-y-2">
                 {selected.items.map((item) => {
@@ -380,31 +415,102 @@ export default function ApotekerView() {
         <p className="mt-0.5 flex items-center gap-1.5 text-[13px] font-semibold text-ink">
           <Boxes size={13} strokeWidth={1.8} aria-hidden="true" /> Fast-moving items
         </p>
+
+        <div className="relative mt-3">
+          <Search
+            size={13}
+            strokeWidth={1.7}
+            className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-muted"
+            aria-hidden="true"
+          />
+          <input
+            value={stockQuery}
+            onChange={(event) => setStockQuery(event.target.value)}
+            placeholder="Cari obat…"
+            aria-label="Cari stok obat"
+            className="h-8 w-full rounded-sm border border-border bg-surface pl-8 pr-2.5 text-[11px] text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
+          />
+        </div>
+
         <ul className="mt-3 space-y-2">
-          {STOCK_WATCHLIST.map((item) => {
-            const low = item.count < STOCK_THRESHOLD;
-            return (
-              <li key={item.name} className="flex items-start justify-between gap-2 border-b border-border pb-2 last:border-b-0">
-                <div className="min-w-0">
-                  <p className="truncate text-[11px] text-ink">{item.name}</p>
-                  <p className="font-mono text-[10px] tabular-nums text-muted">{item.unit}</p>
-                </div>
-                <div className="shrink-0 text-right">
-                  <p className={`font-mono text-[12px] tabular-nums ${low ? 'text-danger-ink' : 'text-ink'}`}>
-                    {item.count}
-                  </p>
-                  {low && (
-                    <span className="rounded-sm bg-danger-bg px-1 py-0.5 text-[9px] font-medium uppercase tracking-[0.05em] text-danger-ink">
-                      Stok Rendah
-                    </span>
-                  )}
-                </div>
-              </li>
-            );
-          })}
+          {visibleStock.length === 0 ? (
+            <li className="rounded-sm border border-dashed border-border px-2.5 py-4 text-center text-[10px] text-muted">
+              Obat tidak ditemukan.
+            </li>
+          ) : (
+            visibleStock.map((item) => {
+              const low = item.count < STOCK_THRESHOLD;
+              return (
+                <li key={item.name} className="flex items-start justify-between gap-2 border-b border-border pb-2 last:border-b-0">
+                  <div className="min-w-0">
+                    <p className="truncate text-[11px] text-ink">{item.name}</p>
+                    <p className="font-mono text-[10px] tabular-nums text-muted">{item.unit}</p>
+                    {low && (
+                      <span className="mt-0.5 inline-block rounded-sm bg-danger-bg px-1 py-0.5 text-[9px] font-medium uppercase tracking-[0.05em] text-danger-ink">
+                        Stok Rendah
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    <p className={`font-mono text-[12px] tabular-nums ${low ? 'text-danger-ink' : 'text-ink'}`}>
+                      {item.count}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setStockPick(item.name)}
+                      aria-label={`Tambah stok ${item.name}`}
+                      className="flex h-6 w-6 items-center justify-center rounded-sm border border-border bg-surface text-muted hover:bg-sand hover:text-ink focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
+                    >
+                      <Plus size={11} strokeWidth={2} aria-hidden="true" />
+                    </button>
+                  </div>
+                </li>
+              );
+            })
+          )}
         </ul>
+
+        <div className="mt-3 border-t border-border pt-3">
+          <p className="text-[10px] font-semibold uppercase tracking-[0.1em] text-muted">Tambah stok obat</p>
+          <div className="mt-1.5">
+            <Select
+              value={stockPick || null}
+              ariaLabel="Pilih obat untuk tambah stok"
+              placeholder="Pilih obat…"
+              options={DRUG_CATALOG.map((drug) => ({ value: drug.name, label: drug.name }))}
+              onChange={(value) => {
+                setStockPick(value);
+                setStockError('');
+              }}
+            />
+          </div>
+          <div className="mt-1.5 flex gap-1.5">
+            <input
+              value={stockAmount}
+              onChange={(event) => {
+                setStockAmount(event.target.value.replace(/\D/g, ''));
+                setStockError('');
+              }}
+              inputMode="numeric"
+              placeholder="Jumlah"
+              aria-label="Jumlah stok masuk"
+              className="h-8 w-full min-w-0 rounded-sm border border-border bg-surface px-2 font-mono text-[11px] tabular-nums text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
+            />
+            <button
+              type="button"
+              onClick={submitStock}
+              className="inline-flex h-8 shrink-0 items-center gap-1 rounded-sm border border-brand bg-brand px-2.5 text-[11px] font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
+            >
+              <Plus size={11} strokeWidth={2} aria-hidden="true" />
+              Tambah
+            </button>
+          </div>
+          {stockError && <p className="mt-1 text-[10px] text-danger-ink">{stockError}</p>}
+        </div>
+
         <p className="mt-3 text-[10px] leading-relaxed text-muted">
           Ambang minimum <span className="font-mono tabular-nums">{STOCK_THRESHOLD}</span> unit per item.
+          Stok hanya bisa ditambah; jadwal minum obat tetap ditentukan dokter.
         </p>
       </aside>
 
