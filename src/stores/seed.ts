@@ -66,6 +66,8 @@ export interface PastVisit {
   date: string;
   diagnosis: string;
   note: string;
+  /** Kode antrean kunjungan; dipakai membuka arsip rekam medisnya. */
+  code?: string;
 }
 
 export interface Booking {

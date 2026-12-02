@@ -7,6 +7,7 @@ import {
   SEED_PRESCRIPTIONS,
   SEED_SLOTS,
   SEED_STAFF,
+  STOCK_WATCHLIST,
   DOCTOR,
   ROLE_HOME,
   DATE_BY_DAY,
@@ -23,6 +24,7 @@ import {
   type SlotState,
   type StaffMember,
   type StaffRole,
+  type StockItem,
   type VisitCategory,
 } from './seed';
 import { formatClock } from '../lib/format';
@@ -48,6 +50,7 @@ export const $medicalRecords = persistentAtom<Record<string, MedicalRecord>>(
 );
 export const $rxDrafts = persistentAtom<Record<string, RxItem[]>>('dv_clinic:rx-drafts', {}, codec);
 export const $staff = persistentAtom<StaffMember[]>('dv_clinic:staff', SEED_STAFF, codec);
+export const $stock = persistentAtom<StockItem[]>('dv_clinic:stock', STOCK_WATCHLIST, codec);
 export const $sessionId = persistentAtom<string | null>('dv_clinic:session', null, codec);
 
 export const $slotDraft = atom<{ date: string; time: string } | null>(null);
@@ -327,11 +330,17 @@ const nextRm = (): string => {
   return `RM-${String(highest + 1).padStart(4, '0')}`;
 };
 
+/** No. RM berikutnya yang akan dipakai, untuk ditampilkan di form registrasi. */
+export const nextPatientRm = (): string => nextRm();
+
 /** Simpan pasien baru ke master dan kembalikan No. RM yang dibuat otomatis. */
-export const addPatient = (input: NewPatientInput): Patient => {
+export const addPatient = (input: NewPatientInput, requestedRm?: string): Patient => {
   const patient: Patient = {
-    // No. RM wajib unik: pastikan tidak bentrok dengan data yang sudah ada.
+    // No. RM wajib unik: pakai nomor yang sudah ditampilkan bila masih kosong,
+    // lalu pastikan tidak bentrok dengan data yang sudah ada.
     rm: (() => {
+      const requested = requestedRm?.trim().toUpperCase();
+      if (requested && !$patients.get().some((item) => item.rm === requested)) return requested;
       let rm = nextRm();
       let attempt = 0;
       while ($patients.get().some((item) => item.rm === rm) && attempt < 50) {
@@ -466,8 +475,59 @@ export const completeBookingProfile = (code: string, patch: BookingProfilePatch 
   );
 };
 
+/** Arsipkan kunjungan selesai ke riwayat pasien, lengkap dengan rekam medisnya. */
+const archiveVisit = (code: string): void => {
+  const bookings = $bookings.get();
+  const booking = bookings.find((item) => item.code === code);
+  if (!booking) return;
+
+  // Pastikan setiap kunjungan punya rekam medis; bila dokter hanya mengisi SOAP,
+  // isi formulir disusun otomatis dari SOAP agar arsipnya tetap bisa dibuka & dicetak.
+  const records = $medicalRecords.get();
+  if (!records[code]) {
+    const soap = $soap.get()[code];
+    const draft = emptyMedicalRecord(booking);
+    draft.chiefComplaint = soap?.s || booking.concern || '';
+    draft.primaryDiagnosis = soap?.a || '';
+    draft.therapy = soap?.p || '';
+    $medicalRecords.set({
+      ...$medicalRecords.get(),
+      [code]: { ...draft, updatedAt: new Date().toISOString() },
+    });
+  }
+
+  const record = $medicalRecords.get()[code];
+  const soap = $soap.get()[code];
+  const date = new Date().toLocaleDateString('id-ID', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  });
+  const diagnosis =
+    record?.primaryDiagnosis?.trim() ||
+    record?.icd10?.trim() ||
+    soap?.a.split('\n')[0]?.trim() ||
+    booking.concern ||
+    'Konsultasi umum';
+  const note =
+    record?.therapy?.trim() ||
+    record?.followUpPlan?.trim() ||
+    soap?.p.split('\n')[0]?.trim() ||
+    'Tidak ada catatan tindakan.';
+
+  $bookings.set(
+    $bookings.get().map((item) => {
+      if (item.code !== code) return item;
+      const history = item.history ?? [];
+      if (history.some((visit) => visit.code === code)) return item;
+      return { ...item, history: [{ date, diagnosis, note, code }, ...history] };
+    }),
+  );
+};
+
 export const updateBookingStatus = (code: string, status: BookingStatus): void => {
   $bookings.set($bookings.get().map((booking) => (booking.code === code ? { ...booking, status } : booking)));
+  if (status === 'Completed') archiveVisit(code);
 };
 
 export const cancelBooking = (code: string): void => {
@@ -700,6 +760,21 @@ export const toggleStaffActive = (id: string): void => {
   );
 };
 
+/** Tambah stok obat; obat baru otomatis masuk watchlist apoteker. */
+export const addStock = (name: string, amount: number, unit?: string): void => {
+  const stock = $stock.get();
+  const target = stock.find((item) => item.name === name);
+  if (target) {
+    $stock.set(
+      stock.map((item) =>
+        item.name === name ? { ...item, count: Math.max(0, item.count + amount) } : item,
+      ),
+    );
+    return;
+  }
+  $stock.set([...stock, { name, count: Math.max(0, amount), unit: unit ?? 'unit' }]);
+};
+
 export const resetDemoData = (): void => {
   $bookings.set(SEED_BOOKINGS);
   $patients.set(SEED_PATIENTS);
@@ -711,6 +786,7 @@ export const resetDemoData = (): void => {
   $activeCall.set(null);
   $rxDrafts.set({});
   $staff.set(SEED_STAFF);
+  $stock.set(STOCK_WATCHLIST);
   const activeId = $sessionId.get();
   if (activeId && !SEED_STAFF.some((member) => member.id === activeId)) {
     $sessionId.set(null);
