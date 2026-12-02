@@ -1,14 +1,16 @@
 import { useState } from 'react';
 import { useStore } from '@nanostores/react';
-import { Boxes, Check, ClipboardList, FlaskConical, ListChecks } from 'lucide-react';
+import { Boxes, Check, ClipboardList, FlaskConical, ListChecks, Megaphone } from 'lucide-react';
 import ToastHost, { pushToast } from '../../ui/react/Toast';
 import { RxStatusPill } from '../../ui/react/StatusPill';
 import {
   $prescriptions,
   advancePrescription,
+  setActiveCall,
   toggleRxCheck,
   updatePrescription,
 } from '../../../stores/clinic';
+import { announceCall } from '../../../lib/announce';
 import AccessDenied from '../AccessDenied';
 import { SessionCheck, useWorkspaceAccess } from '../WorkspaceGate';
 import { DRUG_CATALOG, STOCK_THRESHOLD, STOCK_WATCHLIST, etiketOf } from '../../../stores/seed';
@@ -213,9 +215,27 @@ export default function ApotekerView() {
                 </button>
               )}
               {selected.status === 'Ready for Pickup' && (
-                <p className="flex items-center justify-center gap-1.5 rounded-sm bg-ok-bg px-3 py-2.5 text-[12px] font-medium text-ok-ink">
-                  <Check size={13} strokeWidth={2.2} aria-hidden="true" /> Siap diambil · kasir sudah dinotifikasi
-                </p>
+                <div className="space-y-2">
+                  <p className="flex items-center justify-center gap-1.5 rounded-sm bg-ok-bg px-3 py-2.5 text-[12px] font-medium text-ok-ink">
+                    <Check size={13} strokeWidth={2.2} aria-hidden="true" /> Siap diambil · kasir sudah dinotifikasi
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const spoken = announceCall('apoteker', selected.code);
+                      setActiveCall({ code: selected.code, name: selected.patient, point: 'apoteker' });
+                      pushToast(
+                        spoken
+                          ? `${selected.code} dipanggil ke apotek.`
+                          : `${selected.code} dipanggil, tetapi browser ini tidak mendukung suara.`,
+                      );
+                    }}
+                    className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-sm border border-border bg-surface px-4 text-[13px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
+                  >
+                    <Megaphone size={14} strokeWidth={1.8} aria-hidden="true" />
+                    Panggil ke Apotek
+                  </button>
+                </div>
               )}
             </div>
           </div>

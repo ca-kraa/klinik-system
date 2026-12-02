@@ -172,6 +172,27 @@ export const emptyMedicalRecord = (booking?: Booking): MedicalRecord => ({
   followUpPlan: '',
 });
 
+export type CallDestination = 'dokter' | 'apoteker';
+
+export interface ActiveCall {
+  code: string;
+  name: string;
+  point: CallDestination;
+  at: string;
+  calledAt: number;
+}
+
+/** Panggilan aktif dibagikan ke layar antrean di tab lain. */
+export const $activeCall = persistentAtom<ActiveCall | null>('dv_clinic:active-call', null, codec);
+
+export const setActiveCall = (call: { code: string; name: string; point: CallDestination }): void => {
+  $activeCall.set({
+    ...call,
+    at: formatClock(new Date()),
+    calledAt: Date.now(),
+  });
+};
+
 export const saveMedicalRecord = (code: string, record: MedicalRecord): void => {
   $medicalRecords.set({
     ...$medicalRecords.get(),
@@ -623,6 +644,7 @@ export const resetDemoData = (): void => {
   $invoices.set(SEED_INVOICES);
   $soap.set({});
   $medicalRecords.set({});
+  $activeCall.set(null);
   $rxDrafts.set({});
   $staff.set(SEED_STAFF);
   const activeId = $sessionId.get();

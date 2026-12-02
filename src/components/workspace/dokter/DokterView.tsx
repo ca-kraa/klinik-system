@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useStore } from '@nanostores/react';
-import { AlertTriangle, ChevronDown, ClipboardList, Pill, Plus, Trash2, UserRoundCheck } from 'lucide-react';
+import { AlertTriangle, ChevronDown, ClipboardList, Megaphone, Pill, Plus, Trash2, UserRoundCheck } from 'lucide-react';
 import Drawer from '../../ui/react/Drawer';
 import ToastHost, { pushToast } from '../../ui/react/Toast';
 import MedicalRecordDrawer from './MedicalRecordDrawer';
@@ -14,9 +14,12 @@ import {
   emptyMedicalRecord,
   saveMedicalRecord,
   saveSoap,
+  setActiveCall,
   setRxDraft,
+  updateBookingStatus,
   type Soap,
 } from '../../../stores/clinic';
+import { announceCallToRoom } from '../../../lib/announce';
 import AccessDenied from '../AccessDenied';
 import { SessionCheck, useWorkspaceAccess } from '../WorkspaceGate';
 import { DEFAULT_HISTORY, DRUG_CATALOG, etiketOf, type Drug, type RxItem } from '../../../stores/seed';
@@ -91,6 +94,18 @@ export default function DokterView() {
     setRxDraft(
       active.code,
       items.filter((_, itemIndex) => itemIndex !== index),
+    );
+  };
+
+  const callPatient = () => {
+    if (!active) return;
+    const spoken = announceCallToRoom(active.code);
+    setActiveCall({ code: active.code, name: active.name, point: 'dokter' });
+    updateBookingStatus(active.code, 'In Room');
+    pushToast(
+      spoken
+        ? `${active.code} dipanggil ke ruang konsultasi.`
+        : `${active.code} dipanggil, tetapi browser ini tidak mendukung suara.`,
     );
   };
 
@@ -199,6 +214,14 @@ export default function DokterView() {
               </div>
             </div>
             <div className="flex shrink-0 flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={callPatient}
+                className="inline-flex h-8 items-center gap-1.5 rounded-sm border border-brand bg-brand px-2.5 text-[11px] font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface-alt"
+              >
+                <Megaphone size={13} strokeWidth={1.8} aria-hidden="true" />
+                Panggil
+              </button>
               <button
                 type="button"
                 onClick={() => setRecordOpen(true)}

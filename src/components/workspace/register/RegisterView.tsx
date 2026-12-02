@@ -25,6 +25,7 @@ import {
   cancelBooking,
   createBooking,
   searchPatients,
+  setActiveCall,
   updateBookingStatus,
   updatePatient,
   type NewPatientInput,
@@ -445,6 +446,7 @@ export default function RegisterView() {
                           onClick={() => {
                             updateBookingStatus(booking.code, 'In Room');
                             announceCallToRoom(booking.code);
+                            setActiveCall({ code: booking.code, name: booking.name, point: 'dokter' });
                             pushToast(`${booking.code} dipanggil ke ruang konsultasi.`);
                           }}
                           className="h-7 rounded-sm border border-border bg-surface px-2.5 text-[11px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
@@ -552,6 +554,7 @@ export default function RegisterView() {
                       onClick={() => {
                         updateBookingStatus(booking.code, 'In Room');
                         announceCallToRoom(booking.code);
+                        setActiveCall({ code: booking.code, name: booking.name, point: 'dokter' });
                         pushToast(`${booking.code} dipanggil ke ruang konsultasi.`);
                       }}
                       className="h-7 rounded-sm border border-border bg-surface px-2.5 text-[11px] font-medium text-ink hover:bg-sand"
