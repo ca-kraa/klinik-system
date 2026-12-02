@@ -222,12 +222,19 @@ export default function RegisterView() {
     return true;
   };
 
+  const scrollDrawerTop = () => {
+    requestAnimationFrame(() => {
+      document.querySelector('[role="dialog"] .scroll-slim')?.scrollTo({ top: 0, behavior: 'smooth' });
+    });
+  };
+
   const saveNewPatient = () => {
     if (!validateForm()) return;
     const patient = addPatient(readForm());
     setSavedPatient(patient);
     setWalkError('');
-    pushToast(`${patient.rm} tersimpan. Tekan Generate Antrean untuk mengambil nomor.`);
+    pushToast(`${patient.rm} tersimpan. Lanjut ambil nomor antrean atau cukup simpan.`);
+    scrollDrawerTop();
   };
 
   const generateQueue = () => {
@@ -598,14 +605,41 @@ export default function RegisterView() {
         title="Daftarkan Pasien"
         widthClass="sm:w-[520px]"
         footer={
-          <button
-            type="button"
-            onClick={generated ? closeDrawer : patientMode === 'new' && !savedPatient ? saveNewPatient : generateQueue}
-            disabled={!generated && patientMode === 'existing' && !selectedPatient}
-            className="h-10 w-full rounded-sm border border-brand bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            {generated ? 'Selesai' : patientMode === 'new' && !savedPatient ? 'Simpan Pasien' : 'Generate Antrean'}
-          </button>
+          generated ? (
+            <button
+              type="button"
+              onClick={closeDrawer}
+              className="h-10 w-full rounded-sm border border-brand bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
+            >
+              Selesai
+            </button>
+          ) : patientMode === 'new' && savedPatient ? (
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <button
+                type="button"
+                onClick={closeDrawer}
+                className="h-10 w-full rounded-sm border border-border bg-surface px-4 text-sm font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
+              >
+                Simpan Saja
+              </button>
+              <button
+                type="button"
+                onClick={generateQueue}
+                className="h-10 w-full rounded-sm border border-brand bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
+              >
+                Lanjut Ambil Nomor
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={patientMode === 'new' ? saveNewPatient : generateQueue}
+              disabled={patientMode === 'existing' && !selectedPatient}
+              className="h-10 w-full rounded-sm border border-brand bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {patientMode === 'new' ? 'Simpan Pasien' : 'Generate Antrean'}
+            </button>
+          )
         }
       >
         <div className="space-y-4">
@@ -705,10 +739,15 @@ export default function RegisterView() {
               )}
 
               {patientMode === 'new' && savedPatient && (
-                <p className="rounded-md border border-border bg-surface-alt p-3 text-[11px] text-ok-ink">
-                  Pasien tersimpan · {savedPatient.rm} · {savedPatient.name}. Tekan Generate Antrean untuk mengambil
-                  nomor.
-                </p>
+                <div className="rounded-md border border-border bg-surface-alt p-3">
+                  <p className="flex items-center gap-1.5 text-[11px] font-medium text-ok-ink">
+                    <CheckCircle2 size={13} strokeWidth={1.8} aria-hidden="true" />
+                    Pasien tersimpan · {savedPatient.rm} · {savedPatient.name}
+                  </p>
+                  <p className="mt-1 text-[11px] leading-relaxed text-muted">
+                    Lanjut ambil nomor antrean sekarang, atau tutup bila pasien belum perlu antrean hari ini.
+                  </p>
+                </div>
               )}
 
               {(patientMode === 'new' || selectedPatient) && (
@@ -732,6 +771,9 @@ export default function RegisterView() {
                 className={`${inputClass} font-mono tabular-nums ${activePatient ? 'text-ink' : 'text-muted'}`}
                 aria-label="No. RM"
               />
+              <span className="mt-1 block text-[11px] text-muted">
+                Nomor unik, dipakai untuk semua kunjungan pasien ini.
+              </span>
             </label>
 
             <label className="block">

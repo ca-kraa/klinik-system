@@ -154,7 +154,16 @@ const nextRm = (): string => {
 /** Simpan pasien baru ke master dan kembalikan No. RM yang dibuat otomatis. */
 export const addPatient = (input: NewPatientInput): Patient => {
   const patient: Patient = {
-    rm: nextRm(),
+    // No. RM wajib unik: pastikan tidak bentrok dengan data yang sudah ada.
+    rm: (() => {
+      let rm = nextRm();
+      let attempt = 0;
+      while ($patients.get().some((item) => item.rm === rm) && attempt < 50) {
+        attempt += 1;
+        rm = `RM-${String(Number.parseInt(rm.replace(/\D/g, ''), 10) + 1).padStart(4, '0')}`;
+      }
+      return rm;
+    })(),
     name: input.name.trim(),
     phone: input.phone.trim(),
     birthPlace: input.birthPlace?.trim() ?? '',
