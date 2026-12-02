@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Printer } from 'lucide-react';
+import { AlertTriangle, Printer } from 'lucide-react';
 import Drawer from '../../ui/react/Drawer';
-import BodyMap, { BODY_MAP_LABELS } from './BodyMap';
+import BodyMap, { BODY_MAP_LABELS, BodyFigure } from './BodyMap';
 import type { MedicalRecord } from '../../../stores/clinic';
 import { CLINIC, DOCTOR, type Booking } from '../../../stores/seed';
 
@@ -23,14 +23,20 @@ function Section({
   children: ReactNode;
 }) {
   return (
-    <section className="space-y-3 border-t border-border pt-4 first:border-t-0 first:pt-0">
-      <div>
-        <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">
-          {letter} · {title}
-        </p>
-        {hint && <p className="mt-0.5 text-[11px] text-muted">{hint}</p>}
+    <section className="rounded-md border border-border bg-surface p-4 shadow-hairline">
+      <div className="flex items-start gap-2.5">
+        <span
+          className="flex h-6 w-6 shrink-0 items-center justify-center rounded-sm bg-sand font-mono text-[11px] font-semibold text-sand-ink"
+          aria-hidden="true"
+        >
+          {letter}
+        </span>
+        <div className="min-w-0">
+          <h3 className="text-[13px] font-semibold text-ink">{title}</h3>
+          {hint && <p className="mt-0.5 text-[11px] leading-relaxed text-muted">{hint}</p>}
+        </div>
       </div>
-      {children}
+      <div className="mt-3 space-y-3 border-t border-border pt-3">{children}</div>
     </section>
   );
 }
@@ -211,6 +217,7 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
       eyebrow="Rekam medis rawat jalan"
       title="Formulir Rekam Medis"
       widthClass="sm:w-[640px]"
+      bodyClass="bg-bg"
       footer={
         <div className="flex gap-2">
           <button
@@ -231,8 +238,8 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
         </div>
       }
     >
-      <div className="space-y-4">
-        <div className="rounded-md border border-border bg-surface-alt p-3">
+      <div className="space-y-3">
+        <div className="rounded-md border border-border bg-surface p-4 shadow-hairline">
           <p className="text-[13px] font-semibold text-ink">{booking.name}</p>
           <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 font-mono text-[11px] tabular-nums text-muted">
             <span>{booking.rm ?? 'Tanpa RM'}</span>
@@ -244,6 +251,14 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
           <p className="mt-1 text-[11px] text-muted">
             Rekam medis ini hanya dapat dibuka oleh dokter dan Super Admin.
           </p>
+          {draft.allergies.trim() !== '' && (
+            <p className="mt-2 flex items-start gap-1.5 rounded-sm bg-danger-bg px-2.5 py-2 text-[11px] leading-relaxed text-danger-ink">
+              <AlertTriangle size={12} strokeWidth={1.9} className="mt-0.5 shrink-0" aria-hidden="true" />
+              <span>
+                <span className="font-semibold">Alergi:</span> {draft.allergies}
+              </span>
+            </p>
+          )}
         </div>
 
         <Section letter="B" title="Anamnesis">
@@ -272,18 +287,20 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
               value={draft.familyHistory}
               onChange={(value) => set('familyHistory', value)}
             />
-            <TextField
-              label="Alergi"
-              value={draft.allergies}
-              onChange={(value) => set('allergies', value)}
-              placeholder="Obat / makanan / bahan kontak"
-            />
-            <TextField
-              label="Obat yang sedang digunakan"
-              value={draft.currentMeds}
-              onChange={(value) => set('currentMeds', value)}
-            />
           </div>
+          <AreaField
+            label="Alergi (obat / makanan / bahan kontak)"
+            value={draft.allergies}
+            onChange={(value) => set('allergies', value)}
+            rows={2}
+            placeholder="Tulis jenis alergi dan reaksinya, mis. Sulfa — ruam; Hidroquinon — iritasi."
+          />
+          <TextField
+            label="Obat yang sedang digunakan"
+            value={draft.currentMeds}
+            onChange={(value) => set('currentMeds', value)}
+            placeholder="Nama obat, dosis, dan frekuensi"
+          />
         </Section>
 
         <Section letter="C" title="Pemeriksaan fisik umum">
@@ -604,6 +621,16 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
             <PrintField label="Adneksa" value={draft.adnexa.join(', ')} />
             <PrintField label="Penunjang" value={draft.dermSupport.join(', ')} />
             <PrintField label="Peta lokasi lesi" value={bodyMapText} />
+            <div className="mt-2 grid grid-cols-2 gap-3 rounded-sm border border-border p-2">
+              <div>
+                <p className="text-center text-[9px] uppercase tracking-[0.08em] text-muted">Tampak depan</p>
+                <BodyFigure view="depan" value={draft.bodyMap} className="mx-auto h-[200px] w-auto" />
+              </div>
+              <div>
+                <p className="text-center text-[9px] uppercase tracking-[0.08em] text-muted">Tampak belakang</p>
+                <BodyFigure view="belakang" value={draft.bodyMap} className="mx-auto h-[200px] w-auto" />
+              </div>
+            </div>
           </PrintSection>
 
           <PrintSection title="E. Pemeriksaan venereologi">

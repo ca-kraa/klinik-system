@@ -1,6 +1,15 @@
 import { useState } from 'react';
 import { useStore } from '@nanostores/react';
-import { AlertTriangle, ChevronDown, ClipboardList, Megaphone, Pill, Plus, Trash2, UserRoundCheck } from 'lucide-react';
+import {
+  AlertTriangle,
+  ChevronDown,
+  ClipboardList,
+  Megaphone,
+  Pill,
+  Plus,
+  Trash2,
+  UserRoundCheck,
+} from 'lucide-react';
 import Drawer from '../../ui/react/Drawer';
 import ToastHost, { pushToast } from '../../ui/react/Toast';
 import MedicalRecordDrawer from './MedicalRecordDrawer';
@@ -15,11 +24,11 @@ import {
   saveMedicalRecord,
   saveSoap,
   setActiveCall,
+  setBookingAllergies,
   setRxDraft,
   updateBookingStatus,
   type Soap,
 } from '../../../stores/clinic';
-import { announceCallToRoom } from '../../../lib/announce';
 import AccessDenied from '../AccessDenied';
 import { SessionCheck, useWorkspaceAccess } from '../WorkspaceGate';
 import { DEFAULT_HISTORY, DRUG_CATALOG, etiketOf, type Drug, type RxItem } from '../../../stores/seed';
@@ -45,6 +54,8 @@ export default function DokterView() {
   const [historyOpen, setHistoryOpen] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [recordOpen, setRecordOpen] = useState(false);
+  const [allergyOpen, setAllergyOpen] = useState(false);
+  const [allergyDraft, setAllergyDraft] = useState('');
 
   const waiting = queueOf(bookings, 'today').filter(
     (booking) => booking.status === 'Checked-In' || booking.status === 'In Room',
@@ -99,14 +110,31 @@ export default function DokterView() {
 
   const callPatient = () => {
     if (!active) return;
-    const spoken = announceCallToRoom(active.code);
-    setActiveCall({ code: active.code, name: active.name, point: 'dokter' });
     updateBookingStatus(active.code, 'In Room');
-    pushToast(
-      spoken
-        ? `${active.code} dipanggil ke ruang konsultasi.`
-        : `${active.code} dipanggil, tetapi browser ini tidak mendukung suara.`,
+    setActiveCall({ code: active.code, name: active.name, point: 'dokter' });
+    pushToast(`${active.code} dikirim ke layar Panggilan.`);
+  };
+
+  const addAllergies = () => {
+    if (!active) return;
+    const next = allergyDraft
+      .split(',')
+      .map((item) => item.trim())
+      .filter(Boolean);
+    if (next.length === 0) return;
+    setBookingAllergies(active.code, [...(active.allergies ?? []), ...next]);
+    setAllergyDraft('');
+    setAllergyOpen(false);
+    pushToast(`Alergi ${active.code} diperbarui.`);
+  };
+
+  const removeAllergy = (allergy: string) => {
+    if (!active) return;
+    setBookingAllergies(
+      active.code,
+      (active.allergies ?? []).filter((item) => item !== allergy),
     );
+    pushToast(`Alergi ${allergy} dihapus dari ${active.code}.`);
   };
 
   const complete = () => {
@@ -201,17 +229,73 @@ export default function DokterView() {
                 <span aria-hidden="true">·</span>
                 <span>{active.fitzpatrick ?? 'Fitzpatrick III'}</span>
               </p>
-              <div className="mt-3 flex flex-wrap gap-1.5">
+              <div className="mt-3 flex flex-wrap items-center gap-1.5">
+                <span className="text-[11px] font-medium text-muted">Alergi:</span>
+                {(active.allergies ?? []).length === 0 && !allergyOpen && (
+                  <span className="text-[11px] text-muted">Tidak ada alergi tercatat</span>
+                )}
                 {(active.allergies ?? []).map((allergy) => (
                   <span
                     key={allergy}
                     className="inline-flex items-center gap-1 rounded-sm bg-danger-bg px-2 py-0.5 text-[11px] font-medium text-danger-ink"
                   >
                     <AlertTriangle size={10} strokeWidth={2} aria-hidden="true" />
-                    Alergi: {allergy}
+                    {allergy}
+                    <button
+                      type="button"
+                      onClick={() => removeAllergy(allergy)}
+                      aria-label={`Hapus alergi ${allergy}`}
+                      className="ml-0.5 rounded-sm px-0.5 text-[12px] leading-none text-danger-ink hover:bg-surface/60 focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface-alt"
+                    >
+                      ×
+                    </button>
                   </span>
                 ))}
+                {!allergyOpen && (
+                  <button
+                    type="button"
+                    onClick={() => setAllergyOpen(true)}
+                    className="inline-flex h-6 items-center gap-1 rounded-sm border border-border bg-surface px-2 text-[11px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface-alt"
+                  >
+                    <Plus size={11} strokeWidth={2} aria-hidden="true" />
+                    Tambah
+                  </button>
+                )}
               </div>
+              {allergyOpen && (
+                <form
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    addAllergies();
+                  }}
+                  className="mt-2 flex max-w-md flex-wrap gap-2"
+                >
+                  <input
+                    autoFocus
+                    value={allergyDraft}
+                    onChange={(event) => setAllergyDraft(event.target.value)}
+                    placeholder="mis. Sulfa — ruam, Hidroquinon"
+                    aria-label="Tambah keterangan alergi"
+                    className="h-8 min-w-0 flex-1 rounded-sm border border-border bg-surface px-2.5 text-[12px] text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface-alt"
+                  />
+                  <button
+                    type="submit"
+                    className="h-8 rounded-sm border border-brand bg-brand px-2.5 text-[11px] font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface-alt"
+                  >
+                    Simpan
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAllergyOpen(false);
+                      setAllergyDraft('');
+                    }}
+                    className="h-8 rounded-sm border border-border bg-surface px-2.5 text-[11px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface-alt"
+                  >
+                    Batal
+                  </button>
+                </form>
+              )}
             </div>
             <div className="flex shrink-0 flex-wrap items-center gap-2">
               <button

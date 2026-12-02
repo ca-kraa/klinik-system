@@ -280,8 +280,9 @@ export default function SettingsView() {
               Suara Panggilan
             </p>
             <p className="mt-1 text-[12px] text-muted">
-              Dipakai tombol Panggil di dashboard dokter, apoteker, dan register. Hanya suara
-              perempuan yang ditawarkan.
+              Suara panggilan diputar oleh layar Panggilan. Pengaturan ini berlaku untuk tombol
+              Panggil dari dokter dan apoteker di browser yang sama. Hanya suara perempuan yang
+              ditawarkan.
             </p>
           </div>
         </div>

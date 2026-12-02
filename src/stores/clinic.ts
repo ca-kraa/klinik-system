@@ -193,11 +193,38 @@ export const setActiveCall = (call: { code: string; name: string; point: CallDes
   });
 };
 
+const parseAllergyList = (value: string): string[] =>
+  value
+    .split(/[,;\n]+/)
+    .map((item) => item.trim())
+    .filter(Boolean);
+
 export const saveMedicalRecord = (code: string, record: MedicalRecord): void => {
   $medicalRecords.set({
     ...$medicalRecords.get(),
     [code]: { ...record, updatedAt: new Date().toISOString() },
   });
+  // Chip alergi di header dokter ikut rekam medis yang baru disimpan.
+  const allergies = parseAllergyList(record.allergies);
+  $bookings.set(
+    $bookings.get().map((booking) => (booking.code === code ? { ...booking, allergies } : booking)),
+  );
+};
+
+/** Tambah/hapus alergi dari header dokter; rekam medis yang sudah ada ikut diselaraskan. */
+export const setBookingAllergies = (code: string, allergies: string[]): void => {
+  const unique = Array.from(new Set(allergies.map((item) => item.trim()).filter(Boolean)));
+  $bookings.set(
+    $bookings.get().map((booking) => (booking.code === code ? { ...booking, allergies: unique } : booking)),
+  );
+  const records = $medicalRecords.get();
+  const record = records[code];
+  if (record) {
+    $medicalRecords.set({
+      ...records,
+      [code]: { ...record, allergies: unique.join(', ') },
+    });
+  }
 };
 
 export interface NewBookingInput {

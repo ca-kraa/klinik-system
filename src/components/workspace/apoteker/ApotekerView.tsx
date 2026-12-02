@@ -10,7 +10,6 @@ import {
   toggleRxCheck,
   updatePrescription,
 } from '../../../stores/clinic';
-import { announceCall } from '../../../lib/announce';
 import AccessDenied from '../AccessDenied';
 import { SessionCheck, useWorkspaceAccess } from '../WorkspaceGate';
 import {
@@ -303,13 +302,8 @@ export default function ApotekerView() {
                   <button
                     type="button"
                     onClick={() => {
-                      const spoken = announceCall('apoteker', selected.code);
                       setActiveCall({ code: selected.code, name: selected.patient, point: 'apoteker' });
-                      pushToast(
-                        spoken
-                          ? `${selected.code} dipanggil ke apotek.`
-                          : `${selected.code} dipanggil, tetapi browser ini tidak mendukung suara.`,
-                      );
+                      pushToast(`${selected.code} dikirim ke layar Panggilan.`);
                     }}
                     className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-sm border border-border bg-surface px-4 text-[13px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
                   >

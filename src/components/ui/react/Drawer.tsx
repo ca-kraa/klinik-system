@@ -8,6 +8,7 @@ interface DrawerProps {
   children: ReactNode;
   footer?: ReactNode;
   widthClass?: string;
+  bodyClass?: string;
   closeLabel?: string;
 }
 
@@ -19,6 +20,7 @@ export default function Drawer({
   children,
   footer,
   widthClass = 'sm:w-[420px]',
+  bodyClass,
   closeLabel = 'Tutup',
 }: DrawerProps) {
   useEffect(() => {
@@ -64,7 +66,7 @@ export default function Drawer({
             </svg>
           </button>
         </div>
-        <div className="scroll-slim flex-1 overflow-y-auto px-6 py-5">{children}</div>
+        <div className={`scroll-slim flex-1 overflow-y-auto px-6 py-5 ${bodyClass ?? ''}`}>{children}</div>
         {footer && <div className="border-t border-border px-6 py-4">{footer}</div>}
       </aside>
     </div>

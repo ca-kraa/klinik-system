@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import Segmented from '../../ui/react/Segmented';
 
+type BodyView = 'depan' | 'belakang';
+
 const VIEW_OPTIONS = [
   { value: 'depan', label: 'Tampak depan' },
   { value: 'belakang', label: 'Tampak belakang' },
@@ -35,38 +37,187 @@ export const BODY_MAP_LABELS: Record<string, string> = {
   'belakang:tungkai-kiri': 'Tungkai kiri',
 };
 
+interface FigureProps {
+  view: BodyView;
+  value: string[];
+  onToggle?: (id: string) => void;
+  className?: string;
+}
+
+/** Siluet tubuh yang sama dipakai untuk input interaktif dan cetak rekam medis. */
+export function BodyFigure({
+  view,
+  value,
+  onToggle,
+  className = 'mx-auto h-[300px] w-auto',
+}: FigureProps) {
+  const zoneClass = (id: string) =>
+    onToggle
+      ? `cursor-pointer transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand ${
+          value.includes(id) ? 'fill-brand/30 stroke-brand' : 'fill-transparent stroke-transparent hover:fill-brand/15'
+        }`
+      : value.includes(id)
+        ? 'fill-brand/30 stroke-brand'
+        : 'fill-transparent stroke-transparent';
+
+  const zoneProps = (id: string) => ({
+    role: onToggle ? ('button' as const) : undefined,
+    tabIndex: onToggle ? 0 : undefined,
+    'aria-pressed': onToggle ? value.includes(id) : undefined,
+    'aria-label': BODY_MAP_LABELS[id],
+    onClick: onToggle ? () => onToggle(id) : undefined,
+    onKeyDown: onToggle
+      ? (event: React.KeyboardEvent<SVGElement>) => {
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            onToggle(id);
+          }
+        }
+      : undefined,
+    className: zoneClass(id),
+    strokeWidth: 1,
+  });
+
+  return (
+    <svg
+      viewBox="0 0 200 320"
+      className={className}
+      aria-label="Peta lokasi lesi"
+      role={onToggle ? 'group' : 'img'}
+    >
+      <g className="fill-surface stroke-border" strokeWidth={1.2}>
+        <circle cx="100" cy="34" r="20" />
+        <rect x="92" y="54" width="16" height="12" rx="3" />
+        <path d="M64 66 Q100 56 136 66 L130 150 Q100 158 70 150 Z" />
+        <path d="M64 68 L48 126 L56 128 L72 78 Z" />
+        <path d="M48 126 L56 128 L44 178 L36 176 Z" />
+        <circle cx="38" cy="186" r="8" />
+        <path d="M136 68 L152 126 L144 128 L128 78 Z" />
+        <path d="M152 126 L144 128 L156 178 L164 176 Z" />
+        <circle cx="162" cy="186" r="8" />
+        <path d="M78 150 L72 226 L86 228 L94 155 Z" />
+        <path d="M72 226 L86 228 L80 292 L66 290 Z" />
+        <ellipse cx="72" cy="300" rx="12" ry="7" />
+        <path d="M122 150 L128 226 L114 228 L106 155 Z" />
+        <path d="M128 226 L114 228 L120 292 L134 290 Z" />
+        <ellipse cx="128" cy="300" rx="12" ry="7" />
+      </g>
+
+      {view === 'depan' ? (
+        <g>
+          <circle cx="100" cy="34" r="20" {...zoneProps('depan:kepala')}>
+            <title>Kepala &amp; wajah</title>
+          </circle>
+          <rect x="92" y="54" width="16" height="12" rx="3" {...zoneProps('depan:leher')}>
+            <title>Leher</title>
+          </rect>
+          <path d="M64 66 Q100 56 136 66 L133 105 Q100 112 67 105 Z" {...zoneProps('depan:dada')}>
+            <title>Dada</title>
+          </path>
+          <path d="M67 105 Q100 112 133 105 L130 150 Q100 158 70 150 Z" {...zoneProps('depan:perut')}>
+            <title>Perut</title>
+          </path>
+          <rect x="90" y="146" width="20" height="12" rx="3" {...zoneProps('depan:genital')}>
+            <title>Genital / perianal</title>
+          </rect>
+          <path d="M64 68 L48 126 L56 128 L72 78 Z" {...zoneProps('depan:lengan-atas-kanan')}>
+            <title>Lengan atas kanan</title>
+          </path>
+          <path d="M48 126 L56 128 L44 178 L36 176 Z" {...zoneProps('depan:lengan-bawah-kanan')}>
+            <title>Lengan bawah kanan</title>
+          </path>
+          <circle cx="38" cy="186" r="8" {...zoneProps('depan:tangan-kanan')}>
+            <title>Tangan kanan</title>
+          </circle>
+          <path d="M136 68 L152 126 L144 128 L128 78 Z" {...zoneProps('depan:lengan-atas-kiri')}>
+            <title>Lengan atas kiri</title>
+          </path>
+          <path d="M152 126 L144 128 L156 178 L164 176 Z" {...zoneProps('depan:lengan-bawah-kiri')}>
+            <title>Lengan bawah kiri</title>
+          </path>
+          <circle cx="162" cy="186" r="8" {...zoneProps('depan:tangan-kiri')}>
+            <title>Tangan kiri</title>
+          </circle>
+          <path d="M78 150 L72 226 L86 228 L94 155 Z" {...zoneProps('depan:paha-kanan')}>
+            <title>Paha kanan</title>
+          </path>
+          <path d="M72 226 L86 228 L80 292 L66 290 Z" {...zoneProps('depan:tungkai-kanan')}>
+            <title>Tungkai kanan</title>
+          </path>
+          <ellipse cx="72" cy="300" rx="12" ry="7" {...zoneProps('depan:kaki-kanan')}>
+            <title>Kaki kanan</title>
+          </ellipse>
+          <path d="M122 150 L128 226 L114 228 L106 155 Z" {...zoneProps('depan:paha-kiri')}>
+            <title>Paha kiri</title>
+          </path>
+          <path d="M128 226 L114 228 L120 292 L134 290 Z" {...zoneProps('depan:tungkai-kiri')}>
+            <title>Tungkai kiri</title>
+          </path>
+          <ellipse cx="128" cy="300" rx="12" ry="7" {...zoneProps('depan:kaki-kiri')}>
+            <title>Kaki kiri</title>
+          </ellipse>
+        </g>
+      ) : (
+        <g>
+          <circle cx="100" cy="34" r="20" {...zoneProps('belakang:kepala')}>
+            <title>Kepala belakang</title>
+          </circle>
+          <rect x="92" y="54" width="16" height="12" rx="3" {...zoneProps('belakang:tengkuk')}>
+            <title>Tengkuk</title>
+          </rect>
+          <path d="M64 66 Q100 56 136 66 L133 105 Q100 112 67 105 Z" {...zoneProps('belakang:punggung-atas')}>
+            <title>Punggung atas</title>
+          </path>
+          <path d="M67 105 Q100 112 133 105 L130 150 Q100 158 70 150 Z" {...zoneProps('belakang:punggung-bawah')}>
+            <title>Punggung bawah</title>
+          </path>
+          <ellipse cx="88" cy="148" rx="14" ry="8" {...zoneProps('belakang:bokong')}>
+            <title>Bokong</title>
+          </ellipse>
+          <ellipse cx="112" cy="148" rx="14" ry="8" {...zoneProps('belakang:bokong')}>
+            <title>Bokong</title>
+          </ellipse>
+          <path d="M64 68 L48 126 L56 128 L72 78 Z" {...zoneProps('belakang:lengan-kanan')}>
+            <title>Lengan kanan</title>
+          </path>
+          <path d="M48 126 L56 128 L44 178 L36 176 Z" {...zoneProps('belakang:lengan-kanan')}>
+            <title>Lengan kanan</title>
+          </path>
+          <path d="M136 68 L152 126 L144 128 L128 78 Z" {...zoneProps('belakang:lengan-kiri')}>
+            <title>Lengan kiri</title>
+          </path>
+          <path d="M152 126 L144 128 L156 178 L164 176 Z" {...zoneProps('belakang:lengan-kiri')}>
+            <title>Lengan kiri</title>
+          </path>
+          <path d="M78 150 L72 226 L86 228 L94 155 Z" {...zoneProps('belakang:tungkai-kanan')}>
+            <title>Tungkai kanan</title>
+          </path>
+          <path d="M72 226 L86 228 L80 292 L66 290 Z" {...zoneProps('belakang:tungkai-kanan')}>
+            <title>Tungkai kanan</title>
+          </path>
+          <path d="M122 150 L128 226 L114 228 L106 155 Z" {...zoneProps('belakang:tungkai-kiri')}>
+            <title>Tungkai kiri</title>
+          </path>
+          <path d="M128 226 L114 228 L120 292 L134 290 Z" {...zoneProps('belakang:tungkai-kiri')}>
+            <title>Tungkai kiri</title>
+          </path>
+        </g>
+      )}
+    </svg>
+  );
+}
+
 interface Props {
   value: string[];
   onChange: (next: string[]) => void;
 }
 
 export default function BodyMap({ value, onChange }: Props) {
-  const [view, setView] = useState<'depan' | 'belakang'>('depan');
+  const [view, setView] = useState<BodyView>('depan');
 
   const toggle = (id: string) => {
     onChange(value.includes(id) ? value.filter((item) => item !== id) : [...value, id]);
   };
-
-  const zoneClass = (id: string) =>
-    `cursor-pointer transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand ${
-      value.includes(id) ? 'fill-brand/30 stroke-brand' : 'fill-transparent stroke-transparent hover:fill-brand/15'
-    }`;
-
-  const zoneProps = (id: string) => ({
-    role: 'button',
-    tabIndex: 0,
-    'aria-pressed': value.includes(id),
-    'aria-label': BODY_MAP_LABELS[id],
-    onClick: () => toggle(id),
-    onKeyDown: (event: React.KeyboardEvent<SVGElement>) => {
-      if (event.key === 'Enter' || event.key === ' ') {
-        event.preventDefault();
-        toggle(id);
-      }
-    },
-    className: zoneClass(id),
-    strokeWidth: 1,
-  });
 
   return (
     <div className="space-y-3">
@@ -78,126 +229,7 @@ export default function BodyMap({ value, onChange }: Props) {
       />
 
       <div className="rounded-md border border-border bg-surface-alt p-3">
-        <svg viewBox="0 0 200 320" className="mx-auto h-[300px] w-auto" aria-label="Peta lokasi lesi">
-          <g className="fill-surface stroke-border" strokeWidth={1.2}>
-            <circle cx="100" cy="34" r="20" />
-            <rect x="92" y="54" width="16" height="12" rx="3" />
-            <path d="M64 66 Q100 56 136 66 L130 150 Q100 158 70 150 Z" />
-            <path d="M64 68 L48 126 L56 128 L72 78 Z" />
-            <path d="M48 126 L56 128 L44 178 L36 176 Z" />
-            <circle cx="38" cy="186" r="8" />
-            <path d="M136 68 L152 126 L144 128 L128 78 Z" />
-            <path d="M152 126 L144 128 L156 178 L164 176 Z" />
-            <circle cx="162" cy="186" r="8" />
-            <path d="M78 150 L72 226 L86 228 L94 155 Z" />
-            <path d="M72 226 L86 228 L80 292 L66 290 Z" />
-            <ellipse cx="72" cy="300" rx="12" ry="7" />
-            <path d="M122 150 L128 226 L114 228 L106 155 Z" />
-            <path d="M128 226 L114 228 L120 292 L134 290 Z" />
-            <ellipse cx="128" cy="300" rx="12" ry="7" />
-          </g>
-
-          {view === 'depan' ? (
-            <g>
-              <circle cx="100" cy="34" r="20" {...zoneProps('depan:kepala')}>
-                <title>Kepala &amp; wajah</title>
-              </circle>
-              <rect x="92" y="54" width="16" height="12" rx="3" {...zoneProps('depan:leher')}>
-                <title>Leher</title>
-              </rect>
-              <path d="M64 66 Q100 56 136 66 L133 105 Q100 112 67 105 Z" {...zoneProps('depan:dada')}>
-                <title>Dada</title>
-              </path>
-              <path d="M67 105 Q100 112 133 105 L130 150 Q100 158 70 150 Z" {...zoneProps('depan:perut')}>
-                <title>Perut</title>
-              </path>
-              <rect x="90" y="146" width="20" height="12" rx="3" {...zoneProps('depan:genital')}>
-                <title>Genital / perianal</title>
-              </rect>
-              <path d="M64 68 L48 126 L56 128 L72 78 Z" {...zoneProps('depan:lengan-atas-kanan')}>
-                <title>Lengan atas kanan</title>
-              </path>
-              <path d="M48 126 L56 128 L44 178 L36 176 Z" {...zoneProps('depan:lengan-bawah-kanan')}>
-                <title>Lengan bawah kanan</title>
-              </path>
-              <circle cx="38" cy="186" r="8" {...zoneProps('depan:tangan-kanan')}>
-                <title>Tangan kanan</title>
-              </circle>
-              <path d="M136 68 L152 126 L144 128 L128 78 Z" {...zoneProps('depan:lengan-atas-kiri')}>
-                <title>Lengan atas kiri</title>
-              </path>
-              <path d="M152 126 L144 128 L156 178 L164 176 Z" {...zoneProps('depan:lengan-bawah-kiri')}>
-                <title>Lengan bawah kiri</title>
-              </path>
-              <circle cx="162" cy="186" r="8" {...zoneProps('depan:tangan-kiri')}>
-                <title>Tangan kiri</title>
-              </circle>
-              <path d="M78 150 L72 226 L86 228 L94 155 Z" {...zoneProps('depan:paha-kanan')}>
-                <title>Paha kanan</title>
-              </path>
-              <path d="M72 226 L86 228 L80 292 L66 290 Z" {...zoneProps('depan:tungkai-kanan')}>
-                <title>Tungkai kanan</title>
-              </path>
-              <ellipse cx="72" cy="300" rx="12" ry="7" {...zoneProps('depan:kaki-kanan')}>
-                <title>Kaki kanan</title>
-              </ellipse>
-              <path d="M122 150 L128 226 L114 228 L106 155 Z" {...zoneProps('depan:paha-kiri')}>
-                <title>Paha kiri</title>
-              </path>
-              <path d="M128 226 L114 228 L120 292 L134 290 Z" {...zoneProps('depan:tungkai-kiri')}>
-                <title>Tungkai kiri</title>
-              </path>
-              <ellipse cx="128" cy="300" rx="12" ry="7" {...zoneProps('depan:kaki-kiri')}>
-                <title>Kaki kiri</title>
-              </ellipse>
-            </g>
-          ) : (
-            <g>
-              <circle cx="100" cy="34" r="20" {...zoneProps('belakang:kepala')}>
-                <title>Kepala belakang</title>
-              </circle>
-              <rect x="92" y="54" width="16" height="12" rx="3" {...zoneProps('belakang:tengkuk')}>
-                <title>Tengkuk</title>
-              </rect>
-              <path d="M64 66 Q100 56 136 66 L133 105 Q100 112 67 105 Z" {...zoneProps('belakang:punggung-atas')}>
-                <title>Punggung atas</title>
-              </path>
-              <path d="M67 105 Q100 112 133 105 L130 150 Q100 158 70 150 Z" {...zoneProps('belakang:punggung-bawah')}>
-                <title>Punggung bawah</title>
-              </path>
-              <ellipse cx="88" cy="148" rx="14" ry="8" {...zoneProps('belakang:bokong')}>
-                <title>Bokong</title>
-              </ellipse>
-              <ellipse cx="112" cy="148" rx="14" ry="8" {...zoneProps('belakang:bokong')}>
-                <title>Bokong</title>
-              </ellipse>
-              <path d="M64 68 L48 126 L56 128 L72 78 Z" {...zoneProps('belakang:lengan-kanan')}>
-                <title>Lengan kanan</title>
-              </path>
-              <path d="M48 126 L56 128 L44 178 L36 176 Z" {...zoneProps('belakang:lengan-kanan')}>
-                <title>Lengan kanan</title>
-              </path>
-              <path d="M136 68 L152 126 L144 128 L128 78 Z" {...zoneProps('belakang:lengan-kiri')}>
-                <title>Lengan kiri</title>
-              </path>
-              <path d="M152 126 L144 128 L156 178 L164 176 Z" {...zoneProps('belakang:lengan-kiri')}>
-                <title>Lengan kiri</title>
-              </path>
-              <path d="M78 150 L72 226 L86 228 L94 155 Z" {...zoneProps('belakang:tungkai-kanan')}>
-                <title>Tungkai kanan</title>
-              </path>
-              <path d="M72 226 L86 228 L80 292 L66 290 Z" {...zoneProps('belakang:tungkai-kanan')}>
-                <title>Tungkai kanan</title>
-              </path>
-              <path d="M122 150 L128 226 L114 228 L106 155 Z" {...zoneProps('belakang:tungkai-kiri')}>
-                <title>Tungkai kiri</title>
-              </path>
-              <path d="M128 226 L114 228 L120 292 L134 290 Z" {...zoneProps('belakang:tungkai-kiri')}>
-                <title>Tungkai kiri</title>
-              </path>
-            </g>
-          )}
-        </svg>
+        <BodyFigure view={view} value={value} onToggle={toggle} />
         <p className="mt-1 text-center text-[11px] text-muted">Klik area tubuh untuk menandai lokasi lesi.</p>
       </div>
 

@@ -25,7 +25,6 @@ import {
   cancelBooking,
   createBooking,
   searchPatients,
-  setActiveCall,
   updateBookingStatus,
   updatePatient,
   type NewPatientInput,
@@ -36,7 +35,6 @@ import type { Booking, Patient, VisitCategory } from '../../../stores/seed';
 import { formatTime, maskName } from '../../../lib/format';
 import { queueOf } from '../../../lib/queue';
 import { todayIso } from '../../../lib/date';
-import { announceCallToRoom } from '../../../lib/announce';
 
 const VISIT_OPTIONS = [
   { value: 'Kulit', label: 'Kulit' },
@@ -369,9 +367,12 @@ export default function RegisterView() {
           <p className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
             <ListOrdered size={13} strokeWidth={1.8} aria-hidden="true" /> Live queue
           </p>
-          <span className="rounded-sm border border-border bg-surface px-2 py-0.5 font-mono text-[11px] tabular-nums text-muted">
-            {today.length} pasien
-          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-[11px] text-muted">Panggilan pasien dilakukan dari layar Panggilan.</span>
+            <span className="rounded-sm border border-border bg-surface px-2 py-0.5 font-mono text-[11px] tabular-nums text-muted">
+              {today.length} pasien
+            </span>
+          </div>
         </div>
         <div className="scroll-slim hidden overflow-x-auto rounded-md border border-border bg-surface shadow-hairline md:block">
         <table className="w-full min-w-[820px] border-collapse text-left text-sm">
@@ -440,19 +441,8 @@ export default function RegisterView() {
                           Check In
                         </button>
                       )}
-                      {booking.status === 'Checked-In' && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            updateBookingStatus(booking.code, 'In Room');
-                            announceCallToRoom(booking.code);
-                            setActiveCall({ code: booking.code, name: booking.name, point: 'dokter' });
-                            pushToast(`${booking.code} dipanggil ke ruang konsultasi.`);
-                          }}
-                          className="h-7 rounded-sm border border-border bg-surface px-2.5 text-[11px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
-                        >
-                          Call to Room
-                        </button>
+                      {booking.status === 'In Room' && (
+                        <span className="text-[11px] text-muted">Di ruang</span>
                       )}
                       {booking.status === 'Completed' && (
                         <span className="text-[11px] text-muted">Selesai</span>
@@ -548,19 +538,8 @@ export default function RegisterView() {
                       Check In
                     </button>
                   )}
-                  {booking.status === 'Checked-In' && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        updateBookingStatus(booking.code, 'In Room');
-                        announceCallToRoom(booking.code);
-                        setActiveCall({ code: booking.code, name: booking.name, point: 'dokter' });
-                        pushToast(`${booking.code} dipanggil ke ruang konsultasi.`);
-                      }}
-                      className="h-7 rounded-sm border border-border bg-surface px-2.5 text-[11px] font-medium text-ink hover:bg-sand"
-                    >
-                      Call to Room
-                    </button>
+                  {booking.status === 'In Room' && (
+                    <span className="text-[11px] text-muted">Di ruang</span>
                   )}
                   {booking.status === 'Completed' && <span className="text-[11px] text-muted">Selesai</span>}
                   {booking.status !== 'Completed' &&
