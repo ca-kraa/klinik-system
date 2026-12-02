@@ -33,6 +33,12 @@ const LANGUAGE_OPTIONS: { value: CallLanguage; label: string }[] = [
   { value: 'en', label: 'English' },
 ];
 
+const RATE_OPTIONS = [
+  { value: '0.85', label: 'Lambat' },
+  { value: '1', label: 'Normal' },
+  { value: '1.2', label: 'Cepat' },
+];
+
 const POINT_ICON: Record<CallPoint, typeof Megaphone> = {
   register: ClipboardList,
   dokter: Stethoscope,
@@ -41,6 +47,7 @@ const POINT_ICON: Record<CallPoint, typeof Megaphone> = {
 
 const LANG_KEY = 'dv_clinic:call-lang';
 const VOICE_KEY = 'dv_clinic:call-voice';
+const RATE_KEY = 'dv_clinic:call-rate';
 
 const initialPoint = (role: StaffRole): CallPoint => {
   if (role === 'dokter') return 'dokter';
@@ -72,6 +79,7 @@ export default function PanggilanView() {
   const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
   const [lang, setLang] = useState<CallLanguage>('id');
   const [voiceURI, setVoiceURI] = useState('auto');
+  const [rate, setRate] = useState(1);
 
   useEffect(() => {
     setVoiceReady(canSpeak());
@@ -81,6 +89,8 @@ export default function PanggilanView() {
       if (savedLang === 'id' || savedLang === 'en') setLang(savedLang);
       const savedVoice = window.localStorage.getItem(VOICE_KEY);
       if (savedVoice) setVoiceURI(savedVoice);
+      const savedRate = Number(window.localStorage.getItem(RATE_KEY));
+      if (Number.isFinite(savedRate) && savedRate >= 0.5 && savedRate <= 1.5) setRate(savedRate);
     } catch {
       /* localStorage bisa diblokir; preferensi cukup berlaku di sesi ini. */
     }
@@ -97,16 +107,22 @@ export default function PanggilanView() {
     };
   }, []);
 
+  // Hanya audio Indonesia dan Inggris yang ditawarkan.
   const sortedVoices = useMemo(() => {
     const langRank = (voice: SpeechSynthesisVoice) =>
-      voice.lang.toLowerCase().startsWith('id') ? 0 : voice.lang.toLowerCase().startsWith('en') ? 1 : 2;
-    return voices.slice().sort((a, b) => {
-      return (
-        langRank(a) - langRank(b) ||
-        Number(isFemaleVoice(b)) - Number(isFemaleVoice(a)) ||
-        a.name.localeCompare(b.name)
-      );
-    });
+      voice.lang.toLowerCase().startsWith('id') ? 0 : 1;
+    return voices
+      .filter((voice) => {
+        const code = voice.lang.toLowerCase();
+        return code.startsWith('id') || code.startsWith('en');
+      })
+      .sort((a, b) => {
+        return (
+          langRank(a) - langRank(b) ||
+          Number(isFemaleVoice(b)) - Number(isFemaleVoice(a)) ||
+          a.name.localeCompare(b.name)
+        );
+      });
   }, [voices]);
 
   const voiceOptions = useMemo(
@@ -175,8 +191,18 @@ export default function PanggilanView() {
     }
   };
 
+  const changeRate = (value: string) => {
+    const next = Number(value);
+    setRate(next);
+    try {
+      window.localStorage.setItem(RATE_KEY, String(next));
+    } catch {
+      /* abaikan */
+    }
+  };
+
   const call = (candidate: Candidate) => {
-    const spoken = announceCall(point, candidate.code, { lang, voiceURI: voiceArg });
+    const spoken = announceCall(point, candidate.code, { lang, voiceURI: voiceArg, rate });
     setCurrent({ code: candidate.code, name: candidate.name, point, at: formatClock(new Date()) });
 
     if (point === 'dokter') updateBookingStatus(candidate.code, 'In Room');
@@ -190,12 +216,12 @@ export default function PanggilanView() {
 
   const repeat = () => {
     if (!current) return;
-    const spoken = announceCall(current.point, current.code, { lang, voiceURI: voiceArg });
+    const spoken = announceCall(current.point, current.code, { lang, voiceURI: voiceArg, rate });
     pushToast(spoken ? `Panggilan ${current.code} diulang.` : 'Browser ini tidak mendukung suara.');
   };
 
   const testSpeaker = () => {
-    const spoken = announceCall(point, 'TES-000', { lang, voiceURI: voiceArg });
+    const spoken = announceCall(point, 'TES-000', { lang, voiceURI: voiceArg, rate });
     pushToast(spoken ? 'Tes suara diputar lewat speaker perangkat ini.' : 'Browser ini tidak mendukung suara.');
   };
 
@@ -237,7 +263,7 @@ export default function PanggilanView() {
       </div>
 
       <div className="anim-fade-up rounded-md border border-border bg-surface p-4 shadow-hairline">
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           <div>
             <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">Bahasa panggilan</p>
             <Segmented
@@ -245,6 +271,15 @@ export default function PanggilanView() {
               value={lang}
               onChange={(value) => changeLang(value as CallLanguage)}
               options={LANGUAGE_OPTIONS}
+            />
+          </div>
+          <div>
+            <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">Kecepatan suara</p>
+            <Segmented
+              ariaLabel="Kecepatan suara"
+              value={String(rate)}
+              onChange={changeRate}
+              options={RATE_OPTIONS}
             />
           </div>
           <div>
@@ -261,13 +296,13 @@ export default function PanggilanView() {
         </div>
         <p className="mt-3 text-[11px] leading-relaxed text-muted">
           {CALL_LANGUAGES[lang].label} ·{' '}
-          {voiceReady ? `${voices.length} voice terdeteksi` : 'browser ini tanpa Web Speech API'} ·{' '}
+          {voiceReady ? `${sortedVoices.length} voice ID/EN terdeteksi` : 'browser ini tanpa Web Speech API'} ·{' '}
           {femaleIdVoices.length} voice perempuan Indonesia.
           {voiceReady && femaleIdVoices.length === 0 && (
             <>
               {' '}Belum ada voice perempuan berbahasa Indonesia di perangkat ini, jadi teks Indonesia memakai
               voice id-ID yang tersedia (bisa terdengar pria). Voice perempuan yang ada di daftar berbahasa
-              Inggris/Jerman. Untuk suara perempuan Indonesia yang natural, pasang voice id-ID perempuan di
+              Inggris. Untuk suara perempuan Indonesia yang natural, pasang voice id-ID perempuan di
               pengaturan bahasa Windows, atau pakai voice natural “Microsoft Gadis Online” bila tersedia di
               perangkat lain.
             </>

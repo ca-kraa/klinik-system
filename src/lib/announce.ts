@@ -96,12 +96,14 @@ export interface SpeakOptions {
   lang?: CallLanguage;
   /** `null`/kosong = pilih otomatis voice perempuan terbaik. */
   voiceURI?: string | null;
+  /** Kecepatan bicara 0.5–1.5; default 1. */
+  rate?: number;
 }
 
 export const speak = (text: string, options: SpeakOptions = {}): boolean => {
   if (!canSpeak()) return false;
 
-  const { lang = 'id', voiceURI = null } = options;
+  const { lang = 'id', voiceURI = null, rate = 1 } = options;
   const synth = window.speechSynthesis;
   const voices = synth.getVoices();
   const chosen = voiceURI ? voices.find((voice) => voice.voiceURI === voiceURI) ?? null : null;
@@ -110,7 +112,7 @@ export const speak = (text: string, options: SpeakOptions = {}): boolean => {
   const utterance = new SpeechSynthesisUtterance(text);
   utterance.lang = voice?.lang || (lang === 'en' ? 'en-US' : 'id-ID');
   utterance.voice = voice ?? null;
-  utterance.rate = 0.98;
+  utterance.rate = Math.min(1.5, Math.max(0.5, rate));
   utterance.pitch = 1.02;
   utterance.volume = 1;
 
