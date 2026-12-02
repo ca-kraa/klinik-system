@@ -73,14 +73,20 @@ export default function Select({
       setOpen(false);
     };
     const close = () => setOpen(false);
+    // Scroll di halaman menutup menu, tetapi scroll di dalam daftar opsi harus tetap jalan.
+    const onScroll = (event: Event) => {
+      const target = event.target as Node | null;
+      if (target && listRef.current?.contains(target)) return;
+      close();
+    };
 
     document.addEventListener('mousedown', onPointerDown);
     window.addEventListener('resize', close);
-    window.addEventListener('scroll', close, true);
+    window.addEventListener('scroll', onScroll, true);
     return () => {
       document.removeEventListener('mousedown', onPointerDown);
       window.removeEventListener('resize', close);
-      window.removeEventListener('scroll', close, true);
+      window.removeEventListener('scroll', onScroll, true);
     };
   }, [open, options, value]);
 
