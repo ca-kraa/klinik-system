@@ -23,7 +23,10 @@ import {
   addPatient,
   availableSlotsOn,
   cancelBooking,
+  completeBookingProfile,
   createBooking,
+  findPatientByPhone,
+  findPatientByRm,
   searchPatients,
   updateBookingStatus,
   updatePatient,
@@ -31,8 +34,8 @@ import {
 } from '../../../stores/clinic';
 import AccessDenied from '../AccessDenied';
 import { SessionCheck, useWorkspaceAccess } from '../WorkspaceGate';
-import type { Booking, Patient, VisitCategory } from '../../../stores/seed';
-import { formatTime, maskName } from '../../../lib/format';
+import { dateOfBooking, type Booking, type Patient, type VisitCategory } from '../../../stores/seed';
+import { formatTime, maskBirthDate, maskName, maskNik, maskPhone } from '../../../lib/format';
 import { queueOf } from '../../../lib/queue';
 import { todayIso } from '../../../lib/date';
 
@@ -61,6 +64,7 @@ const PATIENT_MODE_OPTIONS = [
 const EMPTY_PATIENT_FORM = {
   name: '',
   phone: '',
+  nik: '',
   birthPlace: '',
   birthDate: '',
   sex: '',
@@ -68,6 +72,13 @@ const EMPTY_PATIENT_FORM = {
   occupation: '',
   maritalStatus: '',
 };
+
+interface VerifyResult {
+  tone: 'ok' | 'error';
+  message: string;
+  booking?: Booking;
+  patient?: Patient;
+}
 
 const ageOf = (iso: string): string => {
   if (!iso) return '—';
@@ -117,9 +128,14 @@ export default function RegisterView() {
 
   const [maskOverrides, setMaskOverrides] = useState<Record<string, boolean>>({});
   const [verify, setVerify] = useState('');
-  const [verifyResult, setVerifyResult] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
+  const [verifyResult, setVerifyResult] = useState<VerifyResult | null>(null);
+  const [verifyMasked, setVerifyMasked] = useState(true);
   const [highlight, setHighlight] = useState<string | null>(null);
   const [confirmCode, setConfirmCode] = useState<string | null>(null);
+
+  const [completeTarget, setCompleteTarget] = useState<Booking | null>(null);
+  const [completeForm, setCompleteForm] = useState(EMPTY_PATIENT_FORM);
+  const [completeError, setCompleteError] = useState('');
 
   const [walkOpen, setWalkOpen] = useState(false);
   const [patientMode, setPatientMode] = useState<'existing' | 'new'>('existing');
@@ -142,18 +158,113 @@ export default function RegisterView() {
 
   const submitVerify = (event: { preventDefault: () => void }) => {
     event.preventDefault();
-    const clean = verify.trim().toUpperCase();
-    const match = bookings.find((booking) => booking.code.toUpperCase() === clean);
-    if (!match) {
-      setHighlight(null);
-      setVerifyResult({ tone: 'error', text: `Kode "${clean}" tidak ditemukan pada antrean hari ini.` });
+    const clean = verify.trim();
+    const upper = clean.toUpperCase();
+    if (!clean) return;
+
+    const match = bookings.find((booking) => booking.code.toUpperCase() === upper);
+    if (match) {
+      const patient = match.rm ? findPatientByRm(match.rm) : undefined;
+      setHighlight(match.code);
+      setVerifyResult({ tone: 'ok', message: '', booking: match, patient });
+      setVerifyMasked(true);
       return;
     }
-    setHighlight(match.code);
+
+    const patient = findPatientByRm(upper) ?? findPatientByPhone(clean);
+    if (patient) {
+      const todayBooking = bookings.find(
+        (booking) => booking.rm === patient.rm && dateOfBooking(booking) === todayIso(),
+      );
+      setHighlight(todayBooking?.code ?? null);
+      setVerifyResult({ tone: 'ok', message: '', patient, booking: todayBooking });
+      setVerifyMasked(true);
+      return;
+    }
+
+    setHighlight(null);
     setVerifyResult({
-      tone: 'ok',
-      text: `${match.code} · ${match.name} · ${match.status} · ${formatTime(match.time)}`,
+      tone: 'error',
+      message: `Kode / No. RM "${upper}" tidak ditemukan pada antrean hari ini.`,
     });
+  };
+
+  const openCompleteProfile = (booking: Booking) => {
+    const patient = booking.rm ? findPatientByRm(booking.rm) : undefined;
+    setCompleteTarget(booking);
+    setCompleteForm({
+      name: patient?.name ?? booking.name,
+      phone: patient?.phone ?? booking.phone,
+      nik: patient?.nik ?? booking.nik ?? '',
+      birthPlace: patient?.birthPlace ?? '',
+      birthDate: patient?.birthDate ?? booking.dob ?? '',
+      sex:
+        patient?.sex ??
+        (booking.gender === 'Perempuan' ? 'P' : booking.gender === 'Laki-laki' ? 'L' : ''),
+      address: patient?.address ?? '',
+      occupation: patient?.occupation ?? '',
+      maritalStatus: patient?.maritalStatus ?? '',
+    });
+    setCompleteError('');
+  };
+
+  const setCompleteField = (key: keyof typeof completeForm, value: string) =>
+    setCompleteForm((current) => ({ ...current, [key]: value }));
+
+  const saveCompleteProfile = () => {
+    if (!completeTarget) return;
+    if (completeForm.name.trim().length < 3) {
+      setCompleteError('Nama pasien minimal 3 karakter.');
+      return;
+    }
+    if (!/^[0-9+\s-]{9,18}$/.test(completeForm.phone.trim())) {
+      setCompleteError('Nomor HP tidak valid.');
+      return;
+    }
+    const details: NewPatientInput = {
+      name: completeForm.name.trim(),
+      phone: completeForm.phone.trim(),
+      nik: completeForm.nik,
+      birthPlace: completeForm.birthPlace,
+      birthDate: completeForm.birthDate,
+      sex: completeForm.sex === 'L' || completeForm.sex === 'P' ? completeForm.sex : undefined,
+      address: completeForm.address,
+      occupation: completeForm.occupation,
+      maritalStatus: completeForm.maritalStatus,
+    };
+    const patient = completeTarget.rm ? updatePatient(completeTarget.rm, details) : addPatient(details);
+    if (!patient) {
+      setCompleteError('Data pasien tidak ditemukan.');
+      return;
+    }
+    completeBookingProfile(completeTarget.code, {
+      rm: patient.rm,
+      name: patient.name,
+      phone: patient.phone,
+      dob: completeForm.birthDate || undefined,
+      nik: completeForm.nik || undefined,
+      gender:
+        completeForm.sex === 'P' ? 'Perempuan' : completeForm.sex === 'L' ? 'Laki-laki' : undefined,
+    });
+    pushToast(`Data ${completeTarget.code} dilengkapi.`);
+    setCompleteTarget(null);
+    setCompleteError('');
+    setVerifyResult((current) =>
+      current?.booking?.code === completeTarget.code
+        ? {
+            ...current,
+            booking: {
+              ...current.booking,
+              name: patient.name,
+              phone: patient.phone,
+              rm: patient.rm,
+              dob: completeForm.birthDate || current.booking.dob,
+              nik: completeForm.nik || current.booking.nik,
+              profileIncomplete: false,
+            },
+          }
+        : current,
+    );
   };
 
   const setField = (key: keyof typeof form, value: string) =>
@@ -179,6 +290,7 @@ export default function RegisterView() {
     setForm({
       name: patient.name,
       phone: patient.phone,
+      nik: patient.nik ?? '',
       birthPlace: patient.birthPlace,
       birthDate: patient.birthDate,
       sex: patient.sex,
@@ -201,6 +313,7 @@ export default function RegisterView() {
   const readForm = (): NewPatientInput => ({
     name: form.name.trim(),
     phone: form.phone.trim(),
+    nik: form.nik,
     birthPlace: form.birthPlace,
     birthDate: form.birthDate,
     sex: form.sex === 'L' || form.sex === 'P' ? form.sex : undefined,
@@ -325,7 +438,9 @@ export default function RegisterView() {
 
         <form onSubmit={submitVerify} className="rounded-md border border-border bg-surface p-4 shadow-hairline">
           <label className="block">
-            <span className="text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">Verify Online Booking Code</span>
+            <span className="text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
+              Cari Booking / No. RM
+            </span>
             <div className="mt-2 flex gap-2">
               <div className="relative flex-1">
                 <Search
@@ -337,7 +452,7 @@ export default function RegisterView() {
                 <input
                   value={verify}
                   onChange={(event) => setVerify(event.target.value.toUpperCase())}
-                  placeholder="DV-001"
+                  placeholder="DV-001 atau RM-0001"
                   className={`${inputClass} pl-9 font-mono tabular-nums`}
                 />
               </div>
@@ -345,19 +460,115 @@ export default function RegisterView() {
                 type="submit"
                 className="h-10 shrink-0 rounded-sm border border-border bg-surface px-4 text-[13px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
               >
-                Verify
+                Verifikasi
               </button>
             </div>
+            <span className="mt-1.5 block text-[10px] leading-relaxed text-muted">
+              Ketik kode antrean, No. RM, atau No. HP. QR tidak wajib dipindai.
+            </span>
           </label>
-          {verifyResult && (
-            <p
-              className={`mt-2 flex items-center gap-1.5 text-[11px] ${
-                verifyResult.tone === 'ok' ? 'text-ok-ink' : 'text-danger-ink'
-              }`}
-            >
-              {verifyResult.tone === 'ok' && <CheckCircle2 size={13} strokeWidth={1.8} aria-hidden="true" />}
-              {verifyResult.text}
-            </p>
+
+          {verifyResult?.tone === 'ok' && (
+            <div className="mt-2 rounded-sm border border-border bg-surface-alt p-2.5">
+              <div className="flex items-start justify-between gap-2">
+                <p className="flex items-center gap-1.5 text-[11px] font-semibold text-ok-ink">
+                  <CheckCircle2 size={13} strokeWidth={1.8} aria-hidden="true" /> Data ditemukan
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setVerifyMasked((current) => !current)}
+                  aria-label={verifyMasked ? 'Tampilkan data pasien' : 'Sembunyikan data pasien'}
+                  className="flex h-6 w-6 items-center justify-center rounded-sm text-muted hover:bg-surface hover:text-ink focus-visible:ring-2 focus-visible:ring-brand"
+                >
+                  {verifyMasked ? <EyeOff size={13} strokeWidth={1.7} /> : <Eye size={13} strokeWidth={1.7} />}
+                </button>
+              </div>
+
+              {(() => {
+                const person = verifyResult.patient;
+                const booking = verifyResult.booking;
+                const name = booking?.name ?? person?.name ?? '—';
+                const phone = booking?.phone ?? person?.phone ?? '—';
+                const rmCode = booking?.rm ?? person?.rm ?? '—';
+                const dob = booking?.dob ?? person?.birthDate;
+                const nik = booking?.nik ?? person?.nik;
+                return (
+                  <dl className="mt-1.5 grid gap-1 text-[11px] sm:grid-cols-2">
+                    <div>
+                      <dt className="text-muted">Nama</dt>
+                      <dd className="text-ink">{verifyMasked ? maskName(name) : name}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-muted">No. RM</dt>
+                      <dd className="font-mono tabular-nums text-ink">{rmCode}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-muted">No. HP</dt>
+                      <dd className="font-mono tabular-nums text-ink">
+                        {verifyMasked ? maskPhone(phone) : phone}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-muted">Tanggal lahir</dt>
+                      <dd className="font-mono tabular-nums text-ink">
+                        {verifyMasked ? maskBirthDate(dob) : dob || '—'}
+                      </dd>
+                    </div>
+                    {nik && (
+                      <div>
+                        <dt className="text-muted">NIK</dt>
+                        <dd className="font-mono tabular-nums text-ink">{verifyMasked ? maskNik(nik) : nik}</dd>
+                      </div>
+                    )}
+                  </dl>
+                );
+              })()}
+
+              {verifyResult.booking ? (
+                <div className="mt-2 flex flex-wrap items-center gap-2 border-t border-border pt-2 text-[11px]">
+                  <span className="font-mono tabular-nums text-ink">{verifyResult.booking.code}</span>
+                  <BookingStatusPill status={verifyResult.booking.status} />
+                  <span className="text-muted">
+                    {formatTime(verifyResult.booking.time)} · {verifyResult.booking.category}
+                  </span>
+                  {verifyResult.booking.profileIncomplete && (
+                    <>
+                      <span className="rounded-sm bg-warn-bg px-1.5 py-0.5 text-[10px] font-medium text-warn-ink">
+                        Data belum lengkap
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => openCompleteProfile(verifyResult.booking!)}
+                        className="h-7 rounded-sm border border-brand bg-brand px-2 text-[11px] font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand"
+                      >
+                        Lengkapi data
+                      </button>
+                    </>
+                  )}
+                </div>
+              ) : (
+                <div className="mt-2 flex flex-wrap items-center gap-2 border-t border-border pt-2 text-[11px]">
+                  <span className="text-muted">Belum ada antrean hari ini.</span>
+                  {verifyResult.patient && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        selectPatient(verifyResult.patient!);
+                        setPatientMode('existing');
+                        setWalkOpen(true);
+                      }}
+                      className="h-7 rounded-sm border border-border bg-surface px-2 text-[11px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand"
+                    >
+                      Buat antrean
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+
+          {verifyResult?.tone === 'error' && (
+            <p className="mt-2 flex items-center gap-1.5 text-[11px] text-danger-ink">{verifyResult.message}</p>
           )}
         </form>
       </div>

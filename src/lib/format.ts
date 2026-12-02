@@ -28,4 +28,21 @@ export const maskNik = (nik?: string): string => {
   return `${digits.slice(0, 4)}${'*'.repeat(digits.length - 8)}${digits.slice(-4)}`;
 };
 
+/** Nomor HP tetap bisa dikenali pemiliknya lewat 4 digit awal dan akhir. */
+export const maskPhone = (phone: string): string => {
+  if (!phone) return '—';
+  const digits = phone.replace(/\D/g, '');
+  if (digits.length <= 4) return '*'.repeat(digits.length);
+  const head = digits.slice(0, 4);
+  const tail = digits.slice(-4);
+  return `${head}${'*'.repeat(Math.max(2, digits.length - 8))}${tail}`;
+};
+
+/** Tanggal lahir hanya menampilkan tahun agar data pribadi tidak terbuka penuh. */
+export const maskBirthDate = (iso?: string): string => {
+  if (!iso) return '—';
+  const year = iso.slice(0, 4);
+  return /^\d{4}$/.test(year) ? `**-**-${year}` : '—';
+};
+
 export const formatPhone = (phone: string): string => phone;

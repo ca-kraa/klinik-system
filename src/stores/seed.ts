@@ -89,6 +89,8 @@ export interface Booking {
   allergies?: string[];
   concern?: string;
   history?: PastVisit[];
+  /** Booking online pasien baru: identitas lengkap dilengkapi di registrasi. */
+  profileIncomplete?: boolean;
 }
 
 export interface Patient {
@@ -98,6 +100,8 @@ export interface Patient {
   birthDate: string;
   sex: 'L' | 'P' | '';
   phone: string;
+  /** NIK opsional agar data lama tetap kompatibel. */
+  nik?: string;
   address: string;
   occupation: string;
   maritalStatus: string;
@@ -429,6 +433,8 @@ export interface Prescription {
   arrival: string;
   notes?: string;
   batchVerified?: boolean;
+  /** Tanggal kedaluwarsa batch (ISO), diisi saat batch diverifikasi. */
+  expiryDate?: string;
   checked?: string[];
 }
 

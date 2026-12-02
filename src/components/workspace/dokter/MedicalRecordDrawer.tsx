@@ -143,21 +143,45 @@ function ChipGroup({
   );
 }
 
-function PrintField({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="grid grid-cols-[140px_1fr] gap-2 border-b border-border py-1 text-[11px]">
-      <span className="text-muted">{label}</span>
-      <span className="whitespace-pre-wrap text-ink">{value || '—'}</span>
-    </div>
-  );
+/** Baris tabel hanya dicetak bila ada isinya supaya rekam medis tetap ringkas. */
+function printRows(rows: Array<[string, string | undefined]>): Array<[string, string]> {
+  return rows
+    .map(([label, value]) => [label, (value ?? '').trim()] as [string, string])
+    .filter(([, value]) => value.length > 0);
 }
 
-function PrintSection({ title, children }: { title: string; children: ReactNode }) {
+function PrintTable({
+  title,
+  rows,
+  children,
+}: {
+  title: string;
+  rows?: Array<[string, string | undefined]>;
+  children?: ReactNode;
+}) {
+  const visible = printRows(rows ?? []);
+  if (visible.length === 0 && !children) return null;
   return (
-    <section className="mt-3">
-      <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-ink">{title}</p>
-      <div className="mt-1">{children}</div>
-    </section>
+    <table className="print-table mt-3 w-full border-collapse text-left text-[10px]">
+      <thead>
+        <tr>
+          <th colSpan={2} className="border border-border px-2 py-1 text-[9px] font-semibold uppercase tracking-[0.1em]">
+            {title}
+          </th>
+        </tr>
+      </thead>
+      <tbody className="align-top">
+        {visible.map(([label, value]) => (
+          <tr key={label}>
+            <th scope="row" className="print-label w-[38mm] border border-border px-2 py-1 font-medium">
+              {label}
+            </th>
+            <td className="whitespace-pre-wrap border border-border px-2 py-1">{value}</td>
+          </tr>
+        ))}
+        {children}
+      </tbody>
+    </table>
   );
 }
 
@@ -199,15 +223,74 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
       window.print();
       return;
     }
+    // Link stylesheet harus absolut: jendela baru ber-URL about:blank, path relatif gagal dimuat.
     const styles = Array.from(document.querySelectorAll('link[rel="stylesheet"], style'))
-      .map((element) => element.outerHTML)
+      .map((element) => {
+        if (element.tagName === 'LINK') {
+          const href = (element as HTMLLinkElement).href;
+          return href ? `<link rel="stylesheet" href="${href}" />` : '';
+        }
+        return element.outerHTML;
+      })
       .join('');
+    const printStyles = `
+      @page { size: A4; margin: 13mm 14mm 15mm; }
+      html, body { margin: 0; padding: 0; background: #fff !important; color: #111; }
+      body {
+        font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+      }
+      .print-area {
+        display: block !important;
+        position: static !important;
+        inset: auto !important;
+        width: auto !important;
+        max-width: none !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        border: 0 !important;
+        border-radius: 0 !important;
+        box-shadow: none !important;
+        background: #fff !important;
+      }
+      .print-area table { width: 100%; border-collapse: collapse; }
+      .print-area tr, .print-area .avoid-break { break-inside: avoid; page-break-inside: avoid; }
+      .print-area thead { display: table-header-group; }
+      .print-area .print-table { margin-top: 3mm; }
+      .print-area .print-table th,
+      .print-area .print-table td,
+      .print-area .print-identity th,
+      .print-area .print-identity td {
+        border: 0.2mm solid #b3ac9e !important;
+        padding: 1.1mm 1.8mm !important;
+        vertical-align: top;
+        text-align: left;
+      }
+      .print-area .print-table thead th {
+        background: #f1eee6 !important;
+        font-size: 8pt;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+      }
+      .print-area .print-table th.print-label {
+        width: 36mm;
+        font-weight: 600;
+        color: #4a453b;
+      }
+      .print-area .print-identity th {
+        width: 27mm;
+        background: #f7f5ef !important;
+        font-weight: 600;
+        color: #4a453b;
+      }
+    `;
     win.document.title = `Rekam Medis — ${booking.name}`;
-    win.document.head.innerHTML = `<meta charset="utf-8" />${styles}<style>body{background:#fff;padding:24px;color:#111}.print-area{display:block!important;position:static!important;width:auto!important}</style>`;
+    win.document.head.innerHTML = `<meta charset="utf-8" />${styles}<style>${printStyles}</style>`;
     win.document.body.innerHTML = node.outerHTML;
     win.document.close();
     win.focus();
-    window.setTimeout(() => win.print(), 300);
+    window.setTimeout(() => win.print(), 350);
   };
 
   return (
@@ -590,96 +673,123 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
             </div>
           </div>
 
-          <PrintSection title="B. Anamnesis">
-            <PrintField label="Keluhan utama" value={draft.chiefComplaint} />
-            <PrintField label="Riwayat sekarang" value={draft.presentIllness} />
-            <PrintField label="Riwayat dahulu" value={draft.pastHistory} />
-            <PrintField label="Riwayat keluarga" value={draft.familyHistory} />
-            <PrintField label="Alergi" value={draft.allergies} />
-            <PrintField label="Obat digunakan" value={draft.currentMeds} />
-          </PrintSection>
+          <PrintTable
+            title="B. Anamnesis"
+            rows={[
+              ['Keluhan utama', draft.chiefComplaint],
+              ['Riwayat sekarang', draft.presentIllness],
+              ['Riwayat dahulu', draft.pastHistory],
+              ['Riwayat keluarga', draft.familyHistory],
+              ['Alergi', draft.allergies],
+              ['Obat digunakan', draft.currentMeds],
+            ]}
+          />
 
-          <PrintSection title="C. Pemeriksaan fisik umum">
-            <PrintField label="Keadaan umum" value={draft.generalCondition} />
-            <PrintField
-              label="Kesadaran"
-              value={draft.consciousness === 'Lainnya' ? `Lainnya — ${draft.consciousnessNote}` : draft.consciousness}
-            />
-            <PrintField
-              label="Vital signs"
-              value={`TD ${draft.bloodPressure || '—'} mmHg · Nadi ${draft.pulse || '—'} x/menit · Suhu ${draft.temperature || '—'} °C · RR ${draft.respiratoryRate || '—'} x/menit · BB ${draft.weight || '—'} kg · TB ${draft.height || '—'} cm`}
-            />
-            <PrintField label="Catatan" value={draft.generalNotes} />
-          </PrintSection>
+          <PrintTable
+            title="C. Pemeriksaan fisik umum"
+            rows={[
+              ['Keadaan umum', draft.generalCondition],
+              [
+                'Kesadaran',
+                draft.consciousness === 'Lainnya'
+                  ? `Lainnya — ${draft.consciousnessNote}`
+                  : draft.consciousness,
+              ],
+              [
+                'Vital signs',
+                `TD ${draft.bloodPressure || '—'} mmHg · Nadi ${draft.pulse || '—'} x/menit · Suhu ${draft.temperature || '—'} °C · RR ${draft.respiratoryRate || '—'} x/menit · BB ${draft.weight || '—'} kg · TB ${draft.height || '—'} cm`,
+              ],
+              ['Catatan', draft.generalNotes],
+            ]}
+          />
 
-          <PrintSection title="D. Pemeriksaan dermatologi — kulit dan adneksa">
-            <PrintField label="Lokasi lesi" value={draft.lesionLocation} />
-            <PrintField label="Jumlah/distribusi" value={draft.lesionDistribution} />
-            <PrintField label="Morfologi" value={draft.lesionMorphology} />
-            <PrintField label="Ukuran/warna/karakter" value={draft.lesionCharacter} />
-            <PrintField label="Deskripsi klinis" value={draft.skinDescription} />
-            <PrintField label="Adneksa" value={draft.adnexa.join(', ')} />
-            <PrintField label="Penunjang" value={draft.dermSupport.join(', ')} />
-            <PrintField label="Peta lokasi lesi" value={bodyMapText} />
-            <div className="mt-2 grid grid-cols-2 gap-3 rounded-sm border border-border p-2">
-              <div>
-                <p className="text-center text-[9px] uppercase tracking-[0.08em] text-muted">Tampak depan</p>
-                <BodyFigure view="depan" value={draft.bodyMap} className="mx-auto h-[200px] w-auto" />
-              </div>
-              <div>
-                <p className="text-center text-[9px] uppercase tracking-[0.08em] text-muted">Tampak belakang</p>
-                <BodyFigure view="belakang" value={draft.bodyMap} className="mx-auto h-[200px] w-auto" />
-              </div>
+          <PrintTable
+            title="D. Pemeriksaan dermatologi — kulit dan adneksa"
+            rows={[
+              ['Lokasi lesi', draft.lesionLocation],
+              ['Jumlah/distribusi', draft.lesionDistribution],
+              ['Morfologi', draft.lesionMorphology],
+              ['Ukuran/warna/karakter', draft.lesionCharacter],
+              ['Deskripsi klinis', draft.skinDescription],
+              ['Adneksa', draft.adnexa.join(', ')],
+              ['Penunjang', draft.dermSupport.join(', ')],
+              ['Peta lokasi lesi', bodyMapText],
+            ]}
+          />
+          <div className="avoid-break mt-2 grid grid-cols-2 gap-3 rounded-sm border border-border p-2">
+            <div>
+              <p className="text-center text-[9px] uppercase tracking-[0.08em] text-muted">Tampak depan</p>
+              <BodyFigure view="depan" value={draft.bodyMap} className="mx-auto h-[200px] w-auto" />
             </div>
-          </PrintSection>
+            <div>
+              <p className="text-center text-[9px] uppercase tracking-[0.08em] text-muted">Tampak belakang</p>
+              <BodyFigure view="belakang" value={draft.bodyMap} className="mx-auto h-[200px] w-auto" />
+            </div>
+          </div>
 
-          <PrintSection title="E. Pemeriksaan venereologi">
-            <PrintField label="Riwayat/keluhan" value={draft.veneralHistory} />
-            <PrintField label="Gejala" value={draft.veneralSymptoms.join(', ')} />
-            <PrintField label="Pemeriksaan" value={draft.genitalExam} />
-            <PrintField label="Penunjang" value={draft.veneralSupport.join(', ')} />
-            <PrintField label="Hasil/konseling" value={draft.veneralResult} />
-          </PrintSection>
+          <PrintTable
+            title="E. Pemeriksaan venereologi"
+            rows={[
+              ['Riwayat/keluhan', draft.veneralHistory],
+              ['Gejala', draft.veneralSymptoms.join(', ')],
+              ['Pemeriksaan', draft.genitalExam],
+              ['Penunjang', draft.veneralSupport.join(', ')],
+              ['Hasil/konseling', draft.veneralResult],
+            ]}
+          />
 
-          <PrintSection title="F. Pemeriksaan estetika">
-            <PrintField label="Tujuan/ekspektasi" value={draft.aestheticGoals} />
-            <PrintField label="Jenis kulit" value={draft.skinType} />
-            <PrintField label="Temuan" value={draft.aestheticFindings.join(', ')} />
-            <PrintField label="Fitzpatrick" value={draft.fitzpatrick} />
-            <PrintField label="Skor/derajat" value={draft.aestheticScore} />
-            <PrintField label="Riwayat tindakan" value={draft.aestheticHistory} />
-            <PrintField label="Foto klinis" value={draft.clinicalPhoto} />
-            <PrintField label="Penilaian/area" value={draft.aestheticAssessment} />
-            <PrintField label="Rencana tindakan" value={draft.aestheticPlan} />
-          </PrintSection>
+          <PrintTable
+            title="F. Pemeriksaan estetika"
+            rows={[
+              ['Tujuan/ekspektasi', draft.aestheticGoals],
+              ['Jenis kulit', draft.skinType],
+              ['Temuan', draft.aestheticFindings.join(', ')],
+              ['Fitzpatrick', draft.fitzpatrick],
+              ['Skor/derajat', draft.aestheticScore],
+              ['Riwayat tindakan', draft.aestheticHistory],
+              ['Foto klinis', draft.clinicalPhoto],
+              ['Penilaian/area', draft.aestheticAssessment],
+              ['Rencana tindakan', draft.aestheticPlan],
+            ]}
+          />
 
-          <PrintSection title="G. Diagnosis">
-            <PrintField label="Diagnosis utama" value={draft.primaryDiagnosis} />
-            <PrintField label="Tambahan/banding" value={draft.secondaryDiagnosis} />
-            <PrintField label="Kode ICD-10" value={draft.icd10} />
-            <PrintField label="Jenis diagnosis" value={draft.diagnosisType} />
-          </PrintSection>
+          <PrintTable
+            title="G. Diagnosis"
+            rows={[
+              ['Diagnosis utama', draft.primaryDiagnosis],
+              ['Tambahan/banding', draft.secondaryDiagnosis],
+              ['Kode ICD-10', draft.icd10],
+              ['Jenis diagnosis', draft.diagnosisType],
+            ]}
+          />
 
-          <PrintSection title="H. Pemeriksaan penunjang">
-            <PrintField label="Jenis/hasil" value={draft.supportExamResults} />
-          </PrintSection>
+          <PrintTable
+            title="H. Pemeriksaan penunjang"
+            rows={[['Jenis/hasil', draft.supportExamResults]]}
+          />
 
-          <PrintSection title="I. Terapi dan tatalaksana">
-            <PrintField label="Obat/tindakan" value={draft.therapy} />
-            <PrintField label="Edukasi" value={draft.education} />
-          </PrintSection>
+          <PrintTable
+            title="I. Terapi dan tatalaksana"
+            rows={[
+              ['Obat/tindakan', draft.therapy],
+              ['Edukasi', draft.education],
+            ]}
+          />
 
-          <PrintSection title="J. Rencana kontrol dan pengesahan">
-            <PrintField
-              label="Tanggal kontrol"
-              value={
+          <PrintTable
+            title="J. Rencana kontrol dan pengesahan"
+            rows={[
+              [
+                'Tanggal kontrol',
                 draft.followUpDate
-                  ? new Date(`${draft.followUpDate}T00:00:00`).toLocaleDateString('id-ID', { dateStyle: 'long' })
-                  : ''
-              }
-            />
-            <PrintField label="Evaluasi" value={draft.followUpPlan} />
-          </PrintSection>
+                  ? new Date(`${draft.followUpDate}T00:00:00`).toLocaleDateString('id-ID', {
+                      dateStyle: 'long',
+                    })
+                  : '',
+              ],
+              ['Evaluasi', draft.followUpPlan],
+            ]}
+          />
 
           <div className="mt-6 flex items-end justify-between text-[11px]">
             <p className="text-muted">Dokumen rahasia medis — jaga kerahasiaan dan akses sesuai ketentuan.</p>

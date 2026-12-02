@@ -78,6 +78,13 @@ export default function ApotekerView() {
       month: 'short',
       year: 'numeric',
     });
+    const expiry = selected.expiryDate
+      ? new Date(`${selected.expiryDate}T00:00:00`).toLocaleDateString('id-ID', {
+          day: '2-digit',
+          month: 'short',
+          year: 'numeric',
+        })
+      : '';
     const stickers = selected.items
       .map((item) => {
         const note = item.notes?.trim();
@@ -90,14 +97,14 @@ export default function ApotekerView() {
             <div class="name">${escapeHtml(item.name)}</div>
             <div class="dose">${escapeHtml(item.dosage)} · jumlah ${escapeHtml(String(item.qty))}</div>
             <div class="app">${escapeHtml(item.application)}</div>
-            ${note ? `<div class="note">Catatan: ${escapeHtml(note)}</div>` : ''}
+            ${note ? `<div class="note">Keterangan: ${escapeHtml(note)}</div>` : ''}
             <div class="meta">
               <span>Pasien: ${escapeHtml(selected.patient)}</span>
               <span>${escapeHtml(selected.code)} · ${escapeHtml(selected.id)}</span>
             </div>
             <div class="foot">
               <span>${escapeHtml(selected.doctor)}</span>
-              <span>${escapeHtml(printDate)}</span>
+              <span>${expiry ? `ED ${escapeHtml(expiry)}` : escapeHtml(printDate)}</span>
             </div>
           </div>`;
       })
@@ -216,6 +223,11 @@ export default function ApotekerView() {
                             <span className="font-mono tabular-nums">{item.qty}</span>
                           </span>
                           <span className="mt-0.5 block text-[11px] leading-relaxed text-muted">{item.application}</span>
+                          {item.notes?.trim() && (
+                            <span className="mt-0.5 block text-[11px] italic leading-relaxed text-muted">
+                              Keterangan: {item.notes}
+                            </span>
+                          )}
                           <span className="mt-1 flex flex-wrap items-center gap-2">
                             <span
                               className={`rounded-sm px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-[0.05em] ${
@@ -250,7 +262,15 @@ export default function ApotekerView() {
 
               <button
                 type="button"
-                onClick={() => updatePrescription(selected.id, { batchVerified: !selected.batchVerified })}
+                aria-pressed={!!selected.batchVerified}
+                onClick={() =>
+                  updatePrescription(
+                    selected.id,
+                    selected.batchVerified
+                      ? { batchVerified: false, expiryDate: undefined }
+                      : { batchVerified: true, expiryDate: selected.expiryDate ?? '' },
+                  )
+                }
                 className={`mt-3 flex w-full items-center justify-between gap-3 rounded-sm border px-3 py-2 text-left text-[12px] ${
                   selected.batchVerified
                     ? 'border-brand bg-sand text-sand-ink'
@@ -267,6 +287,25 @@ export default function ApotekerView() {
                   {selected.batchVerified && <Check size={11} strokeWidth={2.6} />}
                 </span>
               </button>
+
+              {selected.batchVerified && (
+                <label className="mt-2 block">
+                  <span className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
+                    Tanggal kedaluwarsa batch
+                  </span>
+                  <input
+                    type="date"
+                    value={selected.expiryDate ?? ''}
+                    onChange={(event) =>
+                      updatePrescription(selected.id, { expiryDate: event.target.value || undefined })
+                    }
+                    className="h-9 w-full rounded-sm border border-border bg-surface px-3 font-mono text-[12px] tabular-nums text-ink focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
+                  />
+                  <span className="mt-1 block text-[10px] leading-relaxed text-muted">
+                    Tanggal ini tercetak sebagai <span className="font-mono">ED</span> pada sticker obat.
+                  </span>
+                </label>
+              )}
             </div>
 
             <div className="border-t border-border px-4 py-3">

@@ -3,6 +3,7 @@ import { useStore } from '@nanostores/react';
 import {
   Banknote,
   Check,
+  CheckCircle2,
   CreditCard,
   Landmark,
   Mail,
@@ -14,7 +15,13 @@ import {
 import Drawer from '../../ui/react/Drawer';
 import Segmented from '../../ui/react/Segmented';
 import ToastHost, { pushToast } from '../../ui/react/Toast';
-import { $invoices, invoiceSubtotal, invoiceTotal, payInvoice } from '../../../stores/clinic';
+import {
+  $invoices,
+  invoiceSubtotal,
+  invoiceTotal,
+  payInvoice,
+  updateBookingStatus,
+} from '../../../stores/clinic';
 import AccessDenied from '../AccessDenied';
 import { SessionCheck, useWorkspaceAccess } from '../WorkspaceGate';
 import { CLINIC, DISCOUNT_RATE, PAYMENT_METHODS, type Invoice, type PaymentMethod } from '../../../stores/seed';
@@ -92,6 +99,15 @@ export default function KasirView() {
   const closeReceipt = () => {
     setReceipt(null);
     setEmailError('');
+  };
+
+  /** Setelah struk terbit, kasir menutup kunjungan pasien. */
+  const finishVisit = () => {
+    if (!receipt) return;
+    updateBookingStatus(receipt.code, 'Completed');
+    pushToast(`Kunjungan ${receipt.code} · ${receipt.patient} diselesaikan.`);
+    closeReceipt();
+    setEmailTo('');
   };
 
   const emailReceipt = () => {
@@ -340,30 +356,40 @@ export default function KasirView() {
         eyebrow="Pembayaran diterima"
         title="Struk Pembayaran"
         footer={
-          <div className="flex gap-2">
+          <div className="space-y-2">
             <button
               type="button"
-              onClick={() => window.print()}
-              className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-sm border border-brand bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover"
+              onClick={finishVisit}
+              className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-sm border border-brand bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
             >
-              <Printer size={14} strokeWidth={1.7} aria-hidden="true" />
-              Cetak
+              <CheckCircle2 size={15} strokeWidth={1.8} aria-hidden="true" />
+              Selesaikan Pasien
             </button>
-            <button
-              type="button"
-              onClick={emailReceipt}
-              className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-sm border border-border bg-surface px-4 text-sm font-medium text-ink hover:bg-sand"
-            >
-              <Mail size={14} strokeWidth={1.7} aria-hidden="true" />
-              Email
-            </button>
-            <button
-              type="button"
-              onClick={closeReceipt}
-              className="h-10 shrink-0 rounded-sm border border-border bg-surface px-4 text-sm font-medium text-ink hover:bg-sand"
-            >
-              Tutup
-            </button>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-sm border border-border bg-surface px-4 text-sm font-medium text-ink hover:bg-sand"
+              >
+                <Printer size={14} strokeWidth={1.7} aria-hidden="true" />
+                Cetak
+              </button>
+              <button
+                type="button"
+                onClick={emailReceipt}
+                className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-sm border border-border bg-surface px-4 text-sm font-medium text-ink hover:bg-sand"
+              >
+                <Mail size={14} strokeWidth={1.7} aria-hidden="true" />
+                Email
+              </button>
+              <button
+                type="button"
+                onClick={closeReceipt}
+                className="h-10 shrink-0 rounded-sm border border-border bg-surface px-4 text-sm font-medium text-ink hover:bg-sand"
+              >
+                Tutup
+              </button>
+            </div>
           </div>
         }
       >

@@ -3,25 +3,25 @@ import { ArrowLeft, ArrowRight, ShieldCheck } from 'lucide-react';
 import Segmented from '../../ui/react/Segmented';
 import Skeleton, { SkeletonScreen } from '../../ui/react/Skeleton';
 import BookingSteps from './BookingSteps';
-import { $slotDraft, createBooking } from '../../../stores/clinic';
-import { DOCTOR, dayKeyOfIso, type Booking, type VisitCategory } from '../../../stores/seed';
+import { $slotDraft, createBooking, findPatientByRm } from '../../../stores/clinic';
+import { DOCTOR, dayKeyOfIso, type Booking, type Patient, type VisitCategory } from '../../../stores/seed';
 import { $settings, timeSlotsOf } from '../../../stores/settings';
-import { formatDateLong, isBookable, todayIso } from '../../../lib/date';
+import { formatDateLong, isBookable } from '../../../lib/date';
 import { categoryKey, useI18n, type TranslationKey } from '../../../lib/i18n';
-import { formatTime } from '../../../lib/format';
+import { formatTime, maskBirthDate, maskName, maskPhone } from '../../../lib/format';
+
+type PatientMode = 'new' | 'existing';
 
 interface FormState {
   name: string;
   phone: string;
-  dob: string;
-  nik: string;
   category: VisitCategory;
   concern: string;
 }
 
-const BLANK: FormState = { name: '', phone: '', dob: '', nik: '', category: 'Kulit', concern: '' };
+const BLANK: FormState = { name: '', phone: '', category: 'Kulit', concern: '' };
 
-type Errors = Partial<Record<keyof FormState, string>>;
+type Errors = Partial<Record<'name' | 'phone' | 'rm', string>>;
 
 const inputClass =
   'h-10 w-full rounded-sm border border-border bg-surface px-3 text-sm text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg';
@@ -35,6 +35,9 @@ export default function PatientForm() {
   const { lang, t } = useI18n();
   const [slot, setSlot] = useState<Slot | null>(null);
   const [ready, setReady] = useState(false);
+  const [mode, setMode] = useState<PatientMode>('new');
+  const [rm, setRm] = useState('');
+  const [matched, setMatched] = useState<Patient | null>(null);
   const [form, setForm] = useState<FormState>(BLANK);
   const [errors, setErrors] = useState<Errors>({});
   const [submitting, setSubmitting] = useState(false);
@@ -60,12 +63,31 @@ export default function PatientForm() {
     setErrors((current) => ({ ...current, [key]: undefined }));
   };
 
+  const switchMode = (next: string) => {
+    setMode(next === 'existing' ? 'existing' : 'new');
+    setErrors({});
+    setRm('');
+    setMatched(null);
+  };
+
+  /** No. RM langsung mencari master pasien; hasilnya ditampilkan tersensor. */
+  const lookupRm = (value: string) => {
+    const next = value.toUpperCase();
+    setRm(next);
+    setErrors((current) => ({ ...current, rm: undefined }));
+    setMatched(next.trim().length >= 4 ? findPatientByRm(next) ?? null : null);
+  };
+
   const validate = (): boolean => {
     const next: Errors = {};
-    if (form.name.trim().length < 3) next.name = t('booking.errName');
-    if (!/^[0-9+\s-]{9,18}$/.test(form.phone.trim())) next.phone = t('booking.errPhone');
-    if (!form.dob) next.dob = t('booking.errDob');
-    if (!/^\d{16}$/.test(form.nik.trim())) next.nik = t('booking.errNik');
+    if (mode === 'new') {
+      if (form.name.trim().length < 3) next.name = t('booking.errName');
+      if (!/^[0-9+\s-]{9,18}$/.test(form.phone.trim())) next.phone = t('booking.errPhone');
+    } else if (!rm.trim()) {
+      next.rm = t('booking.errRm');
+    } else if (!matched) {
+      next.rm = t('booking.rmNotFound');
+    }
     setErrors(next);
     return Object.keys(next).length === 0;
   };
@@ -74,12 +96,18 @@ export default function PatientForm() {
     event.preventDefault();
     if (!slot || !validate()) return;
     setSubmitting(true);
+    const existing = mode === 'existing' ? matched : null;
     const booking: Booking = createBooking({
-      ...form,
+      name: existing ? existing.name : form.name,
+      phone: existing ? existing.phone : form.phone,
+      rm: existing?.rm,
+      category: form.category,
+      concern: form.concern,
       date: slot.date,
       day: dayKeyOfIso(slot.date) ?? 'week',
       time: slot.time,
       online: true,
+      profileIncomplete: !existing,
     });
     $slotDraft.set(null);
     window.location.href = `/booking/tiket?code=${booking.code}`;
@@ -132,6 +160,8 @@ export default function PatientForm() {
     );
   }
 
+  const rmMissing = mode === 'existing' && rm.trim().length >= 5 && !matched;
+
   return (
     <div className="space-y-6">
       <header className="anim-fade-up">
@@ -148,53 +178,96 @@ export default function PatientForm() {
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
         <form onSubmit={submit} className="anim-fade-up anim-delay-1 space-y-4 rounded-md border border-border bg-surface p-4 shadow-hairline sm:p-5">
-          <label className="block">
-            <span className="mb-1.5 block text-[13px] font-medium text-ink">{t('booking.name')}</span>
-            <input
-              value={form.name}
-              onChange={(event) => update('name', event.target.value)}
-              placeholder={t('booking.namePh')}
-              className={inputClass}
+          <div>
+            <span className="mb-1.5 block text-[13px] font-medium text-ink">{t('booking.mode')}</span>
+            <Segmented
+              ariaLabel={t('booking.mode')}
+              value={mode}
+              onChange={switchMode}
+              options={[
+                { value: 'new', label: t('booking.modeNew') },
+                { value: 'existing', label: t('booking.modeExisting') },
+              ]}
+              className="w-full"
             />
-            {errors.name && <span className="mt-1 block text-[11px] text-danger-ink">{errors.name}</span>}
-          </label>
-
-          <label className="block">
-            <span className="mb-1.5 block text-[13px] font-medium text-ink">{t('booking.phone')}</span>
-            <input
-              value={form.phone}
-              onChange={(event) => update('phone', event.target.value)}
-              placeholder="0812xxxxxxx"
-              inputMode="tel"
-              className={`${inputClass} font-mono tabular-nums`}
-            />
-            {errors.phone && <span className="mt-1 block text-[11px] text-danger-ink">{errors.phone}</span>}
-          </label>
-
-          <div className="grid gap-3 sm:grid-cols-2">
-            <label className="block">
-              <span className="mb-1.5 block text-[13px] font-medium text-ink">{t('booking.dob')}</span>
-              <input
-                type="date"
-                max={todayIso()}
-                value={form.dob}
-                onChange={(event) => update('dob', event.target.value)}
-                className={`${inputClass} font-mono tabular-nums`}
-              />
-              {errors.dob && <span className="mt-1 block text-[11px] text-danger-ink">{errors.dob}</span>}
-            </label>
-            <label className="block">
-              <span className="mb-1.5 block text-[13px] font-medium text-ink">{t('booking.nik')}</span>
-              <input
-                value={form.nik}
-                onChange={(event) => update('nik', event.target.value.replace(/\D/g, '').slice(0, 16))}
-                placeholder={t('booking.nikPh')}
-                inputMode="numeric"
-                className={`${inputClass} font-mono tabular-nums`}
-              />
-              {errors.nik && <span className="mt-1 block text-[11px] text-danger-ink">{errors.nik}</span>}
-            </label>
           </div>
+
+          {mode === 'new' ? (
+            <>
+              <p className="flex items-start gap-2 rounded-sm border border-border bg-surface-alt p-2.5 text-[11px] leading-relaxed text-muted">
+                <ShieldCheck size={13} strokeWidth={1.8} className="mt-0.5 shrink-0 text-ok-ink" aria-hidden="true" />
+                {t('booking.newLead')}
+              </p>
+
+              <label className="block">
+                <span className="mb-1.5 block text-[13px] font-medium text-ink">{t('booking.name')}</span>
+                <input
+                  value={form.name}
+                  onChange={(event) => update('name', event.target.value)}
+                  placeholder={t('booking.namePh')}
+                  className={inputClass}
+                />
+                {errors.name && <span className="mt-1 block text-[11px] text-danger-ink">{errors.name}</span>}
+              </label>
+
+              <label className="block">
+                <span className="mb-1.5 block text-[13px] font-medium text-ink">{t('booking.phone')}</span>
+                <input
+                  value={form.phone}
+                  onChange={(event) => update('phone', event.target.value)}
+                  placeholder="0812xxxxxxx"
+                  inputMode="tel"
+                  className={`${inputClass} font-mono tabular-nums`}
+                />
+                {errors.phone && <span className="mt-1 block text-[11px] text-danger-ink">{errors.phone}</span>}
+              </label>
+            </>
+          ) : (
+            <>
+              <label className="block">
+                <span className="mb-1.5 block text-[13px] font-medium text-ink">{t('booking.rm')}</span>
+                <input
+                  value={rm}
+                  onChange={(event) => lookupRm(event.target.value)}
+                  placeholder={t('booking.rmPh')}
+                  autoComplete="off"
+                  className={`${inputClass} font-mono uppercase tabular-nums`}
+                />
+                <span className="mt-1 block text-[11px] leading-relaxed text-muted">{t('booking.rmHint')}</span>
+                {errors.rm && <span className="mt-1 block text-[11px] text-danger-ink">{errors.rm}</span>}
+              </label>
+
+              {matched ? (
+                <div className="rounded-md border border-border bg-surface-alt p-3">
+                  <p className="flex items-center gap-1.5 text-[11px] font-semibold text-ok-ink">
+                    <ShieldCheck size={13} strokeWidth={1.8} aria-hidden="true" />
+                    {t('booking.rmFound')}
+                  </p>
+                  <dl className="mt-2 grid gap-2 text-[11px] sm:grid-cols-2">
+                    <div>
+                      <dt className="text-muted">{t('booking.rm')}</dt>
+                      <dd className="font-mono tabular-nums text-ink">{matched.rm}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-muted">{t('booking.name')}</dt>
+                      <dd className="text-ink">{maskName(matched.name)}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-muted">{t('booking.phone')}</dt>
+                      <dd className="font-mono tabular-nums text-ink">{maskPhone(matched.phone)}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-muted">{t('booking.dob')}</dt>
+                      <dd className="font-mono tabular-nums text-ink">{maskBirthDate(matched.birthDate)}</dd>
+                    </div>
+                  </dl>
+                  <p className="mt-2 text-[10px] leading-relaxed text-muted">{t('booking.maskedNote')}</p>
+                </div>
+              ) : (
+                rmMissing && <p className="text-[11px] text-danger-ink">{t('booking.rmNotFound')}</p>
+              )}
+            </>
+          )}
 
           <div>
             <span className="mb-1.5 block text-[13px] font-medium text-ink">{t('booking.visitType')}</span>
@@ -222,7 +295,9 @@ export default function PatientForm() {
             />
           </label>
 
-          <p className="text-[11px] leading-relaxed text-muted">{t('booking.note')}</p>
+          <p className="text-[11px] leading-relaxed text-muted">
+            {mode === 'new' ? t('booking.regNote') : t('booking.note')}
+          </p>
 
           <div className="flex flex-col gap-2 border-t border-border pt-4 sm:flex-row">
             <a
@@ -249,6 +324,16 @@ export default function PatientForm() {
           <p className="text-[12px] text-muted">{DOCTOR.title}</p>
 
           <dl className="mt-3 space-y-2 border-t border-border pt-3 text-[12px]">
+            <div className="flex items-baseline justify-between gap-3">
+              <dt className="text-muted">{t('booking.mode')}</dt>
+              <dd className="text-right text-ink">{mode === 'new' ? t('booking.modeNew') : t('booking.modeExisting')}</dd>
+            </div>
+            {mode === 'existing' && matched && (
+              <div className="flex items-baseline justify-between gap-3">
+                <dt className="text-muted">{t('booking.rm')}</dt>
+                <dd className="font-mono tabular-nums text-ink">{matched.rm}</dd>
+              </div>
+            )}
             <div className="flex items-baseline justify-between gap-3">
               <dt className="text-muted">{t('booking.date')}</dt>
               <dd className="text-right font-mono tabular-nums text-ink">{formatDateLong(slot.date, lang)}</dd>

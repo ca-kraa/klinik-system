@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useStore } from '@nanostores/react';
 import {
   AlertTriangle,
-  ChevronDown,
+  CheckCircle2,
   ClipboardList,
   Megaphone,
   Pill,
@@ -56,6 +56,7 @@ export default function DokterView() {
   const [recordOpen, setRecordOpen] = useState(false);
   const [allergyOpen, setAllergyOpen] = useState(false);
   const [allergyDraft, setAllergyDraft] = useState('');
+  const [allergyList, setAllergyList] = useState<string[]>([]);
 
   const waiting = queueOf(bookings, 'today').filter(
     (booking) => booking.status === 'Checked-In' || booking.status === 'In Room',
@@ -100,6 +101,14 @@ export default function DokterView() {
     );
   };
 
+  const setItemNote = (index: number, notes: string) => {
+    if (!active) return;
+    setRxDraft(
+      active.code,
+      items.map((item, itemIndex) => (itemIndex === index ? { ...item, notes } : item)),
+    );
+  };
+
   const removeItem = (index: number) => {
     if (!active) return;
     setRxDraft(
@@ -115,26 +124,35 @@ export default function DokterView() {
     pushToast(`${active.code} dikirim ke layar Panggilan.`);
   };
 
-  const addAllergies = () => {
+  const openAllergyEditor = () => {
     if (!active) return;
+    setAllergyList(active.allergies ?? []);
+    setAllergyDraft('');
+    setAllergyOpen(true);
+  };
+
+  const closeAllergyEditor = () => {
+    setAllergyOpen(false);
+    setAllergyDraft('');
+    setAllergyList([]);
+  };
+
+  /** Enter menambah satu alergi ke daftar; simpan baru menulis ke store. */
+  const stageAllergy = () => {
     const next = allergyDraft
       .split(',')
       .map((item) => item.trim())
       .filter(Boolean);
     if (next.length === 0) return;
-    setBookingAllergies(active.code, [...(active.allergies ?? []), ...next]);
+    setAllergyList((current) => Array.from(new Set([...current, ...next])));
     setAllergyDraft('');
-    setAllergyOpen(false);
-    pushToast(`Alergi ${active.code} diperbarui.`);
   };
 
-  const removeAllergy = (allergy: string) => {
+  const saveAllergies = () => {
     if (!active) return;
-    setBookingAllergies(
-      active.code,
-      (active.allergies ?? []).filter((item) => item !== allergy),
-    );
-    pushToast(`Alergi ${allergy} dihapus dari ${active.code}.`);
+    setBookingAllergies(active.code, allergyList);
+    closeAllergyEditor();
+    pushToast(`Alergi ${active.code} diperbarui.`);
   };
 
   const complete = () => {
@@ -151,6 +169,26 @@ export default function DokterView() {
     );
     setHistoryOpen(false);
   };
+
+  /** Tutup kunjungan tanpa resep: pasien keluar dari antrean dokter. */
+  const finishPatient = () => {
+    if (!active) return;
+    updateBookingStatus(active.code, 'Completed');
+    $activePatient.set(null);
+    setHistoryOpen(false);
+    pushToast(`Kunjungan ${active.code} · ${active.name} diselesaikan.`);
+  };
+
+  // Riwayat digabung dari semua kunjungan pasien dengan No. RM yang sama.
+  const history = Array.from(
+    new Map(
+      bookings
+        .filter((booking) => active && booking.rm === active.rm)
+        .flatMap((booking) => booking.history ?? [])
+        .map((visit) => [visit.date, visit] as const),
+    ).values(),
+  );
+  const visits = history.length > 0 ? history : (active?.history ?? DEFAULT_HISTORY);
 
   const { mounted, me, allowed } = useWorkspaceAccess(['dokter', 'superadmin']);
 
@@ -231,30 +269,23 @@ export default function DokterView() {
               </p>
               <div className="mt-3 flex flex-wrap items-center gap-1.5">
                 <span className="text-[11px] font-medium text-muted">Alergi:</span>
-                {(active.allergies ?? []).length === 0 && !allergyOpen && (
+                {!allergyOpen && (active.allergies ?? []).length === 0 && (
                   <span className="text-[11px] text-muted">Tidak ada alergi tercatat</span>
                 )}
-                {(active.allergies ?? []).map((allergy) => (
-                  <span
-                    key={allergy}
-                    className="inline-flex items-center gap-1 rounded-sm bg-danger-bg px-2 py-0.5 text-[11px] font-medium text-danger-ink"
-                  >
-                    <AlertTriangle size={10} strokeWidth={2} aria-hidden="true" />
-                    {allergy}
-                    <button
-                      type="button"
-                      onClick={() => removeAllergy(allergy)}
-                      aria-label={`Hapus alergi ${allergy}`}
-                      className="ml-0.5 rounded-sm px-0.5 text-[12px] leading-none text-danger-ink hover:bg-surface/60 focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface-alt"
+                {!allergyOpen &&
+                  (active.allergies ?? []).map((allergy) => (
+                    <span
+                      key={allergy}
+                      className="inline-flex items-center gap-1 rounded-sm bg-danger-bg px-2 py-0.5 text-[11px] font-medium text-danger-ink"
                     >
-                      ×
-                    </button>
-                  </span>
-                ))}
+                      <AlertTriangle size={10} strokeWidth={2} aria-hidden="true" />
+                      {allergy}
+                    </span>
+                  ))}
                 {!allergyOpen && (
                   <button
                     type="button"
-                    onClick={() => setAllergyOpen(true)}
+                    onClick={openAllergyEditor}
                     className="inline-flex h-6 items-center gap-1 rounded-sm border border-border bg-surface px-2 text-[11px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface-alt"
                   >
                     <Plus size={11} strokeWidth={2} aria-hidden="true" />
@@ -263,41 +294,90 @@ export default function DokterView() {
                 )}
               </div>
               {allergyOpen && (
-                <form
-                  onSubmit={(event) => {
-                    event.preventDefault();
-                    addAllergies();
-                  }}
-                  className="mt-2 flex max-w-md flex-wrap gap-2"
-                >
-                  <input
-                    autoFocus
-                    value={allergyDraft}
-                    onChange={(event) => setAllergyDraft(event.target.value)}
-                    placeholder="mis. Sulfa — ruam, Hidroquinon"
-                    aria-label="Tambah keterangan alergi"
-                    className="h-8 min-w-0 flex-1 rounded-sm border border-border bg-surface px-2.5 text-[12px] text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface-alt"
-                  />
-                  <button
-                    type="submit"
-                    className="h-8 rounded-sm border border-brand bg-brand px-2.5 text-[11px] font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface-alt"
-                  >
-                    Simpan
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setAllergyOpen(false);
-                      setAllergyDraft('');
+                <div className="mt-2 max-w-md rounded-sm border border-border bg-surface p-2.5">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {allergyList.length === 0 ? (
+                      <span className="text-[11px] text-muted">
+                        Belum ada alergi. Tulis di bawah lalu tekan Enter.
+                      </span>
+                    ) : (
+                      allergyList.map((allergy) => (
+                        <span
+                          key={allergy}
+                          className="inline-flex items-center gap-1 rounded-sm bg-danger-bg px-2 py-0.5 text-[11px] font-medium text-danger-ink"
+                        >
+                          <AlertTriangle size={10} strokeWidth={2} aria-hidden="true" />
+                          {allergy}
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setAllergyList((current) => current.filter((item) => item !== allergy))
+                            }
+                            aria-label={`Hapus alergi ${allergy}`}
+                            className="ml-0.5 rounded-sm px-0.5 text-[12px] leading-none text-danger-ink hover:bg-surface/60 focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface-alt"
+                          >
+                            ×
+                          </button>
+                        </span>
+                      ))
+                    )}
+                  </div>
+                  <form
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      stageAllergy();
                     }}
-                    className="h-8 rounded-sm border border-border bg-surface px-2.5 text-[11px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface-alt"
+                    className="mt-2 flex gap-2"
                   >
-                    Batal
-                  </button>
-                </form>
+                    <input
+                      autoFocus
+                      value={allergyDraft}
+                      onChange={(event) => setAllergyDraft(event.target.value)}
+                      placeholder="Tulis alergi, tekan Enter untuk menambah"
+                      aria-label="Tambah alergi"
+                      className="h-8 min-w-0 flex-1 rounded-sm border border-border bg-surface px-2.5 text-[12px] text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface-alt"
+                    />
+                    <button
+                      type="submit"
+                      className="inline-flex h-8 shrink-0 items-center gap-1 rounded-sm border border-border bg-surface px-2.5 text-[11px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface-alt"
+                    >
+                      <Plus size={11} strokeWidth={2} aria-hidden="true" />
+                      Tambah
+                    </button>
+                  </form>
+                  <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-2">
+                    <p className="text-[10px] leading-relaxed text-muted">
+                      Setiap Enter menambah satu alergi ke daftar.
+                    </p>
+                    <div className="flex shrink-0 gap-1.5">
+                      <button
+                        type="button"
+                        onClick={closeAllergyEditor}
+                        className="h-8 rounded-sm border border-border bg-surface px-2.5 text-[11px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface-alt"
+                      >
+                        Batal
+                      </button>
+                      <button
+                        type="button"
+                        onClick={saveAllergies}
+                        className="h-8 rounded-sm border border-brand bg-brand px-2.5 text-[11px] font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface-alt"
+                      >
+                        Simpan
+                      </button>
+                    </div>
+                  </div>
+                </div>
               )}
             </div>
             <div className="flex shrink-0 flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={finishPatient}
+                className="inline-flex h-8 items-center gap-1.5 rounded-sm border border-border bg-surface px-2.5 text-[11px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface-alt"
+              >
+                <CheckCircle2 size={13} strokeWidth={1.8} aria-hidden="true" />
+                Selesaikan Pasien
+              </button>
               <button
                 type="button"
                 onClick={callPatient}
@@ -316,32 +396,16 @@ export default function DokterView() {
               </button>
               <button
                 type="button"
-                onClick={() => setHistoryOpen((current) => !current)}
-                aria-expanded={historyOpen}
+                onClick={() => setHistoryOpen(true)}
                 className="inline-flex h-8 items-center gap-1.5 rounded-sm border border-border bg-surface px-2.5 text-[11px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface-alt"
               >
                 Riwayat Kunjungan
-                <ChevronDown
-                  size={13}
-                  strokeWidth={1.8}
-                  className={historyOpen ? 'rotate-180 transition-transform' : 'transition-transform'}
-                  aria-hidden="true"
-                />
+                <span className="rounded-sm bg-surface-alt px-1 font-mono text-[10px] tabular-nums text-muted">
+                  {visits.length}
+                </span>
               </button>
             </div>
           </div>
-
-          {historyOpen && (
-            <div className="mt-4 grid gap-2 border-t border-border pt-4 sm:grid-cols-2">
-              {(active.history ?? DEFAULT_HISTORY).map((visit) => (
-                <div key={visit.date} className="rounded-sm border border-border bg-surface p-3">
-                  <p className="font-mono text-[11px] tabular-nums text-muted">{visit.date}</p>
-                  <p className="mt-0.5 text-[12px] font-medium text-ink">{visit.diagnosis}</p>
-                  <p className="mt-0.5 text-[11px] leading-relaxed text-muted">{visit.note}</p>
-                </div>
-              ))}
-            </div>
-          )}
         </div>
 
         <div className="anim-fade-up anim-delay-1 rounded-md border border-border bg-surface p-6 shadow-hairline">
@@ -440,6 +504,13 @@ export default function DokterView() {
                       <p className="mt-0.5 text-[11px] text-muted">
                         <span className="font-mono tabular-nums">{item.dosage}</span> · {item.application}
                       </p>
+                      <input
+                        value={item.notes ?? ''}
+                        onChange={(event) => setItemNote(index, event.target.value)}
+                        placeholder="Keterangan etiket (mis. oles malam, habiskan)"
+                        aria-label={`Keterangan ${item.name}`}
+                        className="mt-2 h-8 w-full rounded-sm border border-border bg-surface px-2.5 text-[11px] text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
+                      />
                     </div>
                     <div className="flex shrink-0 items-center gap-1.5">
                       <div className="flex items-center rounded-sm border border-border">
@@ -509,6 +580,38 @@ export default function DokterView() {
           }}
         />
       )}
+
+      <Drawer
+        open={historyOpen}
+        onClose={() => setHistoryOpen(false)}
+        eyebrow="Riwayat pasien"
+        title={active.name}
+        widthClass="sm:w-[460px]"
+      >
+        <p className="text-[11px] leading-relaxed text-muted">
+          Kunjungan sebelumnya untuk No. RM{' '}
+          <span className="font-mono text-ink">{active.rm ?? '—'}</span>. Data bersifat rahasia dan
+          hanya untuk tenaga medis.
+        </p>
+        {visits.length === 0 ? (
+          <p className="mt-4 rounded-sm border border-dashed border-border px-4 py-8 text-center text-[12px] text-muted">
+            Belum ada riwayat kunjungan untuk pasien ini.
+          </p>
+        ) : (
+          <ol className="scroll-slim mt-3 space-y-2">
+            {visits.map((visit) => (
+              <li key={visit.date} className="rounded-sm border border-border bg-surface p-3">
+                <p className="font-mono text-[11px] tabular-nums text-muted">{visit.date}</p>
+                <p className="mt-0.5 text-[12px] font-medium text-ink">{visit.diagnosis}</p>
+                <p className="mt-0.5 text-[11px] leading-relaxed text-muted">{visit.note}</p>
+              </li>
+            ))}
+          </ol>
+        )}
+        <p className="mt-4 border-t border-border pt-3 text-[10px] leading-relaxed text-muted">
+          {visits.length} kunjungan tercatat · {active.name} · {active.code}
+        </p>
+      </Drawer>
 
       <Drawer open={pickerOpen} onClose={() => setPickerOpen(false)} eyebrow="Katalog obat" title="Tambah Obat">
         <ul className="divide-y divide-border">

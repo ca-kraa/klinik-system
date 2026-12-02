@@ -242,6 +242,8 @@ export interface NewBookingInput {
   day: DayKey;
   time: string;
   online: boolean;
+  /** True untuk booking online pasien baru yang datanya dilengkapi di registrasi. */
+  profileIncomplete?: boolean;
 }
 
 const relabelInvoice = (stage: Invoice['stage']): Invoice['stage'] => stage;
@@ -305,6 +307,7 @@ export const setSlotState = (date: string, time: string, state: SlotState): void
 export interface NewPatientInput {
   name: string;
   phone: string;
+  nik?: string;
   birthPlace?: string;
   birthDate?: string;
   sex?: 'L' | 'P';
@@ -312,6 +315,9 @@ export interface NewPatientInput {
   occupation?: string;
   maritalStatus?: string;
 }
+
+const genderOf = (sex?: 'L' | 'P' | ''): Booking['gender'] =>
+  sex === 'P' ? 'Perempuan' : sex === 'L' ? 'Laki-laki' : undefined;
 
 const nextRm = (): string => {
   const highest = $patients.get().reduce((max, patient) => {
@@ -336,6 +342,7 @@ export const addPatient = (input: NewPatientInput): Patient => {
     })(),
     name: input.name.trim(),
     phone: input.phone.trim(),
+    nik: input.nik?.trim() ?? '',
     birthPlace: input.birthPlace?.trim() ?? '',
     birthDate: input.birthDate?.trim() ?? '',
     sex: input.sex ?? '',
@@ -356,6 +363,7 @@ export const updatePatient = (rm: string, patch: Partial<NewPatientInput>): Pati
     ...target,
     name: patch.name?.trim() || target.name,
     phone: patch.phone?.trim() || target.phone,
+    nik: patch.nik?.trim() ?? target.nik,
     birthPlace: patch.birthPlace?.trim() ?? target.birthPlace,
     birthDate: patch.birthDate?.trim() ?? target.birthDate,
     sex: patch.sex ?? target.sex,
@@ -385,6 +393,7 @@ export const searchPatients = (query: string): Patient[] => {
     (patient) =>
       patient.name.toLowerCase().includes(q) ||
       patient.rm.toLowerCase().includes(q) ||
+      (patient.nik ?? '').includes(q) ||
       patient.birthDate.includes(q) ||
       patient.birthPlace.toLowerCase().includes(q) ||
       patient.address.toLowerCase().includes(q) ||
@@ -408,18 +417,20 @@ export const createBooking = (input: NewBookingInput): Booking => {
   const booking: Booking = {
     code: generateQueueCode(bookings, input.category),
     rm: patient.rm,
-    name: input.name.trim(),
-    phone: input.phone.trim(),
+    name: patient.name,
+    phone: patient.phone,
     category: input.category,
     time: input.time,
     status: 'Booked',
     day: dayKeyOfIso(date) ?? input.day,
     date,
     online: input.online,
-    dob: input.dob?.trim() || undefined,
-    nik: input.nik?.trim() || undefined,
+    dob: input.dob?.trim() || patient.birthDate || undefined,
+    nik: input.nik?.trim() || patient.nik || undefined,
+    gender: genderOf(input.sex) ?? genderOf(patient.sex),
     concern: input.concern?.trim() || undefined,
     allergies: [],
+    profileIncomplete: (input.profileIncomplete ?? false) && !patient.birthDate,
   };
   $bookings.set([...bookings, booking]);
   // Slot baru ditandai penuh setelah kursinya habis (kapasitas SLOT_CAPACITY).
@@ -427,6 +438,32 @@ export const createBooking = (input: NewBookingInput): Booking => {
     setSlotState(date, input.time, 'booked');
   }
   return booking;
+};
+
+export interface BookingProfilePatch {
+  rm?: string;
+  name?: string;
+  phone?: string;
+  dob?: string;
+  nik?: string;
+  gender?: Booking['gender'];
+}
+
+/** Lengkapi identitas booking online pasien baru tanpa membuat antrean baru. */
+export const completeBookingProfile = (code: string, patch: BookingProfilePatch = {}): void => {
+  $bookings.set(
+    $bookings.get().map((booking) => {
+      if (booking.code !== code) return booking;
+      const next: Booking = { ...booking, profileIncomplete: false };
+      if (patch.rm) next.rm = patch.rm;
+      if (patch.name) next.name = patch.name;
+      if (patch.phone) next.phone = patch.phone;
+      if (patch.dob) next.dob = patch.dob;
+      if (patch.nik) next.nik = patch.nik;
+      if (patch.gender) next.gender = patch.gender;
+      return next;
+    }),
+  );
 };
 
 export const updateBookingStatus = (code: string, status: BookingStatus): void => {

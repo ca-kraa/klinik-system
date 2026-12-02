@@ -11,7 +11,7 @@ import {
   announceCall,
   bestVoice,
   canSpeak,
-  isMaleVoice,
+  isFemaleVoice,
   listVoices,
   readCallPreferences,
   saveCallPreferences,
@@ -67,7 +67,7 @@ export default function SettingsView() {
   const callLanguageVoices = useMemo(
     () =>
       voices.filter(
-        (voice) => voice.lang.toLowerCase().startsWith(callPrefs.lang) && !isMaleVoice(voice),
+        (voice) => voice.lang.toLowerCase().startsWith(callPrefs.lang) && isFemaleVoice(voice),
       ),
     [voices, callPrefs.lang],
   );

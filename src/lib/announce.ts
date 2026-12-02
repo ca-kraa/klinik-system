@@ -65,7 +65,7 @@ export const callScript = (point: CallPoint, code: string, lang: CallLanguage = 
 export const canSpeak = (): boolean =>
   typeof window !== 'undefined' && 'speechSynthesis' in window;
 
-/** Nama voice yang diketahui perempuan; voice tak dikenal tetap dianggap netral. */
+/** Hanya nama voice yang dikenal perempuan yang boleh dipakai untuk panggilan. */
 const FEMALE_HINTS = [
   'gadis',
   'damayanti',
@@ -81,6 +81,61 @@ const FEMALE_HINTS = [
   'susan',
   'salli',
   'joanna',
+  'aria',
+  'jenny',
+  'michelle',
+  'sonia',
+  'natasha',
+  'eva',
+  'tessa',
+  'fiona',
+  'karen',
+  'moira',
+  'veena',
+  'raveena',
+  'linda',
+  'heather',
+  'catherine',
+  'allison',
+  'ava',
+  'serena',
+  'victoria',
+  'kathy',
+  'alice',
+  'amelie',
+  'anna',
+  'carmit',
+  'daria',
+  'ellen',
+  'ioana',
+  'joana',
+  'kanya',
+  'kyoko',
+  'laura',
+  'lekha',
+  'lesya',
+  'luciana',
+  'magda',
+  'mariska',
+  'mei-jia',
+  'melina',
+  'milena',
+  'monica',
+  'nora',
+  'paulina',
+  'sara',
+  'sin-ji',
+  'ting-ting',
+  'yuna',
+  'zosia',
+  'sabina',
+  'emma',
+  'olivia',
+  'sophie',
+  'isabella',
+  'shelley',
+  'princess',
+  'nicky',
 ];
 const MALE_HINTS = [
   'andika',
@@ -99,14 +154,15 @@ const MALE_HINTS = [
 
 export const isMaleVoice = (voice: SpeechSynthesisVoice): boolean => {
   const name = voice.name.toLowerCase();
+  // "female" mengandung "male"; jangan sampai voice perempuan ikut tertolak.
+  if (name.includes('female')) return false;
   return MALE_HINTS.some((hint) => name.includes(hint));
 };
 
 export const isFemaleVoice = (voice: SpeechSynthesisVoice): boolean => {
   const name = voice.name.toLowerCase();
-  if (MALE_HINTS.some((hint) => name.includes(hint))) return false;
-  if (FEMALE_HINTS.some((hint) => name.includes(hint))) return true;
-  return true;
+  if (isMaleVoice(voice)) return false;
+  return FEMALE_HINTS.some((hint) => name.includes(hint));
 };
 
 export const listVoices = (): SpeechSynthesisVoice[] =>
@@ -115,8 +171,8 @@ export const listVoices = (): SpeechSynthesisVoice[] =>
 const NATURAL_HINTS = ['natural', 'neural', 'online', 'google'];
 
 const scoreVoice = (voice: SpeechSynthesisVoice, lang: CallLanguage): number => {
-  // Suara pria tidak dipakai untuk panggilan otomatis.
-  if (isMaleVoice(voice)) return -1000;
+  // Hanya voice perempuan yang dikenal yang dipakai untuk panggilan otomatis.
+  if (!isFemaleVoice(voice)) return -1000;
   let score = 50;
   const code = voice.lang.toLowerCase();
   if (code.startsWith(lang)) score += 100;
@@ -142,7 +198,19 @@ export const bestVoice = (
     return code.startsWith('id') || code.startsWith('en');
   });
   const pool = idOrEn.length > 0 ? idOrEn : voices;
-  return pool.slice().sort((a, b) => scoreVoice(b, lang) - scoreVoice(a, lang))[0] ?? null;
+  const best = (list: SpeechSynthesisVoice[]): SpeechSynthesisVoice | null =>
+    list.slice().sort((a, b) => scoreVoice(b, lang) - scoreVoice(a, lang))[0] ?? null;
+
+  const femaleInPool = pool.filter(isFemaleVoice);
+  if (femaleInPool.length > 0) return best(femaleInPool);
+  // Tidak ada voice perempuan Indonesia/Inggris: pakai voice perempuan apa pun.
+  const femaleAny = voices.filter(isFemaleVoice);
+  if (femaleAny.length > 0) return best(femaleAny);
+  // Nama voice tak dikenal (mis. "Google Bahasa Indonesia") bukan pria: jangan
+  // jatuh ke voice default browser yang bisa saja pria. Hindari voice pria yang jelas.
+  const nonMale = pool.filter((voice) => !isMaleVoice(voice));
+  if (nonMale.length > 0) return best(nonMale);
+  return best(pool);
 };
 
 export const femaleIndonesianVoices = (voices: SpeechSynthesisVoice[]): SpeechSynthesisVoice[] =>
@@ -164,22 +232,52 @@ export const speak = (text: string, options: SpeakOptions = {}): boolean => {
   const voiceURI = options.voiceURI !== undefined ? options.voiceURI : prefs.voiceURI;
   const rate = options.rate ?? prefs.rate;
   const synth = window.speechSynthesis;
+
+  const speakNow = (voices: SpeechSynthesisVoice[]): void => {
+    const saved =
+      voiceURI && voiceURI !== 'auto'
+        ? voices.find((voice) => voice.voiceURI === voiceURI) ?? null
+        : null;
+    // Preferensi lama bisa berisi voice pria; selalu jatuh ke voice perempuan terbaik.
+    const voice = saved && !isMaleVoice(saved) ? saved : bestVoice(lang, voices);
+    const female = voice !== null && isFemaleVoice(voice);
+
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.lang = voice?.lang || (lang === 'en' ? 'en-US' : 'id-ID');
+    utterance.voice = voice ?? null;
+    utterance.rate = Math.min(1.5, Math.max(0.5, rate));
+    // Voice tak dikenal dinaikkan pitch-nya supaya tetap terdengar perempuan.
+    utterance.pitch = female ? 1.04 : 1.18;
+    utterance.volume = 1;
+
+    synth.cancel();
+    synth.speak(utterance);
+    // Sebagian browser menahan antrean setelah cancel(); resume() aman dipanggil.
+    if (synth.paused) synth.resume();
+  };
+
   const voices = synth.getVoices();
-  const chosen =
-    voiceURI && voiceURI !== 'auto' ? voices.find((voice) => voice.voiceURI === voiceURI) ?? null : null;
-  const voice = chosen ?? bestVoice(lang, voices);
+  if (voices.length > 0) {
+    speakNow(voices);
+    return true;
+  }
 
-  const utterance = new SpeechSynthesisUtterance(text);
-  utterance.lang = voice?.lang || (lang === 'en' ? 'en-US' : 'id-ID');
-  utterance.voice = voice ?? null;
-  utterance.rate = Math.min(1.5, Math.max(0.5, rate));
-  utterance.pitch = 1.02;
-  utterance.volume = 1;
-
-  synth.cancel();
-  synth.speak(utterance);
-  // Sebagian browser menahan antrean setelah cancel(); resume() aman dipanggil.
-  if (synth.paused) synth.resume();
+  // Chrome memuat daftar voice secara asinkron; tunggu sekali agar tidak jatuh
+  // ke voice default yang bisa berjenis pria.
+  let spoken = false;
+  const onVoices = () => {
+    synth.removeEventListener('voiceschanged', onVoices);
+    if (spoken) return;
+    spoken = true;
+    speakNow(synth.getVoices());
+  };
+  synth.addEventListener('voiceschanged', onVoices);
+  window.setTimeout(() => {
+    synth.removeEventListener('voiceschanged', onVoices);
+    if (spoken) return;
+    spoken = true;
+    speakNow(synth.getVoices());
+  }, 500);
   return true;
 };
 
