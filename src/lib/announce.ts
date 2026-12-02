@@ -1,6 +1,6 @@
 /** Panggilan antrean lewat suara (Web Speech API), tanpa file audio tambahan. */
 
-export type CallPoint = 'register' | 'dokter' | 'apoteker';
+export type CallPoint = 'dokter' | 'apoteker';
 export type CallLanguage = 'id' | 'en';
 
 export const CALL_LANGUAGES: Record<CallLanguage, { label: string }> = {
@@ -9,7 +9,6 @@ export const CALL_LANGUAGES: Record<CallLanguage, { label: string }> = {
 };
 
 export const CALL_POINTS: Record<CallPoint, { label: string; id: string; en: string }> = {
-  register: { label: 'Pendaftaran', id: 'meja pendaftaran', en: 'registration desk' },
   dokter: { label: 'Ruang konsultasi', id: 'ruang konsultasi', en: 'consultation room' },
   apoteker: { label: 'Apotek', id: 'apotek untuk mengambil obat', en: 'pharmacy counter' },
 };
@@ -19,8 +18,8 @@ const spokenCode = (code: string): string => code.replace(/-/g, ' ');
 
 export const callScript = (point: CallPoint, code: string, lang: CallLanguage = 'id'): string =>
   lang === 'en'
-    ? `Queue number ${spokenCode(code)}, please proceed to the ${CALL_POINTS[point].en}.`
-    : `Nomor antrean ${spokenCode(code)}, silakan menuju ${CALL_POINTS[point].id}.`;
+    ? `Registration number ${spokenCode(code)}, please proceed to the ${CALL_POINTS[point].en}.`
+    : `Nomor pendaftaran ${spokenCode(code)}, silakan menuju ${CALL_POINTS[point].id}.`;
 
 export const canSpeak = (): boolean =>
   typeof window !== 'undefined' && 'speechSynthesis' in window;

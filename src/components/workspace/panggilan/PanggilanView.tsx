@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useStore } from '@nanostores/react';
-import { ClipboardList, Megaphone, Pill, RotateCcw, Stethoscope, Volume2 } from 'lucide-react';
+import { Megaphone, Pill, RotateCcw, Stethoscope, Volume2 } from 'lucide-react';
 import Segmented from '../../ui/react/Segmented';
 import Select from '../../ui/react/Select';
 import ToastHost, { pushToast } from '../../ui/react/Toast';
@@ -22,7 +22,6 @@ import { queueOf } from '../../../lib/queue';
 import { ROLE_LABEL, type StaffRole } from '../../../stores/seed';
 
 const POINT_OPTIONS: { value: CallPoint; label: string }[] = [
-  { value: 'register', label: 'Pendaftaran' },
   { value: 'dokter', label: 'Dokter' },
   { value: 'apoteker', label: 'Apoteker' },
 ];
@@ -33,13 +32,12 @@ const LANGUAGE_OPTIONS: { value: CallLanguage; label: string }[] = [
 ];
 
 const RATE_OPTIONS = [
-  { value: '0.85', label: 'Lambat' },
+  { value: '0.6', label: 'Lambat' },
   { value: '1', label: 'Normal' },
-  { value: '1.2', label: 'Cepat' },
+  { value: '1.4', label: 'Cepat' },
 ];
 
 const POINT_ICON: Record<CallPoint, typeof Megaphone> = {
-  register: ClipboardList,
   dokter: Stethoscope,
   apoteker: Pill,
 };
@@ -48,11 +46,8 @@ const LANG_KEY = 'dv_clinic:call-lang';
 const VOICE_KEY = 'dv_clinic:call-voice';
 const RATE_KEY = 'dv_clinic:call-rate';
 
-const initialPoint = (role: StaffRole): CallPoint => {
-  if (role === 'dokter') return 'dokter';
-  if (role === 'apoteker') return 'apoteker';
-  return 'register';
-};
+// Register memanggil pasien ke ruang konsultasi; tidak ada panggilan “pendaftaran”.
+const initialPoint = (role: StaffRole): CallPoint => (role === 'apoteker' ? 'apoteker' : 'dokter');
 
 interface Candidate {
   key: string;
@@ -142,7 +137,7 @@ export default function PanggilanView() {
   if (!allowed) return <AccessDenied signedIn role={me.role} />;
 
   const canSwitch = me.role === 'superadmin';
-  const point: CallPoint = canSwitch ? manualPoint ?? 'register' : initialPoint(me.role);
+  const point: CallPoint = canSwitch ? manualPoint ?? 'dokter' : initialPoint(me.role);
   const destination = CALL_POINTS[point][lang];
 
   const todayQueue = queueOf(bookings, 'today');
@@ -158,7 +153,7 @@ export default function PanggilanView() {
             meta: `${rx.id} · siap ${rx.arrival}`,
           }))
       : todayQueue
-          .filter((booking) => booking.status === (point === 'register' ? 'Booked' : 'Checked-In'))
+          .filter((booking) => booking.status === 'Checked-In')
           .map((booking) => ({
             key: booking.code,
             code: booking.code,
@@ -392,9 +387,7 @@ export default function PanggilanView() {
             <p className="px-4 py-10 text-center text-[12px] text-muted">
               {point === 'apoteker'
                 ? 'Belum ada resep berstatus siap diambil.'
-                : point === 'dokter'
-                  ? 'Belum ada pasien check-in yang menunggu.'
-                  : 'Belum ada pasien yang menunggu di pendaftaran.'}
+                : 'Belum ada pasien check-in yang menunggu.'}
             </p>
           ) : (
             <ul className="scroll-slim max-h-[420px] overflow-y-auto">
