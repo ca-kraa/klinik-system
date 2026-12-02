@@ -197,7 +197,7 @@ export const findPatientByPhone = (phone: string): Patient | undefined => {
   return $patients.get().find((patient) => patient.phone.replace(/\D/g, '') === digits);
 };
 
-/** Cari pasien lama berdasarkan nama, No. RM, atau No. HP. */
+/** Cari pasien lama berdasarkan nama, No. RM, No. HP, tanggal lahir, atau alamat. */
 export const searchPatients = (query: string): Patient[] => {
   const q = query.trim().toLowerCase();
   if (q.length < 2) return [];
@@ -206,6 +206,9 @@ export const searchPatients = (query: string): Patient[] => {
     (patient) =>
       patient.name.toLowerCase().includes(q) ||
       patient.rm.toLowerCase().includes(q) ||
+      patient.birthDate.includes(q) ||
+      patient.birthPlace.toLowerCase().includes(q) ||
+      patient.address.toLowerCase().includes(q) ||
       (digits.length >= 3 && patient.phone.replace(/\D/g, '').includes(digits)),
   );
 };

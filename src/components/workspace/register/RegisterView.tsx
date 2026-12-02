@@ -31,9 +31,9 @@ import {
 } from '../../../stores/clinic';
 import AccessDenied from '../AccessDenied';
 import { SessionCheck, useWorkspaceAccess } from '../WorkspaceGate';
-import type { Patient, VisitCategory } from '../../../stores/seed';
+import type { Booking, Patient, VisitCategory } from '../../../stores/seed';
 import { formatTime, maskName } from '../../../lib/format';
-import { generateQueueCode, queueOf } from '../../../lib/queue';
+import { queueOf } from '../../../lib/queue';
 import { todayIso } from '../../../lib/date';
 import { announceCallToRoom } from '../../../lib/announce';
 
@@ -53,6 +53,22 @@ const MARITAL_OPTIONS = [
   { value: 'Menikah', label: 'Menikah' },
   { value: 'Cerai', label: 'Cerai' },
 ];
+
+const PATIENT_MODE_OPTIONS = [
+  { value: 'existing', label: 'Pasien Lama' },
+  { value: 'new', label: 'Pasien Baru' },
+];
+
+const EMPTY_PATIENT_FORM = {
+  name: '',
+  phone: '',
+  birthPlace: '',
+  birthDate: '',
+  sex: '',
+  address: '',
+  occupation: '',
+  maritalStatus: '',
+};
 
 const ageOf = (iso: string): string => {
   if (!iso) return '—';
@@ -107,22 +123,17 @@ export default function RegisterView() {
   const [confirmCode, setConfirmCode] = useState<string | null>(null);
 
   const [walkOpen, setWalkOpen] = useState(false);
+  const [patientMode, setPatientMode] = useState<'existing' | 'new'>('existing');
   const [patientQuery, setPatientQuery] = useState('');
-  const [selectedRm, setSelectedRm] = useState<string | null>(null);
-  const [form, setForm] = useState({
-    name: '',
-    phone: '',
-    birthPlace: '',
-    birthDate: '',
-    sex: '',
-    address: '',
-    occupation: '',
-    maritalStatus: '',
-  });
+  const [selectedPatient, setSelectedPatient] = useState<Patient | null>(null);
+  const [savedPatient, setSavedPatient] = useState<Patient | null>(null);
+  const [generated, setGenerated] = useState<Booking | null>(null);
+  const [form, setForm] = useState(EMPTY_PATIENT_FORM);
   const [walkCategory, setWalkCategory] = useState<VisitCategory>('Kulit');
   const [walkConcern, setWalkConcern] = useState('');
   const [walkError, setWalkError] = useState('');
-  const patientResults = patientQuery.trim().length >= 2 ? searchPatients(patientQuery).slice(0, 4) : [];
+  const patientResults = patientQuery.trim().length >= 2 ? searchPatients(patientQuery).slice(0, 5) : [];
+  const activePatient = selectedPatient ?? savedPatient;
 
   const waiting = today.filter((booking) => booking.status === 'Checked-In').length;
   const inRoom = today.filter((booking) => booking.status === 'In Room').length;
@@ -150,22 +161,21 @@ export default function RegisterView() {
     setForm((current) => ({ ...current, [key]: value }));
 
   const resetPatientDraft = () => {
-    setSelectedRm(null);
+    setSelectedPatient(null);
+    setSavedPatient(null);
+    setGenerated(null);
     setPatientQuery('');
-    setForm({
-      name: '',
-      phone: '',
-      birthPlace: '',
-      birthDate: '',
-      sex: '',
-      address: '',
-      occupation: '',
-      maritalStatus: '',
-    });
+    setForm(EMPTY_PATIENT_FORM);
+  };
+
+  const switchMode = (mode: string) => {
+    setPatientMode(mode === 'new' ? 'new' : 'existing');
+    resetPatientDraft();
+    setWalkError('');
   };
 
   const selectPatient = (patient: Patient) => {
-    setSelectedRm(patient.rm);
+    setSelectedPatient(patient);
     setPatientQuery('');
     setForm({
       name: patient.name,
@@ -177,6 +187,7 @@ export default function RegisterView() {
       occupation: patient.occupation,
       maritalStatus: patient.maritalStatus,
     });
+    setGenerated(null);
     setWalkError('');
   };
 
@@ -188,50 +199,65 @@ export default function RegisterView() {
     setWalkError('');
   };
 
-  const submitRegistration = () => {
-    const name = form.name.trim();
-    if (name.length < 3) {
+  const readForm = (): NewPatientInput => ({
+    name: form.name.trim(),
+    phone: form.phone.trim(),
+    birthPlace: form.birthPlace,
+    birthDate: form.birthDate,
+    sex: form.sex === 'L' || form.sex === 'P' ? form.sex : undefined,
+    address: form.address,
+    occupation: form.occupation,
+    maritalStatus: form.maritalStatus,
+  });
+
+  const validateForm = (): boolean => {
+    if (form.name.trim().length < 3) {
       setWalkError('Nama pasien minimal 3 karakter.');
-      return;
+      return false;
     }
     if (!/^[0-9+\s-]{9,18}$/.test(form.phone.trim())) {
       setWalkError('Nomor HP tidak valid.');
+      return false;
+    }
+    return true;
+  };
+
+  const saveNewPatient = () => {
+    if (!validateForm()) return;
+    const patient = addPatient(readForm());
+    setSavedPatient(patient);
+    setWalkError('');
+    pushToast(`${patient.rm} tersimpan. Tekan Generate Antrean untuk mengambil nomor.`);
+  };
+
+  const generateQueue = () => {
+    const base = activePatient;
+    if (!base) {
+      setWalkError('Pilih pasien lama atau simpan pasien baru dulu.');
       return;
     }
+    if (!validateForm()) return;
     if (!autoSlot) {
       setWalkError('Tidak ada slot tersisa untuk hari ini.');
       return;
     }
-    const sex = form.sex === 'L' || form.sex === 'P' ? form.sex : undefined;
-    const details: NewPatientInput = {
-      name,
-      phone: form.phone,
-      birthPlace: form.birthPlace,
-      birthDate: form.birthDate,
-      sex,
-      address: form.address,
-      occupation: form.occupation,
-      maritalStatus: form.maritalStatus,
-    };
-    const patient = selectedRm ? updatePatient(selectedRm, details) : addPatient(details);
-    if (!patient) {
-      setWalkError('No. RM tidak ditemukan. Cari ulang pasien.');
-      return;
-    }
+    const details = readForm();
+    const patient = updatePatient(base.rm, details) ?? base;
     const booking = createBooking({
-      name,
-      phone: form.phone,
+      name: details.name,
+      phone: details.phone,
       rm: patient.rm,
-      dob: form.birthDate || undefined,
-      sex,
+      dob: details.birthDate || undefined,
+      sex: details.sex,
       category: walkCategory,
       concern: walkConcern,
       day: 'today',
       time: autoSlot,
       online: false,
     });
-    pushToast(`${patient.rm} · ${booking.code} terdaftar pada ${autoSlot}.`);
-    closeDrawer();
+    setSelectedPatient(patient);
+    setGenerated(booking);
+    pushToast(`${booking.code} dibuat untuk ${patient.name} (${patient.rm}).`);
   };
 
   const { mounted, me, allowed } = useWorkspaceAccess(['register', 'dokter', 'superadmin']);
@@ -278,7 +304,7 @@ export default function RegisterView() {
           <div>
             <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">Quick action</p>
             <p className="mt-0.5 text-[13px] text-ink">
-              Data pasien tersimpan; kunjungan berikutnya tinggal ambil antrean.
+              Data pasien tersimpan; nomor antrean baru dibuat saat tombol Generate ditekan.
             </p>
           </div>
           <button
@@ -574,18 +600,47 @@ export default function RegisterView() {
         footer={
           <button
             type="button"
-            onClick={submitRegistration}
-            className="h-10 w-full rounded-sm border border-brand bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
+            onClick={generated ? closeDrawer : patientMode === 'new' && !savedPatient ? saveNewPatient : generateQueue}
+            disabled={!generated && patientMode === 'existing' && !selectedPatient}
+            className="h-10 w-full rounded-sm border border-brand bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg disabled:cursor-not-allowed disabled:opacity-50"
           >
-            Daftarkan &amp; Ambil Antrean
+            {generated ? 'Selesai' : patientMode === 'new' && !savedPatient ? 'Simpan Pasien' : 'Generate Antrean'}
           </button>
         }
       >
         <div className="space-y-4">
+          {generated ? (
+            <>
+              <div className="rounded-md border border-brand bg-sand p-4">
+                <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-sand-ink">Nomor antrean</p>
+                <p className="mt-1 font-mono text-[30px] font-semibold leading-none tabular-nums text-ink">
+                  {generated.code}
+                </p>
+                <p className="mt-2 text-[13px] text-ink">{generated.name}</p>
+                <p className="mt-0.5 font-mono text-[11px] tabular-nums text-muted">
+                  {generated.rm} · hari ini · {generated.time} · {generated.category}
+                </p>
+              </div>
+              <p className="flex items-start gap-1.5 text-[11px] leading-relaxed text-muted">
+                <CheckCircle2 size={13} strokeWidth={1.8} className="mt-0.5 shrink-0 text-ok-ink" aria-hidden="true" />
+                Nomor antrean dibuat saat Generate. Data pasien sudah tersimpan, jadi kunjungan berikutnya tinggal cari
+                lalu generate lagi.
+              </p>
+            </>
+          ) : (
+            <>
+              <Segmented
+                ariaLabel="Jenis pasien"
+                value={patientMode}
+                onChange={switchMode}
+                options={PATIENT_MODE_OPTIONS}
+                className="w-full"
+              />
+              {patientMode === 'existing' && (
           <div className="rounded-md border border-border bg-surface-alt p-3">
             <label className="block">
               <span className="text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
-                Cari data pasien lama
+                Cari pasien lama
               </span>
               <div className="relative mt-2">
                 <Search
@@ -598,8 +653,8 @@ export default function RegisterView() {
                   value={patientQuery}
                   onChange={(event) => setPatientQuery(event.target.value)}
                   className={`${inputClass} pl-9`}
-                  placeholder="Nama, No. RM, atau No. HP"
-                  aria-label="Cari data pasien lama"
+                  placeholder="Nama, tanggal lahir, No. RM, No. HP, atau alamat"
+                  aria-label="Cari pasien lama"
                 />
               </div>
             </label>
@@ -621,6 +676,10 @@ export default function RegisterView() {
                           <span className="block truncate text-[13px] text-ink">{patient.name}</span>
                           <span className="block font-mono text-[11px] tabular-nums text-muted">
                             {patient.rm} · {patient.phone}
+                            {patient.birthDate ? ` · ${patient.birthDate}` : ''}
+                          </span>
+                          <span className="block truncate text-[11px] text-muted">
+                            {patient.address || 'Alamat belum diisi'}
                           </span>
                         </span>
                         <span className="shrink-0 text-[11px] text-brand">Gunakan</span>
@@ -630,32 +689,30 @@ export default function RegisterView() {
                 )}
               </ul>
             )}
-            {selectedRm && (
+            {selectedPatient && (
               <p className="mt-2 flex items-center justify-between gap-2 text-[11px] text-ok-ink">
-                <span>Pasien lama · {selectedRm} · data otomatis terisi.</span>
+                <span>Terpilih · {selectedPatient.name} · {selectedPatient.rm}</span>
                 <button
                   type="button"
                   onClick={resetPatientDraft}
                   className="shrink-0 text-muted underline-offset-2 hover:text-ink hover:underline"
                 >
-                  Pasien baru
+                  Ganti
                 </button>
               </p>
             )}
           </div>
+              )}
 
-          <div className="rounded-md border border-border bg-surface-alt p-3">
-            <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">Antrean otomatis</p>
-            <div className="mt-1 flex items-center justify-between gap-3">
-              <span className="font-mono text-[15px] font-semibold tabular-nums text-ink">
-                {generateQueueCode(bookings, walkCategory)}
-              </span>
-              <span className="font-mono text-[12px] tabular-nums text-muted">
-                Hari ini · {autoSlot ?? '—'}
-              </span>
-            </div>
-          </div>
+              {patientMode === 'new' && savedPatient && (
+                <p className="rounded-md border border-border bg-surface-alt p-3 text-[11px] text-ok-ink">
+                  Pasien tersimpan · {savedPatient.rm} · {savedPatient.name}. Tekan Generate Antrean untuk mengambil
+                  nomor.
+                </p>
+              )}
 
+              {(patientMode === 'new' || selectedPatient) && (
+                <>
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="block sm:col-span-2">
               <span className="mb-1.5 block text-[13px] font-medium text-ink">Nama Lengkap</span>
@@ -671,8 +728,8 @@ export default function RegisterView() {
               <span className="mb-1.5 block text-[13px] font-medium text-ink">No. RM</span>
               <input
                 readOnly
-                value={selectedRm ?? 'Otomatis saat disimpan'}
-                className={`${inputClass} font-mono tabular-nums ${selectedRm ? 'text-ink' : 'text-muted'}`}
+                value={activePatient?.rm ?? 'Otomatis setelah disimpan'}
+                className={`${inputClass} font-mono tabular-nums ${activePatient ? 'text-ink' : 'text-muted'}`}
                 aria-label="No. RM"
               />
             </label>
@@ -781,6 +838,16 @@ export default function RegisterView() {
               placeholder="Catatan singkat resepsionis"
             />
           </label>
+                </>
+              )}
+
+              {patientMode === 'existing' && !selectedPatient && (
+                <p className="text-[11px] text-muted">
+                  Pilih pasien dari hasil pencarian, atau pindah ke tab Pasien Baru bila belum terdaftar.
+                </p>
+              )}
+            </>
+          )}
 
           {walkError && <p className="text-[11px] text-danger-ink">{walkError}</p>}
         </div>
