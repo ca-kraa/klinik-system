@@ -1,44 +1,38 @@
 import { useState } from 'react';
 import { useStore } from '@nanostores/react';
-import { Boxes, Check, ClipboardList, FlaskConical, ListChecks, Megaphone, Plus, Printer, Search } from 'lucide-react';
-import Select from '../../ui/react/Select';
+import {
+  Check,
+  ClipboardList,
+  FileSignature,
+  ListChecks,
+  Megaphone,
+  Printer,
+} from 'lucide-react';
+import DateField from '../../ui/react/DateField';
 import ToastHost, { pushToast } from '../../ui/react/Toast';
 import { RxStatusPill } from '../../ui/react/StatusPill';
 import {
+  $catalog,
   $prescriptions,
   $stock,
-  addStock,
-  advancePrescription,
   setActiveCall,
   toggleRxCheck,
   updatePrescription,
 } from '../../../stores/clinic';
 import AccessDenied from '../AccessDenied';
 import { SessionCheck, useWorkspaceAccess } from '../WorkspaceGate';
-import {
-  CLINIC,
-  DRUG_CATALOG,
-  STOCK_THRESHOLD,
-  etiketOf,
-} from '../../../stores/seed';
-import { formatIDR } from '../../../lib/format';
-
-const priceOf = (name: string) => DRUG_CATALOG.find((drug) => drug.name === name)?.price ?? 0;
-
-const escapeHtml = (value: string): string =>
-  value.replace(
-    /[&<>"']/g,
-    (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char] ?? char,
-  );
+import { CLINIC, STOCK_THRESHOLD, etiketOf } from '../../../stores/seed';
+import { formatClock, formatIDR } from '../../../lib/format';
+import { escapeHtml, printReceipt } from '../../../lib/print';
 
 /** Sticker obat ukuran label kecil (60 × 40 mm), satu label per obat. */
 const stickerStyles = `
-@page { size: 60mm 40mm; margin: 1mm; }
+@page { size: 60mm 40mm; margin: 0; }
 * { box-sizing: border-box; }
 html, body { margin: 0; padding: 0; background: #fff; color: #111; }
 body { font-family: "Segoe UI", system-ui, -apple-system, sans-serif; }
 .sticker {
-  width: 58mm; height: 38mm; padding: 2.2mm 2.5mm; overflow: hidden;
+  width: 60mm; height: 40mm; padding: 3.2mm 3.5mm; overflow: hidden;
   border: 0.4mm solid #111; border-radius: 1mm;
   display: flex; flex-direction: column; gap: 0.8mm;
   page-break-after: always;
@@ -58,39 +52,23 @@ body { font-family: "Segoe UI", system-ui, -apple-system, sans-serif; }
 export default function ApotekerView() {
   const prescriptions = useStore($prescriptions);
   const stock = useStore($stock);
+  const catalog = useStore($catalog);
+  const priceOf = (name: string) => catalog.find((drug) => drug.name === name)?.price ?? 0;
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [stockQuery, setStockQuery] = useState('');
-  const [stockPick, setStockPick] = useState('');
-  const [stockAmount, setStockAmount] = useState('');
-  const [stockError, setStockError] = useState('');
+  const [picked, setPicked] = useState<string[]>([]);
 
   const stockOf = (name: string) => stock.find((item) => item.name === name);
-  const stockQueryClean = stockQuery.trim().toLowerCase();
-  const visibleStock = stockQueryClean
-    ? stock.filter((item) => item.name.toLowerCase().includes(stockQueryClean))
-    : stock;
-
-  /** Hanya jumlah yang ditambah; dosis & jadwal minum tetap milik dokter. */
-  const submitStock = () => {
-    const name = stockPick.trim();
-    const amount = Number(stockAmount.replace(/\D/g, ''));
-    if (!name) {
-      setStockError('Pilih obat yang akan ditambah stoknya.');
-      return;
-    }
-    if (!Number.isFinite(amount) || amount <= 0) {
-      setStockError('Jumlah stok harus lebih dari 0.');
-      return;
-    }
-    const unit = stockOf(name)?.unit ?? 'unit';
-    addStock(name, amount, unit);
-    pushToast(`Stok ${name} ditambah ${amount} ${unit}.`);
-    setStockPick('');
-    setStockAmount('');
-    setStockError('');
-  };
 
   const selected = prescriptions.find((item) => item.id === selectedId) ?? prescriptions[0] ?? null;
+  const checkedCount = selected
+    ? selected.items.filter((item) => (selected.checked ?? []).includes(item.name)).length
+    : 0;
+  const readyPrescriptions = prescriptions.filter((rx) => rx.status === 'Ready for Pickup');
+  const readyIds = readyPrescriptions.map((rx) => rx.id);
+  const pickedReady = prescriptions.filter(
+    (rx) => picked.includes(rx.id) && rx.status === 'Ready for Pickup',
+  );
+  const allPicked = readyIds.length > 0 && pickedReady.length === readyIds.length;
 
   const { mounted, me, allowed } = useWorkspaceAccess(['apoteker', 'dokter', 'superadmin']);
 
@@ -147,258 +125,471 @@ export default function ApotekerView() {
     win.document.body.innerHTML = stickers;
     win.document.close();
     win.focus();
+    // Popup ditutup sendiri begitu dialog print selesai/dibatalkan.
+    win.onafterprint = () => win.close();
     win.setTimeout(() => win.print(), 300);
   };
 
-  return (
-    <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_380px_200px]">
-      <section className="anim-fade-up rounded-md border border-border bg-surface shadow-hairline">
-        <div className="border-b border-border px-4 py-3">
-          <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">E-prescription queue</p>
-          <p className="mt-0.5 flex items-center gap-1.5 text-[14px] font-semibold text-ink">
-            <ClipboardList size={14} strokeWidth={1.8} aria-hidden="true" /> Resep Masuk
-          </p>
-          <p className="font-mono text-[11px] tabular-nums text-muted">{prescriptions.length} resep hari ini</p>
+  /** Centang sediaan; centang terakhir otomatis menandai resep siap diambil. */
+  const toggleItem = (itemName: string) => {
+    if (!selected) return;
+    const wasChecked = (selected.checked ?? []).includes(itemName);
+    toggleRxCheck(selected.id, itemName);
+    if (!wasChecked && checkedCount + 1 >= selected.items.length) {
+      pushToast(`${selected.id} siap · kasir dinotifikasi.`);
+    }
+  };
+
+  const togglePick = (id: string) => {
+    setPicked((current) =>
+      current.includes(id) ? current.filter((item) => item !== id) : [...current, id],
+    );
+  };
+
+  const togglePickAll = () => {
+    setPicked(allPicked ? [] : readyIds);
+  };
+
+  /** Satu panggilan untuk semua resep yang dipilih; status tetap Ready for Pickup. */
+  const callPicked = () => {
+    if (pickedReady.length === 0) return;
+    const calledAt = formatClock(new Date());
+    setActiveCall({
+      code: pickedReady[0].code,
+      codes: pickedReady.map((rx) => rx.code),
+      name: pickedReady[0].patient,
+      point: 'apoteker',
+    });
+    pickedReady.forEach((rx) => updatePrescription(rx.id, { calledAt }));
+    pushToast(
+      pickedReady.length > 1
+        ? `${pickedReady.length} resep dipanggil sekaligus ke Apotek.`
+        : `${pickedReady[0].code} dipanggil ke Apotek.`,
+    );
+    setPicked([]);
+  };
+
+  const callOne = () => {
+    if (!selected) return;
+    setActiveCall({
+      code: selected.code,
+      codes: [selected.code],
+      name: selected.patient,
+      point: 'apoteker',
+    });
+    updatePrescription(selected.id, { calledAt: formatClock(new Date()) });
+    pushToast(`${selected.code} dipanggil ke Apotek.`);
+  };
+
+  /** Surat persetujuan penggunaan obat, ditandatangani pasien & apoteker. */
+  const printConsent = () => {
+    if (!selected) return;
+    const today = new Date().toLocaleDateString('id-ID', {
+      day: '2-digit',
+      month: 'long',
+      year: 'numeric',
+    });
+    const drugs = selected.items
+      .map(
+        (item, index) => `
+        <div class="obat">
+          <p class="obat-name">${index + 1}. ${escapeHtml(item.name)} · ${escapeHtml(String(item.qty))} ${escapeHtml(stockOf(item.name)?.unit ?? 'unit')}</p>
+          <p class="obat-line">${escapeHtml(etiketOf(item.route))} · ${escapeHtml(item.dosage)}</p>
+          <p class="obat-line">${escapeHtml(item.application)}</p>
+        </div>`,
+      )
+      .join('');
+
+    const body = `
+      <p class="clinic center">${escapeHtml(CLINIC.name)}</p>
+      <p class="sub center">${escapeHtml(CLINIC.address)}</p>
+      <p class="title center">Surat Persetujuan Penggunaan Obat</p>
+      <p class="sub center mono">${escapeHtml(selected.id)} · ${escapeHtml(today)}</p>
+      <div class="rule"></div>
+      <div class="row"><span class="label">Pasien</span><span class="value">${escapeHtml(selected.patient)}</span></div>
+      <div class="row"><span class="label">Kode antrean</span><span class="value mono">${escapeHtml(selected.code)}</span></div>
+      <div class="row"><span class="label">Dokter</span><span class="value">${escapeHtml(selected.doctor)}</span></div>
+      <div class="row"><span class="label">${me && me.role !== 'apoteker' ? 'Petugas' : 'Apoteker'}</span><span class="value">${escapeHtml(me?.name ?? 'Apoteker')}</span></div>
+      <div class="rule"></div>
+      <p class="obat-name">Obat yang diserahkan</p>
+      ${drugs}
+      <div class="rule"></div>
+      <p class="body-text">
+        Saya telah menerima penjelasan nama obat, dosis, cara pakai, penyimpanan, dan efek samping,
+        serta <strong>setuju menggunakan obat sesuai instruksi</strong> dokter dan apoteker.
+      </p>
+      <ol class="list">
+        <li>Simpan obat sesuai etiket, jauh dari jangkauan anak.</li>
+        <li>Hubungi klinik bila timbul reaksi alergi atau keluhan.</li>
+        <li>Obat tidak dipindahkan atau dipakai orang lain.</li>
+      </ol>
+      <div class="sign">
+        <div class="box">
+          <p>Pasien</p>
+          <p class="line">${escapeHtml(selected.patient)}</p>
         </div>
-        <ul>
+        <div class="box">
+          <p>${me && me.role !== 'apoteker' ? 'Petugas Penyerah' : 'Apoteker Penyerah'}</p>
+          <p class="line">${escapeHtml(me?.name ?? 'Apoteker')}</p>
+        </div>
+      </div>
+      <p class="foot">Simpan struk ini sebagai bukti persetujuan · ${escapeHtml(CLINIC.name)}</p>
+    `;
+    if (!printReceipt(`Persetujuan Obat — ${selected.patient}`, body)) {
+      pushToast('Izinkan pop-up di browser ini untuk mencetak surat persetujuan.');
+    }
+  };
+
+  const progress = Math.round((checkedCount / Math.max(1, selected?.items.length ?? 1)) * 100);
+
+  return (
+    <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[300px_minmax(0,1fr)]">
+      <section className="anim-fade-up flex max-h-[calc(100vh-140px)] flex-col rounded-md border border-border bg-surface shadow-hairline">
+        <div className="border-b border-border px-3 py-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <p className="flex items-center gap-1.5 text-[12.5px] font-semibold text-ink">
+              <ClipboardList size={13} strokeWidth={1.8} aria-hidden="true" /> Resep Masuk
+            </p>
+            <span className="rounded-sm border border-border bg-surface-alt px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-muted">
+              {prescriptions.length}
+            </span>
+          </div>
+          <p className="mt-0.5 text-[10.5px] text-muted">
+            {readyPrescriptions.length > 0
+              ? `${readyPrescriptions.length} resep · Ready for Pickup`
+              : 'Belum ada resep siap diambil'}
+          </p>
+        </div>
+
+        {readyPrescriptions.length > 0 && (
+          <button
+            type="button"
+            onClick={togglePickAll}
+            className="flex items-center gap-2 border-b border-border bg-surface-alt px-3 py-1.5 text-left text-[10.5px] font-medium text-ink hover:bg-sand"
+          >
+            <span
+              className={`flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-sm border ${
+                allPicked ? 'border-brand bg-brand text-white' : 'border-border bg-surface'
+              }`}
+              aria-hidden="true"
+            >
+              {allPicked && <Check size={10} strokeWidth={3} />}
+            </span>
+            Pilih semua yang siap diambil
+            <span className="ml-auto font-mono text-[10px] tabular-nums text-muted">
+              {pickedReady.length}/{readyPrescriptions.length}
+            </span>
+          </button>
+        )}
+
+        <ul className="scroll-slim flex-1 overflow-y-auto">
+          {prescriptions.length === 0 && (
+            <li className="px-3 py-8 text-center text-[11px] text-muted">Belum ada resep masuk.</li>
+          )}
           {prescriptions.map((rx) => {
             const isSelected = selected?.id === rx.id;
+            const isReady = rx.status === 'Ready for Pickup';
+            const isPicked = picked.includes(rx.id);
             return (
               <li key={rx.id} className="border-b border-border last:border-b-0">
-                <button
-                  type="button"
-                  onClick={() => setSelectedId(rx.id)}
-                  className={`w-full border-l-2 px-4 py-3 text-left transition-colors ${
-                    isSelected ? 'border-brand bg-surface-alt' : 'border-transparent hover:bg-surface-alt'
+                <div
+                  className={`flex items-stretch border-l-2 ${
+                    isSelected ? 'border-brand bg-surface-alt' : 'border-transparent'
                   }`}
                 >
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2">
-                        <span className="font-mono text-[12px] font-semibold tabular-nums text-ink">{rx.code}</span>
-                        <span className="text-[13px] text-ink">{rx.patient}</span>
-                      </div>
-                      <p className="mt-0.5 text-[11px] text-muted">
-                        {rx.doctor} · <span className="font-mono tabular-nums">{rx.arrival}</span>
-                      </p>
-                      <p className="mt-1 text-[11px] text-muted">
-                        {rx.type} · <span className="font-mono tabular-nums">{rx.items.length} item</span>
-                      </p>
-                    </div>
-                    <RxStatusPill status={rx.status} />
-                  </div>
-                </button>
+                  {isReady ? (
+                    <button
+                      type="button"
+                      onClick={() => togglePick(rx.id)}
+                      aria-pressed={isPicked}
+                      aria-label={`Pilih ${rx.code} untuk dipanggil`}
+                      className="flex w-8 shrink-0 items-start justify-center pt-2.5 hover:bg-sand"
+                    >
+                      <span
+                        className={`flex h-3.5 w-3.5 items-center justify-center rounded-sm border ${
+                          isPicked ? 'border-brand bg-brand text-white' : 'border-border bg-surface'
+                        }`}
+                        aria-hidden="true"
+                      >
+                        {isPicked && <Check size={10} strokeWidth={3} />}
+                      </span>
+                    </button>
+                  ) : (
+                    <span className="w-8 shrink-0" aria-hidden="true" />
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setSelectedId(rx.id)}
+                    className="min-w-0 flex-1 py-2 pl-1 pr-3 text-left hover:bg-surface-alt"
+                  >
+                    <span className="flex items-center justify-between gap-2">
+                      <span className="font-mono text-[11.5px] font-semibold tabular-nums text-ink">
+                        {rx.code}
+                      </span>
+                      <RxStatusPill status={rx.status} />
+                    </span>
+                    <span className="mt-0.5 block truncate text-[12px] font-medium text-ink">
+                      {rx.patient}
+                    </span>
+                    <span className="mt-0.5 block truncate text-[10px] text-muted">
+                      {rx.doctor} · {rx.items.length} item · {rx.arrival}
+                    </span>
+                    {rx.calledAt && (
+                      <span className="mt-0.5 block truncate font-mono text-[10px] tabular-nums text-ok-ink">
+                        Dipanggil {rx.calledAt} WIB
+                      </span>
+                    )}
+                  </button>
+                </div>
               </li>
             );
           })}
         </ul>
+
+        <div className="border-t border-border p-2">
+          <button
+            type="button"
+            disabled={pickedReady.length === 0}
+            onClick={callPicked}
+            className="tap flex h-9 w-full items-center justify-center gap-1.5 rounded-sm border border-brand bg-brand px-3 text-[12px] font-medium text-white hover:bg-brand-hover disabled:cursor-not-allowed disabled:border-border disabled:bg-surface disabled:text-muted focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
+          >
+            <Megaphone size={13} strokeWidth={1.8} aria-hidden="true" />
+            Panggil ke Apotek{pickedReady.length > 0 ? ` (${pickedReady.length})` : ''}
+          </button>
+          <p className="mt-1 text-center text-[10px] leading-snug text-muted">
+            Centang resep Ready for Pickup untuk memanggil beberapa pasien sekaligus.
+          </p>
+        </div>
       </section>
 
       <section className="anim-fade-up anim-delay-1 rounded-md border border-border bg-surface shadow-hairline">
         {selected ? (
           <div className="flex h-full flex-col">
-            <div className="border-b border-border px-4 py-3">
-              <p className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">
-                <FlaskConical size={11} strokeWidth={1.9} aria-hidden="true" /> Detail resep
-              </p>
-              <div className="mt-0.5 flex items-center justify-between gap-2">
-                <p className="text-[14px] font-semibold text-ink">{selected.patient}</p>
-                <RxStatusPill status={selected.status} />
+            <div className="flex flex-wrap items-start justify-between gap-2 border-b border-border px-4 py-2.5">
+              <div className="min-w-0">
+                <p className="truncate text-[13.5px] font-semibold text-ink">{selected.patient}</p>
+                <p className="mt-0.5 truncate font-mono text-[10.5px] tabular-nums text-muted">
+                  {selected.code} · {selected.id} · {selected.arrival}
+                </p>
+                <p className="mt-0.5 truncate text-[10.5px] text-muted">
+                  {selected.doctor} · {selected.type}
+                </p>
               </div>
-              <p className="mt-1 font-mono text-[11px] tabular-nums text-muted">
-                {selected.code} · {selected.id} · {selected.arrival}
-              </p>
-              <p className="mt-0.5 text-[11px] text-muted">
-                {selected.doctor} · {selected.type}
-              </p>
+              <div className="flex shrink-0 flex-col items-end gap-1">
+                <RxStatusPill status={selected.status} />
+                {selected.calledAt && (
+                  <p className="font-mono text-[10px] tabular-nums text-muted">
+                    Dipanggil {selected.calledAt} WIB
+                  </p>
+                )}
+              </div>
             </div>
 
-            <div className="flex-1 px-4 py-4">
-              <p className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">
-                <ListChecks size={11} strokeWidth={1.9} aria-hidden="true" /> Checklist sediaan
-              </p>
-              <p className="mt-1 text-[10px] leading-relaxed text-muted">
-                Dosis &amp; jadwal minum obat ditetapkan dokter pada resep; apoteker menyiapkan sesuai resep.
-              </p>
-              <ul className="mt-2 space-y-2">
-                {selected.items.map((item) => {
-                  const checked = (selected.checked ?? []).includes(item.name);
-                  const stock = stockOf(item.name);
-                  const low = stock ? stock.count < STOCK_THRESHOLD : false;
-                  return (
-                    <li key={item.name} className="rounded-sm border border-border p-3">
-                      <label className="flex cursor-pointer items-start gap-2.5">
-                        <span
-                          className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-sm border ${
-                            checked ? 'border-brand bg-brand text-white' : 'border-border bg-surface'
-                          }`}
-                          aria-hidden="true"
-                        >
-                          {checked && <Check size={11} strokeWidth={2.6} />}
-                        </span>
-                        <input
-                          type="checkbox"
-                          checked={checked}
-                          onChange={() => toggleRxCheck(selected.id, item.name)}
-                          className="sr-only"
-                        />
-                        <span className="min-w-0">
-                          <span className="flex flex-wrap items-center gap-1.5">
-                            <span className="text-[12px] font-medium text-ink">{item.name}</span>
-                            <span
-                              className={`rounded-sm px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-[0.05em] ${
-                                item.route === 'oral' ? 'bg-surface-alt text-muted' : 'bg-sand text-sand-ink'
-                              }`}
-                            >
-                              {etiketOf(item.route)}
-                            </span>
-                          </span>
-                          <span className="mt-0.5 block text-[11px] text-muted">
-                            <span className="font-mono tabular-nums">{item.dosage}</span> · qty{' '}
-                            <span className="font-mono tabular-nums">{item.qty}</span>
-                          </span>
-                          <span className="mt-0.5 block text-[11px] leading-relaxed text-muted">{item.application}</span>
-                          {item.notes?.trim() && (
-                            <span className="mt-0.5 block text-[11px] italic leading-relaxed text-muted">
-                              Keterangan: {item.notes}
-                            </span>
-                          )}
-                          <span className="mt-1 flex flex-wrap items-center gap-2">
-                            <span
-                              className={`rounded-sm px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-[0.05em] ${
-                                low ? 'bg-danger-bg text-danger-ink' : 'bg-ok-bg text-ok-ink'
-                              }`}
-                            >
-                              {low ? 'Stok Rendah' : 'Available'}
-                            </span>
-                            <span className="font-mono text-[10px] tabular-nums text-muted">
-                              {stock ? `${stock.count} ${stock.unit}` : '—'} · {formatIDR(priceOf(item.name))}
-                            </span>
-                          </span>
-                        </span>
-                      </label>
-                    </li>
-                  );
-                })}
-              </ul>
-
-              <label className="mt-4 block">
-                <span className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
-                  Preparation notes
-                </span>
-                <textarea
-                  rows={3}
-                  value={selected.notes ?? ''}
-                  onChange={(event) => updatePrescription(selected.id, { notes: event.target.value })}
-                  placeholder="Catatan racikan, nomor batch, catatan etiket…"
-                  className="w-full rounded-sm border border-border bg-surface p-3 text-[12px] leading-relaxed text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
-                />
-              </label>
-
-              <button
-                type="button"
-                aria-pressed={!!selected.batchVerified}
-                onClick={() =>
-                  updatePrescription(
-                    selected.id,
-                    selected.batchVerified
-                      ? { batchVerified: false, expiryDate: undefined }
-                      : { batchVerified: true, expiryDate: selected.expiryDate ?? '' },
-                  )
-                }
-                className={`mt-3 flex w-full items-center justify-between gap-3 rounded-sm border px-3 py-2 text-left text-[12px] ${
-                  selected.batchVerified
-                    ? 'border-brand bg-sand text-sand-ink'
-                    : 'border-border bg-surface text-muted hover:bg-surface-alt'
-                }`}
-              >
-                <span>Batch &amp; expiry verified</span>
-                <span
-                  className={`flex h-4 w-4 items-center justify-center rounded-sm border ${
-                    selected.batchVerified ? 'border-brand bg-brand text-white' : 'border-border bg-surface'
-                  }`}
-                  aria-hidden="true"
-                >
-                  {selected.batchVerified && <Check size={11} strokeWidth={2.6} />}
-                </span>
-              </button>
-
-              {selected.batchVerified && (
-                <label className="mt-2 block">
-                  <span className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
-                    Tanggal kedaluwarsa batch
+            <div className="grid flex-1 content-start gap-4 px-4 py-3 lg:grid-cols-[minmax(0,1fr)_240px]">
+              <div className="min-w-0">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">
+                    <ListChecks size={11} strokeWidth={1.9} aria-hidden="true" /> Checklist sediaan
+                  </p>
+                  <span className="font-mono text-[10px] tabular-nums text-muted">
+                    {checkedCount}/{selected.items.length} · {progress}%
                   </span>
-                  <input
-                    type="date"
-                    value={selected.expiryDate ?? ''}
+                </div>
+                <ul className="mt-2 space-y-1.5">
+                  {selected.items.map((item) => {
+                    const checked = (selected.checked ?? []).includes(item.name);
+                    const itemStock = stockOf(item.name);
+                    const low = itemStock ? itemStock.count < STOCK_THRESHOLD : false;
+                    return (
+                      <li key={item.name} className="rounded-sm border border-border">
+                        <label className="flex cursor-pointer items-start gap-2 px-2.5 py-2">
+                          <span
+                            className={`mt-0.5 flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-sm border ${
+                              checked ? 'border-brand bg-brand text-white' : 'border-border bg-surface'
+                            }`}
+                            aria-hidden="true"
+                          >
+                            {checked && <Check size={10} strokeWidth={3} />}
+                          </span>
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() => toggleItem(item.name)}
+                            className="sr-only"
+                          />
+                          <span className="min-w-0 flex-1">
+                            <span className="flex items-start justify-between gap-2">
+                              <span className="min-w-0">
+                                <span className="flex flex-wrap items-center gap-1.5">
+                                  <span className="text-[12px] font-medium text-ink">{item.name}</span>
+                                  <span
+                                    className={`rounded-sm px-1 py-0.5 text-[9.5px] font-medium uppercase tracking-[0.05em] ${
+                                      item.route === 'oral'
+                                        ? 'bg-surface-alt text-muted'
+                                        : 'bg-sand text-sand-ink'
+                                    }`}
+                                  >
+                                    {etiketOf(item.route)}
+                                  </span>
+                                </span>
+                                <span className="mt-0.5 block text-[10.5px] leading-relaxed text-muted">
+                                  {item.application}
+                                </span>
+                                {item.notes?.trim() && (
+                                  <span className="mt-0.5 block text-[10.5px] italic leading-relaxed text-muted">
+                                    Keterangan: {item.notes}
+                                  </span>
+                                )}
+                              </span>
+                              <span className="shrink-0 text-right">
+                                <span className="block font-mono text-[10.5px] tabular-nums text-muted">
+                                  {item.dosage}
+                                </span>
+                                <span className="block font-mono text-[10.5px] tabular-nums text-muted">
+                                  qty {item.qty}
+                                </span>
+                              </span>
+                            </span>
+                            <span className="mt-1 flex flex-wrap items-center gap-1.5">
+                              <span
+                                className={`rounded-sm px-1 py-0.5 text-[9.5px] font-medium uppercase tracking-[0.05em] ${
+                                  low ? 'bg-danger-bg text-danger-ink' : 'bg-ok-bg text-ok-ink'
+                                }`}
+                              >
+                                {low ? 'Stok Rendah' : 'Available'}
+                              </span>
+                              <span className="font-mono text-[10px] tabular-nums text-muted">
+                                {itemStock ? `${itemStock.count} ${itemStock.unit}` : '—'} ·{' '}
+                                {formatIDR(priceOf(item.name))}
+                              </span>
+                            </span>
+                          </span>
+                        </label>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+
+              <div className="flex flex-col gap-2">
+                <label className="block">
+                  <span className="mb-1 block text-[10px] font-semibold uppercase tracking-[0.1em] text-muted">
+                    Catatan penyiapan
+                  </span>
+                  <textarea
+                    rows={3}
+                    value={selected.notes ?? ''}
                     onChange={(event) =>
-                      updatePrescription(selected.id, { expiryDate: event.target.value || undefined })
+                      updatePrescription(selected.id, { notes: event.target.value })
                     }
-                    className="h-9 w-full rounded-sm border border-border bg-surface px-3 font-mono text-[12px] tabular-nums text-ink focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
+                    placeholder="Catatan racikan, nomor batch, catatan etiket…"
+                    className="w-full rounded-sm border border-border bg-surface p-2 text-[11.5px] leading-relaxed text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
                   />
-                  <span className="mt-1 block text-[10px] leading-relaxed text-muted">
-                    Tanggal ini tercetak sebagai <span className="font-mono">ED</span> pada sticker obat.
-                  </span>
                 </label>
-              )}
+
+                <button
+                  type="button"
+                  aria-pressed={!!selected.batchVerified}
+                  onClick={() =>
+                    updatePrescription(
+                      selected.id,
+                      selected.batchVerified
+                        ? { batchVerified: false, expiryDate: undefined }
+                        : { batchVerified: true, expiryDate: selected.expiryDate ?? '' },
+                    )
+                  }
+                  className={`flex items-center justify-between gap-2 rounded-sm border px-2.5 py-1.5 text-left text-[11px] ${
+                    selected.batchVerified
+                      ? 'border-brand bg-sand text-sand-ink'
+                      : 'border-border bg-surface text-muted hover:bg-surface-alt'
+                  }`}
+                >
+                  <span>Batch &amp; expiry verified</span>
+                  <span
+                    className={`flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-sm border ${
+                      selected.batchVerified
+                        ? 'border-brand bg-brand text-white'
+                        : 'border-border bg-surface'
+                    }`}
+                    aria-hidden="true"
+                  >
+                    {selected.batchVerified && <Check size={10} strokeWidth={3} />}
+                  </span>
+                </button>
+
+                {selected.batchVerified && (
+                  <label className="block">
+                    <span className="mb-1 block text-[10px] font-semibold uppercase tracking-[0.1em] text-muted">
+                      Kedaluwarsa batch
+                    </span>
+                    <DateField
+                      value={selected.expiryDate || null}
+                      ariaLabel="Tanggal kedaluwarsa batch"
+                      placeholder="Pilih tanggal"
+                      onChange={(iso) => updatePrescription(selected.id, { expiryDate: iso })}
+                    />
+                    <span className="mt-1 block text-[10px] leading-relaxed text-muted">
+                      Tercetak sebagai <span className="font-mono">ED</span> pada sticker.
+                    </span>
+                  </label>
+                )}
+              </div>
             </div>
 
-            <div className="border-t border-border px-4 py-3">
-              {selected.status === 'Pending' && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    advancePrescription(selected.id, 'Compounding');
-                    pushToast(`${selected.id} mulai diracik.`);
-                  }}
-                  className="h-10 w-full rounded-sm border border-brand bg-brand px-4 text-[13px] font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
-                >
-                  Start Preparing / Racik
-                </button>
-              )}
-              {selected.status === 'Compounding' && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    advancePrescription(selected.id, 'Ready for Pickup');
-                    pushToast(`${selected.id} siap · kasir dinotifikasi.`);
-                  }}
-                  className="h-10 w-full rounded-sm border border-brand bg-brand px-4 text-[13px] font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
-                >
-                  Mark Ready &amp; Notify Cashier
-                </button>
-              )}
-              {selected.status === 'Ready for Pickup' && (
-                <div className="space-y-2">
-                  <p className="flex items-center justify-center gap-1.5 rounded-sm bg-ok-bg px-3 py-2.5 text-[12px] font-medium text-ok-ink">
-                    <Check size={13} strokeWidth={2.2} aria-hidden="true" /> Siap diambil · kasir sudah dinotifikasi
+            <div className="border-t border-border px-4 py-2.5">
+              {selected.status === 'Ready for Pickup' ? (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-sm bg-ok-bg px-3 py-2">
+                  <p className="flex items-center gap-1.5 text-[11.5px] font-medium text-ok-ink">
+                    <Check size={12} strokeWidth={2.4} aria-hidden="true" /> Ready for Pickup · siap
+                    diambil, kasir dinotifikasi
                   </p>
                   <button
                     type="button"
-                    onClick={() => {
-                      setActiveCall({ code: selected.code, name: selected.patient, point: 'apoteker' });
-                      pushToast(`${selected.code} dikirim ke layar Panggilan.`);
-                    }}
-                    className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-sm border border-border bg-surface px-4 text-[13px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
+                    onClick={callOne}
+                    className="inline-flex h-8 items-center gap-1.5 rounded-sm border border-brand bg-brand px-3 text-[11.5px] font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
                   >
-                    <Megaphone size={14} strokeWidth={1.8} aria-hidden="true" />
+                    <Megaphone size={12} strokeWidth={1.8} aria-hidden="true" />
                     Panggil ke Apotek
                   </button>
                 </div>
+              ) : (
+                <div className="rounded-sm border border-border bg-surface-alt px-3 py-2">
+                  <p className="flex items-center justify-between gap-2 text-[11px] text-ink">
+                    <span className="font-medium">
+                      {checkedCount}/{selected.items.length} obat sudah dicek — centang semua untuk
+                      menandai Ready for Pickup.
+                    </span>
+                    <span className="font-mono text-[10px] tabular-nums text-muted">{progress}%</span>
+                  </p>
+                  <div className="mt-1.5 h-1 w-full overflow-hidden rounded-sm bg-border" aria-hidden="true">
+                    <span
+                      className="block h-full bg-brand transition-[width]"
+                      style={{ width: `${progress}%` }}
+                    />
+                  </div>
+                </div>
               )}
 
-              <div className="mt-3 border-t border-border pt-3">
-                <button
-                  type="button"
-                  onClick={printStickers}
-                  className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-sm border border-border bg-surface px-4 text-[13px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
-                >
-                  <Printer size={14} strokeWidth={1.8} aria-hidden="true" />
-                  Cetak Sticker Obat ({selected.items.length})
-                </button>
-                <p className="mt-1 text-center text-[10px] leading-relaxed text-muted">
-                  Satu sticker per obat · kertas label 60 × 40 mm
-                </p>
+              <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={printStickers}
+                    className="inline-flex h-8 items-center gap-1.5 rounded-sm border border-border bg-surface px-2.5 text-[11.5px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
+                  >
+                    <Printer size={12} strokeWidth={1.8} aria-hidden="true" />
+                    Sticker ({selected.items.length})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={printConsent}
+                    className="inline-flex h-8 items-center gap-1.5 rounded-sm border border-border bg-surface px-2.5 text-[11.5px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
+                  >
+                    <FileSignature size={12} strokeWidth={1.8} aria-hidden="true" />
+                    Surat persetujuan
+                  </button>
+                </div>
+                <p className="text-[10px] text-muted">Sticker 60 × 40 mm · surat struk 80 mm</p>
               </div>
             </div>
           </div>
@@ -409,110 +600,6 @@ export default function ApotekerView() {
           </div>
         )}
       </section>
-
-      <aside className="anim-fade-up anim-delay-2 rounded-md border border-border bg-surface p-4 shadow-hairline lg:col-span-2 xl:col-span-1">
-        <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">Stock Watchlist</p>
-        <p className="mt-0.5 flex items-center gap-1.5 text-[13px] font-semibold text-ink">
-          <Boxes size={13} strokeWidth={1.8} aria-hidden="true" /> Fast-moving items
-        </p>
-
-        <div className="relative mt-3">
-          <Search
-            size={13}
-            strokeWidth={1.7}
-            className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-muted"
-            aria-hidden="true"
-          />
-          <input
-            value={stockQuery}
-            onChange={(event) => setStockQuery(event.target.value)}
-            placeholder="Cari obat…"
-            aria-label="Cari stok obat"
-            className="h-8 w-full rounded-sm border border-border bg-surface pl-8 pr-2.5 text-[11px] text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
-          />
-        </div>
-
-        <ul className="mt-3 space-y-2">
-          {visibleStock.length === 0 ? (
-            <li className="rounded-sm border border-dashed border-border px-2.5 py-4 text-center text-[10px] text-muted">
-              Obat tidak ditemukan.
-            </li>
-          ) : (
-            visibleStock.map((item) => {
-              const low = item.count < STOCK_THRESHOLD;
-              return (
-                <li key={item.name} className="flex items-start justify-between gap-2 border-b border-border pb-2 last:border-b-0">
-                  <div className="min-w-0">
-                    <p className="truncate text-[11px] text-ink">{item.name}</p>
-                    <p className="font-mono text-[10px] tabular-nums text-muted">{item.unit}</p>
-                    {low && (
-                      <span className="mt-0.5 inline-block rounded-sm bg-danger-bg px-1 py-0.5 text-[9px] font-medium uppercase tracking-[0.05em] text-danger-ink">
-                        Stok Rendah
-                      </span>
-                    )}
-                  </div>
-                  <div className="flex shrink-0 items-center gap-1.5">
-                    <p className={`font-mono text-[12px] tabular-nums ${low ? 'text-danger-ink' : 'text-ink'}`}>
-                      {item.count}
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => setStockPick(item.name)}
-                      aria-label={`Tambah stok ${item.name}`}
-                      className="flex h-6 w-6 items-center justify-center rounded-sm border border-border bg-surface text-muted hover:bg-sand hover:text-ink focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
-                    >
-                      <Plus size={11} strokeWidth={2} aria-hidden="true" />
-                    </button>
-                  </div>
-                </li>
-              );
-            })
-          )}
-        </ul>
-
-        <div className="mt-3 border-t border-border pt-3">
-          <p className="text-[10px] font-semibold uppercase tracking-[0.1em] text-muted">Tambah stok obat</p>
-          <div className="mt-1.5">
-            <Select
-              value={stockPick || null}
-              ariaLabel="Pilih obat untuk tambah stok"
-              placeholder="Pilih obat…"
-              options={DRUG_CATALOG.map((drug) => ({ value: drug.name, label: drug.name }))}
-              onChange={(value) => {
-                setStockPick(value);
-                setStockError('');
-              }}
-            />
-          </div>
-          <div className="mt-1.5 flex gap-1.5">
-            <input
-              value={stockAmount}
-              onChange={(event) => {
-                setStockAmount(event.target.value.replace(/\D/g, ''));
-                setStockError('');
-              }}
-              inputMode="numeric"
-              placeholder="Jumlah"
-              aria-label="Jumlah stok masuk"
-              className="h-8 w-full min-w-0 rounded-sm border border-border bg-surface px-2 font-mono text-[11px] tabular-nums text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
-            />
-            <button
-              type="button"
-              onClick={submitStock}
-              className="inline-flex h-8 shrink-0 items-center gap-1 rounded-sm border border-brand bg-brand px-2.5 text-[11px] font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
-            >
-              <Plus size={11} strokeWidth={2} aria-hidden="true" />
-              Tambah
-            </button>
-          </div>
-          {stockError && <p className="mt-1 text-[10px] text-danger-ink">{stockError}</p>}
-        </div>
-
-        <p className="mt-3 text-[10px] leading-relaxed text-muted">
-          Ambang minimum <span className="font-mono tabular-nums">{STOCK_THRESHOLD}</span> unit per item.
-          Stok hanya bisa ditambah; jadwal minum obat tetap ditentukan dokter.
-        </p>
-      </aside>
 
       <ToastHost />
     </div>

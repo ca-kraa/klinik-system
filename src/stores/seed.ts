@@ -438,6 +438,8 @@ export interface Prescription {
   /** Tanggal kedaluwarsa batch (ISO), diisi saat batch diverifikasi. */
   expiryDate?: string;
   checked?: string[];
+  /** Jam panggilan terakhir ke apotek (HH:MM), keterangan di queue & detail. */
+  calledAt?: string;
 }
 
 const rxItem = (name: string, qty: number): RxItem => {

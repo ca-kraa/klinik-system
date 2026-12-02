@@ -3,7 +3,7 @@ import { useStore } from '@nanostores/react';
 import { Lock, Megaphone, Volume2, VolumeX } from 'lucide-react';
 import { $activeCall, $bookings, $prescriptions } from '../../../stores/clinic';
 import Skeleton, { SkeletonScreen } from '../../ui/react/Skeleton';
-import { CALL_POINTS, announceCall, canSpeak } from '../../../lib/announce';
+import { CALL_POINTS, announceCall, announceCallMany, canSpeak } from '../../../lib/announce';
 import { maskName } from '../../../lib/format';
 import { queueOf } from '../../../lib/queue';
 import { CLINIC } from '../../../stores/seed';
@@ -55,7 +55,9 @@ export default function PanggilanView() {
     }
     if (lastSpoken.current === activeCall.calledAt) return;
     lastSpoken.current = activeCall.calledAt;
-    announceCall(activeCall.point, activeCall.code);
+    const codes = activeCall.codes?.length ? activeCall.codes : [activeCall.code];
+    if (codes.length > 1) announceCallMany(activeCall.point, codes);
+    else announceCall(activeCall.point, codes[0]);
   }, [activeCall]);
 
   const submitCode = (event: { preventDefault: () => void }) => {
@@ -191,10 +193,31 @@ export default function PanggilanView() {
 
           {activeCall ? (
             <div className="pt-6">
-              <p className="break-words font-mono text-[64px] font-semibold leading-none tabular-nums tracking-[-0.03em] text-ink sm:text-[110px]">
-                {activeCall.code}
-              </p>
-              <p className="mt-4 text-[22px] font-semibold text-ink sm:text-[28px]">{maskName(activeCall.name)}</p>
+              {activeCall.codes && activeCall.codes.length > 1 ? (
+                <div className="flex flex-wrap gap-x-5 gap-y-2">
+                  {activeCall.codes.map((code) => (
+                    <p
+                      key={code}
+                      className="font-mono text-[40px] font-semibold leading-none tabular-nums tracking-[-0.03em] text-ink sm:text-[56px]"
+                    >
+                      {code}
+                    </p>
+                  ))}
+                </div>
+              ) : (
+                <p className="break-words font-mono text-[64px] font-semibold leading-none tabular-nums tracking-[-0.03em] text-ink sm:text-[110px]">
+                  {activeCall.code}
+                </p>
+              )}
+              {activeCall.codes && activeCall.codes.length > 1 ? (
+                <p className="mt-4 text-[22px] font-semibold text-ink sm:text-[28px]">
+                  {activeCall.codes.length} pasien dipanggil sekaligus
+                </p>
+              ) : (
+                <p className="mt-4 text-[22px] font-semibold text-ink sm:text-[28px]">
+                  {maskName(activeCall.name)}
+                </p>
+              )}
               <p className="mt-1 text-[13px] text-muted">Silakan menuju {CALL_POINTS[activeCall.point].id}</p>
               <p className="mt-4 font-mono text-[12px] tabular-nums text-muted">
                 Dipanggil {activeCall.at} WIB · {elapsedText}

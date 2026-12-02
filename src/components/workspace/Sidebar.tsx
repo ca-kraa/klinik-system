@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useStore } from '@nanostores/react';
 import {
+  Boxes,
   ClipboardList,
   ExternalLink,
   FlaskConical,
@@ -16,7 +17,15 @@ import { $sessionId, $staff, logout, resetDemoData } from '../../stores/clinic';
 import { useMounted } from './WorkspaceGate';
 import { CLINIC, ROLE_LABEL, type StaffRole } from '../../stores/seed';
 
-type NavKey = 'register' | 'panggilan' | 'dokter' | 'apoteker' | 'kasir' | 'staf' | 'pengaturan';
+type NavKey =
+  | 'register'
+  | 'panggilan'
+  | 'dokter'
+  | 'apoteker'
+  | 'stok'
+  | 'kasir'
+  | 'staf'
+  | 'pengaturan';
 
 interface NavItem {
   key: NavKey;
@@ -56,6 +65,13 @@ const ITEMS: NavItem[] = [
     href: '/workspace/apoteker',
     roles: ['apoteker', 'dokter', 'superadmin'],
     icon: FlaskConical,
+  },
+  {
+    key: 'stok',
+    label: 'Stok Obat',
+    href: '/workspace/stok',
+    roles: ['apoteker', 'superadmin'],
+    icon: Boxes,
   },
   {
     key: 'kasir',

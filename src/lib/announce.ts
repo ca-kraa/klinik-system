@@ -290,5 +290,20 @@ export const announceCall = (
   return speak(callScript(point, code, lang), { ...options, lang });
 };
 
+/** Beberapa nomor dipanggil dalam satu kalimat, misalnya dari apotek. */
+export const announceCallMany = (
+  point: CallPoint,
+  codes: string[],
+  options: SpeakOptions = {},
+): boolean => {
+  const lang = options.lang ?? readCallPreferences().lang;
+  const list = codes.map(spokenCode).join(', ');
+  const text =
+    lang === 'en'
+      ? `Registration number ${list}, please proceed to the ${CALL_POINTS[point].en}.`
+      : `Nomor pendaftaran ${list}, silakan menuju ${CALL_POINTS[point].id}.`;
+  return speak(text, { ...options, lang });
+};
+
 /** Panggilan ke ruang konsultasi, dipakai tombol Call to Room di halaman Register. */
 export const announceCallToRoom = (code: string): boolean => announceCall('dokter', code);

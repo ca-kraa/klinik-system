@@ -83,6 +83,19 @@ export const documentHead = (title: string, docNo: string, subtitle?: string): s
   </div>
 `;
 
+/** Popup cetak ditutup sendiri setelah dialog print selesai atau dibatalkan. */
+const closeAfterPrint = (win: Window): void => {
+  const close = () => {
+    try {
+      win.close();
+    } catch {
+      /* Beberapa browser menolak close; popup tetap bisa ditutup manual. */
+    }
+  };
+  win.addEventListener('afterprint', close);
+  win.onafterprint = close;
+};
+
 /** Buka jendela cetak mandiri (bukan window.print halaman) agar dokumen tidak dobel. */
 export const printDocument = (title: string, bodyHtml: string, extraStyles = ''): boolean => {
   const win = window.open('', '_blank', 'width=900,height=820');
@@ -92,6 +105,51 @@ export const printDocument = (title: string, bodyHtml: string, extraStyles = '')
   win.document.body.innerHTML = `<div class="doc">${bodyHtml}</div>`;
   win.document.close();
   win.focus();
+  closeAfterPrint(win);
+  win.setTimeout(() => win.print(), 300);
+  return true;
+};
+
+/**
+ * Struk thermal 80 mm: hemat kertas dan tanpa header/footer browser
+ * (`about:blank`, tanggal, nomor halaman) karena margin halaman nol.
+ */
+const receiptStyles = `
+@page { size: 80mm auto; margin: 0; }
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; background: #fff; color: #111; }
+body { width: 80mm; padding: 4mm 4.5mm 6mm; font-family: "Segoe UI", system-ui, -apple-system, sans-serif; font-size: 9pt; line-height: 1.35; }
+.receipt { width: 71mm; }
+.center { text-align: center; }
+.clinic { font-size: 11pt; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
+.sub { font-size: 7.4pt; color: #444; }
+.title { margin-top: 2mm; font-size: 8.6pt; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
+.rule { border-top: 0.3mm dashed #111; margin: 2mm 0; }
+.row { display: flex; justify-content: space-between; gap: 3mm; font-size: 8.2pt; }
+.row .label { color: #444; }
+.row .value { text-align: right; font-weight: 600; overflow-wrap: anywhere; }
+.mono { font-family: "Consolas", monospace; }
+.obat { margin-top: 1.6mm; }
+.obat-name { font-size: 8.6pt; font-weight: 700; }
+.obat-line { font-size: 7.8pt; color: #333; }
+.body-text { font-size: 7.6pt; line-height: 1.4; text-align: justify; margin: 0; }
+.list { margin: 1mm 0 0; padding-left: 4mm; font-size: 7.4pt; line-height: 1.4; }
+.sign { display: flex; justify-content: space-between; gap: 4mm; margin-top: 3mm; }
+.sign .box { width: 32mm; text-align: center; font-size: 7.4pt; color: #444; }
+.sign .line { margin-top: 8mm; border-top: 0.25mm solid #111; padding-top: 1mm; font-size: 7.8pt; color: #111; }
+.foot { margin-top: 3mm; font-size: 6.8pt; color: #444; text-align: center; }
+`;
+
+/** Cetak struk kecil (mis. surat persetujuan obat) di jendela popup. */
+export const printReceipt = (title: string, bodyHtml: string, extraStyles = ''): boolean => {
+  const win = window.open('', '_blank', 'width=420,height=740');
+  if (!win) return false;
+  win.document.title = title;
+  win.document.head.innerHTML = `<meta charset="utf-8" /><style>${receiptStyles}${extraStyles}</style>`;
+  win.document.body.innerHTML = `<div class="receipt">${bodyHtml}</div>`;
+  win.document.close();
+  win.focus();
+  closeAfterPrint(win);
   win.setTimeout(() => win.print(), 300);
   return true;
 };

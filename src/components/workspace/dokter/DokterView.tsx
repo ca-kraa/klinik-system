@@ -20,6 +20,7 @@ import VisitRecordModal from './VisitRecordModal';
 import {
   $activePatient,
   $bookings,
+  $catalog,
   $medicalRecords,
   $prescriptions,
   $rxDrafts,
@@ -39,7 +40,6 @@ import AccessDenied from '../AccessDenied';
 import { SessionCheck, useWorkspaceAccess } from '../WorkspaceGate';
 import {
   DEFAULT_HISTORY,
-  DRUG_CATALOG,
   etiketOf,
   type Drug,
   type PastVisit,
@@ -132,6 +132,7 @@ export default function DokterView() {
   const drafts = useStore($rxDrafts);
   const medicalRecords = useStore($medicalRecords);
   const prescriptions = useStore($prescriptions);
+  const catalog = useStore($catalog);
 
   // Semua panel ringkas secara default agar tidak perlu scroll jauh.
   const [panels, setPanels] = useState<Record<string, boolean>>({
@@ -311,13 +312,13 @@ export default function DokterView() {
 
   const query = drugSearch.trim().toLowerCase();
   const drugs = query
-    ? DRUG_CATALOG.filter(
+    ? catalog.filter(
         (drug) =>
           drug.name.toLowerCase().includes(query) ||
           drug.application.toLowerCase().includes(query) ||
           etiketOf(drug.route).toLowerCase().includes(query),
       )
-    : DRUG_CATALOG;
+    : catalog;
 
   const { mounted, me, allowed } = useWorkspaceAccess(['dokter', 'superadmin']);
 
@@ -835,7 +836,7 @@ export default function DokterView() {
           />
         </div>
         <p className="mt-1.5 text-[11px] text-muted">
-          {drugs.length} dari {DRUG_CATALOG.length} obat di katalog.
+          {drugs.length} dari {catalog.length} obat di katalog.
         </p>
         <ul className="mt-2 divide-y divide-border">
           {drugs.map((drug) => (

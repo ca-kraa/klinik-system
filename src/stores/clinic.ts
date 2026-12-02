@@ -9,6 +9,7 @@ import {
   SEED_STAFF,
   STOCK_WATCHLIST,
   DOCTOR,
+  DRUG_CATALOG,
   ROLE_HOME,
   DATE_BY_DAY,
   dateOfBooking,
@@ -25,6 +26,7 @@ import {
   type StaffMember,
   type StaffRole,
   type StockItem,
+  type Drug,
   type VisitCategory,
 } from './seed';
 import { formatClock } from '../lib/format';
@@ -51,6 +53,8 @@ export const $medicalRecords = persistentAtom<Record<string, MedicalRecord>>(
 export const $rxDrafts = persistentAtom<Record<string, RxItem[]>>('dv_clinic:rx-drafts', {}, codec);
 export const $staff = persistentAtom<StaffMember[]>('dv_clinic:staff', SEED_STAFF, codec);
 export const $stock = persistentAtom<StockItem[]>('dv_clinic:stock', STOCK_WATCHLIST, codec);
+/** Katalog obat bisa diedit apoteker (nama & harga); seed hanya nilai awal. */
+export const $catalog = persistentAtom<Drug[]>('dv_clinic:drug-catalog', DRUG_CATALOG, codec);
 export const $sessionId = persistentAtom<string | null>('dv_clinic:session', null, codec);
 
 export const $slotDraft = atom<{ date: string; time: string } | null>(null);
@@ -179,6 +183,8 @@ export type CallDestination = 'dokter' | 'apoteker';
 
 export interface ActiveCall {
   code: string;
+  /** Diisi bila beberapa pasien dipanggil sekaligus dari apotek. */
+  codes?: string[];
   name: string;
   point: CallDestination;
   at: string;
@@ -188,7 +194,12 @@ export interface ActiveCall {
 /** Panggilan aktif dibagikan ke layar antrean di tab lain. */
 export const $activeCall = persistentAtom<ActiveCall | null>('dv_clinic:active-call', null, codec);
 
-export const setActiveCall = (call: { code: string; name: string; point: CallDestination }): void => {
+export const setActiveCall = (call: {
+  code: string;
+  codes?: string[];
+  name: string;
+  point: CallDestination;
+}): void => {
   $activeCall.set({
     ...call,
     at: formatClock(new Date()),
@@ -604,17 +615,21 @@ export const advancePrescription = (id: string, status: Prescription['status']):
   }
 };
 
+/** Centang sediaan; saat semua obat dicek resep otomatis siap diambil. */
 export const toggleRxCheck = (id: string, itemName: string): void => {
+  const target = $prescriptions.get().find((rx) => rx.id === id);
+  if (!target) return;
+  const checked = target.checked ?? [];
+  const nextChecked = checked.includes(itemName)
+    ? checked.filter((name) => name !== itemName)
+    : [...checked, itemName];
   $prescriptions.set(
-    $prescriptions.get().map((rx) => {
-      if (rx.id !== id) return rx;
-      const checked = rx.checked ?? [];
-      return {
-        ...rx,
-        checked: checked.includes(itemName) ? checked.filter((name) => name !== itemName) : [...checked, itemName],
-      };
-    }),
+    $prescriptions.get().map((rx) => (rx.id === id ? { ...rx, checked: nextChecked } : rx)),
   );
+  // Semua sediaan sudah dicek: resep siap diambil, kasir dinotifikasi, pasien bisa dipanggil.
+  if (nextChecked.length >= target.items.length && target.status !== 'Ready for Pickup') {
+    advancePrescription(id, 'Ready for Pickup');
+  }
 };
 
 export const updatePrescription = (id: string, patch: Partial<Prescription>): void => {
@@ -775,6 +790,40 @@ export const addStock = (name: string, amount: number, unit?: string): void => {
   $stock.set([...stock, { name, count: Math.max(0, amount), unit: unit ?? 'unit' }]);
 };
 
+export interface StockEntryInput {
+  name: string;
+  count: number;
+  unit: string;
+  price: number;
+}
+
+/** Simpan perubahan data obat: nama, harga, stok, dan satuan sekaligus. */
+export const saveStockEntry = (originalName: string, input: StockEntryInput): void => {
+  const name = input.name.trim();
+  if (!name) return;
+  const count = Math.max(0, Math.round(input.count));
+  const price = Math.max(0, Math.round(input.price));
+  const unit = input.unit.trim() || 'unit';
+
+  $catalog.set(
+    $catalog.get().map((drug) => (drug.name === originalName ? { ...drug, name, price } : drug)),
+  );
+  $stock.set(
+    $stock.get().map((item) =>
+      item.name === originalName ? { ...item, name, count, unit } : item,
+    ),
+  );
+  if (name !== originalName) {
+    // Resep yang sudah masuk ikut memakai nama baru agar harga & stok tetap ketemu.
+    $prescriptions.set(
+      $prescriptions.get().map((rx) => ({
+        ...rx,
+        items: rx.items.map((item) => (item.name === originalName ? { ...item, name } : item)),
+      })),
+    );
+  }
+};
+
 export const resetDemoData = (): void => {
   $bookings.set(SEED_BOOKINGS);
   $patients.set(SEED_PATIENTS);
@@ -787,6 +836,7 @@ export const resetDemoData = (): void => {
   $rxDrafts.set({});
   $staff.set(SEED_STAFF);
   $stock.set(STOCK_WATCHLIST);
+  $catalog.set(DRUG_CATALOG);
   const activeId = $sessionId.get();
   if (activeId && !SEED_STAFF.some((member) => member.id === activeId)) {
     $sessionId.set(null);

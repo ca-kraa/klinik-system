@@ -1,0 +1,8 @@
+---
+import WorkspaceLayout from '../../layouts/WorkspaceLayout.astro';
+import StockView from '../../components/workspace/apoteker/StockView';
+---
+
+<WorkspaceLayout title="Stok Obat" subtitle="Workspace · Farmasi" active="stok">
+  <StockView client:load />
+</WorkspaceLayout>
