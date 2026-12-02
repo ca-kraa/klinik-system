@@ -5,6 +5,7 @@
   --color-surface: #FFFFFF;
   --color-surface-alt: #F1EFEA;
   --color-border: #E2DFD7;
+  --color-border-strong: #D6D1C6;
   --color-ink: #1F1D1A;
   --color-muted: #6E6A63;
   --color-brand: #6B4C35;
@@ -108,8 +109,16 @@ html {
 /* Auth shell: faint architectural grid, 48px cells */
 .arch-grid {
   background-image:
-    repeating-linear-gradient(to right, rgb(226 223 215 / 0.06) 0 1px, transparent 1px 48px),
-    repeating-linear-gradient(to bottom, rgb(226 223 215 / 0.06) 0 1px, transparent 1px 48px);
+    repeating-linear-gradient(
+      to right,
+      color-mix(in srgb, var(--color-border) 6%, transparent) 0 1px,
+      transparent 1px 48px
+    ),
+    repeating-linear-gradient(
+      to bottom,
+      color-mix(in srgb, var(--color-border) 6%, transparent) 0 1px,
+      transparent 1px 48px
+    );
 }
 
 /* Numerals */
@@ -184,7 +193,7 @@ html {
 
 .hover-lift:hover {
   transform: translateY(-2px);
-  border-color: #D6D1C6;
+  border-color: var(--color-border-strong);
 }
 
 @keyframes clinic-rise {
