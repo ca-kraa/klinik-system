@@ -41,6 +41,11 @@ export const $patients = persistentAtom<Patient[]>('dv_clinic:patients', SEED_PA
 export const $prescriptions = persistentAtom<Prescription[]>('dv_clinic:prescriptions', SEED_PRESCRIPTIONS, codec);
 export const $invoices = persistentAtom<Invoice[]>('dv_clinic:invoices', SEED_INVOICES, codec);
 export const $soap = persistentAtom<Record<string, Soap>>('dv_clinic:soap', {}, codec);
+export const $medicalRecords = persistentAtom<Record<string, MedicalRecord>>(
+  'dv_clinic:medical-records',
+  {},
+  codec,
+);
 export const $rxDrafts = persistentAtom<Record<string, RxItem[]>>('dv_clinic:rx-drafts', {}, codec);
 export const $staff = persistentAtom<StaffMember[]>('dv_clinic:staff', SEED_STAFF, codec);
 export const $sessionId = persistentAtom<string | null>('dv_clinic:session', null, codec);
@@ -56,6 +61,123 @@ export interface Soap {
 }
 
 export const EMPTY_SOAP: Soap = { s: '', o: '', a: '', p: '' };
+
+export interface MedicalRecord {
+  // B. Anamnesis
+  chiefComplaint: string;
+  presentIllness: string;
+  pastHistory: string;
+  familyHistory: string;
+  allergies: string;
+  currentMeds: string;
+  // C. Pemeriksaan fisik umum
+  generalCondition: 'Baik' | 'Sedang' | 'Lemah' | '';
+  consciousness: 'Compos mentis' | 'Lainnya' | '';
+  consciousnessNote: string;
+  bloodPressure: string;
+  pulse: string;
+  temperature: string;
+  respiratoryRate: string;
+  weight: string;
+  height: string;
+  generalNotes: string;
+  // D. Dermatologi
+  lesionLocation: string;
+  lesionDistribution: string;
+  lesionMorphology: string;
+  lesionCharacter: string;
+  skinDescription: string;
+  adnexa: string[];
+  dermSupport: string[];
+  bodyMap: string[];
+  // E. Venereologi
+  veneralHistory: string;
+  veneralSymptoms: string[];
+  genitalExam: string;
+  veneralSupport: string[];
+  veneralResult: string;
+  // F. Estetika
+  aestheticGoals: string;
+  skinType: 'Normal' | 'Berminyak' | 'Kering' | 'Kombinasi' | 'Sensitif' | '';
+  aestheticFindings: string[];
+  fitzpatrick: 'I' | 'II' | 'III' | 'IV' | 'V' | 'VI' | '';
+  aestheticScore: string;
+  aestheticHistory: string;
+  clinicalPhoto: 'Ada' | 'Tidak' | '';
+  aestheticAssessment: string;
+  aestheticPlan: string;
+  // G. Diagnosis
+  primaryDiagnosis: string;
+  secondaryDiagnosis: string;
+  icd10: string;
+  diagnosisType: 'Kerja' | 'Final' | '';
+  // H. Pemeriksaan penunjang
+  supportExamResults: string;
+  // I. Terapi & tatalaksana
+  therapy: string;
+  education: string;
+  // J. Rencana kontrol & pengesahan
+  followUpDate: string;
+  followUpPlan: string;
+  updatedAt?: string;
+}
+
+export const emptyMedicalRecord = (booking?: Booking): MedicalRecord => ({
+  chiefComplaint: booking?.concern ?? '',
+  presentIllness: '',
+  pastHistory: '',
+  familyHistory: '',
+  allergies: (booking?.allergies ?? []).join(', '),
+  currentMeds: '',
+  generalCondition: '',
+  consciousness: '',
+  consciousnessNote: '',
+  bloodPressure: '',
+  pulse: '',
+  temperature: '',
+  respiratoryRate: '',
+  weight: '',
+  height: '',
+  generalNotes: '',
+  lesionLocation: '',
+  lesionDistribution: '',
+  lesionMorphology: '',
+  lesionCharacter: '',
+  skinDescription: '',
+  adnexa: [],
+  dermSupport: [],
+  bodyMap: [],
+  veneralHistory: '',
+  veneralSymptoms: [],
+  genitalExam: '',
+  veneralSupport: [],
+  veneralResult: '',
+  aestheticGoals: '',
+  skinType: '',
+  aestheticFindings: [],
+  fitzpatrick: booking?.fitzpatrick?.replace('Fitzpatrick ', '') as MedicalRecord['fitzpatrick'] || '',
+  aestheticScore: '',
+  aestheticHistory: '',
+  clinicalPhoto: '',
+  aestheticAssessment: '',
+  aestheticPlan: '',
+  primaryDiagnosis: '',
+  secondaryDiagnosis: '',
+  icd10: '',
+  diagnosisType: '',
+  supportExamResults: '',
+  therapy: '',
+  education: '',
+  followUpDate: '',
+  followUpPlan: '',
+});
+
+export const saveMedicalRecord = (code: string, record: MedicalRecord): void => {
+  $medicalRecords.set({
+    ...$medicalRecords.get(),
+    [code]: { ...record, updatedAt: new Date().toISOString() },
+  });
+};
 
 export interface NewBookingInput {
   name: string;
@@ -500,6 +622,7 @@ export const resetDemoData = (): void => {
   $prescriptions.set(SEED_PRESCRIPTIONS);
   $invoices.set(SEED_INVOICES);
   $soap.set({});
+  $medicalRecords.set({});
   $rxDrafts.set({});
   $staff.set(SEED_STAFF);
   const activeId = $sessionId.get();

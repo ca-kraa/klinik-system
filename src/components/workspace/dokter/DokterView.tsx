@@ -3,12 +3,16 @@ import { useStore } from '@nanostores/react';
 import { AlertTriangle, ChevronDown, ClipboardList, Pill, Plus, Trash2, UserRoundCheck } from 'lucide-react';
 import Drawer from '../../ui/react/Drawer';
 import ToastHost, { pushToast } from '../../ui/react/Toast';
+import MedicalRecordDrawer from './MedicalRecordDrawer';
 import {
   $activePatient,
   $bookings,
+  $medicalRecords,
   $rxDrafts,
   $soap,
   completeConsultation,
+  emptyMedicalRecord,
+  saveMedicalRecord,
   saveSoap,
   setRxDraft,
   type Soap,
@@ -33,9 +37,11 @@ export default function DokterView() {
   const activeCode = useStore($activePatient);
   const soapMap = useStore($soap);
   const drafts = useStore($rxDrafts);
+  const medicalRecords = useStore($medicalRecords);
 
   const [historyOpen, setHistoryOpen] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [recordOpen, setRecordOpen] = useState(false);
 
   const waiting = queueOf(bookings, 'today').filter(
     (booking) => booking.status === 'Checked-In' || booking.status === 'In Room',
@@ -43,6 +49,7 @@ export default function DokterView() {
   const active = waiting.find((booking) => booking.code === activeCode) ?? waiting[0] ?? null;
   const soap: Soap = active ? soapMap[active.code] ?? { s: active.concern ?? '', o: '', a: '', p: '' } : { s: '', o: '', a: '', p: '' };
   const items: RxItem[] = active ? drafts[active.code] ?? [] : [];
+  const record = active ? medicalRecords[active.code] ?? emptyMedicalRecord(active) : null;
 
   const updateSoap = (key: keyof Soap, value: string) => {
     if (!active) return;
@@ -191,20 +198,30 @@ export default function DokterView() {
                 ))}
               </div>
             </div>
-            <button
-              type="button"
-              onClick={() => setHistoryOpen((current) => !current)}
-              aria-expanded={historyOpen}
-              className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-sm border border-border bg-surface px-2.5 text-[11px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface-alt"
-            >
-              Riwayat Kunjungan
-              <ChevronDown
-                size={13}
-                strokeWidth={1.8}
-                className={historyOpen ? 'rotate-180 transition-transform' : 'transition-transform'}
-                aria-hidden="true"
-              />
-            </button>
+            <div className="flex shrink-0 flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setRecordOpen(true)}
+                className="inline-flex h-8 items-center gap-1.5 rounded-sm border border-brand bg-brand px-2.5 text-[11px] font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface-alt"
+              >
+                <ClipboardList size={13} strokeWidth={1.8} aria-hidden="true" />
+                Rekam Medis
+              </button>
+              <button
+                type="button"
+                onClick={() => setHistoryOpen((current) => !current)}
+                aria-expanded={historyOpen}
+                className="inline-flex h-8 items-center gap-1.5 rounded-sm border border-border bg-surface px-2.5 text-[11px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface-alt"
+              >
+                Riwayat Kunjungan
+                <ChevronDown
+                  size={13}
+                  strokeWidth={1.8}
+                  className={historyOpen ? 'rotate-180 transition-transform' : 'transition-transform'}
+                  aria-hidden="true"
+                />
+              </button>
+            </div>
           </div>
 
           {historyOpen && (
@@ -371,6 +388,20 @@ export default function DokterView() {
 
         <ToastHost />
       </div>
+
+      {record && (
+        <MedicalRecordDrawer
+          open={recordOpen}
+          onClose={() => setRecordOpen(false)}
+          booking={active}
+          record={record}
+          onSave={(next) => {
+            saveMedicalRecord(active.code, next);
+            setRecordOpen(false);
+            pushToast(`Rekam medis ${active.code} · ${active.name} tersimpan.`);
+          }}
+        />
+      )}
 
       <Drawer open={pickerOpen} onClose={() => setPickerOpen(false)} eyebrow="Katalog obat" title="Tambah Obat">
         <ul className="divide-y divide-border">
