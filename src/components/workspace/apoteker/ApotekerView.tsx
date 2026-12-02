@@ -23,6 +23,7 @@ import AccessDenied from '../AccessDenied';
 import { SessionCheck, useWorkspaceAccess } from '../WorkspaceGate';
 import { CLINIC, STOCK_THRESHOLD, etiketOf } from '../../../stores/seed';
 import { formatClock, formatIDR } from '../../../lib/format';
+import { announceCall, announceCallMany } from '../../../lib/announce';
 import { escapeHtml, printReceipt } from '../../../lib/print';
 
 /** Sticker obat ukuran label kecil (60 × 40 mm), satu label per obat. */
@@ -166,6 +167,9 @@ export default function ApotekerView() {
       point: 'apoteker',
     });
     pickedReady.forEach((rx) => updatePrescription(rx.id, { calledAt }));
+    // Bunyikan panggilan dari tab ini, tidak menunggu layar Panggilan dibuka.
+    if (pickedReady.length > 1) announceCallMany('apoteker', pickedReady.map((rx) => rx.code));
+    else announceCall('apoteker', pickedReady[0].code);
     setLastCall({ at: calledAt, patients });
     pushToast(
       pickedReady.length > 1
@@ -186,6 +190,7 @@ export default function ApotekerView() {
       point: 'apoteker',
     });
     updatePrescription(selected.id, { calledAt });
+    announceCall('apoteker', selected.code);
     setLastCall({ at: calledAt, patients: [{ code: selected.code, name: selected.patient }] });
     pushToast(`${selected.code} dipanggil ke Apotek.`);
   };

@@ -13,12 +13,10 @@ import {
   ReceiptText,
 } from 'lucide-react';
 import Drawer from '../../ui/react/Drawer';
-import Segmented from '../../ui/react/Segmented';
 import ToastHost, { pushToast } from '../../ui/react/Toast';
 import {
   $invoices,
   invoiceSubtotal,
-  invoiceTotal,
   payInvoice,
   updateBookingStatus,
 } from '../../../stores/clinic';
@@ -28,10 +26,11 @@ import { CLINIC, DISCOUNT_RATE, PAYMENT_METHODS, type Invoice, type PaymentMetho
 import { formatIDR } from '../../../lib/format';
 import { documentHead, escapeHtml, printDocument } from '../../../lib/print';
 
-const DISCOUNT_OPTIONS = [
-  { value: 'none', label: 'Tanpa Diskon' },
-  { value: 'promo', label: 'Diskon 10%' },
-];
+const idr = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 });
+
+/** Angka uang tampil dengan pemisah ribuan otomatis saat diketik. */
+const moneyDigits = (value: string): string => value.replace(/\D/g, '');
+const moneyOf = (digits: string): string => (digits ? idr.format(Number(digits)) : '');
 
 const METHOD_ICONS: Record<PaymentMethod, typeof Banknote> = {
   'Cash (Tunai)': Banknote,
@@ -62,7 +61,7 @@ export default function KasirView() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const invoice = open.find((item) => item.id === selectedId) ?? open[0] ?? null;
 
-  const [discount, setDiscount] = useState<'none' | 'promo'>('none');
+  const [discountInput, setDiscountInput] = useState('');
   const [method, setMethod] = useState<PaymentMethod>('Cash (Tunai)');
   const [tendered, setTendered] = useState('');
   const [receipt, setReceipt] = useState<Invoice | null>(null);
@@ -70,9 +69,10 @@ export default function KasirView() {
   const [emailError, setEmailError] = useState('');
 
   const subtotal = invoice ? invoiceSubtotal(invoice) : 0;
-  const total = invoice ? invoiceTotal(invoice, discount === 'promo') : 0;
-  const discountValue = subtotal - total;
-  const tenderedValue = Number(tendered.replace(/\D/g, '')) || 0;
+  // Diskon diketik kasir sebagai nominal; total dihitung otomatis dan ikut tersimpan.
+  const discountValue = Math.min(subtotal, Number(discountInput) || 0);
+  const total = Math.max(0, subtotal - discountValue);
+  const tenderedValue = Number(moneyDigits(tendered)) || 0;
   const change = tenderedValue - total;
   const canPay = invoice !== null && (method !== 'Cash (Tunai)' || tenderedValue >= total);
 
@@ -83,13 +83,13 @@ export default function KasirView() {
       method,
       method === 'Cash (Tunai)' ? tenderedValue : total,
       total,
-      discount === 'promo',
+      discountValue > 0,
     );
     if (!paid) return;
     setReceipt(paid);
     setSelectedId(null);
     setTendered('');
-    setDiscount('none');
+    setDiscountInput('');
     pushToast(`Pembayaran ${invoice.invoiceNo} berhasil.`);
   };
 
@@ -133,6 +133,7 @@ export default function KasirView() {
 
     const body = `
       ${documentHead('Struk Pembayaran', receipt.invoiceNo, stamp)}
+      <p class="watermark" aria-hidden="true">LUNAS</p>
       <div class="section">
         <table class="sheet">
           <thead>
@@ -145,7 +146,7 @@ export default function KasirView() {
             </tr>
             <tr>
               <th class="label">Metode</th><td>${escapeHtml(receipt.method ?? '—')}</td>
-              <th class="label">Status</th><td><span class="badge">Lunas</span></td>
+              <th class="label">Status</th><td>Lunas</td>
             </tr>
             <tr>
               <th class="label">Waktu bayar</th><td colspan="3">${escapeHtml(stamp)}</td>
@@ -172,7 +173,7 @@ export default function KasirView() {
             </tr>
             ${discountValue > 0
               ? `<tr>
-                  <td colspan="3">Diskon (${Math.round(DISCOUNT_RATE * 100)}%)</td>
+                  <td colspan="3">Diskon</td>
                   <td class="num">− ${escapeHtml(formatIDR(discountValue))}</td>
                 </tr>`
               : ''}
@@ -207,7 +208,8 @@ export default function KasirView() {
         Data kunjungan dan rekam medis bersifat rahasia.
       </p>
     `;
-    printDocument(`Struk — ${receipt.invoiceNo}`, body);
+    // Menutup popup cetak ikut menutup modal struk di belakangnya.
+    printDocument(`Struk — ${receipt.invoiceNo}`, body, '.watermark { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; transform: rotate(-18deg); font-size: 110pt; font-weight: 700; letter-spacing: 0.14em; color: rgba(63,98,77,0.10); pointer-events: none; z-index: 0; } .doc { position: relative; z-index: 1; }', closeReceipt);
   };
 
   const emailReceipt = () => {
@@ -276,7 +278,7 @@ export default function KasirView() {
                     type="button"
                     onClick={() => {
                       setSelectedId(item.id);
-                      setDiscount('none');
+                      setDiscountInput('');
                       setTendered('');
                     }}
                     className={`w-full border-l-2 px-4 py-3 text-left transition-colors ${
@@ -340,9 +342,7 @@ export default function KasirView() {
                 <span className="font-mono tabular-nums text-ink">{formatIDR(subtotal)}</span>
               </div>
               <div className="flex items-center justify-between text-[12px]">
-                <span className="text-muted">
-                  Diskon <span className="font-mono tabular-nums">({Math.round(DISCOUNT_RATE * 100)}%)</span>
-                </span>
+                <span className="text-muted">Diskon</span>
                 <span className="font-mono tabular-nums text-danger-ink">
                   {discountValue > 0 ? `− ${formatIDR(discountValue)}` : formatIDR(0)}
                 </span>
@@ -360,18 +360,36 @@ export default function KasirView() {
                 <p className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">
                   <Percent size={11} strokeWidth={1.9} aria-hidden="true" /> Diskon
                 </p>
-                <p className="mt-0.5 text-[12px] text-muted">Promo / Paket Estetika / Diskon Member</p>
+                <p className="mt-0.5 text-[12px] text-muted">
+                  Isi nominal diskon, total dihitung otomatis dan tersimpan saat pembayaran.
+                </p>
               </div>
-              <Segmented
-                ariaLabel="Diskon"
-                value={discount}
-                onChange={(value) => setDiscount(value as 'none' | 'promo')}
-                options={DISCOUNT_OPTIONS}
-              />
+              <div className="flex w-full items-end gap-2 sm:w-auto">
+                <label className="block min-w-0 flex-1 sm:w-[180px]">
+                  <span className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
+                    Diskon (Rp)
+                  </span>
+                  <input
+                    value={moneyOf(discountInput)}
+                    onChange={(event) => setDiscountInput(moneyDigits(event.target.value))}
+                    inputMode="numeric"
+                    placeholder="0"
+                    aria-label="Nominal diskon"
+                    className="h-10 w-full rounded-sm border border-border bg-surface px-3 font-mono text-sm tabular-nums text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
+                  />
+                </label>
+                <button
+                  type="button"
+                  onClick={() => setDiscountInput(String(Math.round(subtotal * DISCOUNT_RATE)))}
+                  className="h-10 shrink-0 rounded-sm border border-border bg-surface px-3 text-[12px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
+                >
+                  Diskon 10%
+                </button>
+              </div>
             </div>
 
             <p className="mt-5 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">
-              <CreditCard size={11} strokeWidth={1.9} aria-hidden="true" /> Payment method
+              <CreditCard size={11} strokeWidth={1.9} aria-hidden="true" /> Metode Pembayaran
             </p>
             <div className="mt-2 grid grid-cols-2 gap-2">
               {PAYMENT_METHODS.map((option) => {
@@ -404,8 +422,8 @@ export default function KasirView() {
                     Uang Diterima
                   </span>
                   <input
-                    value={tendered}
-                    onChange={(event) => setTendered(event.target.value.replace(/\D/g, ''))}
+                    value={moneyOf(moneyDigits(tendered))}
+                    onChange={(event) => setTendered(moneyDigits(event.target.value))}
                     inputMode="numeric"
                     placeholder="0"
                     className="h-10 w-full rounded-sm border border-border bg-surface px-3 font-mono text-sm tabular-nums text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
@@ -432,7 +450,7 @@ export default function KasirView() {
               disabled={!canPay}
               className="mt-4 h-11 w-full rounded-sm border border-brand bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg disabled:cursor-not-allowed disabled:opacity-50"
             >
-              Confirm Payment &amp; Issue Receipt
+              Konfirmasi Pembayaran &amp; Terbitkan Struk
             </button>
             {!canPay && (
               <p className="mt-2 text-[11px] text-danger-ink">
@@ -494,7 +512,15 @@ export default function KasirView() {
         }
       >
         {receipt && (
-          <div>
+          <div className="relative overflow-hidden">
+            <p
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 z-0 flex select-none items-center justify-center text-[72px] font-bold uppercase tracking-[0.18em] text-ok-ink/15"
+              style={{ transform: 'rotate(-18deg)' }}
+            >
+              LUNAS
+            </p>
+            <div className="relative z-10">
             <div className="border-b border-border pb-3">
               <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-ink">{CLINIC.name}</p>
               <p className="mt-1 text-[11px] leading-relaxed text-muted">{CLINIC.address}</p>
@@ -508,7 +534,6 @@ export default function KasirView() {
                 <p className="font-mono text-[10px] tabular-nums text-muted">{receipt.code}</p>
               </div>
               <div className="text-right">
-                <p className="text-[10px] uppercase tracking-[0.08em] text-muted">Lunas</p>
                 <p className="font-mono text-[11px] tabular-nums text-muted">{stamp}</p>
               </div>
             </div>
@@ -526,7 +551,7 @@ export default function KasirView() {
               </div>
               {receipt.discountApplied && (
                 <div className="flex items-center justify-between text-[11px]">
-                  <span className="text-muted">Diskon ({Math.round(DISCOUNT_RATE * 100)}%)</span>
+                  <span className="text-muted">Diskon</span>
                   <span className="font-mono tabular-nums text-ink">
                     − {formatIDR(invoiceSubtotal(receipt) - receiptTotal(receipt))}
                   </span>
@@ -568,6 +593,7 @@ export default function KasirView() {
             <p className="mt-3 border-t border-border pt-3 text-[10px] leading-relaxed text-muted">
               Terima kasih. Simpan struk ini sebagai bukti pembayaran. Data kunjungan bersifat rahasia.
             </p>
+            </div>
           </div>
         )}
 

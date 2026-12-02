@@ -14,6 +14,7 @@ import {
   UserPlus,
   Users,
 } from 'lucide-react';
+import DateField from '../../ui/react/DateField';
 import Drawer from '../../ui/react/Drawer';
 import Segmented from '../../ui/react/Segmented';
 import Select from '../../ui/react/Select';
@@ -1081,18 +1082,18 @@ export default function RegisterView() {
               />
             </label>
 
-            <label className="block">
+            <div className="block">
               <span className="mb-1.5 block text-[13px] font-medium text-ink">
                 Tanggal Lahir <RequiredMark />
               </span>
-              <input
-                type="date"
-                value={form.birthDate}
-                onChange={(event) => setField('birthDate', event.target.value)}
-                className={`${inputClass} font-mono tabular-nums`}
-                aria-label="Tanggal lahir"
+              <DateField
+                value={form.birthDate || null}
+                onChange={(iso) => setField('birthDate', iso ?? '')}
+                max={todayIso()}
+                placeholder="Pilih tanggal lahir"
+                ariaLabel="Tanggal lahir"
               />
-            </label>
+            </div>
 
             <div>
               <span className="mb-1.5 block text-[13px] font-medium text-ink">Umur</span>
@@ -1305,18 +1306,18 @@ export default function RegisterView() {
                 />
               </label>
 
-              <label className="block">
+              <div className="block">
                 <span className="mb-1.5 block text-[13px] font-medium text-ink">
                   Tanggal Lahir <RequiredMark />
                 </span>
-                <input
-                  type="date"
-                  value={completeForm.birthDate}
-                  onChange={(event) => setCompleteField('birthDate', event.target.value)}
-                  className={`${inputClass} font-mono tabular-nums`}
-                  aria-label="Tanggal lahir"
+                <DateField
+                  value={completeForm.birthDate || null}
+                  onChange={(iso) => setCompleteField('birthDate', iso ?? '')}
+                  max={todayIso()}
+                  placeholder="Pilih tanggal lahir"
+                  ariaLabel="Tanggal lahir"
                 />
-              </label>
+              </div>
 
               <div className="sm:col-span-2">
                 <span className="mb-1.5 block text-[13px] font-medium text-ink">Umur</span>

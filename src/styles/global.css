@@ -252,10 +252,12 @@ html {
   }
 }
 
-/* Print: queue ticket + kasir receipt */
+/* Print: queue ticket + kasir receipt.
+   Margin nol menahan header/footer browser (judul halaman, tanggal, nomor
+   halaman); jarak aman dibuat lewat padding elemen cetak. */
 @media print {
   @page {
-    margin: 14mm;
+    margin: 0;
   }
 
   html, body {
@@ -293,7 +295,7 @@ html {
     left: 0;
     width: 100%;
     max-width: none;
-    padding: 0;
+    padding: 14mm;
     border: 0 !important;
     border-radius: 0 !important;
     box-shadow: none !important;

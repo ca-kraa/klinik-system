@@ -47,6 +47,7 @@ import {
 } from '../../../stores/seed';
 import { ageDetail, maskNik } from '../../../lib/format';
 import { queueOf } from '../../../lib/queue';
+import { announceCall } from '../../../lib/announce';
 
 const PLAN_CHIPS = ['Chemical Peeling', 'Laser Nd:YAG', 'Kauterisasi', 'Injeksi Intralesi'];
 
@@ -91,7 +92,7 @@ interface PanelProps {
   aside?: ReactNode;
 }
 
-/** Bagian bisa dilipat supaya tidak perlu scroll jauh; buka semua juga bisa. */
+/** Bagian bisa dilipat supaya halaman dokter tetap ringkas. */
 function Panel({ eyebrow, title, icon, open, onToggle, children, aside }: PanelProps) {
   return (
     <section className="anim-fade-up overflow-hidden rounded-md border border-border bg-surface shadow-hairline">
@@ -163,10 +164,6 @@ export default function DokterView() {
   const soap: Soap = active ? soapMap[active.code] ?? { s: active.concern ?? '', o: '', a: '', p: '' } : { s: '', o: '', a: '', p: '' };
   const items: RxItem[] = active ? drafts[active.code] ?? [] : [];
   const record = active ? medicalRecords[active.code] ?? emptyMedicalRecord(active) : null;
-
-  const allOpen = Object.values(panels).every(Boolean);
-  const toggleAll = () =>
-    setPanels(allOpen ? {} : { identitas: true, soap: true, farmasi: true });
 
   const updateSoap = (key: keyof Soap, value: string) => {
     if (!active) return;
@@ -241,7 +238,9 @@ export default function DokterView() {
     if (!active) return;
     updateBookingStatus(active.code, 'In Room');
     setActiveCall({ code: active.code, name: active.name, point: 'dokter' });
-    pushToast(`${active.code} dikirim ke layar Panggilan.`);
+    // Suara langsung dari tab ini: layar Panggilan bisa saja belum pernah dibuka.
+    announceCall('dokter', active.code);
+    pushToast(`${active.code} dipanggil ke ruang konsultasi.`);
   };
 
   const openAllergyEditor = () => {
@@ -341,7 +340,7 @@ export default function DokterView() {
         <div className="border-b border-border px-4 py-3">
           <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">Antrean dokter</p>
           <p className="mt-0.5 flex items-center gap-1.5 text-[14px] font-semibold text-ink">
-            <UserRoundCheck size={14} strokeWidth={1.8} aria-hidden="true" /> My Waiting List
+            <UserRoundCheck size={14} strokeWidth={1.8} aria-hidden="true" /> Daftar Tunggu Saya
           </p>
           <p className="font-mono text-[11px] tabular-nums text-muted">{waiting.length} pasien menunggu</p>
           {unverified.length > 0 && (
@@ -386,20 +385,6 @@ export default function DokterView() {
       </aside>
 
       <div className="space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="text-[11px] leading-relaxed text-muted">
-            Bagian bisa dilipat. “Buka semua” untuk melihat seluruh isi sekaligus.
-          </p>
-          <button
-            type="button"
-            onClick={toggleAll}
-            className="inline-flex h-8 items-center gap-1.5 rounded-sm border border-border bg-surface px-2.5 text-[11px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
-          >
-            <ChevronDown size={12} strokeWidth={1.9} aria-hidden="true" className={allOpen ? 'rotate-180' : ''} />
-            {allOpen ? 'Tutup semua' : 'Buka semua'}
-          </button>
-        </div>
-
         <Panel
           eyebrow="Identitas pasien"
           title="Data & alergi"
@@ -567,7 +552,7 @@ export default function DokterView() {
 
         <Panel
           eyebrow="Catatan klinis"
-          title="SOAP Editor"
+          title="Catatan SOAP"
           icon={<ClipboardList size={14} strokeWidth={1.8} aria-hidden="true" />}
           open={panels.soap ?? false}
           onToggle={() => setPanels((current) => ({ ...current, soap: !current.soap }))}
@@ -619,7 +604,7 @@ export default function DokterView() {
 
         <Panel
           eyebrow="Farmasi"
-          title="E-Prescription"
+          title="Resep Elektronik"
           icon={<Pill size={14} strokeWidth={1.8} aria-hidden="true" />}
           open={panels.farmasi ?? false}
           onToggle={() => setPanels((current) => ({ ...current, farmasi: !current.farmasi }))}
@@ -731,23 +716,24 @@ export default function DokterView() {
               </ul>
             )}
 
-            <div className="mt-4">
-              <button
-                type="button"
-                onClick={complete}
-                disabled={items.length === 0}
-                className="h-11 w-full rounded-sm border border-brand bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                Complete Consultation &amp; Send to Pharmacy
-              </button>
-              <p className="mt-2 text-[11px] text-muted">
-                {items.length === 0
-                  ? 'Tambahkan minimal satu obat untuk menyelesaikan konsultasi.'
-                  : `${items.length} item resep akan dikirim ke apoteker dan pasien ditandai selesai.`}
-              </p>
-            </div>
           </div>
         </Panel>
+
+        <div className="anim-fade-up space-y-2 pt-1">
+          <button
+            type="button"
+            onClick={complete}
+            disabled={items.length === 0}
+            className="h-11 w-full rounded-sm border border-brand bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            Selesaikan Konsultasi &amp; Kirim ke Apoteker
+          </button>
+          <p className="text-[11px] text-muted">
+            {items.length === 0
+              ? 'Tambahkan minimal satu obat untuk menyelesaikan konsultasi.'
+              : `${items.length} item resep akan dikirim ke apoteker dan pasien ditandai selesai.`}
+          </p>
+        </div>
 
         <ToastHost />
       </div>

@@ -69,6 +69,12 @@ export interface Soap {
 
 export const EMPTY_SOAP: Soap = { s: '', o: '', a: '', p: '' };
 
+export interface CurrentMedication {
+  name: string;
+  dose: string;
+  frequency: string;
+}
+
 export interface MedicalRecord {
   // B. Anamnesis
   chiefComplaint: string;
@@ -76,7 +82,10 @@ export interface MedicalRecord {
   pastHistory: string;
   familyHistory: string;
   allergies: string;
+  /** Teks bebas lama; dipertahankan agar rekam medis tersimpan tetap terbaca. */
   currentMeds: string;
+  /** Daftar obat yang sedang digunakan (nama, dosis, frekuensi). */
+  currentMedications?: CurrentMedication[];
   // C. Pemeriksaan fisik umum
   generalCondition: 'Baik' | 'Sedang' | 'Lemah' | '';
   consciousness: 'Compos mentis' | 'Lainnya' | '';
@@ -136,6 +145,7 @@ export const emptyMedicalRecord = (booking?: Booking): MedicalRecord => ({
   familyHistory: '',
   allergies: (booking?.allergies ?? []).join(', '),
   currentMeds: '',
+  currentMedications: [],
   generalCondition: '',
   consciousness: '',
   consciousnessNote: '',

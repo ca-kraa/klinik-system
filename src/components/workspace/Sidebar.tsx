@@ -5,6 +5,7 @@ import {
   ClipboardList,
   ExternalLink,
   FlaskConical,
+  IdCard,
   LogOut,
   Megaphone,
   ReceiptText,
@@ -21,6 +22,7 @@ type NavKey =
   | 'register'
   | 'panggilan'
   | 'dokter'
+  | 'pasien'
   | 'apoteker'
   | 'stok'
   | 'kasir'
@@ -58,6 +60,13 @@ const ITEMS: NavItem[] = [
     href: '/workspace/dokter',
     roles: ['dokter', 'superadmin'],
     icon: Stethoscope,
+  },
+  {
+    key: 'pasien',
+    label: 'Data Pasien',
+    href: '/workspace/pasien',
+    roles: ['dokter', 'superadmin'],
+    icon: IdCard,
   },
   {
     key: 'apoteker',
@@ -112,7 +121,14 @@ export default function Sidebar({ active }: { active: NavKey }) {
   const me = mounted ? staff.find((member) => member.id === sessionId) ?? null : null;
 
   const [resetLabel, setResetLabel] = useState('Reset demo data');
-  const items = me ? ITEMS.filter((item) => item.roles.includes(me.role)) : [];
+  // Dokter hanya membuka halaman utama praktik dan data pasien.
+  const items = me
+    ? ITEMS.filter(
+        (item) =>
+          item.roles.includes(me.role) &&
+          (me.role !== 'dokter' || item.key === 'dokter' || item.key === 'pasien'),
+      )
+    : [];
   const callItem = items.find((item) => item.key === 'panggilan') ?? null;
   const navItems = items.filter((item) => item.key !== 'panggilan');
 

@@ -10,12 +10,16 @@ const escapeMap: Record<string, string> = {
 
 export const escapeHtml = (value: string): string => value.replace(/[&<>"']/g, (char) => escapeMap[char] ?? char);
 
-/** Gaya dasar dokumen cetak klinik: tabel bergaris, header berwarna, baris zebra. */
+/**
+ * Margin halaman nol menahan header/footer browser (judul halaman, tanggal,
+ * nomor halaman). Jarak aman dokumen dibuat lewat padding body.
+ */
 const baseStyles = `
-@page { size: A4; margin: 12mm 13mm 14mm; }
+@page { size: A4; margin: 0; }
 * { box-sizing: border-box; }
 html, body { margin: 0; padding: 0; background: #fff; color: #1F1D1A; }
 body {
+  padding: 12mm 13mm 14mm;
   font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
   font-size: 10pt;
   line-height: 1.4;
@@ -96,8 +100,23 @@ const closeAfterPrint = (win: Window): void => {
   win.onafterprint = close;
 };
 
+/** Popup cetak yang ditutup juga menutup modal/tombol pemicunya. */
+const watchPrintWindow = (win: Window, onClosed?: () => void): void => {
+  if (!onClosed) return;
+  const timer = window.setInterval(() => {
+    if (!win.closed) return;
+    window.clearInterval(timer);
+    onClosed();
+  }, 400);
+};
+
 /** Buka jendela cetak mandiri (bukan window.print halaman) agar dokumen tidak dobel. */
-export const printDocument = (title: string, bodyHtml: string, extraStyles = ''): boolean => {
+export const printDocument = (
+  title: string,
+  bodyHtml: string,
+  extraStyles = '',
+  onClosed?: () => void,
+): boolean => {
   const win = window.open('', '_blank', 'width=900,height=820');
   if (!win) return false;
   win.document.title = title;
@@ -106,6 +125,7 @@ export const printDocument = (title: string, bodyHtml: string, extraStyles = '')
   win.document.close();
   win.focus();
   closeAfterPrint(win);
+  watchPrintWindow(win, onClosed);
   win.setTimeout(() => win.print(), 300);
   return true;
 };
@@ -141,7 +161,12 @@ body { width: 80mm; padding: 4mm 4.5mm 6mm; font-family: "Segoe UI", system-ui, 
 `;
 
 /** Cetak struk kecil (mis. surat persetujuan obat) di jendela popup. */
-export const printReceipt = (title: string, bodyHtml: string, extraStyles = ''): boolean => {
+export const printReceipt = (
+  title: string,
+  bodyHtml: string,
+  extraStyles = '',
+  onClosed?: () => void,
+): boolean => {
   const win = window.open('', '_blank', 'width=420,height=740');
   if (!win) return false;
   win.document.title = title;
@@ -150,6 +175,7 @@ export const printReceipt = (title: string, bodyHtml: string, extraStyles = ''):
   win.document.close();
   win.focus();
   closeAfterPrint(win);
+  watchPrintWindow(win, onClosed);
   win.setTimeout(() => win.print(), 300);
   return true;
 };

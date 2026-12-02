@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { AlertTriangle, Printer } from 'lucide-react';
+import DateField from '../../ui/react/DateField';
 import Drawer from '../../ui/react/Drawer';
-import BodyMap, { BODY_MAP_LABELS, BodyFigure } from './BodyMap';
-import type { MedicalRecord } from '../../../stores/clinic';
+import BodyMap, { describeBodyMap, BodyFigure } from './BodyMap';
+import type { CurrentMedication, MedicalRecord } from '../../../stores/clinic';
 import { CLINIC, DOCTOR, type Booking } from '../../../stores/seed';
 
 const inputClass =
@@ -206,10 +207,32 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
   const set = <K extends keyof MedicalRecord>(key: K, value: MedicalRecord[K]) =>
     setDraft((current) => ({ ...current, [key]: value }));
 
+  const medications: CurrentMedication[] = draft.currentMedications ?? [];
+  const setMedications = (next: CurrentMedication[]) => set('currentMedications', next);
+  const updateMedication = (index: number, key: keyof CurrentMedication, value: string) =>
+    setMedications(
+      medications.map((medication, itemIndex) =>
+        itemIndex === index ? { ...medication, [key]: value } : medication,
+      ),
+    );
+  const addMedication = () =>
+    setMedications([...medications, { name: '', dose: '', frequency: '' }]);
+  const removeMedication = (index: number) =>
+    setMedications(medications.filter((_, itemIndex) => itemIndex !== index));
+
+  const medicationLines = medications
+    .map((medication) =>
+      [medication.name.trim(), medication.dose.trim(), medication.frequency.trim()]
+        .filter(Boolean)
+        .join(' — '),
+    )
+    .filter(Boolean);
+  const medsText = [...medicationLines, draft.currentMeds.trim()].filter(Boolean).join('; ');
+
   const recordDate = booking.date
     ? new Date(`${booking.date}T00:00:00`).toLocaleDateString('id-ID', { dateStyle: 'long' })
     : new Date().toLocaleDateString('id-ID', { dateStyle: 'long' });
-  const bodyMapText = draft.bodyMap.map((id) => BODY_MAP_LABELS[id] ?? id).join(', ');
+  const bodyMapText = describeBodyMap(draft.bodyMap);
 
   // Cetak di jendela baru agar rekam medis panjang bisa terpotong rapi per halaman.
   const printRecord = () => {
@@ -291,6 +314,12 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
     win.document.close();
     win.focus();
     window.setTimeout(() => win.print(), 350);
+    // Menutup popup cetak juga menutup formulir rekam medis di belakangnya.
+    const timer = window.setInterval(() => {
+      if (!win.closed) return;
+      window.clearInterval(timer);
+      onClose();
+    }, 400);
   };
 
   return (
@@ -378,12 +407,74 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
             rows={2}
             placeholder="Tulis jenis alergi dan reaksinya, mis. Sulfa — ruam; Hidroquinon — iritasi."
           />
-          <TextField
-            label="Obat yang sedang digunakan"
-            value={draft.currentMeds}
-            onChange={(value) => set('currentMeds', value)}
-            placeholder="Nama obat, dosis, dan frekuensi"
-          />
+          <div>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-[12px] font-medium text-ink">Obat yang sedang digunakan</span>
+              <button
+                type="button"
+                onClick={addMedication}
+                className="inline-flex h-7 items-center gap-1 rounded-sm border border-border bg-surface px-2 text-[11px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
+              >
+                + Tambah obat
+              </button>
+            </div>
+            {medications.length === 0 ? (
+              <p className="mt-1.5 rounded-sm border border-dashed border-border px-3 py-2 text-[11px] text-muted">
+                Belum ada obat tercatat. Tambahkan nama obat, dosis, dan frekuensi.
+              </p>
+            ) : (
+              <div className="mt-2 space-y-1.5">
+                <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_28px] gap-1.5 px-0.5 text-[10px] font-semibold uppercase tracking-[0.06em] text-muted">
+                  <span>Nama obat</span>
+                  <span>Dosis &amp; frekuensi</span>
+                  <span aria-hidden="true" />
+                </div>
+                {medications.map((medication, index) => (
+                  <div
+                    key={index}
+                    className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_28px] items-start gap-1.5"
+                  >
+                    <input
+                      value={medication.name}
+                      onChange={(event) => updateMedication(index, 'name', event.target.value)}
+                      placeholder="Nama obat"
+                      aria-label={`Nama obat ${index + 1}`}
+                      className="h-9 w-full rounded-sm border border-border bg-surface px-2.5 text-[12px] text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
+                    />
+                    <div className="grid grid-cols-2 gap-1.5">
+                      <input
+                        value={medication.dose}
+                        onChange={(event) => updateMedication(index, 'dose', event.target.value)}
+                        placeholder="Dosis"
+                        aria-label={`Dosis obat ${index + 1}`}
+                        className="h-9 w-full rounded-sm border border-border bg-surface px-2.5 text-[12px] text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
+                      />
+                      <input
+                        value={medication.frequency}
+                        onChange={(event) => updateMedication(index, 'frequency', event.target.value)}
+                        placeholder="Frekuensi"
+                        aria-label={`Frekuensi obat ${index + 1}`}
+                        className="h-9 w-full rounded-sm border border-border bg-surface px-2.5 text-[12px] text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => removeMedication(index)}
+                      aria-label={`Hapus obat ${index + 1}`}
+                      className="flex h-9 w-7 items-center justify-center rounded-sm border border-border text-muted hover:bg-danger-bg hover:text-danger-ink"
+                    >
+                      ×
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+            {draft.currentMeds.trim() !== '' && (
+              <p className="mt-1.5 text-[10px] leading-relaxed text-muted">
+                Catatan obat lama: {draft.currentMeds}
+              </p>
+            )}
+          </div>
         </Section>
 
         <Section letter="C" title="Pemeriksaan fisik umum">
@@ -625,12 +716,14 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
 
         <Section letter="J" title="Rencana kontrol dan pengesahan">
           <div className="grid gap-3 sm:grid-cols-2">
-            <TextField
-              label="Tanggal kontrol"
-              type="date"
-              value={draft.followUpDate}
-              onChange={(value) => set('followUpDate', value)}
-            />
+            <div>
+              <span className="mb-1.5 block text-[12px] font-medium text-ink">Tanggal kontrol</span>
+              <DateField
+                value={draft.followUpDate || null}
+                onChange={(iso) => set('followUpDate', iso ?? '')}
+                ariaLabel="Tanggal kontrol"
+              />
+            </div>
           </div>
           <AreaField
             label="Evaluasi yang direncanakan"
@@ -681,7 +774,7 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
               ['Riwayat dahulu', draft.pastHistory],
               ['Riwayat keluarga', draft.familyHistory],
               ['Alergi', draft.allergies],
-              ['Obat digunakan', draft.currentMeds],
+              ['Obat digunakan', medsText],
             ]}
           />
 

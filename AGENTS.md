@@ -42,7 +42,7 @@ Login memakai **Staff ID** (bukan email) di `/staff-portal`; tidak ada pendaftar
 | Peran | Contoh Staff ID | Menu |
 | --- | --- | --- |
 | Register / Front Desk | `RG-0021` | `/workspace/register` |
-| Dokter Utama | `NK-0142` | register, dokter, apoteker, kasir |
+| Dokter Utama | `NK-0142` | dokter, pasien |
 | Apoteker | `AP-0033` | `/workspace/apoteker` |
 | Kasir | `KS-0008` | `/workspace/kasir` |
 | Super Admin | `SA-0001` | semua menu (register, dokter, apoteker, kasir) + `/workspace/staf` untuk membuat & menonaktifkan staf |

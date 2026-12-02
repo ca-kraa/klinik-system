@@ -14,6 +14,8 @@ interface DateFieldProps {
   onChange: (iso: string | undefined) => void;
   /** Tanggal paling awal yang boleh dipilih (ISO). */
   min?: string;
+  /** Tanggal paling akhir yang boleh dipilih (ISO), mis. tanggal lahir. */
+  max?: string;
   placeholder?: string;
   ariaLabel?: string;
 }
@@ -29,18 +31,24 @@ const shortOf = (iso: string): string =>
     new Date(`${iso}T00:00:00`),
   );
 
+const monthName = (date: Date): string =>
+  new Intl.DateTimeFormat('id-ID', { month: 'long' }).format(date);
+
 const navButton =
   'tap flex h-7 w-7 items-center justify-center rounded-sm border border-border text-muted hover:bg-surface-alt hover:text-ink focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-1 focus-visible:ring-offset-surface';
 
 export default function DateField({
   value,
   onChange,
-  min = todayIso(),
+  min,
+  max,
   placeholder = 'Pilih tanggal',
   ariaLabel,
 }: DateFieldProps) {
+  // Tanggal lahir butuh rentang lampau; tanggal kontrol tetap dibatasi mulai hari ini.
+  const floor = min ?? (max ? '1900-01-01' : todayIso());
   const [open, setOpen] = useState(false);
-  const [month, setMonth] = useState(() => monthOfIso(value ?? min));
+  const [month, setMonth] = useState(() => monthOfIso(value ?? max ?? floor));
   const rootRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -63,13 +71,24 @@ export default function DateField({
 
   const cells = monthCells(month);
   const weekdays = weekdayNarrow('id');
-  const minMonth = monthOfIso(min);
+  const minMonth = monthOfIso(floor);
+  const maxMonth = monthOfIso(max ?? '2999-12-31');
   const canGoBack =
     month.getFullYear() > minMonth.getFullYear() ||
     (month.getFullYear() === minMonth.getFullYear() && month.getMonth() > minMonth.getMonth());
+  const canGoForward =
+    month.getFullYear() < maxMonth.getFullYear() ||
+    (month.getFullYear() === maxMonth.getFullYear() && month.getMonth() < maxMonth.getMonth());
+  // Rentang tanggal lahir bisa puluhan tahun; tahun dipilih langsung, bukan klik bulan.
+  const years = max
+    ? Array.from(
+        { length: Number(max.slice(0, 4)) - Number(floor.slice(0, 4)) + 1 },
+        (_, index) => Number(max.slice(0, 4)) - index,
+      )
+    : [];
 
   const toggle = () => {
-    if (!open) setMonth(monthOfIso(value ?? min));
+    if (!open) setMonth(monthOfIso(value ?? max ?? floor));
     setOpen((current) => !current);
   };
 
@@ -114,14 +133,37 @@ export default function DateField({
             >
               <ChevronLeft size={14} strokeWidth={1.8} aria-hidden="true" />
             </button>
-            <p className="font-mono text-[12px] capitalize tabular-nums text-ink">
-              {formatMonthYear(month, 'id')}
-            </p>
+            {max ? (
+              <span className="flex items-center gap-1">
+                <select
+                  value={month.getFullYear()}
+                  onChange={(event) =>
+                    setMonth(new Date(Number(event.target.value), month.getMonth(), 1))
+                  }
+                  aria-label="Pilih tahun"
+                  className="h-7 rounded-sm border border-border bg-surface px-1 font-mono text-[12px] tabular-nums text-ink focus:border-brand focus-visible:ring-2 focus-visible:ring-brand"
+                >
+                  {years.map((year) => (
+                    <option key={year} value={year}>
+                      {year}
+                    </option>
+                  ))}
+                </select>
+                <span className="font-mono text-[12px] capitalize tabular-nums text-ink">
+                  {monthName(month)}
+                </span>
+              </span>
+            ) : (
+              <p className="font-mono text-[12px] capitalize tabular-nums text-ink">
+                {formatMonthYear(month, 'id')}
+              </p>
+            )}
             <button
               type="button"
               onClick={() => setMonth(shiftMonth(month, 1))}
+              disabled={!canGoForward}
               aria-label="Bulan berikutnya"
-              className={navButton}
+              className={`${navButton} disabled:cursor-not-allowed disabled:opacity-40`}
             >
               <ChevronRight size={14} strokeWidth={1.8} aria-hidden="true" />
             </button>
@@ -142,7 +184,7 @@ export default function DateField({
             {cells.map((cell, index) => {
               if (!cell.iso) return <span key={`empty-${index}`} aria-hidden="true" />;
               const iso = cell.iso;
-              const disabled = iso < min;
+              const disabled = iso < floor || (max !== undefined && iso > max);
               const isSelected = value === iso;
               const isToday = iso === todayIso();
               return (
@@ -170,7 +212,9 @@ export default function DateField({
           </div>
 
           <div className="mt-2 flex items-center justify-between gap-2 border-t border-border pt-2">
-            <p className="text-[10px] leading-snug text-muted">Tidak bisa sebelum hari ini.</p>
+            <p className="text-[10px] leading-snug text-muted">
+              {max ? 'Pilih tanggal pada rentang yang tersedia.' : 'Tidak bisa sebelum hari ini.'}
+            </p>
             {value && (
               <button
                 type="button"

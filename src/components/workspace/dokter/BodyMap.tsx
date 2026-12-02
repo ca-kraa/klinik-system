@@ -37,6 +37,80 @@ export const BODY_MAP_LABELS: Record<string, string> = {
   'belakang:tungkai-kiri': 'Tungkai kiri',
 };
 
+const VIEW_LABEL: Record<BodyView, string> = { depan: 'Depan', belakang: 'Belakang' };
+const LEG_SEGMENTS = ['paha', 'tungkai', 'kaki'] as const;
+
+const labelOf = (id: string): string => BODY_MAP_LABELS[id] ?? id;
+
+/** `Paha kanan` → `Paha`, supaya kedua sisi bisa digabung jadi satu lokasi. */
+const baseLabelOf = (id: string): string =>
+  labelOf(id)
+    .replace(/\s+(kanan|kiri)$/i, '')
+    .trim();
+
+export interface BodyMapGroup {
+  label: string;
+  ids: string[];
+}
+
+/**
+ * Lokasi lesi dikelompokkan per tampak tubuh. Bila sisi kanan dan kiri sama-sama
+ * ditandai, keduanya menjadi satu lokasi (mis. `Kaki`), bukan dua entri terpisah.
+ */
+export const bodyMapGroups = (ids: string[]): BodyMapGroup[] => {
+  const groups: BodyMapGroup[] = [];
+
+  (['depan', 'belakang'] as BodyView[]).forEach((view) => {
+    const entries = ids.filter((id) => id.startsWith(`${view}:`));
+    if (entries.length === 0) return;
+
+    const remaining = new Set(entries);
+    const parts: BodyMapGroup[] = [];
+
+    // Seluruh tungkai kanan & kiri ditandai: cukup satu lokasi "Kaki".
+    const wholeLeg = LEG_SEGMENTS.every(
+      (segment) =>
+        remaining.has(`${view}:${segment}-kanan`) && remaining.has(`${view}:${segment}-kiri`),
+    );
+    if (wholeLeg) {
+      const legIds = LEG_SEGMENTS.flatMap((segment) => [
+        `${view}:${segment}-kanan`,
+        `${view}:${segment}-kiri`,
+      ]);
+      legIds.forEach((id) => remaining.delete(id));
+      parts.push({ label: 'Kaki', ids: legIds });
+    }
+
+    // Sisi kanan dan kiri pada bagian yang sama digabung menjadi satu lokasi.
+    Array.from(remaining).forEach((id) => {
+      if (!remaining.has(id)) return;
+      const pair = id.endsWith('-kanan')
+        ? id.replace(/-kanan$/, '-kiri')
+        : id.endsWith('-kiri')
+          ? id.replace(/-kiri$/, '-kanan')
+          : null;
+      if (pair && remaining.has(pair)) {
+        remaining.delete(id);
+        remaining.delete(pair);
+        parts.push({ label: baseLabelOf(id), ids: [id, pair] });
+        return;
+      }
+      remaining.delete(id);
+      parts.push({ label: labelOf(id), ids: [id] });
+    });
+
+    groups.push(...parts.map((part) => ({ ...part, label: `${VIEW_LABEL[view]}: ${part.label}` })));
+  });
+
+  return groups;
+};
+
+/** Ringkasan teks lokasi lesi untuk cetak rekam medis. */
+export const describeBodyMap = (ids: string[]): string =>
+  bodyMapGroups(ids)
+    .map((group) => group.label)
+    .join(', ');
+
 interface FigureProps {
   view: BodyView;
   value: string[];
@@ -230,20 +304,23 @@ export default function BodyMap({ value, onChange }: Props) {
 
       <div className="rounded-md border border-border bg-surface-alt p-3">
         <BodyFigure view={view} value={value} onToggle={toggle} />
-        <p className="mt-1 text-center text-[11px] text-muted">Klik area tubuh untuk menandai lokasi lesi.</p>
+        <p className="mt-1 text-center text-[11px] text-muted">
+          Klik area tubuh untuk menandai lokasi lesi. Centang kanan dan kiri untuk kedua sisi;
+          seluruh tungkai kanan & kiri ditandai menjadi satu lokasi “Kaki”.
+        </p>
       </div>
 
       {value.length > 0 && (
         <div className="flex flex-wrap gap-1.5">
-          {value.map((id) => (
+          {bodyMapGroups(value).map((group) => (
             <button
-              key={id}
+              key={group.label}
               type="button"
-              onClick={() => toggle(id)}
+              onClick={() => onChange(value.filter((id) => !group.ids.includes(id)))}
               className="inline-flex items-center gap-1 rounded-sm border border-border bg-sand px-2 py-1 text-[11px] text-sand-ink hover:bg-sand/80"
-              aria-label={`Hapus tanda ${BODY_MAP_LABELS[id] ?? id}`}
+              aria-label={`Hapus tanda ${group.label}`}
             >
-              {BODY_MAP_LABELS[id] ?? id}
+              {group.label}
               <span aria-hidden="true">×</span>
             </button>
           ))}
