@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useStore } from '@nanostores/react';
-import { Boxes, Check, ClipboardList, FlaskConical, ListChecks, Megaphone } from 'lucide-react';
+import { Boxes, Check, ClipboardList, FlaskConical, ListChecks, Megaphone, Printer } from 'lucide-react';
 import ToastHost, { pushToast } from '../../ui/react/Toast';
 import { RxStatusPill } from '../../ui/react/StatusPill';
 import {
@@ -13,11 +13,47 @@ import {
 import { announceCall } from '../../../lib/announce';
 import AccessDenied from '../AccessDenied';
 import { SessionCheck, useWorkspaceAccess } from '../WorkspaceGate';
-import { DRUG_CATALOG, STOCK_THRESHOLD, STOCK_WATCHLIST, etiketOf } from '../../../stores/seed';
+import {
+  CLINIC,
+  DRUG_CATALOG,
+  STOCK_THRESHOLD,
+  STOCK_WATCHLIST,
+  etiketOf,
+} from '../../../stores/seed';
 import { formatIDR } from '../../../lib/format';
 
 const stockOf = (name: string) => STOCK_WATCHLIST.find((item) => item.name === name);
 const priceOf = (name: string) => DRUG_CATALOG.find((drug) => drug.name === name)?.price ?? 0;
+
+const escapeHtml = (value: string): string =>
+  value.replace(
+    /[&<>"']/g,
+    (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char] ?? char,
+  );
+
+/** Sticker obat ukuran label kecil (60 × 40 mm), satu label per obat. */
+const stickerStyles = `
+@page { size: 60mm 40mm; margin: 1mm; }
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; background: #fff; color: #111; }
+body { font-family: "Segoe UI", system-ui, -apple-system, sans-serif; }
+.sticker {
+  width: 58mm; height: 38mm; padding: 2.2mm 2.5mm; overflow: hidden;
+  border: 0.4mm solid #111; border-radius: 1mm;
+  display: flex; flex-direction: column; gap: 0.8mm;
+  page-break-after: always;
+}
+.sticker:last-child { page-break-after: auto; }
+.row { display: flex; justify-content: space-between; align-items: baseline; gap: 2mm; }
+.clinic { font-size: 6.5pt; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; }
+.etiket { font-size: 5.6pt; font-weight: 700; text-transform: uppercase; border: 0.3mm solid #111; border-radius: 0.8mm; padding: 0.3mm 0.9mm; white-space: nowrap; }
+.name { font-size: 10pt; font-weight: 700; line-height: 1.1; }
+.dose { font-size: 8pt; font-weight: 600; }
+.app { font-size: 7.2pt; line-height: 1.25; flex: 1; }
+.note { font-size: 6.4pt; font-style: italic; }
+.meta { display: flex; justify-content: space-between; gap: 2mm; font-size: 6.4pt; }
+.foot { display: flex; justify-content: space-between; gap: 2mm; border-top: 0.25mm solid #111; padding-top: 0.7mm; font-size: 6.2pt; }
+`;
 
 export default function ApotekerView() {
   const prescriptions = useStore($prescriptions);
@@ -30,6 +66,51 @@ export default function ApotekerView() {
   if (!mounted) return <SessionCheck />;
   if (!me) return <AccessDenied signedIn={false} />;
   if (!allowed) return <AccessDenied signedIn role={me.role} />;
+
+  const printStickers = () => {
+    if (!selected) return;
+    const win = window.open('', '_blank', 'width=520,height=680');
+    if (!win) {
+      pushToast('Izinkan pop-up di browser ini untuk mencetak sticker obat.');
+      return;
+    }
+    const printDate = new Date().toLocaleDateString('id-ID', {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+    });
+    const stickers = selected.items
+      .map((item) => {
+        const note = item.notes?.trim();
+        return `
+          <div class="sticker">
+            <div class="row">
+              <span class="clinic">${escapeHtml(CLINIC.name)}</span>
+              <span class="etiket">${escapeHtml(etiketOf(item.route))}</span>
+            </div>
+            <div class="name">${escapeHtml(item.name)}</div>
+            <div class="dose">${escapeHtml(item.dosage)} · jumlah ${escapeHtml(String(item.qty))}</div>
+            <div class="app">${escapeHtml(item.application)}</div>
+            ${note ? `<div class="note">Catatan: ${escapeHtml(note)}</div>` : ''}
+            <div class="meta">
+              <span>Pasien: ${escapeHtml(selected.patient)}</span>
+              <span>${escapeHtml(selected.code)} · ${escapeHtml(selected.id)}</span>
+            </div>
+            <div class="foot">
+              <span>${escapeHtml(selected.doctor)}</span>
+              <span>${escapeHtml(printDate)}</span>
+            </div>
+          </div>`;
+      })
+      .join('');
+
+    win.document.title = `Sticker Obat — ${selected.patient}`;
+    win.document.head.innerHTML = `<meta charset="utf-8" /><style>${stickerStyles}</style>`;
+    win.document.body.innerHTML = stickers;
+    win.document.close();
+    win.focus();
+    win.setTimeout(() => win.print(), 300);
+  };
 
   return (
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_380px_200px]">
@@ -237,6 +318,20 @@ export default function ApotekerView() {
                   </button>
                 </div>
               )}
+
+              <div className="mt-3 border-t border-border pt-3">
+                <button
+                  type="button"
+                  onClick={printStickers}
+                  className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-sm border border-border bg-surface px-4 text-[13px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
+                >
+                  <Printer size={14} strokeWidth={1.8} aria-hidden="true" />
+                  Cetak Sticker Obat ({selected.items.length})
+                </button>
+                <p className="mt-1 text-center text-[10px] leading-relaxed text-muted">
+                  Satu sticker per obat · kertas label 60 × 40 mm
+                </p>
+              </div>
             </div>
           </div>
         ) : (
