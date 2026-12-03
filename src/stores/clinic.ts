@@ -409,79 +409,44 @@ const genderOf = (sex?: 'L' | 'P' | ''): Booking['gender'] =>
   sex === 'P' ? 'Perempuan' : sex === 'L' ? 'Laki-laki' : undefined;
 
 /**
- * Nomor rekam medis otomatis: `YY-KK-NN` (mis. `26-00-01`).
- * - `YY`  : dua digit tahun registrasi.
- * - `KK`  : kategori pasien, `00` dewasa dan `01` anak (< 17 tahun).
- * - `NNN…`: urutan registrasi pada tahun tersebut, minimal 2 digit dan bisa
- *           memanjang sampai 4 digit sehingga total tetap maksimal 8 digit.
- * Urutan dihitung dari nomor terakhir pada tahun berjalan; waktu registrasi
- * tetap disimpan di `createdAt`. Nomor tidak pernah diketik manual oleh petugas.
+ * Nomor rekam medis otomatis: `RM-DDMMYY-NNN` (mis. `RM-031226-007`).
+ * - `DDMMYY`: tanggal registrasi (hari, bulan, dua digit tahun).
+ * - `NNN`   : urutan registrasi pada tanggal tersebut, 3 digit.
+ * Urutan dihitung dari nomor dengan prefix tanggal yang sama, jadi nomor tidak
+ * pernah bentrok. Nomor tidak pernah diketik manual oleh petugas.
  */
-export const RM_MAX_DIGITS = 8;
-const RM_ADULT_CATEGORY = '00';
-const RM_CHILD_CATEGORY = '01';
-
-const ageInYears = (birthDate?: string): number | null => {
-  if (!birthDate) return null;
-  const birth = new Date(`${birthDate}T00:00:00`);
-  if (Number.isNaN(birth.getTime()) || birth > new Date()) return null;
-  const now = new Date();
-  let age = now.getFullYear() - birth.getFullYear();
-  if (
-    now.getMonth() < birth.getMonth() ||
-    (now.getMonth() === birth.getMonth() && now.getDate() < birth.getDate())
-  ) {
-    age -= 1;
-  }
-  return Math.max(0, age);
+const rmDatePrefix = (date = new Date()): string => {
+  const dd = String(date.getDate()).padStart(2, '0');
+  const mm = String(date.getMonth() + 1).padStart(2, '0');
+  const yy = String(date.getFullYear()).slice(-2);
+  return `RM-${dd}${mm}${yy}`;
 };
 
-const rmCategoryOf = (birthDate?: string): string => {
-  const age = ageInYears(birthDate);
-  return age !== null && age < 17 ? RM_CHILD_CATEGORY : RM_ADULT_CATEGORY;
-};
-
-const sequenceOfRm = (rm: string): number => {
-  const segments = rm.split('-');
-  const value = Number.parseInt(segments[segments.length - 1] ?? '', 10);
-  return Number.isNaN(value) ? 0 : value;
-};
-
-const yearOfRm = (rm: string): string => rm.split('-')[0] ?? '';
-
-/** Nomor RM berikutnya untuk tahun berjalan; kategori mengikuti umur pasien. */
-const nextRm = (birthDate?: string): string => {
-  const year = String(new Date().getFullYear()).slice(-2);
+const nextRm = (date = new Date()): string => {
+  const prefix = rmDatePrefix(date);
   const patients = $patients.get();
   const highest = patients.reduce((max, patient) => {
-    if (yearOfRm(patient.rm) !== year) return max;
-    return Math.max(max, sequenceOfRm(patient.rm));
+    if (!patient.rm.startsWith(`${prefix}-`)) return max;
+    const value = Number.parseInt(patient.rm.slice(prefix.length + 1), 10);
+    return Number.isNaN(value) ? max : Math.max(max, value);
   }, 0);
 
   let sequence = highest + 1;
-  let attempt = 0;
-  let candidate = '';
-  do {
-    // Maksimal 4 digit urutan agar total tanpa tanda hubung tetap 8 digit.
-    const seq = String(Math.min(sequence, 9999)).padStart(2, '0');
-    candidate = `${year}-${rmCategoryOf(birthDate)}-${seq}`;
+  let candidate = `${prefix}-${String(sequence).padStart(3, '0')}`;
+  while (patients.some((patient) => patient.rm === candidate)) {
     sequence += 1;
-    attempt += 1;
-  } while (patients.some((patient) => patient.rm === candidate) && attempt < 100);
-  // Jaga batas format: maksimal 8 digit tanpa tanda hubung (mis. `26-00-0001`).
-  if (candidate.replace(/-/g, '').length > RM_MAX_DIGITS) {
-    return `${year}-${rmCategoryOf(birthDate)}-9999`;
+    candidate = `${prefix}-${String(sequence).padStart(3, '0')}`;
   }
   return candidate;
 };
 
 /** No. RM berikutnya yang akan dipakai, untuk ditampilkan di form registrasi. */
-export const nextPatientRm = (birthDate?: string): string => nextRm(birthDate);
+export const nextPatientRm = (): string => nextRm();
 
 /** Simpan pasien baru ke master dan kembalikan No. RM yang dibuat otomatis. */
 export const addPatient = (input: NewPatientInput): Patient => {
   const patient: Patient = {
-    rm: nextRm(input.birthDate),
+    rm: nextRm(),
     name: input.name.trim(),
     phone: input.phone.trim(),
     nik: input.nik?.trim() ?? '',
@@ -526,6 +491,13 @@ export const findPatientByPhone = (phone: string): Patient | undefined => {
   return $patients.get().find((patient) => patient.phone.replace(/\D/g, '') === digits);
 };
 
+/** NIK unik: satu identitas hanya boleh punya satu nomor rekam medis. */
+export const findPatientByNik = (nik: string): Patient | undefined => {
+  const digits = nik.replace(/\D/g, '');
+  if (digits.length < 6) return undefined;
+  return $patients.get().find((patient) => (patient.nik ?? '').replace(/\D/g, '') === digits);
+};
+
 /** Cari pasien lama berdasarkan nama, No. RM, No. HP, tanggal lahir, atau alamat. */
 export const searchPatients = (query: string): Patient[] => {
   const q = query.trim().toLowerCase();
@@ -550,9 +522,11 @@ export const createBooking = (input: NewBookingInput): Booking => {
   const patient =
     (input.rm ? findPatientByRm(input.rm) : undefined) ??
     findPatientByPhone(input.phone) ??
+    (input.nik ? findPatientByNik(input.nik) : undefined) ??
     addPatient({
       name: input.name,
       phone: input.phone,
+      nik: input.nik,
       birthDate: input.dob,
       sex: input.sex,
     });

@@ -82,13 +82,13 @@ create index staff_sessions_staff_idx on staff_sessions (staff_id) where revoked
 -- Pasien
 -- ---------------------------------------------------------------------------
 create table patients (
-  rm             text primary key, -- No. RM, format YY-KK-NN (cth. 26-00-01)
+  rm             text primary key, -- No. RM, format RM-DDMMYY-NNN (cth. RM-031226-007)
   name           text not null,
   birth_place    text not null default '',
   birth_date     date,
   sex            sex_code,
   phone          text not null default '',
-  nik            text unique,
+  nik            text,
   address        text not null default '',
   occupation     text not null default '',
   marital_status text not null default '',
@@ -97,7 +97,13 @@ create table patients (
 );
 
 create index patients_name_idx on patients (lower(name));
-create index patients_phone_idx on patients (phone);
+-- NIK unik bila diisi (NIK kosong disimpan sebagai NULL).
+create unique index patients_nik_unique_idx on patients (nik) where nik is not null;
+
+-- No. HP unik; dibandingkan tanpa spasi, titik, atau tanda hubung.
+create unique index patients_phone_unique_idx
+  on patients (regexp_replace(phone, '[^0-9]', '', 'g'))
+  where phone <> '';
 
 -- Riwayat kunjungan ringkas untuk ditampilkan di kartu pasien.
 create table patient_past_visits (

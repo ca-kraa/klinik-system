@@ -29,6 +29,7 @@ import {
   cancelBooking,
   completeBookingProfile,
   createBooking,
+  findPatientByNik,
   findPatientByPhone,
   findPatientByRm,
   nextPatientRm,
@@ -239,6 +240,11 @@ export default function RegisterView() {
       );
       return;
     }
+    const duplicateNik = findPatientByNik(completeForm.nik.trim());
+    if (duplicateNik && duplicateNik.rm !== completeTarget.rm) {
+      setCompleteError(`NIK sudah terdaftar untuk ${duplicateNik.name} (${duplicateNik.rm}).`);
+      return;
+    }
     if (!/^\d{16}$/.test(completeForm.nik.trim())) {
       setCompleteError('NIK harus 16 digit angka.');
       return;
@@ -403,6 +409,13 @@ export default function RegisterView() {
     if (duplicatePhone && duplicatePhone.rm !== activePatient?.rm) {
       setWalkError(
         `Nomor HP sudah terdaftar untuk ${duplicatePhone.name} (${duplicatePhone.rm}).`,
+      );
+      return false;
+    }
+    const duplicateNik = findPatientByNik(form.nik.trim());
+    if (duplicateNik && duplicateNik.rm !== activePatient?.rm) {
+      setWalkError(
+        `NIK sudah terdaftar untuk ${duplicateNik.name} (${duplicateNik.rm}).`,
       );
       return false;
     }
@@ -1132,12 +1145,13 @@ export default function RegisterView() {
               <span className="mb-1.5 block text-[13px] font-medium text-ink">No. RM (otomatis)</span>
               <div className="flex h-10 items-center justify-between gap-2 rounded-sm border border-border bg-surface-alt px-3">
                 <span className="font-mono text-[13px] tabular-nums text-ink">
-                  {activePatient?.rm || (patientMode === 'new' ? nextPatientRm(form.birthDate) : '—')}
+                  {activePatient?.rm || (patientMode === 'new' ? nextPatientRm() : '—')}
                 </span>
                 <span className="shrink-0 text-[10px] text-muted">Dibuat sistem</span>
               </div>
               <span className="mt-1 block text-[10px] leading-relaxed text-muted">
-                Format YY-KK-NN, maksimal 8 digit. Kategori anak otomatis dari tanggal lahir.
+                Format RM-DDMMYY-NNN (cth. RM-031226-007): tanggal registrasi + urutan hari itu.
+                Tidak perlu diisi manual.
               </span>
             </div>
 

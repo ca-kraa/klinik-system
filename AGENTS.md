@@ -48,7 +48,7 @@ Login memakai **Staff ID** (bukan email) di `/staff-portal`; tidak ada pendaftar
 | Apoteker | `AP-0033` | `/workspace/apoteker` (resep, serah obat, dan kasir apotek) |
 | Super Admin | `SA-0001` | semua menu (register, dokter, apoteker) + `/workspace/staf` untuk membuat & menonaktifkan staf |
 
-Tidak ada peran kasir terpisah: seluruh pembayaran dilakukan di meja apotek (`PharmacyPayment` di tab **Kasir Apotek** halaman apoteker), karena obat diserahkan dan dilunasi di tempat yang sama. Akun Super Admin tidak bisa dibuat dari UI; role yang bisa ditambah hanya register, dokter, dan apoteker. Sesi workspace otomatis logout setelah 30 menit tanpa aktivitas, dengan hitung mundur pada 60 detik terakhir (`src/components/workspace/SessionTimeout.tsx`). Password demo semua akun: `aura2026` (`DEMO_PASSWORD` di `src/stores/seed.ts`). Data staf ada di `$staff`, sesi aktif di `$sessionId` (keduanya persistent). Staf baru hanya bisa dibuat Super Admin lewat `addStaff()`. Staff ID dibuat otomatis oleh `generateStaffId(role)`: prefix peran (`RG`, `DK`, `AP`, `SA`) + tanda hubung + 5 karakter acak tanpa `0/O/1/I`, contoh `RG-K7M2Q`. Tidak ada input ID manual di UI; tombol "Acak" memanggil generator ulang.
+Tidak ada peran kasir terpisah: seluruh pembayaran dilakukan di meja apotek (`PharmacyPayment`, drawer **Serah obat & pembayaran** di halaman apoteker), karena obat diserahkan dan dilunasi di tempat yang sama. Akun Super Admin tidak bisa dibuat dari UI; role yang bisa ditambah hanya register, dokter, dan apoteker. Sesi workspace otomatis logout setelah 30 menit tanpa aktivitas, dengan hitung mundur pada 60 detik terakhir (`src/components/workspace/SessionTimeout.tsx`). Password demo semua akun: `aura2026` (`DEMO_PASSWORD` di `src/stores/seed.ts`). Data staf ada di `$staff`, sesi aktif di `$sessionId` (keduanya persistent). Staf baru hanya bisa dibuat Super Admin lewat `addStaff()`. Staff ID dibuat otomatis oleh `generateStaffId(role)`: prefix peran (`RG`, `DK`, `AP`, `SA`) + tanda hubung + 5 karakter acak tanpa `0/O/1/I`, contoh `RG-K7M2Q`. Tidak ada input ID manual di UI; tombol "Acak" memanggil generator ulang.
 
 ## Bahasa (i18n)
 
@@ -60,6 +60,10 @@ t('booking.title');
 ```
 
 Default bahasa `id` (`persistentAtom('dv_clinic:lang', 'id')`), tombol `LangSwitcher` ada di header publik dan kartu login. Tanggal memakai `Intl` lewat `src/lib/date.ts`/`src/lib/format.ts` sehingga ikut bahasa. Area workspace internal tetap berbahasa Indonesia.
+
+## Pasien & rekam medis
+
+No. RM dibuat otomatis oleh `nextRm()`: `RM-DDMMYY-NNN` (tanggal registrasi + urutan 3 digit pada tanggal itu), contoh `RM-031226-007`. Tidak ada input RM manual. No. HP dan NIK unik antar pasien — dicek lewat `findPatientByPhone()`/`findPatientByNik()` sebelum simpan, dan `createBooking()` memakai ulang pasien yang cocok alih-alih membuat duplikat.
 
 ## Booking & tanggal
 
