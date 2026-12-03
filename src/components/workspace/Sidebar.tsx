@@ -13,7 +13,16 @@ import {
   Stethoscope,
   Users,
 } from 'lucide-react';
-import { $sessionId, $staff, logout, resetDemoData } from '../../stores/clinic';
+import {
+  $activeCall,
+  $bookings,
+  $prescriptions,
+  $sessionId,
+  $staff,
+  logout,
+  requestCall,
+  resetDemoData,
+} from '../../stores/clinic';
 import { useMounted } from './WorkspaceGate';
 import { CLINIC, ROLE_LABEL, type StaffRole } from '../../stores/seed';
 
@@ -108,6 +117,9 @@ const initialsOf = (name: string) =>
 export default function Sidebar({ active }: { active: NavKey }) {
   const staff = useStore($staff);
   const sessionId = useStore($sessionId);
+  const bookings = useStore($bookings);
+  const prescriptions = useStore($prescriptions);
+  const activeCall = useStore($activeCall);
   const mounted = useMounted();
   const me = mounted ? staff.find((member) => member.id === sessionId) ?? null : null;
 
@@ -122,6 +134,27 @@ export default function Sidebar({ active }: { active: NavKey }) {
     : [];
   const callItem = items.find((item) => item.key === 'panggilan') ?? null;
   const navItems = items.filter((item) => item.key !== 'panggilan');
+
+  // Daftar yang menunggu dipanggil: pasien check-in (ke ruang konsultasi) dan
+  // resep siap diambil (ke apotek). Panggilan diputar langsung tanpa validasi.
+  const seenCodes = new Set<string>();
+  const callQueue = [
+    ...prescriptions
+      .filter((rx) => rx.status === 'Ready for Pickup')
+      .map((rx) => ({ code: rx.code, name: rx.patient, point: 'apoteker' as const, place: 'Apotek' })),
+    ...bookings
+      .filter((booking) => booking.status === 'Checked-In')
+      .map((booking) => ({
+        code: booking.code,
+        name: booking.name,
+        point: 'dokter' as const,
+        place: 'Ruang konsultasi',
+      })),
+  ].filter((entry) => {
+    if (seenCodes.has(entry.code)) return false;
+    seenCodes.add(entry.code);
+    return true;
+  });
 
   const handleReset = () => {
     resetDemoData();
@@ -209,6 +242,59 @@ export default function Sidebar({ active }: { active: NavKey }) {
           <p className="px-2 pt-2 text-[11px] text-muted max-[899px]:hidden">
             Belum ada menu untuk peran ini.
           </p>
+        )}
+
+        {me && (
+          <div className="mt-4 rounded-sm border border-border bg-surface max-[899px]:hidden">
+            <div className="flex items-center justify-between gap-1.5 border-b border-border px-2 py-1.5">
+              <p className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">
+                <Megaphone size={11} strokeWidth={1.9} aria-hidden="true" /> Antrean panggil
+              </p>
+              <span className="rounded-sm border border-border bg-surface-alt px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-muted">
+                {callQueue.length}
+              </span>
+            </div>
+            {callQueue.length === 0 ? (
+              <p className="px-2 py-3 text-[10.5px] leading-snug text-muted">
+                Belum ada pasien yang menunggu dipanggil.
+              </p>
+            ) : (
+              <ul className="scroll-slim max-h-[220px] divide-y divide-border overflow-y-auto">
+                {callQueue.map((entry) => {
+                  const called =
+                    activeCall?.code === entry.code || (activeCall?.codes ?? []).includes(entry.code);
+                  return (
+                    <li key={entry.code}>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          requestCall({ code: entry.code, name: entry.name, point: entry.point })
+                        }
+                        title={`Panggil ${entry.code} ke ${entry.place}`}
+                        className="flex w-full items-center justify-between gap-2 px-2 py-1.5 text-left hover:bg-surface-alt focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface-alt"
+                      >
+                        <span className="min-w-0">
+                          <span className="block truncate text-[11px] text-ink">{entry.name}</span>
+                          <span className="block font-mono text-[10px] tabular-nums text-muted">
+                            {entry.code} · {entry.place}
+                          </span>
+                        </span>
+                        <span
+                          className={`shrink-0 rounded-sm border px-1.5 py-0.5 text-[9.5px] font-medium uppercase tracking-[0.05em] ${
+                            called
+                              ? 'border-transparent bg-ok-bg text-ok-ink'
+                              : 'border-border bg-surface text-ink'
+                          }`}
+                        >
+                          {called ? 'Dipanggil' : 'Panggil'}
+                        </span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
         )}
       </nav>
 

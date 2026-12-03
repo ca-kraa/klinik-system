@@ -461,19 +461,18 @@ export default function ApotekerView() {
                     <button
                       type="button"
                       onClick={() => {
-                        // Panggilan tetap dimulai front desk; apoteker mengajukan antrean lewat mereka.
+                        // Panggilan langsung diputar di layar antrean, tanpa validasi.
                         requestCall({
                           code: selected.code,
                           name: selected.patient,
                           point: 'apoteker',
-                          requestedBy: me.name,
                         });
                         updatePrescription(selected.id, { calledAt: formatClock(new Date()) });
-                        pushToast(`Permintaan panggil ${selected.code} dikirim ke front desk.`);
+                        pushToast(`${selected.code} dipanggil ke apotek.`);
                       }}
                       className="inline-flex h-8 items-center gap-1.5 rounded-sm border border-border bg-surface px-3 text-[11.5px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
                     >
-                      Ajukan Panggilan
+                      Panggil
                     </button>
                     <button
                       type="button"

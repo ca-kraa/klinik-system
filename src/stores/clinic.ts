@@ -68,6 +68,12 @@ if (typeof window !== 'undefined') {
   if (cleaned.length !== staff.length) $staff.set(cleaned);
   const session = $sessionId.get();
   if (session && !cleaned.some((member) => member.id === session)) $sessionId.set(null);
+  // Antrean validasi panggilan sudah dihapus; buang sisa datanya agar tidak menumpuk.
+  try {
+    window.localStorage.removeItem('dv_clinic:call-requests');
+  } catch {
+    // Mode privat bisa menolak akses localStorage.
+  }
 }
 
 export const $slotDraft = atom<{ date: string; time: string } | null>(null);
@@ -240,68 +246,15 @@ export const $activeCall = persistentAtom<ActiveCall | null>('dv_clinic:active-c
 /** Riwayat panggilan untuk layar antrean; disimpan agar tetap tampil setelah refresh. */
 export const $callHistory = persistentAtom<ActiveCall[]>('dv_clinic:call-history', [], codec);
 
-export type CallStatus = 'pending' | 'approved' | 'rejected';
-
-/** Permintaan panggilan dari front desk; panggilan baru diputar setelah divalidasi dokter. */
-export interface CallRequest {
-  id: string;
-  code: string;
-  name: string;
-  point: CallDestination;
-  /** Jam permintaan diajukan, format HH:MM. */
-  at: string;
-  requestedAt: number;
-  requestedBy: string;
-  status: CallStatus;
-  reason?: string;
-  validatedBy?: string;
-}
-
-/** Antrean validasi panggilan; hanya dokter yang boleh menyetujui atau menolak. */
-export const $callRequests = persistentAtom<CallRequest[]>('dv_clinic:call-requests', [], codec);
-
-/** Front desk mengajukan panggilan; status awal selalu menunggu validasi dokter. */
+/**
+ * Panggil pasien langsung ke layar panggilan. Tidak ada antrean validasi: staf
+ * yang memanggil (front desk, dokter, apoteker) menentukan tujuan panggilan.
+ */
 export const requestCall = (call: {
   code: string;
   name: string;
   point: CallDestination;
-  requestedBy: string;
-}): CallRequest => {
-  const entry: CallRequest = {
-    ...call,
-    id: `call-${Date.now()}`,
-    at: formatClock(new Date()),
-    requestedAt: Date.now(),
-    status: 'pending',
-  };
-  $callRequests.set([entry, ...$callRequests.get()].slice(0, 30));
-  return entry;
-};
-
-export const approveCall = (id: string, validatedBy: string): ActiveCall | null => {
-  const request = $callRequests.get().find((item) => item.id === id);
-  if (!request || request.status !== 'pending') return null;
-  $callRequests.set(
-    $callRequests.get().map((item) =>
-      item.id === id ? { ...item, status: 'approved', validatedBy } : item,
-    ),
-  );
-  return setActiveCall({
-    code: request.code,
-    name: request.name,
-    point: request.point,
-  });
-};
-
-export const rejectCall = (id: string, validatedBy: string, reason: string): void => {
-  $callRequests.set(
-    $callRequests.get().map((item) =>
-      item.id === id
-        ? { ...item, status: 'rejected', validatedBy, reason: reason.trim() || 'Ditolak dokter.' }
-        : item,
-    ),
-  );
-};
+}): ActiveCall => setActiveCall({ code: call.code, name: call.name, point: call.point });
 
 /** Simpan panggilan aktif sekaligus mencatatnya ke riwayat (maks. 20 entri). */
 export const setActiveCall = (call: {
@@ -1113,7 +1066,6 @@ export const resetDemoData = (): void => {
   $medicalRecords.set({});
   $activeCall.set(null);
   $callHistory.set([]);
-  $callRequests.set([]);
   $rxDrafts.set({});
   $staff.set(SEED_STAFF);
   $stock.set(STOCK_WATCHLIST);

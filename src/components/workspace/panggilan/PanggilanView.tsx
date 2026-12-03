@@ -1,13 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useStore } from '@nanostores/react';
 import { History, Lock, Megaphone, Volume2, VolumeX } from 'lucide-react';
-import {
-  $activeCall,
-  $bookings,
-  $callHistory,
-  $callRequests,
-  $prescriptions,
-} from '../../../stores/clinic';
+import { $activeCall, $bookings, $callHistory, $prescriptions } from '../../../stores/clinic';
 import Skeleton, { SkeletonScreen } from '../../ui/react/Skeleton';
 import { CALL_POINTS, announceCall, announceCallMany, canSpeak } from '../../../lib/announce';
 import { maskName } from '../../../lib/format';
@@ -22,7 +16,6 @@ export default function PanggilanView() {
   const prescriptions = useStore($prescriptions);
   const activeCall = useStore($activeCall);
   const callHistory = useStore($callHistory);
-  const callRequests = useStore($callRequests);
   const displayCode = useStore($displayCode);
   const [now, setNow] = useState(() => new Date());
   const lastSpoken = useRef<number | null>(activeCall?.calledAt ?? null);
@@ -162,15 +155,12 @@ export default function PanggilanView() {
   const readyPrescriptions = prescriptions.filter((rx) => rx.status === 'Ready for Pickup');
   const speechAvailable = canSpeak();
 
-  /** Status panggilan pasien: panggilan diputar hanya setelah divalidasi dokter. */
+  /** Panggilan langsung diputar; tidak ada tahap validasi. */
   const statusOf = (code: string): { label: string; tone: string } => {
-    const request = callRequests.find((item) => item.code === code);
-    if (!request) return { label: 'Menunggu konfirmasi front desk', tone: 'text-muted' };
-    if (request.status === 'pending') return { label: 'Menunggu validasi dokter', tone: 'text-warn-ink' };
-    if (request.status === 'rejected') {
-      return { label: request.reason ? `Ditolak dokter · ${request.reason}` : 'Ditolak dokter', tone: 'text-danger-ink' };
-    }
-    return { label: 'Dipanggil', tone: 'text-ok-ink' };
+    const codes = activeCall?.codes?.length ? activeCall.codes : activeCall ? [activeCall.code] : [];
+    return codes.includes(code)
+      ? { label: 'Sedang dipanggil', tone: 'text-ok-ink' }
+      : { label: 'Siap dipanggil', tone: 'text-muted' };
   };
 
   const historyShown = callHistory.slice(0, 5);

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useStore } from '@nanostores/react';
 import {
   AlertTriangle,
@@ -9,7 +9,6 @@ import {
   Pill,
   Plus,
   Search,
-  ShieldCheck,
   UserRoundCheck,
 } from 'lucide-react';
 import Drawer from '../../ui/react/Drawer';
@@ -20,24 +19,21 @@ import VisitRecordModal from './VisitRecordModal';
 import {
   $activePatient,
   $bookings,
-  $callRequests,
   $catalog,
   $medicalRecords,
   $prescriptions,
   $rxDrafts,
   $soap,
-  approveCall,
   completeConsultation,
   emptyMedicalRecord,
   findPatientByRm,
-  rejectCall,
+  requestCall,
   saveMedicalRecord,
   saveSoap,
   setBookingAllergies,
   setRxDraft,
   syncTherapyToInvoice,
   updateBookingStatus,
-  type CallRequest,
   type Soap,
 } from '../../../stores/clinic';
 import AccessDenied from '../AccessDenied';
@@ -153,19 +149,6 @@ export default function DokterView() {
   const [allergyList, setAllergyList] = useState<string[]>([]);
   const [drugSearch, setDrugSearch] = useState('');
   const [recordView, setRecordView] = useState<PastVisit | null>(null);
-
-  // Validasi panggilan: front desk mengajukan, dokter menyetujui atau menolak.
-  const callRequests = useStore($callRequests);
-  const pendingCalls = callRequests.filter((request) => request.status === 'pending');
-  const [rejectTarget, setRejectTarget] = useState<CallRequest | null>(null);
-  const [rejectReason, setRejectReason] = useState('');
-  const pendingSeen = useRef(0);
-  useEffect(() => {
-    if (pendingCalls.length > pendingSeen.current) {
-      pushToast(`${pendingCalls.length} permintaan panggilan menunggu validasi dokter.`);
-    }
-    pendingSeen.current = pendingCalls.length;
-  }, [pendingCalls.length]);
 
   const todayQueue = queueOf(bookings, 'today');
   // Pasien daftar mandiri yang datanya belum diverifikasi tidak masuk antrean panggilan.
@@ -347,102 +330,9 @@ export default function DokterView() {
   if (!me) return <AccessDenied signedIn={false} />;
   if (!allowed) return <AccessDenied signedIn role={me.role} />;
 
-  const validationPanel = pendingCalls.length > 0 && (
-    <section className="anim-fade-up rounded-md border border-border bg-warn-bg p-4 shadow-hairline">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <p className="flex items-center gap-1.5 text-[12px] font-semibold text-warn-ink">
-            <Megaphone size={13} strokeWidth={1.9} aria-hidden="true" />
-            Validasi panggilan pasien
-          </p>
-          <p className="mt-0.5 text-[11px] text-warn-ink/80">
-            {pendingCalls.length} permintaan dari front desk menunggu persetujuan dokter. Panggilan
-            belum diputar sebelum disetujui.
-          </p>
-        </div>
-      </div>
-      <ul className="mt-2 space-y-2">
-        {pendingCalls.map((request) => (
-          <li
-            key={request.id}
-            className="rounded-sm border border-border bg-surface p-2.5"
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="min-w-0">
-                <p className="text-[12px] font-medium text-ink">
-                  <span className="font-mono tabular-nums">{request.code}</span> · {request.name}
-                </p>
-                <p className="text-[10px] text-muted">
-                  Diajukan front desk ({request.requestedBy}) pukul {request.at} WIB
-                </p>
-              </div>
-              {rejectTarget?.id === request.id ? (
-                <div className="flex w-full flex-wrap items-center gap-1.5 sm:w-auto">
-                  <input
-                    value={rejectReason}
-                    onChange={(event) => setRejectReason(event.target.value)}
-                    placeholder="Alasan penolakan"
-                    aria-label={`Alasan menolak panggilan ${request.code}`}
-                    className="h-7 min-w-0 flex-1 rounded-sm border border-border bg-surface px-2 text-[11px] text-ink placeholder:text-muted sm:w-[180px]"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => {
-                      rejectCall(request.id, me.id, rejectReason);
-                      setRejectTarget(null);
-                      setRejectReason('');
-                      pushToast(`Panggilan ${request.code} ditolak.`);
-                    }}
-                    className="h-7 rounded-sm bg-danger-bg px-2 text-[11px] font-medium text-danger-ink"
-                  >
-                    Tolak
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setRejectTarget(null);
-                      setRejectReason('');
-                    }}
-                    className="h-7 rounded-sm px-1.5 text-[11px] text-muted hover:text-ink"
-                  >
-                    Batal
-                  </button>
-                </div>
-              ) : (
-                <div className="flex gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const call = approveCall(request.id, me.id);
-                      if (call) pushToast(`Panggilan ${call.code} divalidasi dan diputar.`);
-                    }}
-                    className="inline-flex h-7 items-center gap-1 rounded-sm border border-brand bg-brand px-2 text-[11px] font-medium text-white hover:bg-brand-hover"
-                  >
-                    <ShieldCheck size={12} strokeWidth={1.9} aria-hidden="true" /> Setujui
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setRejectTarget(request);
-                      setRejectReason('');
-                    }}
-                    className="h-7 rounded-sm border border-border bg-surface px-2 text-[11px] font-medium text-ink hover:bg-sand"
-                  >
-                    Tolak
-                  </button>
-                </div>
-              )}
-            </div>
-          </li>
-        ))}
-      </ul>
-    </section>
-  );
-
   if (!active) {
     return (
       <div className="space-y-3">
-        {validationPanel}
         <div className="rounded-md border border-dashed border-border bg-surface px-6 py-16 text-center">
           <p className="text-sm font-medium text-ink">Tidak ada pasien dalam antrean dokter.</p>
           <p className="mt-1 text-[13px] text-muted">Pasien akan muncul setelah check-in di halaman Register.</p>
@@ -472,27 +362,43 @@ export default function DokterView() {
             const isActive = booking.code === active.code;
             return (
               <li key={booking.code} className="border-b border-border last:border-b-0">
-                <button
-                  type="button"
-                  onClick={() => {
-                    $activePatient.set(booking.code);
-                    setHistoryOpen(false);
-                  }}
-                  className={`w-full border-2 px-4 py-3 text-left transition-colors ${
+                <div
+                  className={`flex items-center border-2 transition-colors ${
                     isActive ? 'border-brand bg-surface' : 'border-transparent hover:bg-surface-alt'
                   }`}
                 >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-[13px] font-medium text-ink">{booking.name}</span>
-                    <span className="font-mono text-[11px] tabular-nums text-muted">{booking.code}</span>
-                  </div>
-                  <div className="mt-1 flex items-center gap-2">
-                    <span className="rounded-sm border border-border bg-bg px-1.5 py-0.5 text-[10px] uppercase tracking-[0.06em] text-muted">
-                      {booking.category}
-                    </span>
-                    <span className="font-mono text-[11px] tabular-nums text-muted">{booking.time}</span>
-                  </div>
-                </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      $activePatient.set(booking.code);
+                      setHistoryOpen(false);
+                    }}
+                    className="min-w-0 flex-1 px-4 py-3 text-left"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[13px] font-medium text-ink">{booking.name}</span>
+                      <span className="font-mono text-[11px] tabular-nums text-muted">{booking.code}</span>
+                    </div>
+                    <div className="mt-1 flex items-center gap-2">
+                      <span className="rounded-sm border border-border bg-bg px-1.5 py-0.5 text-[10px] uppercase tracking-[0.06em] text-muted">
+                        {booking.category}
+                      </span>
+                      <span className="font-mono text-[11px] tabular-nums text-muted">{booking.time}</span>
+                    </div>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      requestCall({ code: booking.code, name: booking.name, point: 'dokter' });
+                      pushToast(`${booking.code} dipanggil ke ruang konsultasi.`);
+                    }}
+                    aria-label={`Panggil ${booking.code} ke ruang konsultasi`}
+                    title="Panggil ke ruang konsultasi"
+                    className="mr-2 inline-flex h-8 shrink-0 items-center gap-1 rounded-sm border border-border bg-surface px-2 text-[10px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
+                  >
+                    <Megaphone size={11} strokeWidth={2} aria-hidden="true" /> Panggil
+                  </button>
+                </div>
               </li>
             );
           })}
@@ -500,7 +406,6 @@ export default function DokterView() {
       </aside>
 
       <div className="space-y-3">
-        {validationPanel}
         <Panel
           eyebrow="Identitas pasien"
           title="Data & alergi"

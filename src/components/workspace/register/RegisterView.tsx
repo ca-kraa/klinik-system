@@ -24,7 +24,6 @@ import { BookingStatusPill } from '../../ui/react/StatusPill';
 import QrScanDrawer, { parseQrPayload } from './QrScanDrawer';
 import {
   $bookings,
-  $callRequests,
   $slots,
   addPatient,
   availableSlotsOn,
@@ -138,8 +137,6 @@ export default function RegisterView() {
   const [verifyMasked, setVerifyMasked] = useState(true);
   const [highlight, setHighlight] = useState<string | null>(null);
   const [confirmCode, setConfirmCode] = useState<string | null>(null);
-  const [callTarget, setCallTarget] = useState<Booking | null>(null);
-  const callRequests = useStore($callRequests);
 
   const [completeTarget, setCompleteTarget] = useState<Booking | null>(null);
   const [completeForm, setCompleteForm] = useState(EMPTY_PATIENT_FORM);
@@ -491,33 +488,20 @@ export default function RegisterView() {
 
   const { mounted, me, allowed } = useWorkspaceAccess(['register', 'dokter', 'superadmin']);
 
-  /** Front desk satu-satunya pihak yang boleh mengajukan panggilan pasien. */
+  /** Panggil pasien langsung ke layar panggilan; tidak perlu validasi dokter. */
   const callAction = (booking: Booking) => {
     if (booking.status !== 'Checked-In') return null;
-    const latest = callRequests.find((request) => request.code === booking.code);
-    if (latest?.status === 'pending') {
-      return (
-        <span className="text-[10px] font-medium text-warn-ink">Menunggu validasi dokter</span>
-      );
-    }
-    if (latest?.status === 'rejected') {
-      return (
-        <span
-          title={latest.reason ?? 'Ditolak dokter'}
-          className="text-[10px] font-medium text-danger-ink"
-        >
-          Ditolak dokter
-        </span>
-      );
-    }
     return (
       <button
         type="button"
-        onClick={() => setCallTarget(booking)}
+        onClick={() => {
+          requestCall({ code: booking.code, name: booking.name, point: 'dokter' });
+          pushToast(`${booking.code} dipanggil ke ruang konsultasi.`);
+        }}
         className="inline-flex h-7 items-center gap-1 rounded-sm border border-border bg-surface px-2 text-[11px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
       >
         <Megaphone size={11} strokeWidth={1.9} aria-hidden="true" />
-        {latest ? 'Panggil lagi' : 'Panggil'}
+        Panggil
       </button>
     );
   };
@@ -1520,56 +1504,6 @@ export default function RegisterView() {
             {completeError && (
               <p className="rounded-sm bg-danger-bg px-3 py-2 text-[12px] text-danger-ink">{completeError}</p>
             )}
-          </div>
-        )}
-      </Drawer>
-
-      <Drawer
-        open={callTarget !== null}
-        onClose={() => setCallTarget(null)}
-        eyebrow="Konfirmasi panggilan"
-        title={callTarget ? `Panggil ${callTarget.code}` : 'Panggil pasien'}
-        widthClass="sm:w-[420px]"
-      >
-        {callTarget && (
-          <div className="space-y-3">
-            <div className="rounded-sm border border-border bg-surface-alt p-3">
-              <p className="text-[13px] font-medium text-ink">{callTarget.name}</p>
-              <p className="mt-0.5 font-mono text-[11px] tabular-nums text-muted">
-                {callTarget.code} · {callTarget.category} · {callTarget.time}
-              </p>
-            </div>
-            <p className="text-[12px] leading-relaxed text-muted">
-              Panggilan akan dikirim ke dokter untuk divalidasi. Panggilan baru diputar di layar
-              antrean setelah dokter menyetujui.
-            </p>
-            <div className="flex justify-end gap-2 border-t border-border pt-3">
-              <button
-                type="button"
-                onClick={() => setCallTarget(null)}
-                className="h-9 rounded-sm border border-border bg-surface px-3 text-[12px] font-medium text-ink hover:bg-sand"
-              >
-                Batal
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  if (!callTarget || !me) return;
-                  requestCall({
-                    code: callTarget.code,
-                    name: callTarget.name,
-                    point: 'dokter',
-                    requestedBy: me.name,
-                  });
-                  pushToast(`Permintaan panggilan ${callTarget.code} dikirim ke dokter.`);
-                  setCallTarget(null);
-                }}
-                className="inline-flex h-9 items-center gap-1.5 rounded-sm border border-brand bg-brand px-3 text-[12px] font-medium text-white hover:bg-brand-hover"
-              >
-                <Megaphone size={13} strokeWidth={1.9} aria-hidden="true" />
-                Kirim ke Dokter
-              </button>
-            </div>
           </div>
         )}
       </Drawer>
