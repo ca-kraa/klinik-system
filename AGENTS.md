@@ -20,7 +20,8 @@ Spesifikasi lengkap (seed data, per halaman, interaction contract, acceptance cr
 ## Struktur
 
 ```
-db/schema.sql                  skema PostgreSQL target backend (belum dipakai runtime)
+prisma/schema.prisma           skema Prisma untuk Cloudflare D1 (belum dipakai runtime)
+prisma/d1/0001_init.sql        SQL migrasi D1 hasil prisma migrate diff
 
 src/
 ├── styles/global.css          token @theme, base, print

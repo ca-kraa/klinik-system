@@ -1,0 +1,418 @@
+// Skema Prisma untuk Klinik — target Cloudflare D1 (SQLite).
+//
+// D1 memakai SQLite, jadi:
+// * tidak ada enum → kolom String dengan daftar nilai di komentar;
+// * tidak ada array/Json → kolom String berisi JSON (ditandai `[JSON]`);
+// * tanggal & jam praktik disimpan sebagai String agar sama dengan store
+//   (`YYYY-MM-DD` dan `HH:MM`), sedangkan timestamp memakai DateTime.
+//
+// Sumber bentuk data: src/stores/seed.ts + src/stores/clinic.ts.
+// Keamanan: password staf WAJIB hash (argon2/bcrypt), bukan `aura2026`.
+//
+// Perintah (belum deploy, hanya lokal):
+//   DATABASE_URL="file:./dev.db" npx prisma validate
+//   DATABASE_URL="file:./dev.db" npx prisma format
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// ---------------------------------------------------------------------------
+// Pengaturan klinik (satu baris) — src/stores/settings.ts
+// ---------------------------------------------------------------------------
+model ClinicSettings {
+  id           Int      @id @default(1)
+  openTime     String   @default("09:00")
+  closeTime    String   @default("21:00")
+  slotMinutes  Int      @default(30)
+  closedDays   String   @default("[0]") // [JSON] 0 = Minggu
+  displayCode  String   @default("123456")
+  updatedAt    DateTime @updatedAt
+}
+
+// ---------------------------------------------------------------------------
+// Staf & sesi
+// ---------------------------------------------------------------------------
+model Staff {
+  id           String   @id // Staff ID, cth. NK-0142 (prefix peran + 4–6 karakter)
+  name         String
+  role         String // register | dokter | apoteker | superadmin
+  passwordHash String
+  shift        String   @default("")
+  active       Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  sessions       StaffSession[]
+  bookings       Booking[]       @relation("BookingDoctor")
+  prescriptions  Prescription[]  @relation("PrescriptionDoctor")
+  medicalRecords MedicalRecord[] @relation("MedicalRecordDoctor")
+  paidInvoices   Invoice[]       @relation("InvoicePaidBy")
+  stockMovements StockMovement[]
+  callEvents     CallEvent[]     @relation("CallEventBy")
+
+  @@index([role])
+}
+
+// Sesi workspace berakhir otomatis setelah 30 menit tanpa aktivitas.
+model StaffSession {
+  id         String    @id @default(cuid())
+  staffId    String
+  staff      Staff     @relation(fields: [staffId], references: [id], onDelete: Cascade)
+  tokenHash  String    @unique
+  createdAt  DateTime  @default(now())
+  lastSeenAt DateTime  @default(now())
+  expiresAt  DateTime
+  revokedAt  DateTime?
+
+  @@index([staffId])
+}
+
+// ---------------------------------------------------------------------------
+// Pasien
+// ---------------------------------------------------------------------------
+model Patient {
+  rm             String   @id // No. RM, cth. RM-031226-007
+  name           String
+  birthPlace     String   @default("")
+  birthDate      String? // YYYY-MM-DD
+  sex            String? // L | P
+  phone          String   @unique // unik; simpan sebagai digit ternormalisasi
+  nik            String?  @unique // unik bila diisi (NULL boleh berulang)
+  address        String   @default("")
+  occupation     String   @default("")
+  maritalStatus  String   @default("")
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  pastVisits     PastVisit[]
+  bookings       Booking[]
+  prescriptions  Prescription[]
+  medicalRecords MedicalRecord[]
+  invoices       Invoice[]
+
+  @@index([name])
+}
+
+// Riwayat kunjungan ringkas untuk kartu pasien.
+model PastVisit {
+  id          Int     @id @default(autoincrement())
+  patientRm   String
+  patient     Patient @relation(fields: [patientRm], references: [rm], onDelete: Cascade)
+  visitedOn   String // YYYY-MM-DD
+  diagnosis   String  @default("")
+  note        String  @default("")
+  bookingCode String? // kode antrean kunjungan, untuk membuka arsip rekam medis
+
+  @@index([patientRm, visitedOn])
+}
+
+// ---------------------------------------------------------------------------
+// Jadwal & booking
+// ---------------------------------------------------------------------------
+model Booking {
+  id                String   @id @default(cuid())
+  code              String   @unique // kode antrean, cth. DV-001
+  patientRm         String?
+  patient           Patient? @relation(fields: [patientRm], references: [rm], onDelete: SetNull)
+  doctorId          String?
+  doctor            Staff?   @relation("BookingDoctor", fields: [doctorId], references: [id], onDelete: SetNull)
+  name              String
+  phone             String   @default("")
+  category          String // Kulit | Kelamin | Estetika
+  date              String // YYYY-MM-DD
+  time              String // HH:MM
+  status            String   @default("Booked") // Booked | Checked-In | In Room | Completed
+  online            Boolean  @default(false)
+  concern           String?
+  allergies         String   @default("[]") // [JSON] string[]
+  fitzpatrick       String?
+  dob               String? // YYYY-MM-DD
+  nik               String?
+  gender            String? // Perempuan | Laki-laki
+  age               Int?
+  profileIncomplete Boolean  @default(false)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  @@index([date, time])
+  @@index([patientRm])
+}
+
+// Satu jam praktik menampung 4 pasien (SLOT_CAPACITY di lib/queue.ts).
+model PracticeSlot {
+  date      String   // YYYY-MM-DD
+  time      String   // HH:MM
+  state     String   @default("available") // available | booked
+  capacity  Int      @default(4)
+  updatedAt DateTime @updatedAt
+
+  @@id([date, time])
+}
+
+// ---------------------------------------------------------------------------
+// Katalog obat & persediaan
+// ---------------------------------------------------------------------------
+model Drug {
+  id          Int      @id @default(autoincrement())
+  name        String   @unique // simpan nama ternormalisasi agar unik tanpa beda huruf
+  route       String // oral | topical | compounded | skincare
+  dosage      String   @default("")
+  application String   @default("")
+  price       Int      @default(0)
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  stock             StockItem?
+  prescriptionItems PrescriptionItem[]
+  stockMovements    StockMovement[]
+
+  @@index([name])
+}
+
+model StockItem {
+  drugId    Int      @id
+  drug      Drug     @relation(fields: [drugId], references: [id], onDelete: Cascade)
+  count     Int      @default(0)
+  unit      String   @default("unit")
+  threshold Int      @default(20)
+  updatedAt DateTime @updatedAt
+}
+
+// Jejak setiap penambahan/perubahan stok (addStock / saveStockEntry).
+model StockMovement {
+  id         Int      @id @default(autoincrement())
+  drugId     Int
+  drug       Drug     @relation(fields: [drugId], references: [id], onDelete: Cascade)
+  delta      Int
+  countAfter Int
+  reason     String   @default("")
+  staffId    String?
+  staff      Staff?   @relation(fields: [staffId], references: [id], onDelete: SetNull)
+  createdAt  DateTime @default(now())
+
+  @@index([drugId, createdAt])
+}
+
+// ---------------------------------------------------------------------------
+// Resep & serah obat
+// ---------------------------------------------------------------------------
+model Prescription {
+  id            String   @id // cth. Rx-01
+  bookingCode   String // kode kunjungan (tanpa FK: booking bisa diarsipkan)
+  patientRm     String?
+  patient       Patient? @relation(fields: [patientRm], references: [rm], onDelete: SetNull)
+  doctorId      String?
+  doctor        Staff?   @relation("PrescriptionDoctor", fields: [doctorId], references: [id], onDelete: SetNull)
+  status        String   @default("Pending") // Pending | Compounding | Ready for Pickup
+  type          String // Obat Oral | Topikal / Krim Racikan
+  arrival       String   @default("00:00") // HH:MM
+  notes         String?
+  batchVerified Boolean  @default(false)
+  expiryDate    String? // YYYY-MM-DD
+  checkedItems  String   @default("[]") // [JSON] nama obat yang sudah dicek apoteker
+  calledAt      String? // HH:MM panggilan terakhir ke apotek
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  items PrescriptionItem[]
+
+  @@index([bookingCode])
+  @@index([status])
+}
+
+model PrescriptionItem {
+  id             Int          @id @default(autoincrement())
+  prescriptionId String
+  prescription   Prescription @relation(fields: [prescriptionId], references: [id], onDelete: Cascade)
+  drugId         Int?
+  drug           Drug?        @relation(fields: [drugId], references: [id], onDelete: SetNull)
+  name           String // snapshot nama obat saat diresepkan
+  route          String
+  dosage         String       @default("")
+  application    String       @default("")
+  qty            Int
+  notes          String?
+
+  @@index([prescriptionId])
+}
+
+// ---------------------------------------------------------------------------
+// Rekam medis (SOAP + dermatologi/venereologi/estetika)
+// ---------------------------------------------------------------------------
+model MedicalRecord {
+  id              String   @id @default(cuid())
+  bookingCode     String   @unique
+  patientRm       String?
+  patient         Patient? @relation(fields: [patientRm], references: [rm], onDelete: SetNull)
+  doctorId        String?
+  doctor          Staff?   @relation("MedicalRecordDoctor", fields: [doctorId], references: [id], onDelete: SetNull)
+
+  // SOAP ringkas
+  soapSubjective String @default("")
+  soapObjective  String @default("")
+  soapAssessment String @default("")
+  soapPlan       String @default("")
+
+  // B. Anamnesis
+  chiefComplaint     String  @default("")
+  presentIllness     String  @default("")
+  pastHistory        String  @default("")
+  familyHistory      String  @default("")
+  allergies          String  @default("")
+  currentMeds        String  @default("")
+  currentMedications String  @default("[]") // [JSON] [{name,dose,frequency,notes}]
+
+  // C. Pemeriksaan fisik umum
+  generalCondition  String @default("")
+  consciousness     String @default("")
+  consciousnessNote String @default("")
+  bloodPressure     String @default("")
+  pulse             String @default("")
+  temperature       String @default("")
+  respiratoryRate   String @default("")
+  weight            String @default("")
+  height            String @default("")
+  generalNotes      String @default("")
+
+  // D. Dermatologi
+  lesionLocation     String @default("")
+  lesionDistribution String @default("")
+  lesionMorphology   String @default("")
+  lesionCharacter    String @default("")
+  skinDescription    String @default("")
+  adnexa             String @default("[]") // [JSON] string[]
+  dermSupport        String @default("[]") // [JSON] string[]
+  bodyMap            String @default("[]") // [JSON] string[]
+
+  // E. Venereologi
+  venerealHistory  String @default("")
+  venerealSymptoms String @default("[]") // [JSON] string[]
+  genitalExam      String @default("")
+  venerealSupport  String @default("[]") // [JSON] string[]
+  venerealResult   String @default("")
+
+  // F. Estetika
+  aestheticGoals      String @default("")
+  skinType            String @default("")
+  aestheticFindings   String @default("[]") // [JSON] string[]
+  fitzpatrick         String @default("")
+  aestheticScore      String @default("")
+  aestheticHistory    String @default("")
+  clinicalPhotoFlag   String @default("")
+  aestheticAssessment String @default("")
+  aestheticPlan       String @default("")
+
+  // G. Diagnosis
+  primaryDiagnosis   String @default("")
+  secondaryDiagnosis String @default("")
+  icd10              String @default("")
+  diagnosisType      String @default("")
+
+  // H. Pemeriksaan penunjang
+  supportExamResults String @default("")
+
+  // I. Terapi & tatalaksana
+  therapy   String @default("")
+  education String @default("")
+
+  // J. Rencana kontrol & pengesahan
+  followUpDate String? // YYYY-MM-DD
+  followUpPlan String  @default("")
+  signature    String? // data URL kanvas; produksi: object storage
+  signedAt     DateTime?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  therapyItems TherapyItem[]
+  photos       MedicalRecordPhoto[]
+
+  @@index([patientRm, createdAt])
+}
+
+model TherapyItem {
+  id              Int           @id @default(autoincrement())
+  medicalRecordId String
+  medicalRecord   MedicalRecord @relation(fields: [medicalRecordId], references: [id], onDelete: Cascade)
+  kind            String // Obat | Tindakan
+  name            String
+  qty             Int           @default(1)
+  instruction     String        @default("")
+}
+
+model MedicalRecordPhoto {
+  id              Int           @id @default(autoincrement())
+  medicalRecordId String
+  medicalRecord   MedicalRecord @relation(fields: [medicalRecordId], references: [id], onDelete: Cascade)
+  storagePath     String
+  createdAt       DateTime      @default(now())
+}
+
+// ---------------------------------------------------------------------------
+// Tagihan & pembayaran (dibayar di meja apotek)
+// ---------------------------------------------------------------------------
+model Invoice {
+  id               String    @id // cth. in-1
+  invoiceNo        String    @unique // cth. INV-2026-0114
+  bookingCode      String
+  patientRm        String?
+  patient          Patient?  @relation(fields: [patientRm], references: [rm], onDelete: SetNull)
+  stage            String    @default("Waiting Pharmacy") // Waiting Pharmacy | Ready
+  status           String    @default("Open") // Open | Paid
+  discountPercent  Float     @default(0) // 0–100
+  total            Int       @default(0)
+  method           String? // Cash (Tunai) | QRIS | Debit / Credit Card | Bank Transfer
+  tendered         Int?
+  paidAt           DateTime?
+  paidByStaffId    String?
+  paidBy           Staff?    @relation("InvoicePaidBy", fields: [paidByStaffId], references: [id], onDelete: SetNull)
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  items InvoiceItem[]
+
+  @@index([status, stage])
+  @@index([bookingCode])
+}
+
+model InvoiceItem {
+  id        Int     @id @default(autoincrement())
+  invoiceId String
+  invoice   Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  label     String
+  qty       Int
+  unitPrice Int
+
+  @@index([invoiceId])
+}
+
+// ---------------------------------------------------------------------------
+// Panggilan pasien (langsung dari dokter/apoteker, tanpa validasi)
+// ---------------------------------------------------------------------------
+model CallEvent {
+  id       Int      @id @default(autoincrement())
+  point    String // dokter | apoteker
+  calledAt DateTime @default(now())
+  calledBy String?
+  staff    Staff?   @relation("CallEventBy", fields: [calledBy], references: [id], onDelete: SetNull)
+
+  patients CallEventPatient[]
+
+  @@index([calledAt])
+}
+
+model CallEventPatient {
+  id          Int       @id @default(autoincrement())
+  callEventId Int
+  callEvent   CallEvent @relation(fields: [callEventId], references: [id], onDelete: Cascade)
+  code        String
+  name        String
+
+  @@unique([callEventId, code])
+}
