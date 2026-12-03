@@ -8,13 +8,15 @@ import {
   Printer,
 } from 'lucide-react';
 import DateField from '../../ui/react/DateField';
+import Segmented from '../../ui/react/Segmented';
 import ToastHost, { pushToast } from '../../ui/react/Toast';
+import PharmacyPayment from './PharmacyPayment';
 import { RxStatusPill } from '../../ui/react/StatusPill';
 import {
   $catalog,
   $prescriptions,
   $stock,
-  setActiveCall,
+  requestCall,
   toggleRxCheck,
   updatePrescription,
 } from '../../../stores/clinic';
@@ -54,6 +56,8 @@ export default function ApotekerView() {
   const catalog = useStore($catalog);
   const priceOf = (name: string) => catalog.find((drug) => drug.name === name)?.price ?? 0;
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  // Apotek sekaligus kasir: obat diserahkan lalu dibayar di meja yang sama.
+  const [tab, setTab] = useState<'resep' | 'pembayaran'>('resep');
 
   const stockOf = (name: string) => stock.find((item) => item.name === name);
 
@@ -129,7 +133,7 @@ export default function ApotekerView() {
     const wasChecked = (selected.checked ?? []).includes(itemName);
     toggleRxCheck(selected.id, itemName);
     if (!wasChecked && checkedCount + 1 >= selected.items.length) {
-      pushToast(`${selected.id} siap · kasir dinotifikasi.`);
+      pushToast(`${selected.id} siap · lanjut pembayaran di kasir apotek.`);
     }
   };
 
@@ -195,6 +199,25 @@ export default function ApotekerView() {
   const progress = Math.round((checkedCount / Math.max(1, selected?.items.length ?? 1)) * 100);
 
   return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <Segmented
+          ariaLabel="Bagian apoteker"
+          value={tab}
+          onChange={(value) => setTab(value === 'pembayaran' ? 'pembayaran' : 'resep')}
+          options={[
+            { value: 'resep', label: 'Resep & Serah Obat' },
+            { value: 'pembayaran', label: 'Kasir Apotek' },
+          ]}
+        />
+        <p className="text-[11px] text-muted">
+          Pembayaran dilakukan di apotek setelah obat diserahkan.
+        </p>
+      </div>
+
+      {tab === 'pembayaran' ? (
+        <PharmacyPayment />
+      ) : (
     <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[300px_minmax(0,1fr)]">
       <section className="anim-fade-up flex max-h-[calc(100vh-140px)] flex-col rounded-md border border-border bg-surface shadow-hairline">
         <div className="border-b border-border px-3 py-2.5">
@@ -449,22 +472,24 @@ export default function ApotekerView() {
                 <div className="flex flex-wrap items-center justify-between gap-2 rounded-sm bg-ok-bg px-3 py-2">
                   <p className="flex items-center gap-1.5 text-[11.5px] font-medium text-ok-ink">
                     <Check size={12} strokeWidth={2.4} aria-hidden="true" /> Ready for Pickup · siap
-                    diambil, kasir dinotifikasi
+                    diambil &amp; dibayar di apotek
                   </p>
                   <button
                     type="button"
                     onClick={() => {
-                      setActiveCall({
+                      // Panggilan tetap dimulai front desk; apoteker mengajukan antrean lewat mereka.
+                      requestCall({
                         code: selected.code,
                         name: selected.patient,
                         point: 'apoteker',
+                        requestedBy: me.name,
                       });
                       updatePrescription(selected.id, { calledAt: formatClock(new Date()) });
-                      pushToast(`Pasien ${selected.code} dipanggil ke apotek.`);
+                      pushToast(`Permintaan panggil ${selected.code} dikirim ke front desk.`);
                     }}
                     className="inline-flex h-8 items-center gap-1.5 rounded-sm border border-border bg-surface px-3 text-[11.5px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
                   >
-                    Panggil Pasien
+                    Ajukan Panggilan
                   </button>
                 </div>
               ) : (
@@ -515,6 +540,8 @@ export default function ApotekerView() {
           </div>
         )}
       </section>
+    </div>
+      )}
 
       <ToastHost />
     </div>

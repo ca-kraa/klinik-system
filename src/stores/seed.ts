@@ -595,7 +595,7 @@ export const DEFAULT_HISTORY: PastVisit[] = [
   { date: '02 Jun 2026', diagnosis: 'L70.0 Acne vulgaris', note: 'Skrining awal, edukasi skin care.' },
 ];
 
-export type StaffRole = 'register' | 'dokter' | 'apoteker' | 'kasir' | 'superadmin';
+export type StaffRole = 'register' | 'dokter' | 'apoteker' | 'superadmin';
 
 export interface StaffMember {
   id: string;
@@ -609,8 +609,7 @@ export interface StaffMember {
 export const ROLE_LABEL: Record<StaffRole, string> = {
   register: 'Register / Front Desk',
   dokter: 'Dokter Utama',
-  apoteker: 'Apoteker',
-  kasir: 'Kasir',
+  apoteker: 'Apoteker & Kasir',
   superadmin: 'Super Admin',
 };
 
@@ -618,20 +617,17 @@ export const ROLE_HOME: Record<StaffRole, string> = {
   register: '/workspace/register',
   dokter: '/workspace/dokter',
   apoteker: '/workspace/apoteker',
-  kasir: '/workspace/kasir',
   superadmin: '/workspace/staf',
 };
 
 export const ROLE_ACCESS: Record<StaffRole, string[]> = {
   register: ['/workspace/register'],
-  dokter: ['/workspace/register', '/workspace/dokter', '/workspace/apoteker', '/workspace/kasir'],
+  dokter: ['/workspace/register', '/workspace/dokter', '/workspace/apoteker'],
   apoteker: ['/workspace/apoteker'],
-  kasir: ['/workspace/kasir'],
   superadmin: [
     '/workspace/register',
     '/workspace/dokter',
     '/workspace/apoteker',
-    '/workspace/kasir',
     '/workspace/staf',
   ],
 };
@@ -661,14 +657,6 @@ export const SEED_STAFF: StaffMember[] = [
     role: 'apoteker',
     password: DEMO_PASSWORD,
     shift: 'Pagi · 08:00–16:00',
-    active: true,
-  },
-  {
-    id: 'KS-0008',
-    name: 'Bagas Prakoso',
-    role: 'kasir',
-    password: DEMO_PASSWORD,
-    shift: 'Sore · 15:00–21:00',
     active: true,
   },
   {

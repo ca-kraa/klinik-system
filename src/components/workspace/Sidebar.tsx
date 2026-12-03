@@ -8,7 +8,6 @@ import {
   IdCard,
   LogOut,
   Megaphone,
-  ReceiptText,
   RotateCcw,
   Settings2,
   Stethoscope,
@@ -25,7 +24,6 @@ type NavKey =
   | 'pasien'
   | 'apoteker'
   | 'stok'
-  | 'kasir'
   | 'staf'
   | 'pengaturan';
 
@@ -81,13 +79,6 @@ const ITEMS: NavItem[] = [
     href: '/workspace/stok',
     roles: ['apoteker', 'superadmin'],
     icon: Boxes,
-  },
-  {
-    key: 'kasir',
-    label: 'Kasir',
-    href: '/workspace/kasir',
-    roles: ['kasir', 'dokter', 'superadmin'],
-    icon: ReceiptText,
   },
   {
     key: 'staf',

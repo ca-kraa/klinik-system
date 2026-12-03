@@ -11,6 +11,7 @@ import {
   DOCTOR,
   DRUG_CATALOG,
   ROLE_HOME,
+  ROLE_LABEL,
   DATE_BY_DAY,
   dateOfBooking,
   dayKeyOfIso,
@@ -56,6 +57,17 @@ export const $stock = persistentAtom<StockItem[]>('dv_clinic:stock', STOCK_WATCH
 /** Katalog obat bisa diedit apoteker (nama & harga); seed hanya nilai awal. */
 export const $catalog = persistentAtom<Drug[]>('dv_clinic:drug-catalog', DRUG_CATALOG, codec);
 export const $sessionId = persistentAtom<string | null>('dv_clinic:session', null, codec);
+
+// Data staf lama bisa memuat peran yang sudah dihapus (mis. kasir). Bersihkan sekali
+// saat modul dimuat agar akun tersebut tidak lagi ditawarkan dan sesi basi ikut keluar.
+if (typeof window !== 'undefined') {
+  const validRoles = new Set<string>(Object.keys(ROLE_LABEL));
+  const staff = $staff.get();
+  const cleaned = staff.filter((member) => validRoles.has(member.role));
+  if (cleaned.length !== staff.length) $staff.set(cleaned);
+  const session = $sessionId.get();
+  if (session && !cleaned.some((member) => member.id === session)) $sessionId.set(null);
+}
 
 export const $slotDraft = atom<{ date: string; time: string } | null>(null);
 export const $activePatient = atom<string | null>(null);
@@ -934,7 +946,6 @@ const STAFF_PREFIX: Record<StaffRole, string> = {
   register: 'RG',
   dokter: 'DK',
   apoteker: 'AP',
-  kasir: 'KS',
   superadmin: 'SA',
 };
 

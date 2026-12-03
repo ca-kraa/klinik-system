@@ -20,8 +20,6 @@ import {
   payInvoice,
   updateBookingStatus,
 } from '../../../stores/clinic';
-import AccessDenied from '../AccessDenied';
-import { SessionCheck, useWorkspaceAccess } from '../WorkspaceGate';
 import { CLINIC, DISCOUNT_RATE, PAYMENT_METHODS, type Invoice, type PaymentMethod } from '../../../stores/seed';
 import { formatIDR } from '../../../lib/format';
 import { documentHead, escapeHtml, printDocument } from '../../../lib/print';
@@ -55,7 +53,11 @@ function ReceiptLine({ label, qty, unit }: { label: string; qty: number; unit: n
   );
 }
 
-export default function KasirView() {
+/**
+ * Pembayaran di meja apotek: obat diserahkan dan dilunasi di tempat yang sama,
+ * jadi tidak ada lagi meja kasir terpisah.
+ */
+export default function PharmacyPayment() {
   const invoices = useStore($invoices);
   const open = invoices.filter((invoice) => invoice.status === 'Open');
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -195,7 +197,7 @@ export default function KasirView() {
           <tbody>
             <tr><th class="label">Diterima</th><td class="mono">${escapeHtml(formatIDR(receipt.tendered ?? totalValue))}</td></tr>
             ${changeValue !== undefined ? `<tr><th class="label">Kembalian</th><td class="mono">${escapeHtml(formatIDR(changeValue))}</td></tr>` : ''}
-            <tr><th class="label">Kasir</th><td>Kasir · Shift Pagi</td></tr>
+            <tr><th class="label">Apoteker</th><td>Apoteker · Shift Pagi</td></tr>
           </tbody>
         </table>
       </div>
@@ -205,8 +207,8 @@ export default function KasirView() {
           <p class="line">${escapeHtml(receipt.patient)}</p>
         </div>
         <div class="box">
-          <p>Kasir</p>
-          <p class="line">Kasir · Shift Pagi</p>
+          <p>Apoteker</p>
+          <p class="line">Apoteker · Shift Pagi</p>
         </div>
       </div>
       <p class="foot">
@@ -257,12 +259,6 @@ export default function KasirView() {
     setEmailError('');
     pushToast(`Aplikasi email dibuka untuk ${email}.`);
   };
-
-  const { mounted, me, allowed } = useWorkspaceAccess(['kasir', 'dokter', 'superadmin']);
-
-  if (!mounted) return <SessionCheck />;
-  if (!me) return <AccessDenied signedIn={false} />;
-  if (!allowed) return <AccessDenied signedIn role={me.role} />;
 
   return (
     <div className="grid gap-4 lg:grid-cols-[300px_minmax(0,1fr)]">
@@ -492,7 +488,7 @@ export default function KasirView() {
         <section className="rounded-md border border-dashed border-border bg-surface px-6 py-16 text-center">
           <p className="text-sm font-medium text-ink">Tidak ada transaksi terbuka.</p>
           <p className="mt-1 text-[12px] text-muted">
-            Transaksi baru muncul setelah farmasi menandai resep siap diambil.
+            Transaksi baru muncul setelah resep ditandai siap diambil di tab Resep.
           </p>
         </section>
       )}
@@ -600,8 +596,8 @@ export default function KasirView() {
                 <p className="mt-0.5 text-[11px] text-ink">{receipt.method}</p>
               </div>
               <div>
-                <p className="uppercase tracking-[0.08em] text-muted">Kasir</p>
-                <p className="mt-0.5 text-[11px] text-ink">Kasir · Shift Pagi</p>
+                <p className="uppercase tracking-[0.08em] text-muted">Apoteker</p>
+                <p className="mt-0.5 text-[11px] text-ink">Apoteker · Shift Pagi</p>
               </div>
               {receipt.tendered !== undefined && (
                 <div>

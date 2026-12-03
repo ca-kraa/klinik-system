@@ -9,13 +9,12 @@ import { SessionCheck, useWorkspaceAccess } from '../WorkspaceGate';
 import { $sessionId, $staff, addStaff, generateStaffId, toggleStaffActive } from '../../../stores/clinic';
 import { ROLE_LABEL, type StaffRole } from '../../../stores/seed';
 
-const ROLES: StaffRole[] = ['register', 'dokter', 'apoteker', 'kasir'];
+const ROLES: StaffRole[] = ['register', 'dokter', 'apoteker'];
 
 const ACCESS_MATRIX: { role: StaffRole; menus: string }[] = [
   { role: 'register', menus: 'Register, Panggilan' },
-  { role: 'dokter', menus: 'Register, Dokter, Apoteker, Kasir, Panggilan' },
-  { role: 'apoteker', menus: 'Apoteker, Panggilan' },
-  { role: 'kasir', menus: 'Kasir' },
+  { role: 'dokter', menus: 'Register, Dokter, Apoteker, Panggilan' },
+  { role: 'apoteker', menus: 'Apoteker + Kasir Apotek, Panggilan' },
   { role: 'superadmin', menus: 'Semua menu + Manajemen Staf' },
 ];
 
