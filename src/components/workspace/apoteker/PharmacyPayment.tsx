@@ -13,7 +13,7 @@ import {
   ReceiptText,
 } from 'lucide-react';
 import Drawer from '../../ui/react/Drawer';
-import ToastHost, { pushToast } from '../../ui/react/Toast';
+import { pushToast } from '../../ui/react/Toast';
 import {
   $invoices,
   invoiceSubtotal,
@@ -678,7 +678,6 @@ export default function PharmacyPayment({
         )}
       </Drawer>
 
-      <ToastHost />
     </div>
   );
 }

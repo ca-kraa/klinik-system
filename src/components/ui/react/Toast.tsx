@@ -24,8 +24,8 @@ export function pushToast(message: string): void {
 
 export default function ToastHost() {
   const toasts = useStore($toasts);
-  // Saat drawer/modal terbuka, footer tombol aksi ada di kanan bawah. Toast
-  // dipindah ke kiri agar tidak tertimpa tombol Simpan/Lanjutkan.
+  // Saat drawer/modal terbuka, header judul ada di pojok kanan atas. Toast
+  // diturunkan sedikit agar tidak menutupi judul dan tombol tutup.
   const [modalOpen, setModalOpen] = useState(false);
 
   useEffect(() => {
@@ -47,8 +47,8 @@ export default function ToastHost() {
 
   return (
     <div
-      className={`fixed z-[60] flex w-[min(92vw,340px)] flex-col gap-2 ${
-        modalOpen ? 'bottom-24 left-4' : 'bottom-20 right-4 sm:bottom-6'
+      className={`fixed right-4 z-[60] flex w-[min(92vw,340px)] flex-col gap-2 sm:right-6 ${
+        modalOpen ? 'top-20' : 'top-4 sm:top-6'
       }`}
     >
       {toasts.map((toast) => (
