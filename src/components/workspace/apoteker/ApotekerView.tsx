@@ -8,7 +8,6 @@ import {
   Printer,
 } from 'lucide-react';
 import DateField from '../../ui/react/DateField';
-import Segmented from '../../ui/react/Segmented';
 import ToastHost, { pushToast } from '../../ui/react/Toast';
 import PharmacyPayment from './PharmacyPayment';
 import { RxStatusPill } from '../../ui/react/StatusPill';
@@ -56,8 +55,6 @@ export default function ApotekerView() {
   const catalog = useStore($catalog);
   const priceOf = (name: string) => catalog.find((drug) => drug.name === name)?.price ?? 0;
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  // Apotek sekaligus kasir: obat diserahkan lalu dibayar di meja yang sama.
-  const [tab, setTab] = useState<'resep' | 'pembayaran'>('resep');
 
   const stockOf = (name: string) => stock.find((item) => item.name === name);
 
@@ -200,24 +197,6 @@ export default function ApotekerView() {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <Segmented
-          ariaLabel="Bagian apoteker"
-          value={tab}
-          onChange={(value) => setTab(value === 'pembayaran' ? 'pembayaran' : 'resep')}
-          options={[
-            { value: 'resep', label: 'Resep & Serah Obat' },
-            { value: 'pembayaran', label: 'Kasir Apotek' },
-          ]}
-        />
-        <p className="text-[11px] text-muted">
-          Pembayaran dilakukan di apotek setelah obat diserahkan.
-        </p>
-      </div>
-
-      {tab === 'pembayaran' ? (
-        <PharmacyPayment />
-      ) : (
     <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[300px_minmax(0,1fr)]">
       <section className="anim-fade-up flex max-h-[calc(100vh-140px)] flex-col rounded-md border border-border bg-surface shadow-hairline">
         <div className="border-b border-border px-3 py-2.5">
@@ -541,7 +520,19 @@ export default function ApotekerView() {
         )}
       </section>
     </div>
-      )}
+
+      <div className="space-y-2">
+        <div>
+          <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">
+            Serah obat &amp; pembayaran
+          </p>
+          <p className="mt-0.5 text-[12px] text-muted">
+            Setelah obat diserahkan, lanjutkan pembayaran pasien yang sama di bawah ini — tidak
+            perlu pindah meja.
+          </p>
+        </div>
+        <PharmacyPayment focusCode={selected?.code} />
+      </div>
 
       <ToastHost />
     </div>

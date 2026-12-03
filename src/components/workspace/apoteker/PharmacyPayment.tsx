@@ -57,9 +57,16 @@ function ReceiptLine({ label, qty, unit }: { label: string; qty: number; unit: n
  * Pembayaran di meja apotek: obat diserahkan dan dilunasi di tempat yang sama,
  * jadi tidak ada lagi meja kasir terpisah.
  */
-export default function PharmacyPayment() {
+export default function PharmacyPayment({ focusCode }: { focusCode?: string }) {
   const invoices = useStore($invoices);
-  const open = invoices.filter((invoice) => invoice.status === 'Open');
+  const openInvoices = invoices.filter((invoice) => invoice.status === 'Open');
+  // Pasien yang sedang dilayani di apotek ditampilkan lebih dulu.
+  const open = focusCode
+    ? [
+        ...openInvoices.filter((invoice) => invoice.code === focusCode),
+        ...openInvoices.filter((invoice) => invoice.code !== focusCode),
+      ]
+    : openInvoices;
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const invoice = open.find((item) => item.id === selectedId) ?? open[0] ?? null;
 
@@ -264,7 +271,9 @@ export default function PharmacyPayment() {
     <div className="grid gap-4 lg:grid-cols-[300px_minmax(0,1fr)]">
       <section className="anim-fade-up rounded-md border border-border bg-surface shadow-hairline">
         <div className="border-b border-border px-4 py-3">
-          <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">Pending checkout</p>
+          <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">
+            {focusCode ? `Pembayaran ${focusCode}` : 'Pending checkout'}
+          </p>
           <p className="mt-0.5 flex items-center gap-1.5 text-[14px] font-semibold text-ink">
             <ReceiptText size={14} strokeWidth={1.8} aria-hidden="true" /> Siap Dibayar
           </p>
