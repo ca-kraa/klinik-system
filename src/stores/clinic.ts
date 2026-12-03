@@ -245,6 +245,8 @@ export interface ActiveCall {
 export const $activeCall = persistentAtom<ActiveCall | null>('dv_clinic:active-call', null, codec);
 /** Riwayat panggilan untuk layar antrean; disimpan agar tetap tampil setelah refresh. */
 export const $callHistory = persistentAtom<ActiveCall[]>('dv_clinic:call-history', [], codec);
+/** Kode yang sudah dipanggil; hilang dari daftar tunggu agar tidak dipanggil berulang. */
+export const $calledCodes = persistentAtom<string[]>('dv_clinic:called-codes', [], codec);
 
 /**
  * Panggil pasien langsung ke layar panggilan. Tidak ada antrean validasi: staf
@@ -271,6 +273,8 @@ export const setActiveCall = (call: {
   };
   $activeCall.set(entry);
   $callHistory.set([entry, ...$callHistory.get()].slice(0, 20));
+  const codes = entry.codes?.length ? entry.codes : [entry.code];
+  $calledCodes.set([...new Set([...codes, ...$calledCodes.get()])].slice(0, 200));
   return entry;
 };
 
@@ -1066,6 +1070,7 @@ export const resetDemoData = (): void => {
   $medicalRecords.set({});
   $activeCall.set(null);
   $callHistory.set([]);
+  $calledCodes.set([]);
   $rxDrafts.set({});
   $staff.set(SEED_STAFF);
   $stock.set(STOCK_WATCHLIST);

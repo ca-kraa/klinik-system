@@ -1,7 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { useStore } from '@nanostores/react';
 import { History, Lock, Megaphone, Volume2, VolumeX } from 'lucide-react';
-import { $activeCall, $bookings, $callHistory, $prescriptions } from '../../../stores/clinic';
+import {
+  $activeCall,
+  $bookings,
+  $calledCodes,
+  $callHistory,
+  $prescriptions,
+} from '../../../stores/clinic';
 import Skeleton, { SkeletonScreen } from '../../ui/react/Skeleton';
 import { CALL_POINTS, announceCall, announceCallMany, canSpeak } from '../../../lib/announce';
 import { maskName } from '../../../lib/format';
@@ -16,7 +22,9 @@ export default function PanggilanView() {
   const prescriptions = useStore($prescriptions);
   const activeCall = useStore($activeCall);
   const callHistory = useStore($callHistory);
+  const calledCodes = useStore($calledCodes);
   const displayCode = useStore($displayCode);
+  const historyRef = useRef<HTMLUListElement | null>(null);
   const [now, setNow] = useState(() => new Date());
   const lastSpoken = useRef<number | null>(activeCall?.calledAt ?? null);
   const firstEffect = useRef(true);
@@ -40,6 +48,11 @@ export default function PanggilanView() {
     const timer = window.setInterval(() => setNow(new Date()), 1000);
     return () => window.clearInterval(timer);
   }, []);
+
+  // Riwayat tetap rapi: selalu tampilkan panggilan terbaru di puncak daftar.
+  useEffect(() => {
+    historyRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+  }, [callHistory.length]);
 
   // Suara hanya keluar dari layar ini, baik saat tombol ditekan maupun saat tab lain
   // memperbarui panggilan lewat sinkronisasi localStorage.
@@ -151,8 +164,13 @@ export default function PanggilanView() {
     );
   }
 
-  const waiting = queueOf(bookings, 'today').filter((booking) => booking.status === 'Checked-In');
-  const readyPrescriptions = prescriptions.filter((rx) => rx.status === 'Ready for Pickup');
+  // Yang sudah dipanggil langsung hilang dari daftar tunggu; tidak mengantre lagi.
+  const waiting = queueOf(bookings, 'today').filter(
+    (booking) => booking.status === 'Checked-In' && !calledCodes.includes(booking.code),
+  );
+  const readyPrescriptions = prescriptions.filter(
+    (rx) => rx.status === 'Ready for Pickup' && !calledCodes.includes(rx.code),
+  );
   const speechAvailable = canSpeak();
 
   /** Panggilan langsung diputar; tidak ada tahap validasi. */
@@ -360,7 +378,10 @@ export default function PanggilanView() {
                 </p>
               ) : (
                 <>
-                  <ul className="scroll-slim max-h-[220px] divide-y divide-border overflow-y-auto">
+                  <ul
+                    ref={historyRef}
+                    className="scroll-slim max-h-[220px] divide-y divide-border overflow-y-auto"
+                  >
                     {historyShown.map((entry, index) => (
                       <li
                         key={`${entry.calledAt}-${entry.code}-${index}`}
