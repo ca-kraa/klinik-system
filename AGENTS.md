@@ -20,6 +20,8 @@ Spesifikasi lengkap (seed data, per halaman, interaction contract, acceptance cr
 ## Struktur
 
 ```
+db/schema.sql                  skema PostgreSQL target backend (belum dipakai runtime)
+
 src/
 ├── styles/global.css          token @theme, base, print
 ├── layouts/                   PublicLayout, AuthLayout, WorkspaceLayout

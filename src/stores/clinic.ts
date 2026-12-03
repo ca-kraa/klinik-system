@@ -28,6 +28,7 @@ import {
   type StaffRole,
   type StockItem,
   type Drug,
+  type DrugRoute,
   type VisitCategory,
 } from './seed';
 import { formatClock } from '../lib/format';
@@ -1056,6 +1057,50 @@ export const saveStockEntry = (originalName: string, input: StockEntryInput): vo
       })),
     );
   }
+};
+
+export interface DrugEntryInput {
+  name: string;
+  route: DrugRoute;
+  dosage: string;
+  application: string;
+  price: number;
+  count: number;
+  unit: string;
+}
+
+/** Tambah obat baru: masuk ke katalog dokter sekaligus daftar stok apotek. */
+export const addDrugEntry = (input: DrugEntryInput): { ok: boolean; error?: string } => {
+  const name = input.name.trim();
+  if (!name) return { ok: false, error: 'Nama obat wajib diisi.' };
+  const lower = name.toLowerCase();
+  const exists =
+    $catalog.get().some((drug) => drug.name.toLowerCase() === lower) ||
+    $stock.get().some((item) => item.name.toLowerCase() === lower);
+  if (exists) return { ok: false, error: 'Nama obat tersebut sudah ada di daftar.' };
+  if (!Number.isFinite(input.price) || input.price < 0) {
+    return { ok: false, error: 'Harga obat harus berupa angka 0 atau lebih.' };
+  }
+  if (!Number.isFinite(input.count) || input.count < 0) {
+    return { ok: false, error: 'Jumlah stok harus berupa angka 0 atau lebih.' };
+  }
+
+  const price = Math.round(input.price);
+  const count = Math.round(input.count);
+  const unit = input.unit.trim() || 'unit';
+
+  $catalog.set([
+    ...$catalog.get(),
+    {
+      name,
+      route: input.route,
+      dosage: input.dosage.trim() || 'Sesuai instruksi dokter.',
+      application: input.application.trim() || 'Sesuai instruksi dokter.',
+      price,
+    },
+  ]);
+  $stock.set([...$stock.get(), { name, count, unit }]);
+  return { ok: true };
 };
 
 export const resetDemoData = (): void => {

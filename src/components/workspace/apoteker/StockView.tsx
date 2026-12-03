@@ -4,10 +4,10 @@ import { Boxes, PackagePlus, Pencil, Plus, Search, TriangleAlert } from 'lucide-
 import Select from '../../ui/react/Select';
 import Drawer from '../../ui/react/Drawer';
 import ToastHost, { pushToast } from '../../ui/react/Toast';
-import { $catalog, $stock, addStock, saveStockEntry } from '../../../stores/clinic';
+import { $catalog, $stock, addDrugEntry, addStock, saveStockEntry } from '../../../stores/clinic';
 import AccessDenied from '../AccessDenied';
 import { SessionCheck, useWorkspaceAccess } from '../WorkspaceGate';
-import { STOCK_THRESHOLD, etiketOf } from '../../../stores/seed';
+import { STOCK_THRESHOLD, etiketOf, type DrugRoute } from '../../../stores/seed';
 import { formatIDR } from '../../../lib/format';
 
 interface StockEdit {
@@ -18,6 +18,23 @@ interface StockEdit {
   unit: string;
 }
 
+interface DrugDraft {
+  name: string;
+  route: DrugRoute;
+  dosage: string;
+  application: string;
+  price: string;
+  count: string;
+  unit: string;
+}
+
+const ROUTE_OPTIONS: { value: DrugRoute; label: string }[] = [
+  { value: 'oral', label: 'Oral (Etiket Putih)' },
+  { value: 'topical', label: 'Topikal (Etiket Biru)' },
+  { value: 'compounded', label: 'Racikan' },
+  { value: 'skincare', label: 'Skincare' },
+];
+
 export default function StockView() {
   const stock = useStore($stock);
   const catalog = useStore($catalog);
@@ -27,6 +44,8 @@ export default function StockView() {
   const [error, setError] = useState('');
   const [editing, setEditing] = useState<StockEdit | null>(null);
   const [editError, setEditError] = useState('');
+  const [draft, setDraft] = useState<DrugDraft | null>(null);
+  const [draftError, setDraftError] = useState('');
 
   const drugOf = (name: string) => catalog.find((drug) => drug.name === name);
 
@@ -114,6 +133,44 @@ export default function StockView() {
     setEditError('');
   };
 
+  const openAdd = () => {
+    setDraft({ name: '', route: 'oral', dosage: '', application: '', price: '', count: '', unit: '' });
+    setDraftError('');
+  };
+
+  /** Obat baru masuk ke katalog dokter sekaligus stok apotek. */
+  const saveNewDrug = () => {
+    if (!draft) return;
+    if (!draft.name.trim()) {
+      setDraftError('Nama obat wajib diisi.');
+      return;
+    }
+    if (!draft.price.trim()) {
+      setDraftError('Harga obat wajib diisi.');
+      return;
+    }
+    if (!draft.count.trim()) {
+      setDraftError('Jumlah stok wajib diisi.');
+      return;
+    }
+    const result = addDrugEntry({
+      name: draft.name,
+      route: draft.route,
+      dosage: draft.dosage,
+      application: draft.application,
+      price: Number(draft.price),
+      count: Number(draft.count),
+      unit: draft.unit,
+    });
+    if (!result.ok) {
+      setDraftError(result.error ?? 'Obat gagal ditambahkan.');
+      return;
+    }
+    pushToast(`Obat ${draft.name.trim()} ditambahkan ke katalog & stok.`);
+    setDraft(null);
+    setDraftError('');
+  };
+
   return (
     <div className="space-y-4">
       <section className="anim-fade-up grid gap-2.5 sm:grid-cols-3">
@@ -196,7 +253,8 @@ export default function StockView() {
             <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">Persediaan</p>
             <p className="mt-0.5 text-[13px] font-semibold text-ink">Daftar stok obat</p>
           </div>
-          <div className="relative w-full sm:w-[280px]">
+          <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+          <div className="relative w-full sm:w-[260px]">
             <Search
               size={14}
               strokeWidth={1.7}
@@ -210,6 +268,15 @@ export default function StockView() {
               aria-label="Cari stok obat"
               className="h-9 w-full rounded-sm border border-border bg-surface pl-8 pr-3 text-[12px] text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
             />
+          </div>
+          <button
+            type="button"
+            onClick={openAdd}
+            className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-sm border border-brand bg-brand px-3 text-[12px] font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
+          >
+            <Plus size={13} strokeWidth={2} aria-hidden="true" />
+            Tambah Obat
+          </button>
           </div>
         </div>
 
@@ -336,6 +403,149 @@ export default function StockView() {
           </>
         )}
       </section>
+
+      <Drawer
+        open={draft !== null}
+        onClose={() => {
+          setDraft(null);
+          setDraftError('');
+        }}
+        title="Tambah obat baru"
+        eyebrow="Katalog & persediaan"
+        widthClass="sm:w-[420px]"
+        footer={
+          <div className="flex items-center justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setDraft(null);
+                setDraftError('');
+              }}
+              className="inline-flex h-9 items-center rounded-sm border border-border bg-surface px-3 text-[12px] font-medium text-ink hover:bg-sand"
+            >
+              Batal
+            </button>
+            <button
+              type="button"
+              onClick={saveNewDrug}
+              className="inline-flex h-9 items-center rounded-sm border border-brand bg-brand px-3 text-[12px] font-medium text-white hover:bg-brand-hover"
+            >
+              Simpan Obat
+            </button>
+          </div>
+        }
+      >
+        {draft && (
+          <div className="space-y-3">
+            <label className="block">
+              <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
+                Nama obat
+              </span>
+              <input
+                value={draft.name}
+                onChange={(event) => {
+                  setDraft({ ...draft, name: event.target.value });
+                  setDraftError('');
+                }}
+                placeholder="cth. Azithromycin 500mg"
+                aria-label="Nama obat baru"
+                className="h-9 w-full rounded-sm border border-border bg-surface px-3 text-[12px] text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
+              />
+            </label>
+            <label className="block">
+              <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
+                Golongan / etiket
+              </span>
+              <Select
+                value={draft.route}
+                ariaLabel="Golongan obat"
+                options={ROUTE_OPTIONS}
+                onChange={(value) => setDraft({ ...draft, route: value as DrugRoute })}
+              />
+            </label>
+            <div className="grid grid-cols-[minmax(0,1fr)_110px] gap-2">
+              <label className="block">
+                <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
+                  Dosis
+                </span>
+                <input
+                  value={draft.dosage}
+                  onChange={(event) => setDraft({ ...draft, dosage: event.target.value })}
+                  placeholder="2 × 1 tablet"
+                  aria-label="Dosis obat"
+                  className="h-9 w-full rounded-sm border border-border bg-surface px-3 text-[12px] text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
+                />
+              </label>
+              <label className="block">
+                <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
+                  Satuan
+                </span>
+                <input
+                  value={draft.unit}
+                  onChange={(event) => setDraft({ ...draft, unit: event.target.value })}
+                  placeholder="tablet"
+                  aria-label="Satuan obat"
+                  className="h-9 w-full rounded-sm border border-border bg-surface px-3 text-[12px] text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
+                />
+              </label>
+            </div>
+            <label className="block">
+              <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
+                Aturan pakai
+              </span>
+              <input
+                value={draft.application}
+                onChange={(event) => setDraft({ ...draft, application: event.target.value })}
+                placeholder="Sesudah makan, pagi dan malam."
+                aria-label="Aturan pakai obat"
+                className="h-9 w-full rounded-sm border border-border bg-surface px-3 text-[12px] text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
+              />
+            </label>
+            <div className="grid grid-cols-2 gap-2">
+              <label className="block">
+                <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
+                  Harga per unit
+                </span>
+                <input
+                  value={draft.price}
+                  onChange={(event) => {
+                    setDraft({ ...draft, price: event.target.value.replace(/\D/g, '') });
+                    setDraftError('');
+                  }}
+                  inputMode="numeric"
+                  placeholder="0"
+                  aria-label="Harga obat baru"
+                  className="h-9 w-full rounded-sm border border-border bg-surface px-3 font-mono text-[12px] tabular-nums text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
+                />
+                <span className="mt-1 block text-[10.5px] text-muted">
+                  {formatIDR(Number(draft.price) || 0)}
+                </span>
+              </label>
+              <label className="block">
+                <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
+                  Stok awal
+                </span>
+                <input
+                  value={draft.count}
+                  onChange={(event) => {
+                    setDraft({ ...draft, count: event.target.value.replace(/\D/g, '') });
+                    setDraftError('');
+                  }}
+                  inputMode="numeric"
+                  placeholder="0"
+                  aria-label="Stok awal obat baru"
+                  className="h-9 w-full rounded-sm border border-border bg-surface px-3 font-mono text-[12px] tabular-nums text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
+                />
+              </label>
+            </div>
+            {draftError && <p className="text-[11px] text-danger-ink">{draftError}</p>}
+            <p className="text-[10.5px] leading-relaxed text-muted">
+              Obat baru langsung muncul di katalog resep dokter dan daftar stok apotek. Dosis
+              bawaan hanya saran; dokter tetap bisa mengubahnya per resep.
+            </p>
+          </div>
+        )}
+      </Drawer>
 
       <Drawer
         open={editing !== null}
