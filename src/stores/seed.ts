@@ -517,6 +517,8 @@ export interface Invoice {
   tendered?: number;
   total?: number;
   discountApplied?: boolean;
+  /** Diskon dalam persen (0–100); nominal potongan dihitung dari subtotal. */
+  discountPercent?: number;
   paidAt?: string;
 }
 

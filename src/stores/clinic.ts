@@ -227,6 +227,69 @@ export const $activeCall = persistentAtom<ActiveCall | null>('dv_clinic:active-c
 /** Riwayat panggilan untuk layar antrean; disimpan agar tetap tampil setelah refresh. */
 export const $callHistory = persistentAtom<ActiveCall[]>('dv_clinic:call-history', [], codec);
 
+export type CallStatus = 'pending' | 'approved' | 'rejected';
+
+/** Permintaan panggilan dari front desk; panggilan baru diputar setelah divalidasi dokter. */
+export interface CallRequest {
+  id: string;
+  code: string;
+  name: string;
+  point: CallDestination;
+  /** Jam permintaan diajukan, format HH:MM. */
+  at: string;
+  requestedAt: number;
+  requestedBy: string;
+  status: CallStatus;
+  reason?: string;
+  validatedBy?: string;
+}
+
+/** Antrean validasi panggilan; hanya dokter yang boleh menyetujui atau menolak. */
+export const $callRequests = persistentAtom<CallRequest[]>('dv_clinic:call-requests', [], codec);
+
+/** Front desk mengajukan panggilan; status awal selalu menunggu validasi dokter. */
+export const requestCall = (call: {
+  code: string;
+  name: string;
+  point: CallDestination;
+  requestedBy: string;
+}): CallRequest => {
+  const entry: CallRequest = {
+    ...call,
+    id: `call-${Date.now()}`,
+    at: formatClock(new Date()),
+    requestedAt: Date.now(),
+    status: 'pending',
+  };
+  $callRequests.set([entry, ...$callRequests.get()].slice(0, 30));
+  return entry;
+};
+
+export const approveCall = (id: string, validatedBy: string): ActiveCall | null => {
+  const request = $callRequests.get().find((item) => item.id === id);
+  if (!request || request.status !== 'pending') return null;
+  $callRequests.set(
+    $callRequests.get().map((item) =>
+      item.id === id ? { ...item, status: 'approved', validatedBy } : item,
+    ),
+  );
+  return setActiveCall({
+    code: request.code,
+    name: request.name,
+    point: request.point,
+  });
+};
+
+export const rejectCall = (id: string, validatedBy: string, reason: string): void => {
+  $callRequests.set(
+    $callRequests.get().map((item) =>
+      item.id === id
+        ? { ...item, status: 'rejected', validatedBy, reason: reason.trim() || 'Ditolak dokter.' }
+        : item,
+    ),
+  );
+};
+
 /** Simpan panggilan aktif sekaligus mencatatnya ke riwayat (maks. 20 entri). */
 export const setActiveCall = (call: {
   code: string;
@@ -730,17 +793,20 @@ export const payInvoice = (
   method: string,
   tendered: number,
   total: number,
-  discountApplied: boolean,
+  /** Diskon dalam persen 0–100; nilai di luar rentang diabaikan. */
+  discountPercent: number,
 ): Invoice | null => {
   const invoice = $invoices.get().find((item) => item.id === id);
   if (!invoice) return null;
+  const percent = Math.min(100, Math.max(0, Math.round(discountPercent || 0)));
   const paid: Invoice = {
     ...invoice,
     status: 'Paid',
     method,
     tendered,
     total,
-    discountApplied,
+    discountPercent: percent,
+    discountApplied: percent > 0,
     paidAt: new Date().toISOString(),
   };
   $invoices.set($invoices.get().map((item) => (item.id === id ? paid : item)));
@@ -991,6 +1057,7 @@ export const resetDemoData = (): void => {
   $medicalRecords.set({});
   $activeCall.set(null);
   $callHistory.set([]);
+  $callRequests.set([]);
   $rxDrafts.set({});
   $staff.set(SEED_STAFF);
   $stock.set(STOCK_WATCHLIST);

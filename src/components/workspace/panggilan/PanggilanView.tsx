@@ -5,14 +5,12 @@ import {
   $activeCall,
   $bookings,
   $callHistory,
+  $callRequests,
   $prescriptions,
-  setActiveCall,
-  updateBookingStatus,
-  updatePrescription,
 } from '../../../stores/clinic';
 import Skeleton, { SkeletonScreen } from '../../ui/react/Skeleton';
 import { CALL_POINTS, announceCall, announceCallMany, canSpeak } from '../../../lib/announce';
-import { formatClock, maskName } from '../../../lib/format';
+import { maskName } from '../../../lib/format';
 import { queueOf } from '../../../lib/queue';
 import { CLINIC } from '../../../stores/seed';
 import { $displayCode, DISPLAY_UNLOCK_KEY } from '../../../stores/settings';
@@ -24,9 +22,8 @@ export default function PanggilanView() {
   const prescriptions = useStore($prescriptions);
   const activeCall = useStore($activeCall);
   const callHistory = useStore($callHistory);
+  const callRequests = useStore($callRequests);
   const displayCode = useStore($displayCode);
-  // Dokter memakai dua klik agar tidak salah panggil; klik pertama hanya menyiapkan.
-  const [armed, setArmed] = useState<{ code: string; point: 'dokter' | 'apoteker' } | null>(null);
   const [now, setNow] = useState(() => new Date());
   const lastSpoken = useRef<number | null>(activeCall?.calledAt ?? null);
   const firstEffect = useRef(true);
@@ -165,32 +162,15 @@ export default function PanggilanView() {
   const readyPrescriptions = prescriptions.filter((rx) => rx.status === 'Ready for Pickup');
   const speechAvailable = canSpeak();
 
-  const callWaiting = (booking: (typeof waiting)[number]) => {
-    // Klik kedua dalam 3 detik menjalankan panggilan.
-    if (armed?.code !== booking.code || armed.point !== 'dokter') {
-      setArmed({ code: booking.code, point: 'dokter' });
-      window.setTimeout(() => {
-        setArmed((current) =>
-          current?.code === booking.code && current.point === 'dokter' ? null : current,
-        );
-      }, 3000);
-      return;
+  /** Status panggilan pasien: panggilan diputar hanya setelah divalidasi dokter. */
+  const statusOf = (code: string): { label: string; tone: string } => {
+    const request = callRequests.find((item) => item.code === code);
+    if (!request) return { label: 'Menunggu konfirmasi front desk', tone: 'text-muted' };
+    if (request.status === 'pending') return { label: 'Menunggu validasi dokter', tone: 'text-warn-ink' };
+    if (request.status === 'rejected') {
+      return { label: request.reason ? `Ditolak dokter · ${request.reason}` : 'Ditolak dokter', tone: 'text-danger-ink' };
     }
-    setActiveCall({ code: booking.code, name: booking.name, point: 'dokter' });
-    updateBookingStatus(booking.code, 'In Room');
-    setArmed(null);
-  };
-
-  const callPrescription = (rx: (typeof readyPrescriptions)[number]) => {
-    setActiveCall({
-      code: rx.code,
-      codes: [rx.code],
-      patients: [{ code: rx.code, name: rx.patient }],
-      name: rx.patient,
-      point: 'apoteker',
-    });
-    updatePrescription(rx.id, { calledAt: formatClock(new Date()) });
-    setArmed(null);
+    return { label: 'Dipanggil', tone: 'text-ok-ink' };
   };
 
   const historyShown = callHistory.slice(0, 5);
@@ -326,23 +306,9 @@ export default function PanggilanView() {
                       <p className="mt-0.5 truncate text-[15px] text-ink">{maskName(booking.name)}</p>
                       <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2">
                         <p className="text-[11px] text-muted">{booking.category}</p>
-                        <button
-                          type="button"
-                          onClick={() => callWaiting(booking)}
-                          title={
-                            armed?.code === booking.code
-                              ? 'Klik sekali lagi untuk memanggil'
-                              : 'Klik dua kali untuk memanggil pasien'
-                          }
-                          className={`inline-flex h-7 items-center gap-1 rounded-sm border px-2 text-[11px] font-medium focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface ${
-                            armed?.code === booking.code
-                              ? 'border-brand bg-sand text-sand-ink'
-                              : 'border-border bg-surface text-ink hover:bg-sand'
-                          }`}
-                        >
-                          <Megaphone size={11} strokeWidth={1.9} aria-hidden="true" />
-                          {armed?.code === booking.code ? 'Klik lagi untuk panggil' : 'Panggil'}
-                        </button>
+                        <p className={`text-[11px] font-medium ${statusOf(booking.code).tone}`}>
+                          {statusOf(booking.code).label}
+                        </p>
                       </div>
                     </li>
                   ))}
@@ -376,14 +342,9 @@ export default function PanggilanView() {
                           {rx.id} · {rx.items.length} item
                           {rx.calledAt ? ` · dipanggil ${rx.calledAt}` : ''}
                         </p>
-                        <button
-                          type="button"
-                          onClick={() => callPrescription(rx)}
-                          className="inline-flex h-7 items-center gap-1 rounded-sm border border-border bg-surface px-2 text-[11px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
-                        >
-                          <Megaphone size={11} strokeWidth={1.9} aria-hidden="true" />
-                          Panggil
-                        </button>
+                        <p className="text-[11px] text-muted">
+                          {rx.calledAt ? 'Dipanggil' : 'Siap dipanggil apoteker'}
+                        </p>
                       </div>
                     </li>
                   ))}

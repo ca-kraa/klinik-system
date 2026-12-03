@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useStore } from '@nanostores/react';
 import {
   AlertTriangle,
@@ -9,7 +9,7 @@ import {
   Pill,
   Plus,
   Search,
-  Trash2,
+  ShieldCheck,
   UserRoundCheck,
 } from 'lucide-react';
 import Drawer from '../../ui/react/Drawer';
@@ -20,20 +20,24 @@ import VisitRecordModal from './VisitRecordModal';
 import {
   $activePatient,
   $bookings,
+  $callRequests,
   $catalog,
   $medicalRecords,
   $prescriptions,
   $rxDrafts,
   $soap,
+  approveCall,
   completeConsultation,
   emptyMedicalRecord,
   findPatientByRm,
+  rejectCall,
   saveMedicalRecord,
   saveSoap,
   setBookingAllergies,
   setRxDraft,
   syncTherapyToInvoice,
   updateBookingStatus,
+  type CallRequest,
   type Soap,
 } from '../../../stores/clinic';
 import AccessDenied from '../AccessDenied';
@@ -79,7 +83,8 @@ const dosageOf = (freq: string): string => {
   return `${freq} × sehari`;
 };
 
-const DRUG_TIMING = ['Sesudah makan', 'Sebelum makan', 'Pagi', 'Malam', 'Bila perlu'];
+/** Preset aturan pakai sekali klik, dipakai pada tiap item resep. */
+const RX_PRESETS = ['1x sehari', '2x sehari', '3x sehari', '1x malam', '2x pagi & malam', 'Oles tipis', 'Sesudah makan'];
 
 interface PanelProps {
   eyebrow: string;
@@ -149,6 +154,19 @@ export default function DokterView() {
   const [drugSearch, setDrugSearch] = useState('');
   const [recordView, setRecordView] = useState<PastVisit | null>(null);
 
+  // Validasi panggilan: front desk mengajukan, dokter menyetujui atau menolak.
+  const callRequests = useStore($callRequests);
+  const pendingCalls = callRequests.filter((request) => request.status === 'pending');
+  const [rejectTarget, setRejectTarget] = useState<CallRequest | null>(null);
+  const [rejectReason, setRejectReason] = useState('');
+  const pendingSeen = useRef(0);
+  useEffect(() => {
+    if (pendingCalls.length > pendingSeen.current) {
+      pushToast(`${pendingCalls.length} permintaan panggilan menunggu validasi dokter.`);
+    }
+    pendingSeen.current = pendingCalls.length;
+  }, [pendingCalls.length]);
+
   const todayQueue = queueOf(bookings, 'today');
   // Pasien daftar mandiri yang datanya belum diverifikasi tidak masuk antrean panggilan.
   const waiting = todayQueue.filter(
@@ -207,13 +225,12 @@ export default function DokterView() {
     ]);
   };
 
-  const changeQty = (index: number, delta: number) => {
+  const setItemQty = (index: number, value: string) => {
     if (!active) return;
+    const qty = Math.max(1, Number(value.replace(/\D/g, '')) || 1);
     setRxDraft(
       active.code,
-      items.map((item, itemIndex) =>
-        itemIndex === index ? { ...item, qty: Math.max(1, item.qty + delta) } : item,
-      ),
+      items.map((item, itemIndex) => (itemIndex === index ? { ...item, qty } : item)),
     );
   };
 
@@ -317,15 +334,12 @@ export default function DokterView() {
   );
   const visits = history.length > 0 ? history : (active?.history ?? DEFAULT_HISTORY);
 
+  // Pencarian katalog hanya mencocokkan nama obat.
   const query = drugSearch.trim().toLowerCase();
   const drugs = query
-    ? catalog.filter(
-        (drug) =>
-          drug.name.toLowerCase().includes(query) ||
-          drug.application.toLowerCase().includes(query) ||
-          etiketOf(drug.route).toLowerCase().includes(query),
-      )
+    ? catalog.filter((drug) => drug.name.toLowerCase().includes(query))
     : catalog;
+  const addedNames = new Set(items.map((item) => item.name.toLowerCase()));
 
   const { mounted, me, allowed } = useWorkspaceAccess(['dokter', 'superadmin']);
 
@@ -333,11 +347,107 @@ export default function DokterView() {
   if (!me) return <AccessDenied signedIn={false} />;
   if (!allowed) return <AccessDenied signedIn role={me.role} />;
 
+  const validationPanel = pendingCalls.length > 0 && (
+    <section className="anim-fade-up rounded-md border border-border bg-warn-bg p-4 shadow-hairline">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <p className="flex items-center gap-1.5 text-[12px] font-semibold text-warn-ink">
+            <Megaphone size={13} strokeWidth={1.9} aria-hidden="true" />
+            Validasi panggilan pasien
+          </p>
+          <p className="mt-0.5 text-[11px] text-warn-ink/80">
+            {pendingCalls.length} permintaan dari front desk menunggu persetujuan dokter. Panggilan
+            belum diputar sebelum disetujui.
+          </p>
+        </div>
+      </div>
+      <ul className="mt-2 space-y-2">
+        {pendingCalls.map((request) => (
+          <li
+            key={request.id}
+            className="rounded-sm border border-border bg-surface p-2.5"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="min-w-0">
+                <p className="text-[12px] font-medium text-ink">
+                  <span className="font-mono tabular-nums">{request.code}</span> · {request.name}
+                </p>
+                <p className="text-[10px] text-muted">
+                  Diajukan front desk ({request.requestedBy}) pukul {request.at} WIB
+                </p>
+              </div>
+              {rejectTarget?.id === request.id ? (
+                <div className="flex w-full flex-wrap items-center gap-1.5 sm:w-auto">
+                  <input
+                    value={rejectReason}
+                    onChange={(event) => setRejectReason(event.target.value)}
+                    placeholder="Alasan penolakan"
+                    aria-label={`Alasan menolak panggilan ${request.code}`}
+                    className="h-7 min-w-0 flex-1 rounded-sm border border-border bg-surface px-2 text-[11px] text-ink placeholder:text-muted sm:w-[180px]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      rejectCall(request.id, me.id, rejectReason);
+                      setRejectTarget(null);
+                      setRejectReason('');
+                      pushToast(`Panggilan ${request.code} ditolak.`);
+                    }}
+                    className="h-7 rounded-sm bg-danger-bg px-2 text-[11px] font-medium text-danger-ink"
+                  >
+                    Tolak
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRejectTarget(null);
+                      setRejectReason('');
+                    }}
+                    className="h-7 rounded-sm px-1.5 text-[11px] text-muted hover:text-ink"
+                  >
+                    Batal
+                  </button>
+                </div>
+              ) : (
+                <div className="flex gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const call = approveCall(request.id, me.id);
+                      if (call) pushToast(`Panggilan ${call.code} divalidasi dan diputar.`);
+                    }}
+                    className="inline-flex h-7 items-center gap-1 rounded-sm border border-brand bg-brand px-2 text-[11px] font-medium text-white hover:bg-brand-hover"
+                  >
+                    <ShieldCheck size={12} strokeWidth={1.9} aria-hidden="true" /> Setujui
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRejectTarget(request);
+                      setRejectReason('');
+                    }}
+                    className="h-7 rounded-sm border border-border bg-surface px-2 text-[11px] font-medium text-ink hover:bg-sand"
+                  >
+                    Tolak
+                  </button>
+                </div>
+              )}
+            </div>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+
   if (!active) {
     return (
-      <div className="rounded-md border border-dashed border-border bg-surface px-6 py-16 text-center">
-        <p className="text-sm font-medium text-ink">Tidak ada pasien dalam antrean dokter.</p>
-        <p className="mt-1 text-[13px] text-muted">Pasien akan muncul setelah check-in di halaman Register.</p>
+      <div className="space-y-3">
+        {validationPanel}
+        <div className="rounded-md border border-dashed border-border bg-surface px-6 py-16 text-center">
+          <p className="text-sm font-medium text-ink">Tidak ada pasien dalam antrean dokter.</p>
+          <p className="mt-1 text-[13px] text-muted">Pasien akan muncul setelah check-in di halaman Register.</p>
+        </div>
+        <ToastHost />
       </div>
     );
   }
@@ -390,6 +500,7 @@ export default function DokterView() {
       </aside>
 
       <div className="space-y-3">
+        {validationPanel}
         <Panel
           eyebrow="Identitas pasien"
           title="Data & alergi"
@@ -648,73 +759,74 @@ export default function DokterView() {
                           </span>
                         </div>
                         <p className="mt-0.5 text-[11px] text-muted">
-                          Frekuensi & aturan pakai ditentukan dokter.
+                          Isi dosis, aturan pakai, dan jumlah di bawah ini.
                         </p>
                       </div>
                       <div className="flex shrink-0 items-center gap-1.5">
-                        <div className="flex items-center rounded-sm border border-border">
-                          <button
-                            type="button"
-                            onClick={() => changeQty(index, -1)}
-                            className="h-7 w-7 text-[13px] text-muted hover:bg-surface-alt hover:text-ink"
-                            aria-label={`Kurangi jumlah ${item.name}`}
-                          >
-                            −
-                          </button>
-                          <span className="w-7 text-center font-mono text-[12px] tabular-nums text-ink">
-                            {item.qty}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => changeQty(index, 1)}
-                            className="h-7 w-7 text-[13px] text-muted hover:bg-surface-alt hover:text-ink"
-                            aria-label={`Tambah jumlah ${item.name}`}
-                          >
-                            +
-                          </button>
-                        </div>
                         <button
                           type="button"
                           onClick={() => removeItem(index)}
-                          aria-label={`Hapus ${item.name}`}
-                          className="flex h-7 w-7 items-center justify-center rounded-sm text-muted hover:bg-danger-bg hover:text-danger-ink"
+                          aria-label={`Hapus ${item.name} dari resep`}
+                          className="flex h-7 w-7 items-center justify-center rounded-sm text-[16px] leading-none text-muted hover:bg-danger-bg hover:text-danger-ink"
                         >
-                          <Trash2 size={13} strokeWidth={1.7} />
+                          ×
                         </button>
                       </div>
                     </div>
 
-                    <div className="mt-2 grid gap-1.5 sm:grid-cols-[130px_minmax(0,1fr)]">
-                      <Select
-                        value={freqOf(item.dosage)}
-                        ariaLabel={`Frekuensi ${item.name}`}
-                        options={FREQ_OPTIONS}
-                        onChange={(value) => setItemFrequency(index, value)}
-                      />
-                      <input
-                        value={item.application}
-                        onChange={(event) => setItemApplication(index, event.target.value)}
-                        placeholder="Aturan pakai (mis. sesudah makan, pagi & malam)"
-                        aria-label={`Aturan pakai ${item.name}`}
-                        className="h-9 w-full rounded-sm border border-border bg-surface px-2.5 text-[11px] text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
-                      />
+                    <div className="mt-2 grid gap-1.5 sm:grid-cols-[130px_minmax(0,1fr)_100px]">
+                      <label className="block">
+                        <span className="mb-0.5 block text-[10px] font-semibold uppercase tracking-[0.08em] text-muted">
+                          Dosis / Frekuensi
+                        </span>
+                        <Select
+                          value={freqOf(item.dosage)}
+                          ariaLabel={`Dosis / frekuensi ${item.name}`}
+                          options={FREQ_OPTIONS}
+                          onChange={(value) => setItemFrequency(index, value)}
+                        />
+                      </label>
+                      <label className="block">
+                        <span className="mb-0.5 block text-[10px] font-semibold uppercase tracking-[0.08em] text-muted">
+                          Aturan Pakai / Catatan
+                        </span>
+                        <input
+                          value={item.application}
+                          onChange={(event) => setItemApplication(index, event.target.value)}
+                          placeholder="mis. sesudah makan, oles malam"
+                          aria-label={`Aturan pakai ${item.name}`}
+                          className="h-9 w-full rounded-sm border border-border bg-surface px-2.5 text-[11px] text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
+                        />
+                      </label>
+                      <label className="block">
+                        <span className="mb-0.5 block text-[10px] font-semibold uppercase tracking-[0.08em] text-muted">
+                          Jumlah / Durasi
+                        </span>
+                        <input
+                          value={String(item.qty)}
+                          onChange={(event) => setItemQty(index, event.target.value)}
+                          inputMode="numeric"
+                          aria-label={`Jumlah ${item.name}`}
+                          className="h-9 w-full rounded-sm border border-border bg-surface px-2.5 font-mono text-[11px] tabular-nums text-ink focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
+                        />
+                      </label>
                     </div>
                     <div className="mt-1.5 flex flex-wrap gap-1.5">
-                      {DRUG_TIMING.map((timing) => (
+                      {RX_PRESETS.map((preset) => (
                         <button
-                          key={timing}
+                          key={preset}
                           type="button"
-                          onClick={() => setItemApplication(index, timing)}
-                          className="rounded-sm border border-border bg-bg px-1.5 py-0.5 text-[10px] text-muted hover:bg-sand hover:text-ink"
+                          onClick={() => setItemApplication(index, preset)}
+                          className="rounded-sm border border-border bg-bg px-1.5 py-0.5 text-[10px] text-muted hover:bg-sand hover:text-ink focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
                         >
-                          {timing}
+                          {preset}
                         </button>
                       ))}
                     </div>
                     <input
                       value={item.notes ?? ''}
                       onChange={(event) => setItemNote(index, event.target.value)}
-                      placeholder="Keterangan etiket (mis. oles malam, habiskan)"
+                      placeholder="Keterangan etiket (mis. habiskan, oles tipis)"
                       aria-label={`Keterangan ${item.name}`}
                       className="mt-2 h-8 w-full rounded-sm border border-border bg-surface px-2.5 text-[11px] text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
                     />
@@ -852,7 +964,7 @@ export default function DokterView() {
           <input
             value={drugSearch}
             onChange={(event) => setDrugSearch(event.target.value)}
-            placeholder="Cari obat, etiket, atau aturan pakai"
+            placeholder="Cari nama obat..."
             aria-label="Cari obat"
             className="h-10 w-full rounded-sm border border-border bg-surface pl-9 pr-3 text-sm text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
           />
@@ -861,28 +973,35 @@ export default function DokterView() {
           {drugs.length} dari {catalog.length} obat di katalog.
         </p>
         <ul className="mt-2 divide-y divide-border">
-          {drugs.map((drug) => (
-            <li key={drug.name} className="flex flex-wrap items-start justify-between gap-3 py-3">
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-[13px] font-medium text-ink">{drug.name}</span>
-                  <span className="rounded-sm bg-surface-alt px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-[0.06em] text-muted">
+          {drugs.map((drug) => {
+            const added = addedNames.has(drug.name.toLowerCase());
+            return (
+              <li
+                key={drug.name}
+                className="flex items-center justify-between gap-3 py-3"
+              >
+                <div className="flex min-w-0 flex-wrap items-center gap-2">
+                  <span className="truncate text-[13px] font-medium text-ink">{drug.name}</span>
+                  <span className="shrink-0 rounded-sm bg-surface-alt px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-[0.06em] text-muted">
                     {etiketOf(drug.route)}
                   </span>
                 </div>
-                <p className="mt-0.5 text-[11px] text-muted">
-                  <span className="font-mono tabular-nums">{drug.dosage}</span> · {drug.application}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => addDrug(drug)}
-                className="h-7 shrink-0 rounded-sm border border-border bg-surface px-2.5 text-[11px] font-medium text-ink hover:bg-sand"
-              >
-                Tambah
-              </button>
-            </li>
-          ))}
+                {added ? (
+                  <span className="h-7 shrink-0 rounded-sm bg-ok-bg px-2.5 text-[11px] font-medium leading-7 text-ok-ink">
+                    Ditambahkan
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => addDrug(drug)}
+                    className="h-7 shrink-0 rounded-sm border border-border bg-surface px-2.5 text-[11px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
+                  >
+                    + Tambah
+                  </button>
+                )}
+              </li>
+            );
+          })}
         </ul>
         {drugs.length === 0 && (
           <p className="mt-3 rounded-sm border border-dashed border-border px-4 py-6 text-center text-[12px] text-muted">

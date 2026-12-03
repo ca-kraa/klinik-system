@@ -69,12 +69,18 @@ export default function KasirView() {
   const [emailError, setEmailError] = useState('');
 
   const subtotal = invoice ? invoiceSubtotal(invoice) : 0;
-  // Diskon diketik kasir sebagai nominal; total dihitung otomatis dan ikut tersimpan.
-  const discountValue = Math.min(subtotal, Number(discountInput) || 0);
+  // Diskon diketik kasir dalam persen (0–100); nominal potongan dihitung otomatis.
+  const rawPercent = discountInput === '' ? 0 : Number(discountInput);
+  const discountValid = Number.isFinite(rawPercent) && rawPercent >= 0 && rawPercent <= 100;
+  const discountPercent = discountValid ? rawPercent : 0;
+  const discountValue = Math.round((subtotal * discountPercent) / 100);
   const total = Math.max(0, subtotal - discountValue);
   const tenderedValue = Number(moneyDigits(tendered)) || 0;
   const change = tenderedValue - total;
-  const canPay = invoice !== null && (method !== 'Cash (Tunai)' || tenderedValue >= total);
+  const canPay =
+    invoice !== null &&
+    discountValid &&
+    (method !== 'Cash (Tunai)' || tenderedValue >= total);
 
   const confirm = () => {
     if (!invoice || !canPay) return;
@@ -83,7 +89,7 @@ export default function KasirView() {
       method,
       method === 'Cash (Tunai)' ? tenderedValue : total,
       total,
-      discountValue > 0,
+      discountPercent,
     );
     if (!paid) return;
     setReceipt(paid);
@@ -173,7 +179,7 @@ export default function KasirView() {
             </tr>
             ${discountValue > 0
               ? `<tr>
-                  <td colspan="3">Diskon</td>
+                  <td colspan="3">Diskon (${escapeHtml(String(receipt.discountPercent ?? 0))}%)</td>
                   <td class="num">− ${escapeHtml(formatIDR(discountValue))}</td>
                 </tr>`
               : ''}
@@ -234,7 +240,9 @@ export default function KasirView() {
       `Subtotal: ${formatIDR(invoiceSubtotal(receipt))}`,
     ];
     if (receipt.discountApplied) {
-      lines.push(`Diskon: -${formatIDR(invoiceSubtotal(receipt) - receiptTotal(receipt))}`);
+      lines.push(
+        `Diskon (${receipt.discountPercent ?? 0}%): -${formatIDR(invoiceSubtotal(receipt) - receiptTotal(receipt))}`,
+      );
     }
     lines.push(
       `Total: ${formatIDR(receiptTotal(receipt))}`,
@@ -342,7 +350,11 @@ export default function KasirView() {
                 <span className="font-mono tabular-nums text-ink">{formatIDR(subtotal)}</span>
               </div>
               <div className="flex items-center justify-between text-[12px]">
-                <span className="text-muted">Diskon</span>
+                <span className="text-muted">Diskon (%)</span>
+                <span className="font-mono tabular-nums text-ink">{discountPercent}%</span>
+              </div>
+              <div className="flex items-center justify-between text-[12px]">
+                <span className="text-muted">Nominal Diskon</span>
                 <span className="font-mono tabular-nums text-danger-ink">
                   {discountValue > 0 ? `− ${formatIDR(discountValue)}` : formatIDR(0)}
                 </span>
@@ -361,26 +373,38 @@ export default function KasirView() {
                   <Percent size={11} strokeWidth={1.9} aria-hidden="true" /> Diskon
                 </p>
                 <p className="mt-0.5 text-[12px] text-muted">
-                  Isi nominal diskon, total dihitung otomatis dan tersimpan saat pembayaran.
+                  Isi diskon dalam persen (0–100), nominal potongan dihitung otomatis.
                 </p>
               </div>
               <div className="flex w-full items-end gap-2 sm:w-auto">
                 <label className="block min-w-0 flex-1 sm:w-[180px]">
                   <span className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
-                    Diskon (Rp)
+                    Diskon (%)
                   </span>
-                  <input
-                    value={moneyOf(discountInput)}
-                    onChange={(event) => setDiscountInput(moneyDigits(event.target.value))}
-                    inputMode="numeric"
-                    placeholder="0"
-                    aria-label="Nominal diskon"
-                    className="h-10 w-full rounded-sm border border-border bg-surface px-3 font-mono text-sm tabular-nums text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
-                  />
+                  <div className="relative">
+                    <input
+                      value={discountInput}
+                      onChange={(event) =>
+                        setDiscountInput(event.target.value.replace(/\D/g, '').slice(0, 3))
+                      }
+                      inputMode="numeric"
+                      placeholder="0"
+                      maxLength={3}
+                      aria-label="Diskon dalam persen"
+                      aria-invalid={!discountValid}
+                      className="h-10 w-full rounded-sm border border-border bg-surface px-3 pr-8 font-mono text-sm tabular-nums text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
+                    />
+                    <span
+                      className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[12px] text-muted"
+                      aria-hidden="true"
+                    >
+                      %
+                    </span>
+                  </div>
                 </label>
                 <button
                   type="button"
-                  onClick={() => setDiscountInput(String(Math.round(subtotal * DISCOUNT_RATE)))}
+                  onClick={() => setDiscountInput(String(Math.round(DISCOUNT_RATE * 100)))}
                   className="h-10 shrink-0 rounded-sm border border-border bg-surface px-3 text-[12px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
                 >
                   Diskon 10%
@@ -452,7 +476,12 @@ export default function KasirView() {
             >
               Konfirmasi Pembayaran &amp; Terbitkan Struk
             </button>
-            {!canPay && (
+            {!discountValid && (
+              <p className="mt-2 text-[11px] text-danger-ink">
+                Diskon harus berupa angka 0 sampai 100 persen.
+              </p>
+            )}
+            {discountValid && !canPay && (
               <p className="mt-2 text-[11px] text-danger-ink">
                 Uang diterima kurang dari total tagihan ({formatIDR(total)}).
               </p>
@@ -551,7 +580,7 @@ export default function KasirView() {
               </div>
               {receipt.discountApplied && (
                 <div className="flex items-center justify-between text-[11px]">
-                  <span className="text-muted">Diskon</span>
+                  <span className="text-muted">Diskon ({receipt.discountPercent ?? 0}%)</span>
                   <span className="font-mono tabular-nums text-ink">
                     − {formatIDR(invoiceSubtotal(receipt) - receiptTotal(receipt))}
                   </span>

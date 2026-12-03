@@ -14,13 +14,14 @@ import {
   $catalog,
   $prescriptions,
   $stock,
+  setActiveCall,
   toggleRxCheck,
   updatePrescription,
 } from '../../../stores/clinic';
 import AccessDenied from '../AccessDenied';
 import { SessionCheck, useWorkspaceAccess } from '../WorkspaceGate';
 import { CLINIC, STOCK_THRESHOLD, etiketOf } from '../../../stores/seed';
-import { formatIDR } from '../../../lib/format';
+import { formatClock, formatIDR } from '../../../lib/format';
 import { escapeHtml, printReceipt } from '../../../lib/print';
 
 /** Sticker obat ukuran label kecil (60 × 40 mm), satu label per obat. */
@@ -450,14 +451,21 @@ export default function ApotekerView() {
                     <Check size={12} strokeWidth={2.4} aria-hidden="true" /> Ready for Pickup · siap
                     diambil, kasir dinotifikasi
                   </p>
-                  <a
-                    href="/workspace/panggilan"
-                    target="_blank"
-                    rel="noopener"
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveCall({
+                        code: selected.code,
+                        name: selected.patient,
+                        point: 'apoteker',
+                      });
+                      updatePrescription(selected.id, { calledAt: formatClock(new Date()) });
+                      pushToast(`Pasien ${selected.code} dipanggil ke apotek.`);
+                    }}
                     className="inline-flex h-8 items-center gap-1.5 rounded-sm border border-border bg-surface px-3 text-[11.5px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
                   >
-                    Panggil dari layar antrean
-                  </a>
+                    Panggil Pasien
+                  </button>
                 </div>
               ) : (
                 <div className="rounded-sm border border-border bg-surface-alt px-3 py-2">
