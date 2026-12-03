@@ -30,9 +30,9 @@ import {
   findPatientByRm,
   saveMedicalRecord,
   saveSoap,
-  setActiveCall,
   setBookingAllergies,
   setRxDraft,
+  syncTherapyToInvoice,
   updateBookingStatus,
   type Soap,
 } from '../../../stores/clinic';
@@ -47,7 +47,6 @@ import {
 } from '../../../stores/seed';
 import { ageDetail, maskNik } from '../../../lib/format';
 import { queueOf } from '../../../lib/queue';
-import { announceCall } from '../../../lib/announce';
 
 const PLAN_CHIPS = ['Chemical Peeling', 'Laser Nd:YAG', 'Kauterisasi', 'Injeksi Intralesi'];
 
@@ -163,7 +162,25 @@ export default function DokterView() {
   const patient = active ? findPatientByRm(active.rm ?? '') : undefined;
   const soap: Soap = active ? soapMap[active.code] ?? { s: active.concern ?? '', o: '', a: '', p: '' } : { s: '', o: '', a: '', p: '' };
   const items: RxItem[] = active ? drafts[active.code] ?? [] : [];
-  const record = active ? medicalRecords[active.code] ?? emptyMedicalRecord(active) : null;
+  const storedRecord = active ? medicalRecords[active.code] : undefined;
+  const savedSoap = active ? soapMap[active.code] : undefined;
+  const firstText = (...values: Array<string | undefined>): string =>
+    values.find((value) => (value ?? '').trim() !== '') ?? '';
+  // Rekam medis dan SOAP di halaman utama berbagi data yang sama supaya dokter
+  // tidak perlu mengisi keluhan, diagnosis, dan terapi dua kali.
+  const record = active
+    ? {
+        ...(storedRecord ?? emptyMedicalRecord(active)),
+        chiefComplaint: firstText(
+          savedSoap?.s,
+          storedRecord?.chiefComplaint,
+          active.concern,
+        ),
+        primaryDiagnosis: firstText(savedSoap?.a, storedRecord?.primaryDiagnosis),
+        therapy: firstText(savedSoap?.p, storedRecord?.therapy),
+        allergies: firstText(storedRecord?.allergies, (active.allergies ?? []).join(', ')),
+      }
+    : null;
 
   const updateSoap = (key: keyof Soap, value: string) => {
     if (!active) return;
@@ -232,15 +249,6 @@ export default function DokterView() {
       active.code,
       items.filter((_, itemIndex) => itemIndex !== index),
     );
-  };
-
-  const callPatient = () => {
-    if (!active) return;
-    updateBookingStatus(active.code, 'In Room');
-    setActiveCall({ code: active.code, name: active.name, point: 'dokter' });
-    // Suara langsung dari tab ini: layar Panggilan bisa saja belum pernah dibuka.
-    announceCall('dokter', active.code);
-    pushToast(`${active.code} dipanggil ke ruang konsultasi.`);
   };
 
   const openAllergyEditor = () => {
@@ -373,9 +381,6 @@ export default function DokterView() {
                       {booking.category}
                     </span>
                     <span className="font-mono text-[11px] tabular-nums text-muted">{booking.time}</span>
-                    {booking.category === 'Kelamin' && (
-                      <span className="text-[10px] uppercase tracking-[0.06em] text-muted">Privasi</span>
-                    )}
                   </div>
                 </button>
               </li>
@@ -519,14 +524,16 @@ export default function DokterView() {
                   <CheckCircle2 size={13} strokeWidth={1.8} aria-hidden="true" />
                   Selesaikan Pasien
                 </button>
-                <button
-                  type="button"
-                  onClick={callPatient}
+                <a
+                  href="/workspace/panggilan"
+                  target="_blank"
+                  rel="noopener"
+                  title="Pemanggilan pasien dilakukan dari layar antrean"
                   className="inline-flex h-8 items-center gap-1.5 rounded-sm border border-brand bg-brand px-2.5 text-[11px] font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
                 >
                   <Megaphone size={13} strokeWidth={1.8} aria-hidden="true" />
-                  Panggil
-                </button>
+                  Panggil di Layar Antrean
+                </a>
                 <button
                   type="button"
                   onClick={() => setRecordOpen(true)}
@@ -726,7 +733,7 @@ export default function DokterView() {
             disabled={items.length === 0}
             className="h-11 w-full rounded-sm border border-brand bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg disabled:cursor-not-allowed disabled:opacity-50"
           >
-            Selesaikan Konsultasi &amp; Kirim ke Apoteker
+            Selesaikan Konsultasi
           </button>
           <p className="text-[11px] text-muted">
             {items.length === 0
@@ -746,6 +753,35 @@ export default function DokterView() {
           record={record}
           onSave={(next) => {
             saveMedicalRecord(active.code, next);
+            // Sinkron dua arah: perubahan di drawer langsung tercermin pada SOAP.
+            saveSoap(active.code, {
+              s: next.chiefComplaint || soap.s,
+              o: soap.o,
+              a:
+                [next.primaryDiagnosis, next.icd10].filter(Boolean).join(' — ') || soap.a,
+              p: [next.therapy, next.education].filter(Boolean).join('\n') || soap.p,
+            });
+            // Obat pada tabel terapi ikut masuk draf resep yang dibaca farmasi.
+            const existingRx = $rxDrafts.get()[active.code] ?? [];
+            const additions: RxItem[] = (next.therapyItems ?? [])
+              .filter((item) => item.kind === 'Obat' && item.name.trim())
+              .filter((item) => !existingRx.some((rx) => rx.name === item.name.trim()))
+              .map((item) => {
+                const drug = catalog.find(
+                  (entry) => entry.name.toLowerCase() === item.name.trim().toLowerCase(),
+                );
+                return {
+                  name: drug?.name ?? item.name.trim(),
+                  route: drug?.route ?? 'topical',
+                  dosage: item.instruction || drug?.dosage || '1 × sehari',
+                  application: drug?.application ?? 'Sesuai instruksi dokter.',
+                  qty: item.qty,
+                  notes: item.instruction || undefined,
+                } as RxItem;
+              });
+            if (additions.length > 0) setRxDraft(active.code, [...existingRx, ...additions]);
+            // Tindakan pada tabel terapi langsung masuk tagihan modul kasir.
+            syncTherapyToInvoice(active.code, active.name, next.therapyItems ?? []);
             setRecordOpen(false);
             pushToast(`Rekam medis ${active.code} · ${active.name} tersimpan.`);
           }}

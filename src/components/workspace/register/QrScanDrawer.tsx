@@ -1,0 +1,198 @@
+import { useEffect, useRef, useState } from 'react';
+import { CameraOff, ScanLine } from 'lucide-react';
+import Drawer from '../../ui/react/Drawer';
+
+interface BarcodeResult {
+  rawValue: string;
+}
+
+interface BarcodeDetectorLike {
+  detect(source: HTMLVideoElement): Promise<BarcodeResult[]>;
+}
+
+type BarcodeDetectorCtor = new (options?: { formats?: string[] }) => BarcodeDetectorLike;
+
+/**
+ * Isi QR tiket berbentuk beberapa baris (`KODE|DV-001`, `RM|26-00-01`, ...).
+ * Ambil kode antrean bila ada; selain itu pakai teks mentah agar kode/RM yang
+ * ditempel manual tetap bisa diverifikasi.
+ */
+export const parseQrPayload = (raw: string): string => {
+  const match = raw.match(/(?:^|\n)\s*KODE\|([^\n]+)/i);
+  return (match?.[1] ?? raw).trim();
+};
+
+interface Props {
+  open: boolean;
+  onClose: () => void;
+  /** Dipanggil sekali saat QR/manual code terbaca; pemanggil menutup drawer. */
+  onDetected: (raw: string) => void;
+}
+
+export default function QrScanDrawer({ open, onClose, onDetected }: Props) {
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const frameRef = useRef<number>(0);
+  const detectedRef = useRef(onDetected);
+  detectedRef.current = onDetected;
+
+  const [status, setStatus] = useState<'starting' | 'scanning' | 'unsupported' | 'denied'>('starting');
+  const [manual, setManual] = useState('');
+
+  useEffect(() => {
+    if (!open) return;
+    let cancelled = false;
+
+    const stop = () => {
+      window.cancelAnimationFrame(frameRef.current);
+      streamRef.current?.getTracks().forEach((track) => track.stop());
+      streamRef.current = null;
+    };
+
+    const start = async () => {
+      setStatus('starting');
+      setManual('');
+      const Detector = (window as unknown as { BarcodeDetector?: BarcodeDetectorCtor }).BarcodeDetector;
+      if (!Detector) {
+        setStatus('unsupported');
+        return;
+      }
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: 'environment' },
+          audio: false,
+        });
+        if (cancelled) {
+          stream.getTracks().forEach((track) => track.stop());
+          return;
+        }
+        streamRef.current = stream;
+        const video = videoRef.current;
+        if (!video) return;
+        video.srcObject = stream;
+        await video.play();
+        setStatus('scanning');
+
+        const detector = new Detector({ formats: ['qr_code'] });
+        const tick = async () => {
+          if (cancelled || !videoRef.current) return;
+          try {
+            const results = await detector.detect(videoRef.current);
+            const value = results[0]?.rawValue;
+            if (value) {
+              cancelled = true;
+              stop();
+              detectedRef.current(value);
+              return;
+            }
+          } catch {
+            // Frame yang belum siap diabaikan; pemindaian berjalan terus.
+          }
+          frameRef.current = window.requestAnimationFrame(() => {
+            void tick();
+          });
+        };
+        void tick();
+      } catch {
+        if (!cancelled) setStatus('denied');
+      }
+    };
+
+    void start();
+    return () => {
+      cancelled = true;
+      stop();
+    };
+  }, [open]);
+
+  const submitManual = (event: { preventDefault: () => void }) => {
+    event.preventDefault();
+    const value = parseQrPayload(manual);
+    if (!value) return;
+    detectedRef.current(value);
+  };
+
+  return (
+    <Drawer
+      open={open}
+      onClose={onClose}
+      eyebrow="Check-in / register"
+      title="Pindai QR Tiket"
+      widthClass="sm:w-[460px]"
+    >
+      <div className="space-y-4">
+        <p className="text-[12px] leading-relaxed text-muted">
+          Arahkan kamera ke QR pada tiket pasien. Data tiket akan langsung diverifikasi ke antrean
+          hari ini.
+        </p>
+
+        <div className="relative overflow-hidden rounded-md border border-border bg-surface-alt">
+          <div className="aspect-[4/3] w-full">
+            <video
+              ref={videoRef}
+              playsInline
+              muted
+              aria-label="Pratinjau kamera pemindai QR"
+              className={`h-full w-full object-cover ${status === 'scanning' ? '' : 'opacity-30'}`}
+            />
+          </div>
+
+          <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+            <div className="h-40 w-40 rounded-sm border-2 border-brand/70" aria-hidden="true" />
+          </div>
+
+          {status !== 'scanning' && (
+            <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-surface-alt/90 p-5 text-center">
+              {status === 'starting' ? (
+                <>
+                  <ScanLine size={20} strokeWidth={1.7} className="text-muted" aria-hidden="true" />
+                  <p className="text-[12px] font-medium text-ink">Menyiapkan kamera…</p>
+                </>
+              ) : (
+                <>
+                  <CameraOff size={20} strokeWidth={1.7} className="text-muted" aria-hidden="true" />
+                  <p className="text-[12px] font-medium text-ink">
+                    {status === 'denied'
+                      ? 'Kamera tidak dapat diakses.'
+                      : 'Browser ini belum mendukung pemindai QR.'}
+                  </p>
+                  <p className="max-w-[280px] text-[11px] leading-relaxed text-muted">
+                    Izinkan akses kamera lalu buka pemindai kembali, atau masukkan kode tiket secara
+                    manual di bawah.
+                  </p>
+                </>
+              )}
+            </div>
+          )}
+        </div>
+
+        <form onSubmit={submitManual} className="space-y-2 border-t border-border pt-3">
+          <label className="block">
+            <span className="text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
+              Input manual
+            </span>
+            <input
+              value={manual}
+              onChange={(event) => setManual(event.target.value)}
+              placeholder="Kode tiket, mis. DV-001 atau 26-00-01"
+              className="mt-1.5 h-10 w-full rounded-sm border border-border bg-surface px-3 font-mono text-sm tabular-nums text-ink placeholder:text-muted/70 focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
+            />
+          </label>
+          <button
+            type="submit"
+            disabled={!manual.trim()}
+            className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-sm border border-brand bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <ScanLine size={15} strokeWidth={1.8} aria-hidden="true" />
+            Verifikasi kode
+          </button>
+        </form>
+
+        <p className="rounded-sm border border-border bg-surface-alt p-2.5 text-[10px] leading-relaxed text-muted">
+          Pemindaian berjalan sepenuhnya di browser. Integrasi check-in ke backend akan disambungkan
+          menyusul.
+        </p>
+      </div>
+    </Drawer>
+  );
+}

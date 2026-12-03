@@ -73,6 +73,16 @@ export interface CurrentMedication {
   name: string;
   dose: string;
   frequency: string;
+  /** Durasi pemakaian atau catatan tambahan. */
+  notes?: string;
+}
+
+export interface TherapyItem {
+  id: string;
+  kind: 'Obat' | 'Tindakan';
+  name: string;
+  qty: number;
+  instruction: string;
 }
 
 export interface MedicalRecord {
@@ -131,10 +141,16 @@ export interface MedicalRecord {
   supportExamResults: string;
   // I. Terapi & tatalaksana
   therapy: string;
+  /** Tabel terapi dinamis; obat ikut dikirim ke modul farmasi saat disimpan. */
+  therapyItems?: TherapyItem[];
   education: string;
+  // F. Foto klinis (nama berkas; pratinjau hanya selama sesi berlangsung)
+  clinicalPhotos?: string[];
   // J. Rencana kontrol & pengesahan
   followUpDate: string;
   followUpPlan: string;
+  /** Tanda tangan dokter (data URL kanvas). */
+  signature?: string;
   updatedAt?: string;
 }
 
@@ -184,9 +200,12 @@ export const emptyMedicalRecord = (booking?: Booking): MedicalRecord => ({
   diagnosisType: '',
   supportExamResults: '',
   therapy: '',
+  therapyItems: [],
   education: '',
+  clinicalPhotos: [],
   followUpDate: '',
   followUpPlan: '',
+  signature: '',
 });
 
 export type CallDestination = 'dokter' | 'apoteker';
@@ -205,19 +224,29 @@ export interface ActiveCall {
 
 /** Panggilan aktif dibagikan ke layar antrean di tab lain. */
 export const $activeCall = persistentAtom<ActiveCall | null>('dv_clinic:active-call', null, codec);
+/** Riwayat panggilan untuk layar antrean; disimpan agar tetap tampil setelah refresh. */
+export const $callHistory = persistentAtom<ActiveCall[]>('dv_clinic:call-history', [], codec);
 
+/** Simpan panggilan aktif sekaligus mencatatnya ke riwayat (maks. 20 entri). */
 export const setActiveCall = (call: {
   code: string;
   codes?: string[];
   patients?: { code: string; name: string }[];
   name: string;
   point: CallDestination;
-}): void => {
-  $activeCall.set({
+}): ActiveCall => {
+  const entry: ActiveCall = {
     ...call,
     at: formatClock(new Date()),
     calledAt: Date.now(),
-  });
+  };
+  $activeCall.set(entry);
+  $callHistory.set([entry, ...$callHistory.get()].slice(0, 20));
+  return entry;
+};
+
+export const clearActiveCall = (): void => {
+  $activeCall.set(null);
 };
 
 const parseAllergyList = (value: string): string[] =>
@@ -346,33 +375,80 @@ export interface NewPatientInput {
 const genderOf = (sex?: 'L' | 'P' | ''): Booking['gender'] =>
   sex === 'P' ? 'Perempuan' : sex === 'L' ? 'Laki-laki' : undefined;
 
-const nextRm = (): string => {
-  const highest = $patients.get().reduce((max, patient) => {
-    const value = Number.parseInt(patient.rm.replace(/\D/g, ''), 10);
-    return Number.isNaN(value) ? max : Math.max(max, value);
+/**
+ * Nomor rekam medis otomatis: `YY-KK-NN` (mis. `26-00-01`).
+ * - `YY`  : dua digit tahun registrasi.
+ * - `KK`  : kategori pasien, `00` dewasa dan `01` anak (< 17 tahun).
+ * - `NNN…`: urutan registrasi pada tahun tersebut, minimal 2 digit dan bisa
+ *           memanjang sampai 4 digit sehingga total tetap maksimal 8 digit.
+ * Urutan dihitung dari nomor terakhir pada tahun berjalan; waktu registrasi
+ * tetap disimpan di `createdAt`. Nomor tidak pernah diketik manual oleh petugas.
+ */
+export const RM_MAX_DIGITS = 8;
+const RM_ADULT_CATEGORY = '00';
+const RM_CHILD_CATEGORY = '01';
+
+const ageInYears = (birthDate?: string): number | null => {
+  if (!birthDate) return null;
+  const birth = new Date(`${birthDate}T00:00:00`);
+  if (Number.isNaN(birth.getTime()) || birth > new Date()) return null;
+  const now = new Date();
+  let age = now.getFullYear() - birth.getFullYear();
+  if (
+    now.getMonth() < birth.getMonth() ||
+    (now.getMonth() === birth.getMonth() && now.getDate() < birth.getDate())
+  ) {
+    age -= 1;
+  }
+  return Math.max(0, age);
+};
+
+const rmCategoryOf = (birthDate?: string): string => {
+  const age = ageInYears(birthDate);
+  return age !== null && age < 17 ? RM_CHILD_CATEGORY : RM_ADULT_CATEGORY;
+};
+
+const sequenceOfRm = (rm: string): number => {
+  const segments = rm.split('-');
+  const value = Number.parseInt(segments[segments.length - 1] ?? '', 10);
+  return Number.isNaN(value) ? 0 : value;
+};
+
+const yearOfRm = (rm: string): string => rm.split('-')[0] ?? '';
+
+/** Nomor RM berikutnya untuk tahun berjalan; kategori mengikuti umur pasien. */
+const nextRm = (birthDate?: string): string => {
+  const year = String(new Date().getFullYear()).slice(-2);
+  const patients = $patients.get();
+  const highest = patients.reduce((max, patient) => {
+    if (yearOfRm(patient.rm) !== year) return max;
+    return Math.max(max, sequenceOfRm(patient.rm));
   }, 0);
-  return `RM-${String(highest + 1).padStart(4, '0')}`;
+
+  let sequence = highest + 1;
+  let attempt = 0;
+  let candidate = '';
+  do {
+    // Maksimal 4 digit urutan agar total tanpa tanda hubung tetap 8 digit.
+    const seq = String(Math.min(sequence, 9999)).padStart(2, '0');
+    candidate = `${year}-${rmCategoryOf(birthDate)}-${seq}`;
+    sequence += 1;
+    attempt += 1;
+  } while (patients.some((patient) => patient.rm === candidate) && attempt < 100);
+  // Jaga batas format: maksimal 8 digit tanpa tanda hubung (mis. `26-00-0001`).
+  if (candidate.replace(/-/g, '').length > RM_MAX_DIGITS) {
+    return `${year}-${rmCategoryOf(birthDate)}-9999`;
+  }
+  return candidate;
 };
 
 /** No. RM berikutnya yang akan dipakai, untuk ditampilkan di form registrasi. */
-export const nextPatientRm = (): string => nextRm();
+export const nextPatientRm = (birthDate?: string): string => nextRm(birthDate);
 
 /** Simpan pasien baru ke master dan kembalikan No. RM yang dibuat otomatis. */
-export const addPatient = (input: NewPatientInput, requestedRm?: string): Patient => {
+export const addPatient = (input: NewPatientInput): Patient => {
   const patient: Patient = {
-    // No. RM wajib unik: pakai nomor yang sudah ditampilkan bila masih kosong,
-    // lalu pastikan tidak bentrok dengan data yang sudah ada.
-    rm: (() => {
-      const requested = requestedRm?.trim().toUpperCase();
-      if (requested && !$patients.get().some((item) => item.rm === requested)) return requested;
-      let rm = nextRm();
-      let attempt = 0;
-      while ($patients.get().some((item) => item.rm === rm) && attempt < 50) {
-        attempt += 1;
-        rm = `RM-${String(Number.parseInt(rm.replace(/\D/g, ''), 10) + 1).padStart(4, '0')}`;
-      }
-      return rm;
-    })(),
+    rm: nextRm(input.birthDate),
     name: input.name.trim(),
     phone: input.phone.trim(),
     nik: input.nik?.trim() ?? '',
@@ -679,6 +755,74 @@ export const invoiceTotal = (invoice: Invoice, discount: boolean): number => {
 export const invoiceSubtotal = (invoice: Invoice): number =>
   invoice.items.reduce((sum, item) => sum + item.qty * item.unit, 0);
 
+/** Harga tindakan untuk tagihan kasir saat terapi diisi di rekam medis. */
+export const THERAPY_SERVICE_PRICES: Record<string, number> = {
+  'Chemical Peeling': 650000,
+  'Laser Nd:YAG': 1500000,
+  'Laser Toning': 1200000,
+  Kauterisasi: 350000,
+  'Injeksi Intralesi': 450000,
+  'Ekstraksi Komedo': 150000,
+  Krioterapi: 250000,
+};
+
+/**
+ * Teruskan tindakan pada tabel terapi ke tagihan kasir. Bila belum ada invoice
+ * terbuka untuk kunjungan ini, buat satu berisi konsultasi + tindakan + admin.
+ * Item yang sudah tercatat tidak ditambahkan dua kali saat rekam medis disimpan ulang.
+ */
+export const syncTherapyToInvoice = (
+  code: string,
+  patient: string,
+  items: TherapyItem[],
+): void => {
+  const tindakan = items
+    .filter((item) => item.kind === 'Tindakan' && item.name.trim())
+    .map((item) => ({
+      label: item.name.trim(),
+      qty: Math.max(1, item.qty),
+      unit: THERAPY_SERVICE_PRICES[item.name.trim()] ?? 0,
+    }));
+  if (tindakan.length === 0) return;
+
+  const invoices = $invoices.get();
+  const existing = invoices.find((invoice) => invoice.code === code && invoice.status === 'Open');
+
+  if (!existing) {
+    const year = new Date().getFullYear();
+    const invoiceNo = `INV-${year}-${String(invoices.length + 1).padStart(4, '0')}`;
+    $invoices.set([
+      {
+        id: `in-${Date.now()}`,
+        invoiceNo,
+        code,
+        patient,
+        items: [
+          { label: 'Konsultasi Spesialis', qty: 1, unit: 250000 },
+          ...tindakan,
+          { label: 'Biaya Admin', qty: 1, unit: 25000 },
+        ],
+        stage: 'Waiting Pharmacy',
+        status: 'Open',
+      },
+      ...invoices,
+    ]);
+    return;
+  }
+
+  const additions = tindakan.filter(
+    (item) => !existing.items.some((row) => row.label === item.label),
+  );
+  if (additions.length === 0) return;
+  $invoices.set(
+    invoices.map((invoice) =>
+      invoice.id === existing.id
+        ? { ...invoice, items: [...invoice.items, ...additions] }
+        : invoice,
+    ),
+  );
+};
+
 export type LoginErrorCode = 'invalid-id' | 'inactive' | 'password';
 
 export interface LoginResult {
@@ -846,6 +990,7 @@ export const resetDemoData = (): void => {
   $soap.set({});
   $medicalRecords.set({});
   $activeCall.set(null);
+  $callHistory.set([]);
   $rxDrafts.set({});
   $staff.set(SEED_STAFF);
   $stock.set(STOCK_WATCHLIST);

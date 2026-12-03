@@ -5,7 +5,6 @@ import {
   ClipboardList,
   FileSignature,
   ListChecks,
-  Megaphone,
   Printer,
 } from 'lucide-react';
 import DateField from '../../ui/react/DateField';
@@ -15,15 +14,13 @@ import {
   $catalog,
   $prescriptions,
   $stock,
-  setActiveCall,
   toggleRxCheck,
   updatePrescription,
 } from '../../../stores/clinic';
 import AccessDenied from '../AccessDenied';
 import { SessionCheck, useWorkspaceAccess } from '../WorkspaceGate';
 import { CLINIC, STOCK_THRESHOLD, etiketOf } from '../../../stores/seed';
-import { formatClock, formatIDR } from '../../../lib/format';
-import { announceCall, announceCallMany } from '../../../lib/announce';
+import { formatIDR } from '../../../lib/format';
 import { escapeHtml, printReceipt } from '../../../lib/print';
 
 /** Sticker obat ukuran label kecil (60 × 40 mm), satu label per obat. */
@@ -56,10 +53,6 @@ export default function ApotekerView() {
   const catalog = useStore($catalog);
   const priceOf = (name: string) => catalog.find((drug) => drug.name === name)?.price ?? 0;
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [picked, setPicked] = useState<string[]>([]);
-  const [lastCall, setLastCall] = useState<{ at: string; patients: { code: string; name: string }[] } | null>(
-    null,
-  );
 
   const stockOf = (name: string) => stock.find((item) => item.name === name);
 
@@ -68,11 +61,6 @@ export default function ApotekerView() {
     ? selected.items.filter((item) => (selected.checked ?? []).includes(item.name)).length
     : 0;
   const readyPrescriptions = prescriptions.filter((rx) => rx.status === 'Ready for Pickup');
-  const readyIds = readyPrescriptions.map((rx) => rx.id);
-  const pickedReady = prescriptions.filter(
-    (rx) => picked.includes(rx.id) && rx.status === 'Ready for Pickup',
-  );
-  const allPicked = readyIds.length > 0 && pickedReady.length === readyIds.length;
 
   const { mounted, me, allowed } = useWorkspaceAccess(['apoteker', 'dokter', 'superadmin']);
 
@@ -142,57 +130,6 @@ export default function ApotekerView() {
     if (!wasChecked && checkedCount + 1 >= selected.items.length) {
       pushToast(`${selected.id} siap · kasir dinotifikasi.`);
     }
-  };
-
-  const togglePick = (id: string) => {
-    setPicked((current) =>
-      current.includes(id) ? current.filter((item) => item !== id) : [...current, id],
-    );
-  };
-
-  const togglePickAll = () => {
-    setPicked(allPicked ? [] : readyIds);
-  };
-
-  /** Satu panggilan untuk semua resep yang dipilih; status tetap Ready for Pickup. */
-  const callPicked = () => {
-    if (pickedReady.length === 0) return;
-    const calledAt = formatClock(new Date());
-    const patients = pickedReady.map((rx) => ({ code: rx.code, name: rx.patient }));
-    setActiveCall({
-      code: pickedReady[0].code,
-      codes: pickedReady.map((rx) => rx.code),
-      patients,
-      name: pickedReady[0].patient,
-      point: 'apoteker',
-    });
-    pickedReady.forEach((rx) => updatePrescription(rx.id, { calledAt }));
-    // Bunyikan panggilan dari tab ini, tidak menunggu layar Panggilan dibuka.
-    if (pickedReady.length > 1) announceCallMany('apoteker', pickedReady.map((rx) => rx.code));
-    else announceCall('apoteker', pickedReady[0].code);
-    setLastCall({ at: calledAt, patients });
-    pushToast(
-      pickedReady.length > 1
-        ? `${pickedReady.length} pasien dipanggil sekaligus ke Apotek.`
-        : `${pickedReady[0].code} dipanggil ke Apotek.`,
-    );
-    setPicked([]);
-  };
-
-  const callOne = () => {
-    if (!selected) return;
-    const calledAt = formatClock(new Date());
-    setActiveCall({
-      code: selected.code,
-      codes: [selected.code],
-      patients: [{ code: selected.code, name: selected.patient }],
-      name: selected.patient,
-      point: 'apoteker',
-    });
-    updatePrescription(selected.id, { calledAt });
-    announceCall('apoteker', selected.code);
-    setLastCall({ at: calledAt, patients: [{ code: selected.code, name: selected.patient }] });
-    pushToast(`${selected.code} dipanggil ke Apotek.`);
   };
 
   /** Surat persetujuan penggunaan obat, ditandatangani pasien & apoteker. */
@@ -275,35 +212,12 @@ export default function ApotekerView() {
           </p>
         </div>
 
-        {readyPrescriptions.length > 0 && (
-          <button
-            type="button"
-            onClick={togglePickAll}
-            className="flex items-center gap-2 border-b border-border bg-surface-alt px-3 py-1.5 text-left text-[10.5px] font-medium text-ink hover:bg-sand"
-          >
-            <span
-              className={`flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-sm border ${
-                allPicked ? 'border-brand bg-brand text-white' : 'border-border bg-surface'
-              }`}
-              aria-hidden="true"
-            >
-              {allPicked && <Check size={10} strokeWidth={3} />}
-            </span>
-            Pilih semua yang siap diambil
-            <span className="ml-auto font-mono text-[10px] tabular-nums text-muted">
-              {pickedReady.length}/{readyPrescriptions.length}
-            </span>
-          </button>
-        )}
-
         <ul className="scroll-slim flex-1 overflow-y-auto">
           {prescriptions.length === 0 && (
             <li className="px-3 py-8 text-center text-[11px] text-muted">Belum ada resep masuk.</li>
           )}
           {prescriptions.map((rx) => {
             const isSelected = selected?.id === rx.id;
-            const isReady = rx.status === 'Ready for Pickup';
-            const isPicked = picked.includes(rx.id);
             return (
               <li key={rx.id} className="border-b border-border last:border-b-0">
                 <div
@@ -311,30 +225,10 @@ export default function ApotekerView() {
                     isSelected ? 'border-brand bg-surface-alt' : 'border-transparent'
                   }`}
                 >
-                  {isReady ? (
-                    <button
-                      type="button"
-                      onClick={() => togglePick(rx.id)}
-                      aria-pressed={isPicked}
-                      aria-label={`Pilih ${rx.code} untuk dipanggil`}
-                      className="flex w-8 shrink-0 items-start justify-center pt-2.5 hover:bg-sand"
-                    >
-                      <span
-                        className={`flex h-3.5 w-3.5 items-center justify-center rounded-sm border ${
-                          isPicked ? 'border-brand bg-brand text-white' : 'border-border bg-surface'
-                        }`}
-                        aria-hidden="true"
-                      >
-                        {isPicked && <Check size={10} strokeWidth={3} />}
-                      </span>
-                    </button>
-                  ) : (
-                    <span className="w-8 shrink-0" aria-hidden="true" />
-                  )}
                   <button
                     type="button"
                     onClick={() => setSelectedId(rx.id)}
-                    className="min-w-0 flex-1 py-2 pl-1 pr-3 text-left hover:bg-surface-alt"
+                    className="min-w-0 flex-1 py-2 pl-3 pr-3 text-left hover:bg-surface-alt"
                   >
                     <span className="flex items-center justify-between gap-2">
                       <span className="font-mono text-[11.5px] font-semibold tabular-nums text-ink">
@@ -361,47 +255,16 @@ export default function ApotekerView() {
         </ul>
 
         <div className="border-t border-border p-2">
-          {(pickedReady.length > 0 || lastCall) && (
-            <div className="mb-2 rounded-sm border border-border bg-surface-alt">
-              <div className="flex items-center justify-between gap-2 border-b border-border px-2 py-1">
-                <p className="text-[9.5px] font-semibold uppercase tracking-[0.08em] text-muted">
-                  {pickedReady.length > 0 ? 'Daftar pasien dipanggil' : 'Panggilan terakhir'}
-                </p>
-                <span className="font-mono text-[10px] tabular-nums text-muted">
-                  {pickedReady.length > 0
-                    ? `${pickedReady.length} pasien`
-                    : `${lastCall?.at ?? ''} WIB`}
-                </span>
-              </div>
-              <ul className="scroll-slim max-h-[112px] divide-y divide-border overflow-y-auto">
-                {(pickedReady.length > 0
-                  ? pickedReady.map((rx) => ({ code: rx.code, name: rx.patient }))
-                  : lastCall?.patients ?? []
-                ).map((patient) => (
-                  <li
-                    key={patient.code}
-                    className="flex items-baseline justify-between gap-2 px-2 py-1"
-                  >
-                    <span className="font-mono text-[10.5px] font-semibold tabular-nums text-ink">
-                      {patient.code}
-                    </span>
-                    <span className="truncate text-[10.5px] text-muted">{patient.name}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-          <button
-            type="button"
-            disabled={pickedReady.length === 0}
-            onClick={callPicked}
-            className="tap flex h-9 w-full items-center justify-center gap-1.5 rounded-sm border border-brand bg-brand px-3 text-[11.5px] font-medium text-white hover:bg-brand-hover disabled:cursor-not-allowed disabled:border-border disabled:bg-surface disabled:text-muted focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
+          <a
+            href="/workspace/panggilan"
+            target="_blank"
+            rel="noopener"
+            className="tap flex h-9 w-full items-center justify-center gap-1.5 rounded-sm border border-border bg-surface px-3 text-[11.5px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
           >
-            <Megaphone size={13} strokeWidth={1.8} aria-hidden="true" />
-            Panggil ke Apotek Sekaligus{pickedReady.length > 0 ? ` (${pickedReady.length})` : ''}
-          </button>
+            Buka layar antrean untuk memanggil pasien
+          </a>
           <p className="mt-1 text-center text-[10px] leading-snug text-muted">
-            Centang resep Ready for Pickup, lalu panggil beberapa pasien sekaligus.
+            Pemanggilan pasien dilakukan dari layar antrean agar suara dan riwayat tetap terpusat.
           </p>
         </div>
       </section>
@@ -587,14 +450,14 @@ export default function ApotekerView() {
                     <Check size={12} strokeWidth={2.4} aria-hidden="true" /> Ready for Pickup · siap
                     diambil, kasir dinotifikasi
                   </p>
-                  <button
-                    type="button"
-                    onClick={callOne}
-                    className="inline-flex h-8 items-center gap-1.5 rounded-sm border border-brand bg-brand px-3 text-[11.5px] font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
+                  <a
+                    href="/workspace/panggilan"
+                    target="_blank"
+                    rel="noopener"
+                    className="inline-flex h-8 items-center gap-1.5 rounded-sm border border-border bg-surface px-3 text-[11.5px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
                   >
-                    <Megaphone size={12} strokeWidth={1.8} aria-hidden="true" />
-                    Panggil ke Apotek
-                  </button>
+                    Panggil dari layar antrean
+                  </a>
                 </div>
               ) : (
                 <div className="rounded-sm border border-border bg-surface-alt px-3 py-2">

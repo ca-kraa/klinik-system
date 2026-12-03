@@ -1,10 +1,18 @@
 import { useEffect, useRef, useState } from 'react';
 import { useStore } from '@nanostores/react';
-import { Lock, Megaphone, Volume2, VolumeX } from 'lucide-react';
-import { $activeCall, $bookings, $prescriptions } from '../../../stores/clinic';
+import { History, Lock, Megaphone, Volume2, VolumeX } from 'lucide-react';
+import {
+  $activeCall,
+  $bookings,
+  $callHistory,
+  $prescriptions,
+  setActiveCall,
+  updateBookingStatus,
+  updatePrescription,
+} from '../../../stores/clinic';
 import Skeleton, { SkeletonScreen } from '../../ui/react/Skeleton';
 import { CALL_POINTS, announceCall, announceCallMany, canSpeak } from '../../../lib/announce';
-import { maskName } from '../../../lib/format';
+import { formatClock, maskName } from '../../../lib/format';
 import { queueOf } from '../../../lib/queue';
 import { CLINIC } from '../../../stores/seed';
 import { $displayCode, DISPLAY_UNLOCK_KEY } from '../../../stores/settings';
@@ -15,7 +23,10 @@ export default function PanggilanView() {
   const bookings = useStore($bookings);
   const prescriptions = useStore($prescriptions);
   const activeCall = useStore($activeCall);
+  const callHistory = useStore($callHistory);
   const displayCode = useStore($displayCode);
+  // Dokter memakai dua klik agar tidak salah panggil; klik pertama hanya menyiapkan.
+  const [armed, setArmed] = useState<{ code: string; point: 'dokter' | 'apoteker' } | null>(null);
   const [now, setNow] = useState(() => new Date());
   const lastSpoken = useRef<number | null>(activeCall?.calledAt ?? null);
   const firstEffect = useRef(true);
@@ -154,6 +165,36 @@ export default function PanggilanView() {
   const readyPrescriptions = prescriptions.filter((rx) => rx.status === 'Ready for Pickup');
   const speechAvailable = canSpeak();
 
+  const callWaiting = (booking: (typeof waiting)[number]) => {
+    // Klik kedua dalam 3 detik menjalankan panggilan.
+    if (armed?.code !== booking.code || armed.point !== 'dokter') {
+      setArmed({ code: booking.code, point: 'dokter' });
+      window.setTimeout(() => {
+        setArmed((current) =>
+          current?.code === booking.code && current.point === 'dokter' ? null : current,
+        );
+      }, 3000);
+      return;
+    }
+    setActiveCall({ code: booking.code, name: booking.name, point: 'dokter' });
+    updateBookingStatus(booking.code, 'In Room');
+    setArmed(null);
+  };
+
+  const callPrescription = (rx: (typeof readyPrescriptions)[number]) => {
+    setActiveCall({
+      code: rx.code,
+      codes: [rx.code],
+      patients: [{ code: rx.code, name: rx.patient }],
+      name: rx.patient,
+      point: 'apoteker',
+    });
+    updatePrescription(rx.id, { calledAt: formatClock(new Date()) });
+    setArmed(null);
+  };
+
+  const historyShown = callHistory.slice(0, 5);
+
   // Jam dan waktu panggilan selalu WIB, bukan zona perangkat.
   const wibNow = new Date(now.getTime() + (420 + now.getTimezoneOffset()) * 60000);
   const clock = `${pad(wibNow.getHours())}:${pad(wibNow.getMinutes())}:${pad(wibNow.getSeconds())}`;
@@ -283,7 +324,26 @@ export default function PanggilanView() {
                         <p className="font-mono text-[12px] tabular-nums text-muted">{booking.time}</p>
                       </div>
                       <p className="mt-0.5 truncate text-[15px] text-ink">{maskName(booking.name)}</p>
-                      <p className="mt-0.5 text-[11px] text-muted">{booking.category}</p>
+                      <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2">
+                        <p className="text-[11px] text-muted">{booking.category}</p>
+                        <button
+                          type="button"
+                          onClick={() => callWaiting(booking)}
+                          title={
+                            armed?.code === booking.code
+                              ? 'Klik sekali lagi untuk memanggil'
+                              : 'Klik dua kali untuk memanggil pasien'
+                          }
+                          className={`inline-flex h-7 items-center gap-1 rounded-sm border px-2 text-[11px] font-medium focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface ${
+                            armed?.code === booking.code
+                              ? 'border-brand bg-sand text-sand-ink'
+                              : 'border-border bg-surface text-ink hover:bg-sand'
+                          }`}
+                        >
+                          <Megaphone size={11} strokeWidth={1.9} aria-hidden="true" />
+                          {armed?.code === booking.code ? 'Klik lagi untuk panggil' : 'Panggil'}
+                        </button>
+                      </div>
                     </li>
                   ))}
                 </ul>
@@ -311,12 +371,73 @@ export default function PanggilanView() {
                         <p className="font-mono text-[12px] tabular-nums text-muted">{rx.arrival}</p>
                       </div>
                       <p className="mt-0.5 truncate text-[15px] text-ink">{maskName(rx.patient)}</p>
-                      <p className="mt-0.5 text-[11px] text-muted">
-                        {rx.id} · {rx.items.length} item
-                      </p>
+                      <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2">
+                        <p className="text-[11px] text-muted">
+                          {rx.id} · {rx.items.length} item
+                          {rx.calledAt ? ` · dipanggil ${rx.calledAt}` : ''}
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => callPrescription(rx)}
+                          className="inline-flex h-7 items-center gap-1 rounded-sm border border-border bg-surface px-2 text-[11px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
+                        >
+                          <Megaphone size={11} strokeWidth={1.9} aria-hidden="true" />
+                          Panggil
+                        </button>
+                      </div>
                     </li>
                   ))}
                 </ul>
+              )}
+            </div>
+
+            <div className="border-t border-border">
+              <div className="flex items-center justify-between gap-2 border-b border-border bg-surface-alt px-4 py-2">
+                <div>
+                  <p className="flex items-center gap-1.5 text-[11px] font-semibold text-ink">
+                    <History size={12} strokeWidth={1.9} aria-hidden="true" /> Riwayat panggilan
+                  </p>
+                  <p className="text-[10px] text-muted">5 panggilan terbaru</p>
+                </div>
+                <span className="rounded-sm border border-border bg-surface px-2 py-0.5 font-mono text-[11px] tabular-nums text-muted">
+                  {callHistory.length}
+                </span>
+              </div>
+              {historyShown.length === 0 ? (
+                <p className="px-4 py-6 text-center text-[11px] text-muted">
+                  Belum ada panggilan pada sesi ini.
+                </p>
+              ) : (
+                <>
+                  <ul className="scroll-slim max-h-[220px] divide-y divide-border overflow-y-auto">
+                    {historyShown.map((entry, index) => (
+                      <li
+                        key={`${entry.calledAt}-${entry.code}-${index}`}
+                        className="flex items-center justify-between gap-3 px-4 py-2"
+                      >
+                        <div className="min-w-0">
+                          <p className="font-mono text-[12px] font-semibold tabular-nums text-ink">
+                            {entry.codes && entry.codes.length > 1
+                              ? entry.codes.join(', ')
+                              : entry.code}
+                          </p>
+                          <p className="truncate text-[11px] text-muted">
+                            {maskName(entry.name)} ·{' '}
+                            {entry.point === 'dokter' ? 'Ruang konsultasi' : 'Apotek'}
+                          </p>
+                        </div>
+                        <span className="shrink-0 font-mono text-[10px] tabular-nums text-muted">
+                          {entry.at}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                  {callHistory.length > 5 && (
+                    <p className="border-t border-border px-4 py-1.5 text-[10px] text-muted">
+                      Menampilkan 5 dari {callHistory.length} panggilan terbaru.
+                    </p>
+                  )}
+                </>
               )}
             </div>
           </div>

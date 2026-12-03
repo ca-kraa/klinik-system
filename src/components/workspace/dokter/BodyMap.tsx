@@ -304,10 +304,15 @@ export default function BodyMap({ value, onChange }: Props) {
 
       <div className="rounded-md border border-border bg-surface-alt p-3">
         <BodyFigure view={view} value={value} onToggle={toggle} />
-        <p className="mt-1 text-center text-[11px] text-muted">
-          Klik area tubuh untuk menandai lokasi lesi. Centang kanan dan kiri untuk kedua sisi;
-          seluruh tungkai kanan & kiri ditandai menjadi satu lokasi “Kaki”.
-        </p>
+        <div className="mx-auto mt-2 max-w-[420px] rounded-sm bg-surface px-3 py-2 text-center">
+          <p className="text-[12.5px] font-medium leading-relaxed text-ink">
+            Klik area tubuh untuk menandai lokasi lesi.
+          </p>
+          <p className="mt-0.5 text-[12px] leading-relaxed text-muted">
+            Centang kanan dan kiri untuk kedua sisi; seluruh tungkai kanan &amp; kiri ditandai
+            menjadi satu lokasi “Kaki”.
+          </p>
+        </div>
       </div>
 
       {value.length > 0 && (
@@ -317,7 +322,7 @@ export default function BodyMap({ value, onChange }: Props) {
               key={group.label}
               type="button"
               onClick={() => onChange(value.filter((id) => !group.ids.includes(id)))}
-              className="inline-flex items-center gap-1 rounded-sm border border-border bg-sand px-2 py-1 text-[11px] text-sand-ink hover:bg-sand/80"
+              className="inline-flex items-center gap-1 rounded-sm border border-border bg-sand px-2 py-1 text-[12px] font-medium leading-relaxed text-sand-ink hover:bg-sand/80"
               aria-label={`Hapus tanda ${group.label}`}
             >
               {group.label}

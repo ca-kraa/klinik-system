@@ -7,7 +7,7 @@ import {
   Eye,
   EyeOff,
   ListOrdered,
-  RefreshCw,
+  ScanLine,
   Search,
   ShieldCheck,
   Stethoscope,
@@ -20,6 +20,7 @@ import Segmented from '../../ui/react/Segmented';
 import Select from '../../ui/react/Select';
 import ToastHost, { pushToast } from '../../ui/react/Toast';
 import { BookingStatusPill } from '../../ui/react/StatusPill';
+import QrScanDrawer, { parseQrPayload } from './QrScanDrawer';
 import {
   $bookings,
   $slots,
@@ -141,14 +142,14 @@ export default function RegisterView() {
   const [completeCheckIn, setCompleteCheckIn] = useState(false);
 
   const [walkOpen, setWalkOpen] = useState(false);
-  const [rmDraft, setRmDraft] = useState('');
+  const [scanOpen, setScanOpen] = useState(false);
   const [patientMode, setPatientMode] = useState<'existing' | 'new'>('existing');
   const [patientQuery, setPatientQuery] = useState('');
   const [selectedPatient, setSelectedPatient] = useState<Patient | null>(null);
   const [savedPatient, setSavedPatient] = useState<Patient | null>(null);
   const [generated, setGenerated] = useState<Booking | null>(null);
   const [form, setForm] = useState(EMPTY_PATIENT_FORM);
-  const [walkCategory, setWalkCategory] = useState<VisitCategory>('Kulit');
+  const [walkCategory, setWalkCategory] = useState<VisitCategory | ''>('');
   const [walkConcern, setWalkConcern] = useState('');
   const [walkError, setWalkError] = useState('');
   const patientResults = patientQuery.trim().length >= 2 ? searchPatients(patientQuery).slice(0, 5) : [];
@@ -160,11 +161,11 @@ export default function RegisterView() {
   const slotsLeft = availableTimes.length;
   const autoSlot = availableTimes[0];
 
-  const submitVerify = (event: { preventDefault: () => void }) => {
-    event.preventDefault();
-    const clean = verify.trim();
+  const runVerify = (raw: string) => {
+    const clean = parseQrPayload(raw).trim();
     const upper = clean.toUpperCase();
     if (!clean) return;
+    setVerify(upper);
 
     const match = bookings.find((booking) => booking.code.toUpperCase() === upper);
     if (match) {
@@ -191,6 +192,11 @@ export default function RegisterView() {
       tone: 'error',
       message: `Kode / No. RM "${upper}" tidak ditemukan pada antrean hari ini.`,
     });
+  };
+
+  const submitVerify = (event: { preventDefault: () => void }) => {
+    event.preventDefault();
+    runVerify(verify);
   };
 
   const openCompleteProfile = (booking: Booking, options?: { checkIn?: boolean }) => {
@@ -226,12 +232,39 @@ export default function RegisterView() {
       setCompleteError('Nomor HP harus 9–13 digit angka.');
       return;
     }
+    const duplicatePhone = findPatientByPhone(completeForm.phone.trim());
+    if (duplicatePhone && duplicatePhone.rm !== completeTarget.rm) {
+      setCompleteError(
+        `Nomor HP sudah terdaftar untuk ${duplicatePhone.name} (${duplicatePhone.rm}).`,
+      );
+      return;
+    }
+    if (!/^\d{16}$/.test(completeForm.nik.trim())) {
+      setCompleteError('NIK harus 16 digit angka.');
+      return;
+    }
+    if (!completeForm.birthPlace.trim()) {
+      setCompleteError('Tempat lahir wajib diisi untuk verifikasi.');
+      return;
+    }
     if (!completeForm.birthDate) {
       setCompleteError('Tanggal lahir wajib diisi untuk verifikasi.');
       return;
     }
     if (completeForm.sex !== 'L' && completeForm.sex !== 'P') {
       setCompleteError('Jenis kelamin wajib dipilih untuk verifikasi.');
+      return;
+    }
+    if (!completeForm.address.trim()) {
+      setCompleteError('Alamat wajib diisi untuk verifikasi.');
+      return;
+    }
+    if (!completeForm.occupation.trim()) {
+      setCompleteError('Pekerjaan wajib diisi untuk verifikasi.');
+      return;
+    }
+    if (!completeForm.maritalStatus) {
+      setCompleteError('Status perkawinan wajib dipilih untuk verifikasi.');
       return;
     }
     const details: NewPatientInput = {
@@ -301,7 +334,6 @@ export default function RegisterView() {
     setPatientMode(mode === 'new' ? 'new' : 'existing');
     resetPatientDraft();
     setWalkError('');
-    if (mode === 'new') setRmDraft(nextPatientRm());
   };
 
   const selectPatient = (patient: Patient) => {
@@ -326,7 +358,7 @@ export default function RegisterView() {
     setWalkOpen(false);
     resetPatientDraft();
     setWalkConcern('');
-    setWalkCategory('Kulit');
+    setWalkCategory('');
     setWalkError('');
   };
 
@@ -359,20 +391,43 @@ export default function RegisterView() {
       setWalkError('Jenis kelamin wajib dipilih.');
       return false;
     }
+    if (!/^\d{16}$/.test(form.nik.trim())) {
+      setWalkError('NIK harus 16 digit angka.');
+      return false;
+    }
     if (!/^\d{9,13}$/.test(form.phone.trim())) {
       setWalkError('Nomor HP harus 9–13 digit angka.');
+      return false;
+    }
+    const duplicatePhone = findPatientByPhone(form.phone.trim());
+    if (duplicatePhone && duplicatePhone.rm !== activePatient?.rm) {
+      setWalkError(
+        `Nomor HP sudah terdaftar untuk ${duplicatePhone.name} (${duplicatePhone.rm}).`,
+      );
       return false;
     }
     if (!form.address.trim()) {
       setWalkError('Alamat wajib diisi.');
       return false;
     }
+    if (!form.occupation.trim()) {
+      setWalkError('Pekerjaan wajib diisi.');
+      return false;
+    }
+    if (!form.maritalStatus) {
+      setWalkError('Status perkawinan wajib dipilih.');
+      return false;
+    }
     return true;
   };
 
-  /** Keluhan wajib: tanpa keluhan kunjungan tidak bisa diproses dokter. */
+  /** Keluhan dan tujuan kunjungan wajib: tanpa keduanya antrean tidak bisa dibuat. */
   const validateVisit = (): boolean => {
     if (!validatePatient()) return false;
+    if (!walkCategory) {
+      setWalkError('Tujuan kunjungan wajib dipilih.');
+      return false;
+    }
     if (!walkConcern.trim()) {
       setWalkError('Keluhan wajib diisi.');
       return false;
@@ -381,7 +436,6 @@ export default function RegisterView() {
   };
 
   const openWalkIn = () => {
-    setRmDraft(nextPatientRm());
     setWalkOpen(true);
   };
 
@@ -393,8 +447,7 @@ export default function RegisterView() {
 
   const saveNewPatient = () => {
     if (!validatePatient()) return;
-    const patient = addPatient(readForm(), rmDraft);
-    setRmDraft(patient.rm);
+    const patient = addPatient(readForm());
     setSavedPatient(patient);
     setWalkError('');
     pushToast(`${patient.rm} tersimpan. Lanjut ambil nomor antrean atau cukup simpan.`);
@@ -420,7 +473,7 @@ export default function RegisterView() {
       rm: patient.rm,
       dob: details.birthDate || undefined,
       sex: details.sex,
-      category: walkCategory,
+      category: walkCategory as VisitCategory,
       concern: walkConcern,
       day: 'today',
       time: autoSlot,
@@ -475,7 +528,7 @@ export default function RegisterView() {
           <div>
             <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">Quick action</p>
             <p className="mt-0.5 text-[13px] text-ink">
-              Data pasien tersimpan; nomor antrean baru dibuat saat tombol Generate ditekan.
+              Daftarkan pasien baru atau buat antrean untuk pasien yang sudah terdaftar.
             </p>
           </div>
           <button
@@ -504,10 +557,18 @@ export default function RegisterView() {
                 <input
                   value={verify}
                   onChange={(event) => setVerify(event.target.value.toUpperCase())}
-                  placeholder="DV-001 atau RM-0001"
+                  placeholder="DV-001 atau 26-00-01"
                   className={`${inputClass} pl-9 font-mono tabular-nums`}
                 />
               </div>
+              <button
+                type="button"
+                onClick={() => setScanOpen(true)}
+                className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-sm border border-brand bg-brand px-3 text-[13px] font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
+              >
+                <ScanLine size={15} strokeWidth={1.8} aria-hidden="true" />
+                Scan QR
+              </button>
               <button
                 type="submit"
                 className="h-10 shrink-0 rounded-sm border border-border bg-surface px-4 text-[13px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
@@ -516,7 +577,7 @@ export default function RegisterView() {
               </button>
             </div>
             <span className="mt-1.5 block text-[10px] leading-relaxed text-muted">
-              Ketik kode antrean, No. RM, atau No. HP. QR tidak wajib dipindai.
+              Pindai QR tiket untuk check-in, atau ketik kode antrean, No. RM, atau No. HP.
             </span>
           </label>
 
@@ -928,15 +989,29 @@ export default function RegisterView() {
                 <p className="mt-1 font-mono text-[30px] font-semibold leading-none tabular-nums text-ink">
                   {generated.code}
                 </p>
-                <p className="mt-2 text-[13px] text-ink">{generated.name}</p>
-                <p className="mt-0.5 font-mono text-[11px] tabular-nums text-muted">
-                  {generated.rm} · hari ini · {generated.time} · {generated.category}
-                </p>
+                <p className="mt-2 text-[13px] font-medium text-ink">{generated.name}</p>
+                <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 border-t border-border pt-2 text-[11px] sm:grid-cols-4">
+                  <div>
+                    <dt className="text-muted">No. RM</dt>
+                    <dd className="truncate font-mono tabular-nums text-ink">{generated.rm}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-muted">Tanggal</dt>
+                    <dd className="text-ink">Hari ini</dd>
+                  </div>
+                  <div>
+                    <dt className="text-muted">Jam</dt>
+                    <dd className="font-mono tabular-nums text-ink">{generated.time}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-muted">Tujuan</dt>
+                    <dd className="truncate text-ink">{generated.category}</dd>
+                  </div>
+                </dl>
               </div>
-              <p className="flex items-start gap-1.5 text-[11px] leading-relaxed text-muted">
-                <CheckCircle2 size={13} strokeWidth={1.8} className="mt-0.5 shrink-0 text-ok-ink" aria-hidden="true" />
-                Nomor antrean dibuat saat Generate. Data pasien sudah tersimpan, jadi kunjungan berikutnya tinggal cari
-                lalu generate lagi.
+              <p className="flex items-start gap-1.5 rounded-sm border border-border bg-surface p-3 text-[12px] leading-relaxed text-ink">
+                <CheckCircle2 size={14} strokeWidth={1.8} className="mt-0.5 shrink-0 text-ok-ink" aria-hidden="true" />
+                Data pasien sudah tersimpan dan nomor antrean sudah dibuat.
               </p>
             </>
           ) : (
@@ -1020,8 +1095,14 @@ export default function RegisterView() {
                 <div className="rounded-md border border-border bg-surface-alt p-3">
                   <p className="flex items-center gap-1.5 text-[11px] font-medium text-ok-ink">
                     <CheckCircle2 size={13} strokeWidth={1.8} aria-hidden="true" />
-                    Pasien tersimpan · {savedPatient.rm} · {savedPatient.name}
+                    Pasien tersimpan
                   </p>
+                  <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                    <span className="truncate text-[13px] font-medium text-ink">{savedPatient.name}</span>
+                    <span className="rounded-sm border border-border bg-surface px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-muted">
+                      {savedPatient.rm}
+                    </span>
+                  </div>
                   <p className="mt-1 text-[11px] leading-relaxed text-muted">
                     Lanjut ambil nomor antrean sekarang, atau tutup bila pasien belum perlu antrean hari ini.
                   </p>
@@ -1031,8 +1112,7 @@ export default function RegisterView() {
               {(patientMode === 'new' || selectedPatient) && (
                 <>
           <p className="text-[10px] text-muted">
-            <span className="text-danger-ink">*</span> Wajib diisi. Pekerjaan dan status perkawinan
-            boleh dilengkapi kemudian.
+            <span className="text-danger-ink">*</span> Semua field wajib diisi untuk registrasi pasien.
           </p>
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="block sm:col-span-2">
@@ -1049,25 +1129,16 @@ export default function RegisterView() {
             </label>
 
             <div className="block">
-              <span className="mb-1.5 block text-[13px] font-medium text-ink">No. RM</span>
-              <div className="flex gap-1.5">
-                <input
-                  readOnly
-                  value={activePatient?.rm || rmDraft}
-                  className={`${inputClass} font-mono tabular-nums text-ink`}
-                  aria-label="No. RM otomatis"
-                />
-                <button
-                  type="button"
-                  onClick={() => setRmDraft(nextPatientRm())}
-                  disabled={Boolean(activePatient)}
-                  aria-label="Hitung ulang No. RM"
-                  title="Hitung ulang No. RM"
-                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-sm border border-border bg-surface text-muted hover:bg-sand hover:text-ink focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  <RefreshCw size={14} strokeWidth={1.8} aria-hidden="true" />
-                </button>
+              <span className="mb-1.5 block text-[13px] font-medium text-ink">No. RM (otomatis)</span>
+              <div className="flex h-10 items-center justify-between gap-2 rounded-sm border border-border bg-surface-alt px-3">
+                <span className="font-mono text-[13px] tabular-nums text-ink">
+                  {activePatient?.rm || (patientMode === 'new' ? nextPatientRm(form.birthDate) : '—')}
+                </span>
+                <span className="shrink-0 text-[10px] text-muted">Dibuat sistem</span>
               </div>
+              <span className="mt-1 block text-[10px] leading-relaxed text-muted">
+                Format YY-KK-NN, maksimal 8 digit. Kategori anak otomatis dari tanggal lahir.
+              </span>
             </div>
 
             <label className="block">
@@ -1117,6 +1188,20 @@ export default function RegisterView() {
 
             <label className="block sm:col-span-2">
               <span className="mb-1.5 block text-[13px] font-medium text-ink">
+                NIK <RequiredMark />
+              </span>
+              <input
+                value={form.nik}
+                onChange={(event) => setField('nik', digitsOnly(event.target.value, 16))}
+                inputMode="numeric"
+                maxLength={16}
+                className={`${inputClass} font-mono tabular-nums`}
+                placeholder="16 digit NIK"
+              />
+            </label>
+
+            <label className="block sm:col-span-2">
+              <span className="mb-1.5 block text-[13px] font-medium text-ink">
                 No. HP <RequiredMark />
               </span>
               <input
@@ -1127,6 +1212,9 @@ export default function RegisterView() {
                 className={`${inputClass} font-mono tabular-nums`}
                 placeholder="0812xxxxxxx"
               />
+              <span className="mt-1 block text-[10px] leading-relaxed text-muted">
+                Nomor HP harus unik dan belum dipakai pasien lain.
+              </span>
             </label>
 
             <label className="block sm:col-span-2">
@@ -1143,7 +1231,9 @@ export default function RegisterView() {
             </label>
 
             <label className="block">
-              <span className="mb-1.5 block text-[13px] font-medium text-ink">Pekerjaan</span>
+              <span className="mb-1.5 block text-[13px] font-medium text-ink">
+                Pekerjaan <RequiredMark />
+              </span>
               <input
                 value={form.occupation}
                 onChange={(event) => setField('occupation', event.target.value)}
@@ -1153,7 +1243,9 @@ export default function RegisterView() {
             </label>
 
             <div>
-              <span className="mb-1.5 block text-[13px] font-medium text-ink">Status Perkawinan</span>
+              <span className="mb-1.5 block text-[13px] font-medium text-ink">
+                Status Perkawinan <RequiredMark />
+              </span>
               <Select
                 value={form.maritalStatus || null}
                 options={MARITAL_OPTIONS}
@@ -1165,7 +1257,9 @@ export default function RegisterView() {
           </div>
 
           <div>
-            <span className="mb-1.5 block text-[13px] font-medium text-ink">Tujuan kunjungan</span>
+            <span className="mb-1.5 block text-[13px] font-medium text-ink">
+              Tujuan kunjungan <RequiredMark />
+            </span>
             <Segmented
               ariaLabel="Tujuan kunjungan"
               value={walkCategory}
@@ -1173,6 +1267,9 @@ export default function RegisterView() {
               options={VISIT_OPTIONS}
               className="w-full"
             />
+            {!walkCategory && (
+              <span className="mt-1 block text-[10px] text-muted">Pilih salah satu tujuan kunjungan.</span>
+            )}
           </div>
 
           <label className="block">
@@ -1271,7 +1368,9 @@ export default function RegisterView() {
               </label>
 
               <label className="block">
-                <span className="mb-1.5 block text-[13px] font-medium text-ink">NIK</span>
+                <span className="mb-1.5 block text-[13px] font-medium text-ink">
+                  NIK <RequiredMark />
+                </span>
                 <input
                   value={completeForm.nik}
                   onChange={(event) => setCompleteField('nik', digitsOnly(event.target.value, 16))}
@@ -1297,7 +1396,9 @@ export default function RegisterView() {
               </label>
 
               <label className="block">
-                <span className="mb-1.5 block text-[13px] font-medium text-ink">Tempat Lahir</span>
+                <span className="mb-1.5 block text-[13px] font-medium text-ink">
+                  Tempat Lahir <RequiredMark />
+                </span>
                 <input
                   value={completeForm.birthPlace}
                   onChange={(event) => setCompleteField('birthPlace', event.target.value)}
@@ -1340,7 +1441,9 @@ export default function RegisterView() {
               </div>
 
               <label className="block sm:col-span-2">
-                <span className="mb-1.5 block text-[13px] font-medium text-ink">Alamat</span>
+                <span className="mb-1.5 block text-[13px] font-medium text-ink">
+                  Alamat <RequiredMark />
+                </span>
                 <textarea
                   rows={2}
                   value={completeForm.address}
@@ -1351,7 +1454,9 @@ export default function RegisterView() {
               </label>
 
               <label className="block">
-                <span className="mb-1.5 block text-[13px] font-medium text-ink">Pekerjaan</span>
+                <span className="mb-1.5 block text-[13px] font-medium text-ink">
+                  Pekerjaan <RequiredMark />
+                </span>
                 <input
                   value={completeForm.occupation}
                   onChange={(event) => setCompleteField('occupation', event.target.value)}
@@ -1361,7 +1466,9 @@ export default function RegisterView() {
               </label>
 
               <div>
-                <span className="mb-1.5 block text-[13px] font-medium text-ink">Status Perkawinan</span>
+                <span className="mb-1.5 block text-[13px] font-medium text-ink">
+                  Status Perkawinan <RequiredMark />
+                </span>
                 <Select
                   value={completeForm.maritalStatus || null}
                   options={MARITAL_OPTIONS}
@@ -1378,6 +1485,15 @@ export default function RegisterView() {
           </div>
         )}
       </Drawer>
+
+      <QrScanDrawer
+        open={scanOpen}
+        onClose={() => setScanOpen(false)}
+        onDetected={(raw) => {
+          runVerify(raw);
+          setScanOpen(false);
+        }}
+      />
 
       <ToastHost />
     </div>

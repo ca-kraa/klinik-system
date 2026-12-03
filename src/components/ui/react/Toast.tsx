@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { useStore } from '@nanostores/react';
 import { atom } from 'nanostores';
 
@@ -23,11 +24,33 @@ export function pushToast(message: string): void {
 
 export default function ToastHost() {
   const toasts = useStore($toasts);
+  // Saat drawer/modal terbuka, footer tombol aksi ada di kanan bawah. Toast
+  // dipindah ke kiri agar tidak tertimpa tombol Simpan/Lanjutkan.
+  const [modalOpen, setModalOpen] = useState(false);
+
+  useEffect(() => {
+    const check = () => {
+      setModalOpen(Boolean(document.querySelector('[role="dialog"], [aria-modal="true"]')));
+    };
+    check();
+    const observer = new MutationObserver(check);
+    observer.observe(document.body, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['role', 'aria-modal', 'class', 'style'],
+    });
+    return () => observer.disconnect();
+  }, []);
 
   if (toasts.length === 0) return null;
 
   return (
-    <div className="fixed bottom-20 right-4 z-[60] flex w-[min(92vw,340px)] flex-col gap-2 sm:bottom-6">
+    <div
+      className={`fixed z-[60] flex w-[min(92vw,340px)] flex-col gap-2 ${
+        modalOpen ? 'bottom-24 left-4' : 'bottom-20 right-4 sm:bottom-6'
+      }`}
+    >
       {toasts.map((toast) => (
         <div
           key={toast.id}
