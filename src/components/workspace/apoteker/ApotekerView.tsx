@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useStore } from '@nanostores/react';
 import {
+  Banknote,
   Check,
   ClipboardList,
   FileSignature,
@@ -8,6 +9,7 @@ import {
   Printer,
 } from 'lucide-react';
 import DateField from '../../ui/react/DateField';
+import Drawer from '../../ui/react/Drawer';
 import ToastHost, { pushToast } from '../../ui/react/Toast';
 import PharmacyPayment from './PharmacyPayment';
 import { RxStatusPill } from '../../ui/react/StatusPill';
@@ -55,6 +57,8 @@ export default function ApotekerView() {
   const catalog = useStore($catalog);
   const priceOf = (name: string) => catalog.find((drug) => drug.name === name)?.price ?? 0;
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  // Panggil pasien lalu langsung bayar di drawer yang sama.
+  const [payOpen, setPayOpen] = useState(false);
 
   const stockOf = (name: string) => stock.find((item) => item.name === name);
 
@@ -453,23 +457,33 @@ export default function ApotekerView() {
                     <Check size={12} strokeWidth={2.4} aria-hidden="true" /> Ready for Pickup · siap
                     diambil &amp; dibayar di apotek
                   </p>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      // Panggilan tetap dimulai front desk; apoteker mengajukan antrean lewat mereka.
-                      requestCall({
-                        code: selected.code,
-                        name: selected.patient,
-                        point: 'apoteker',
-                        requestedBy: me.name,
-                      });
-                      updatePrescription(selected.id, { calledAt: formatClock(new Date()) });
-                      pushToast(`Permintaan panggil ${selected.code} dikirim ke front desk.`);
-                    }}
-                    className="inline-flex h-8 items-center gap-1.5 rounded-sm border border-border bg-surface px-3 text-[11.5px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
-                  >
-                    Ajukan Panggilan
-                  </button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        // Panggilan tetap dimulai front desk; apoteker mengajukan antrean lewat mereka.
+                        requestCall({
+                          code: selected.code,
+                          name: selected.patient,
+                          point: 'apoteker',
+                          requestedBy: me.name,
+                        });
+                        updatePrescription(selected.id, { calledAt: formatClock(new Date()) });
+                        pushToast(`Permintaan panggil ${selected.code} dikirim ke front desk.`);
+                      }}
+                      className="inline-flex h-8 items-center gap-1.5 rounded-sm border border-border bg-surface px-3 text-[11.5px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
+                    >
+                      Ajukan Panggilan
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPayOpen(true)}
+                      className="inline-flex h-8 items-center gap-1.5 rounded-sm border border-brand bg-brand px-3 text-[11.5px] font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
+                    >
+                      <Banknote size={12} strokeWidth={1.8} aria-hidden="true" />
+                      Panggil &amp; Bayar
+                    </button>
+                  </div>
                 </div>
               ) : (
                 <div className="rounded-sm border border-border bg-surface-alt px-3 py-2">
@@ -521,18 +535,15 @@ export default function ApotekerView() {
       </section>
     </div>
 
-      <div className="space-y-2">
-        <div>
-          <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">
-            Serah obat &amp; pembayaran
-          </p>
-          <p className="mt-0.5 text-[12px] text-muted">
-            Setelah obat diserahkan, lanjutkan pembayaran pasien yang sama di bawah ini — tidak
-            perlu pindah meja.
-          </p>
-        </div>
-        <PharmacyPayment focusCode={selected?.code} />
-      </div>
+      <Drawer
+        open={payOpen && selected !== null}
+        onClose={() => setPayOpen(false)}
+        eyebrow={selected ? `${selected.code} · ${selected.patient}` : undefined}
+        title="Serah obat & pembayaran"
+        widthClass="sm:w-[520px]"
+      >
+        {selected && <PharmacyPayment focusCode={selected.code} embedded />}
+      </Drawer>
 
       <ToastHost />
     </div>

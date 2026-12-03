@@ -57,7 +57,13 @@ function ReceiptLine({ label, qty, unit }: { label: string; qty: number; unit: n
  * Pembayaran di meja apotek: obat diserahkan dan dilunasi di tempat yang sama,
  * jadi tidak ada lagi meja kasir terpisah.
  */
-export default function PharmacyPayment({ focusCode }: { focusCode?: string }) {
+export default function PharmacyPayment({
+  focusCode,
+  embedded = false,
+}: {
+  focusCode?: string;
+  embedded?: boolean;
+}) {
   const invoices = useStore($invoices);
   const openInvoices = invoices.filter((invoice) => invoice.status === 'Open');
   // Pasien yang sedang dilayani di apotek ditampilkan lebih dulu.
@@ -68,7 +74,11 @@ export default function PharmacyPayment({ focusCode }: { focusCode?: string }) {
       ]
     : openInvoices;
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const invoice = open.find((item) => item.id === selectedId) ?? open[0] ?? null;
+  const invoice =
+    open.find((item) => item.id === selectedId) ??
+    (embedded && focusCode ? open.find((item) => item.code === focusCode) : undefined) ??
+    open[0] ??
+    null;
 
   const [discountInput, setDiscountInput] = useState('');
   const [method, setMethod] = useState<PaymentMethod>('Cash (Tunai)');
@@ -268,7 +278,8 @@ export default function PharmacyPayment({ focusCode }: { focusCode?: string }) {
   };
 
   return (
-    <div className="grid gap-4 lg:grid-cols-[300px_minmax(0,1fr)]">
+    <div className={embedded ? 'space-y-3' : 'grid gap-4 lg:grid-cols-[300px_minmax(0,1fr)]'}>
+      {!embedded && (
       <section className="anim-fade-up rounded-md border border-border bg-surface shadow-hairline">
         <div className="border-b border-border px-4 py-3">
           <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">
@@ -322,6 +333,7 @@ export default function PharmacyPayment({ focusCode }: { focusCode?: string }) {
           </ul>
         )}
       </section>
+      )}
 
       {invoice ? (
         <section className="anim-fade-up anim-delay-1 space-y-4">
@@ -494,10 +506,10 @@ export default function PharmacyPayment({ focusCode }: { focusCode?: string }) {
           </div>
         </section>
       ) : (
-        <section className="rounded-md border border-dashed border-border bg-surface px-6 py-16 text-center">
+        <section className="rounded-md border border-dashed border-border bg-surface px-6 py-10 text-center">
           <p className="text-sm font-medium text-ink">Tidak ada transaksi terbuka.</p>
           <p className="mt-1 text-[12px] text-muted">
-            Transaksi baru muncul setelah resep ditandai siap diambil di tab Resep.
+            Tagihan diterbitkan front desk; minta mereka menyiapkan pembayaran pasien ini.
           </p>
         </section>
       )}
