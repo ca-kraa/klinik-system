@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   ChevronDown,
   ClipboardList,
+  ExternalLink,
   Megaphone,
   Pill,
   Plus,
@@ -540,15 +541,27 @@ export default function DokterView() {
                   <CheckCircle2 size={13} strokeWidth={1.8} aria-hidden="true" />
                   Selesaikan Pasien
                 </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    requestCall({ code: active.code, name: active.name, point: 'dokter' });
+                    pushToast(`${active.code} dipanggil ke ruang konsultasi.`);
+                  }}
+                  title="Panggil pasien ini ke ruang konsultasi"
+                  className="inline-flex h-8 items-center gap-1.5 rounded-sm border border-brand bg-brand px-2.5 text-[11px] font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
+                >
+                  <Megaphone size={13} strokeWidth={1.8} aria-hidden="true" />
+                  Panggil Pasien
+                </button>
                 <a
                   href="/workspace/panggilan"
                   target="_blank"
                   rel="noopener"
-                  title="Pemanggilan pasien dilakukan dari layar antrean"
-                  className="inline-flex h-8 items-center gap-1.5 rounded-sm border border-brand bg-brand px-2.5 text-[11px] font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
+                  title="Buka layar antrean di tab baru"
+                  className="inline-flex h-8 items-center gap-1.5 rounded-sm border border-border bg-surface px-2.5 text-[11px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
                 >
-                  <Megaphone size={13} strokeWidth={1.8} aria-hidden="true" />
-                  Panggil di Layar Antrean
+                  <ExternalLink size={13} strokeWidth={1.8} aria-hidden="true" />
+                  Layar Antrean
                 </a>
                 <button
                   type="button"

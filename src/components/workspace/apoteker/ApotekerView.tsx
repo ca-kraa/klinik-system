@@ -268,10 +268,11 @@ export default function ApotekerView() {
             rel="noopener"
             className="tap flex h-9 w-full items-center justify-center gap-1.5 rounded-sm border border-border bg-surface px-3 text-[11.5px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
           >
-            Buka layar antrean untuk memanggil pasien
+            Buka layar antrean
           </a>
           <p className="mt-1 text-center text-[10px] leading-snug text-muted">
-            Pemanggilan pasien dilakukan dari layar antrean agar suara dan riwayat tetap terpusat.
+            Suara panggilan keluar dari layar antrean. Gunakan tombol Panggil di atas untuk memanggil
+            pasien ke apotek.
           </p>
         </div>
       </section>

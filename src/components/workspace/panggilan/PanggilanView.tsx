@@ -26,7 +26,7 @@ export default function PanggilanView() {
   const displayCode = useStore($displayCode);
   const historyRef = useRef<HTMLUListElement | null>(null);
   const [now, setNow] = useState(() => new Date());
-  const lastSpoken = useRef<number | null>(activeCall?.calledAt ?? null);
+  const lastSpoken = useRef<number | null>(null);
   const firstEffect = useRef(true);
 
   // Layar panggilan tidak memakai login staf: cukup kode akses yang diisi sekali per tab.
@@ -57,17 +57,20 @@ export default function PanggilanView() {
   // Suara hanya keluar dari layar ini, baik saat tombol ditekan maupun saat tab lain
   // memperbarui panggilan lewat sinkronisasi localStorage.
   useEffect(() => {
-    // Jangan ulangi panggilan lama saat halaman baru dibuka/di-refresh.
-    if (firstEffect.current) {
-      firstEffect.current = false;
-      lastSpoken.current = activeCall?.calledAt ?? null;
-      return;
-    }
     if (!activeCall) {
       lastSpoken.current = null;
+      firstEffect.current = false;
       return;
     }
     if (lastSpoken.current === activeCall.calledAt) return;
+    // Saat layar baru dibuka, hanya panggilan yang masih baru yang disuarakan;
+    // panggilan lama tidak diulang hanya karena halaman di-refresh.
+    if (firstEffect.current && Date.now() - activeCall.calledAt > 60_000) {
+      firstEffect.current = false;
+      lastSpoken.current = activeCall.calledAt;
+      return;
+    }
+    firstEffect.current = false;
     lastSpoken.current = activeCall.calledAt;
     const codes = activeCall.codes?.length ? activeCall.codes : [activeCall.code];
     if (codes.length > 1) announceCallMany(activeCall.point, codes);

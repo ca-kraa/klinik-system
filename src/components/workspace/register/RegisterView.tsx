@@ -7,7 +7,6 @@ import {
   Eye,
   EyeOff,
   ListOrdered,
-  Megaphone,
   ScanLine,
   Search,
   ShieldCheck,
@@ -33,7 +32,6 @@ import {
   findPatientByPhone,
   findPatientByRm,
   nextPatientRm,
-  requestCall,
   searchPatients,
   updateBookingStatus,
   updatePatient,
@@ -488,24 +486,6 @@ export default function RegisterView() {
 
   const { mounted, me, allowed } = useWorkspaceAccess(['register', 'dokter', 'superadmin']);
 
-  /** Panggil pasien langsung ke layar panggilan; tidak perlu validasi dokter. */
-  const callAction = (booking: Booking) => {
-    if (booking.status !== 'Checked-In') return null;
-    return (
-      <button
-        type="button"
-        onClick={() => {
-          requestCall({ code: booking.code, name: booking.name, point: 'dokter' });
-          pushToast(`${booking.code} dipanggil ke ruang konsultasi.`);
-        }}
-        className="inline-flex h-7 items-center gap-1 rounded-sm border border-border bg-surface px-2 text-[11px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
-      >
-        <Megaphone size={11} strokeWidth={1.9} aria-hidden="true" />
-        Panggil
-      </button>
-    );
-  };
-
   if (!mounted) return <SessionCheck />;
   if (!me) return <AccessDenied signedIn={false} />;
   if (!allowed) return <AccessDenied signedIn role={me.role} />;
@@ -806,7 +786,6 @@ export default function RegisterView() {
                       {booking.status === 'In Room' && (
                         <span className="text-[11px] text-muted">Di ruang</span>
                       )}
-                      {callAction(booking)}
                       {booking.status === 'Completed' && (
                         <span className="text-[11px] text-muted">Selesai</span>
                       )}
@@ -919,7 +898,6 @@ export default function RegisterView() {
                   {booking.status === 'In Room' && (
                     <span className="text-[11px] text-muted">Di ruang</span>
                   )}
-                  {callAction(booking)}
                   {booking.status === 'Completed' && <span className="text-[11px] text-muted">Selesai</span>}
                   {booking.status !== 'Completed' &&
                     (confirmCode === booking.code ? (
