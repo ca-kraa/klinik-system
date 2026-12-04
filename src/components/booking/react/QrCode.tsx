@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
 
 interface QrCodeProps {
-  /** Isi QR: data tiket pasien yang dipindai petugas. */
   value: string;
   size?: number;
   label?: string;

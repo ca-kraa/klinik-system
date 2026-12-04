@@ -1,5 +1,3 @@
-/** Panggilan antrean lewat suara (Web Speech API), tanpa file audio tambahan. */
-
 export type CallPoint = 'dokter' | 'apoteker';
 export type CallLanguage = 'id' | 'en';
 
@@ -25,7 +23,6 @@ export interface CallPreferences {
   rate: number;
 }
 
-/** Preferensi suara panggilan disimpan di localStorage dan dipakai semua tombol panggil. */
 export const readCallPreferences = (): CallPreferences => {
   const fallback: CallPreferences = { lang: 'id', voiceURI: 'auto', rate: 1 };
   if (typeof window === 'undefined') return fallback;
@@ -50,11 +47,9 @@ export const saveCallPreferences = (patch: Partial<CallPreferences>): void => {
     if (patch.voiceURI) window.localStorage.setItem(CALL_PREF_KEYS.voice, patch.voiceURI);
     if (patch.rate !== undefined) window.localStorage.setItem(CALL_PREF_KEYS.rate, String(patch.rate));
   } catch {
-    /* localStorage bisa diblokir; preferensi cukup berlaku di sesi ini. */
   }
 };
 
-/** `DV-001` dibaca “DV 001”, bukan “DV minus nol nol satu”. */
 const spokenCode = (code: string): string => code.replace(/-/g, ' ');
 
 export const callScript = (point: CallPoint, code: string, lang: CallLanguage = 'id'): string =>
@@ -65,7 +60,6 @@ export const callScript = (point: CallPoint, code: string, lang: CallLanguage = 
 export const canSpeak = (): boolean =>
   typeof window !== 'undefined' && 'speechSynthesis' in window;
 
-/** Hanya nama voice yang dikenal perempuan yang boleh dipakai untuk panggilan. */
 const FEMALE_HINTS = [
   'gadis',
   'damayanti',
@@ -154,7 +148,6 @@ const MALE_HINTS = [
 
 export const isMaleVoice = (voice: SpeechSynthesisVoice): boolean => {
   const name = voice.name.toLowerCase();
-  // "female" mengandung "male"; jangan sampai voice perempuan ikut tertolak.
   if (name.includes('female')) return false;
   return MALE_HINTS.some((hint) => name.includes(hint));
 };
@@ -171,28 +164,21 @@ export const listVoices = (): SpeechSynthesisVoice[] =>
 const NATURAL_HINTS = ['natural', 'neural', 'online', 'google'];
 
 const scoreVoice = (voice: SpeechSynthesisVoice, lang: CallLanguage): number => {
-  // Hanya voice perempuan yang dikenal yang dipakai untuk panggilan otomatis.
   if (!isFemaleVoice(voice)) return -1000;
   let score = 50;
   const code = voice.lang.toLowerCase();
   if (code.startsWith(lang)) score += 100;
   else if (code.startsWith('id')) score += 10;
-  // Fallback tetap ke voice Inggris, bukan bahasa lain yang kebetulan perempuan.
   else if (code.startsWith('en')) score += 30;
   if (NATURAL_HINTS.some((hint) => voice.name.toLowerCase().includes(hint))) score += 20;
   if (voice.localService === false) score += 10;
   return score;
 };
 
-/**
- * Voice perempuan terbaik untuk bahasa panggilan: cocok bahasa diprioritaskan,
- * tetapi suara pria selalu dihindari meski itu satu-satunya voice bahasa tersebut.
- */
 export const bestVoice = (
   lang: CallLanguage,
   voices: SpeechSynthesisVoice[] = listVoices(),
 ): SpeechSynthesisVoice | null => {
-  // Panggilan hanya memakai voice Indonesia/Inggris; bahasa lain tidak dipakai.
   const idOrEn = voices.filter((voice) => {
     const code = voice.lang.toLowerCase();
     return code.startsWith('id') || code.startsWith('en');
@@ -203,11 +189,8 @@ export const bestVoice = (
 
   const femaleInPool = pool.filter(isFemaleVoice);
   if (femaleInPool.length > 0) return best(femaleInPool);
-  // Tidak ada voice perempuan Indonesia/Inggris: pakai voice perempuan apa pun.
   const femaleAny = voices.filter(isFemaleVoice);
   if (femaleAny.length > 0) return best(femaleAny);
-  // Nama voice tak dikenal (mis. "Google Bahasa Indonesia") bukan pria: jangan
-  // jatuh ke voice default browser yang bisa saja pria. Hindari voice pria yang jelas.
   const nonMale = pool.filter((voice) => !isMaleVoice(voice));
   if (nonMale.length > 0) return best(nonMale);
   return best(pool);
@@ -218,9 +201,7 @@ export const femaleIndonesianVoices = (voices: SpeechSynthesisVoice[]): SpeechSy
 
 export interface SpeakOptions {
   lang?: CallLanguage;
-  /** `null`/kosong = pilih otomatis voice perempuan terbaik. */
   voiceURI?: string | null;
-  /** Kecepatan bicara 0.5–1.5; default 1. */
   rate?: number;
 }
 
@@ -238,7 +219,6 @@ export const speak = (text: string, options: SpeakOptions = {}): boolean => {
       voiceURI && voiceURI !== 'auto'
         ? voices.find((voice) => voice.voiceURI === voiceURI) ?? null
         : null;
-    // Preferensi lama bisa berisi voice pria; selalu jatuh ke voice perempuan terbaik.
     const voice = saved && !isMaleVoice(saved) ? saved : bestVoice(lang, voices);
     const female = voice !== null && isFemaleVoice(voice);
 
@@ -246,13 +226,11 @@ export const speak = (text: string, options: SpeakOptions = {}): boolean => {
     utterance.lang = voice?.lang || (lang === 'en' ? 'en-US' : 'id-ID');
     utterance.voice = voice ?? null;
     utterance.rate = Math.min(1.5, Math.max(0.5, rate));
-    // Voice tak dikenal dinaikkan pitch-nya supaya tetap terdengar perempuan.
     utterance.pitch = female ? 1.04 : 1.18;
     utterance.volume = 1;
 
     synth.cancel();
     synth.speak(utterance);
-    // Sebagian browser menahan antrean setelah cancel(); resume() aman dipanggil.
     if (synth.paused) synth.resume();
   };
 
@@ -262,8 +240,6 @@ export const speak = (text: string, options: SpeakOptions = {}): boolean => {
     return true;
   }
 
-  // Chrome memuat daftar voice secara asinkron; tunggu sekali agar tidak jatuh
-  // ke voice default yang bisa berjenis pria.
   let spoken = false;
   const onVoices = () => {
     synth.removeEventListener('voiceschanged', onVoices);
@@ -290,7 +266,6 @@ export const announceCall = (
   return speak(callScript(point, code, lang), { ...options, lang });
 };
 
-/** Beberapa nomor dipanggil dalam satu kalimat, misalnya dari apotek. */
 export const announceCallMany = (
   point: CallPoint,
   codes: string[],
@@ -305,5 +280,4 @@ export const announceCallMany = (
   return speak(text, { ...options, lang });
 };
 
-/** Panggilan ke ruang konsultasi, dipakai tombol Call to Room di halaman Register. */
 export const announceCallToRoom = (code: string): boolean => announceCall('dokter', code);

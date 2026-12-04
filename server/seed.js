@@ -1,17 +1,12 @@
-// State awal backend lokal.
-//
-// Seeder ini membuat satu akun Super Admin saat store masih kosong, sehingga
-// tidak perlu lagi jalur bootstrap tanpa autentikasi di `PUT /api/state`
-// (siapa pun bisa membuat admin sendiri bila state belum berisi staf).
-//
-// Password dibaca dari env SEED_ADMIN_PASSWORD (default: password demo) dan
-// langsung disimpan sebagai hash scrypt. Staf lain dibuat Super Admin lewat UI.
 import { hashPassword } from './auth.js';
 
 export const SEED_ADMIN_ID = 'SA-0001';
 export const SEED_ADMIN_PASSWORD = process.env.SEED_ADMIN_PASSWORD || 'aura2026';
 
+export const DATA_REVISION = 2;
+
 export const createSeedState = () => ({
+  dataRevision: DATA_REVISION,
   bookings: [],
   slots: {},
   patients: [],
@@ -38,3 +33,15 @@ export const createSeedState = () => ({
   settings: null,
   displayCode: null,
 });
+
+export const migrateDemoState = (state) => {
+  if (!state || typeof state !== 'object' || Array.isArray(state)) return state;
+  if (Number(state.dataRevision ?? 0) >= DATA_REVISION) return state;
+  const seed = createSeedState();
+  return {
+    ...seed,
+    staff: Array.isArray(state.staff) && state.staff.length > 0 ? state.staff : seed.staff,
+    settings: state.settings ?? null,
+    displayCode: state.displayCode ?? null,
+  };
+};

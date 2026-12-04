@@ -1,10 +1,3 @@
-// Log aktivitas staf/aktor untuk audit internal.
-//
-// Disimpan terpisah dari state klinik supaya penulisan log tidak pernah
-// menimpa booking/pasien yang sedang ditulis endpoint lain. Yang dicatat hanya
-// aksi yang mengubah data (POST/PUT/PATCH/DELETE) dan login/logout — membuka
-// halaman tidak masuk log. Isi detail dibatasi pada parameter rute (No. RM,
-// kode booking, id) agar data sensitif pasien tidak ikut tersalin.
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';

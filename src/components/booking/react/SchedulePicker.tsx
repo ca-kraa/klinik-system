@@ -46,7 +46,6 @@ export default function SchedulePicker() {
   const [time, setTime] = useState<string | null>(null);
   const [availability, setAvailability] = useState<PublicAvailability | null>(null);
 
-  // Slot publik diambil tanpa login; fallback ke data lokal bila backend mati.
   useEffect(() => {
     let alive = true;
     setAvailability(null);

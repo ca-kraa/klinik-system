@@ -4,7 +4,6 @@ interface SkeletonProps {
   className?: string;
 }
 
-/** Quiet placeholder block used while client data (localStorage/URL) is read. */
 export default function Skeleton({ className = '' }: SkeletonProps) {
   return <span aria-hidden="true" className={`skeleton block rounded-sm ${className}`} />;
 }

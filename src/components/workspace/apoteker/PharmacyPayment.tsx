@@ -26,7 +26,6 @@ import { documentHead, escapeHtml, printDocument } from '../../../lib/print';
 
 const idr = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 });
 
-/** Angka uang tampil dengan pemisah ribuan otomatis saat diketik. */
 const moneyDigits = (value: string): string => value.replace(/\D/g, '');
 const moneyOf = (digits: string): string => (digits ? idr.format(Number(digits)) : '');
 
@@ -53,10 +52,6 @@ function ReceiptLine({ label, qty, unit }: { label: string; qty: number; unit: n
   );
 }
 
-/**
- * Pembayaran di meja apotek: obat diserahkan dan dilunasi di tempat yang sama,
- * jadi tidak ada lagi meja kasir terpisah.
- */
 export default function PharmacyPayment({
   focusCode,
   embedded = false,
@@ -66,7 +61,6 @@ export default function PharmacyPayment({
 }) {
   const invoices = useStore($invoices);
   const openInvoices = invoices.filter((invoice) => invoice.status === 'Open');
-  // Pasien yang sedang dilayani di apotek ditampilkan lebih dulu.
   const open = focusCode
     ? [
         ...openInvoices.filter((invoice) => invoice.code === focusCode),
@@ -88,7 +82,6 @@ export default function PharmacyPayment({
   const [emailError, setEmailError] = useState('');
 
   const subtotal = invoice ? invoiceSubtotal(invoice) : 0;
-  // Diskon diketik kasir dalam persen (0–100); nominal potongan dihitung otomatis.
   const rawPercent = discountInput === '' ? 0 : Number(discountInput);
   const discountValid = Number.isFinite(rawPercent) && rawPercent >= 0 && rawPercent <= 100;
   const discountPercent = discountValid ? rawPercent : 0;
@@ -127,7 +120,6 @@ export default function PharmacyPayment({
     setEmailError('');
   };
 
-  /** Setelah struk terbit, kasir menutup kunjungan pasien. */
   const finishVisit = () => {
     if (!receipt) return;
     updateBookingStatus(receipt.code, 'Completed');
@@ -136,7 +128,6 @@ export default function PharmacyPayment({
     setEmailTo('');
   };
 
-  /** Struk dicetak di jendela sendiri: satu salinan, dengan tabel berwarna. */
   const printReceipt = () => {
     if (!receipt) return;
     const subtotalValue = invoiceSubtotal(receipt);
@@ -233,7 +224,6 @@ export default function PharmacyPayment({
         Data kunjungan dan rekam medis bersifat rahasia.
       </p>
     `;
-    // Menutup popup cetak ikut menutup modal struk di belakangnya.
     printDocument(`Struk — ${receipt.invoiceNo}`, body, '.watermark { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; transform: rotate(-18deg); font-size: 110pt; font-weight: 700; letter-spacing: 0.14em; color: rgba(63,98,77,0.10); pointer-events: none; z-index: 0; } .doc { position: relative; z-index: 1; }', closeReceipt);
   };
 

@@ -10,10 +10,6 @@ const escapeMap: Record<string, string> = {
 
 export const escapeHtml = (value: string): string => value.replace(/[&<>"']/g, (char) => escapeMap[char] ?? char);
 
-/**
- * Margin halaman nol menahan header/footer browser (judul halaman, tanggal,
- * nomor halaman). Jarak aman dokumen dibuat lewat padding body.
- */
 const baseStyles = `
 @page { size: A4; margin: 0; }
 * { box-sizing: border-box; }
@@ -87,20 +83,17 @@ export const documentHead = (title: string, docNo: string, subtitle?: string): s
   </div>
 `;
 
-/** Popup cetak ditutup sendiri setelah dialog print selesai atau dibatalkan. */
 const closeAfterPrint = (win: Window): void => {
   const close = () => {
     try {
       win.close();
     } catch {
-      /* Beberapa browser menolak close; popup tetap bisa ditutup manual. */
     }
   };
   win.addEventListener('afterprint', close);
   win.onafterprint = close;
 };
 
-/** Popup cetak yang ditutup juga menutup modal/tombol pemicunya. */
 const watchPrintWindow = (win: Window, onClosed?: () => void): void => {
   if (!onClosed) return;
   const timer = window.setInterval(() => {
@@ -110,7 +103,6 @@ const watchPrintWindow = (win: Window, onClosed?: () => void): void => {
   }, 400);
 };
 
-/** Buka jendela cetak mandiri (bukan window.print halaman) agar dokumen tidak dobel. */
 export const printDocument = (
   title: string,
   bodyHtml: string,
@@ -130,10 +122,6 @@ export const printDocument = (
   return true;
 };
 
-/**
- * Struk thermal 80 mm: hemat kertas dan tanpa header/footer browser
- * (`about:blank`, tanggal, nomor halaman) karena margin halaman nol.
- */
 const receiptStyles = `
 @page { size: 80mm auto; margin: 0; }
 * { box-sizing: border-box; }
@@ -160,7 +148,6 @@ body { width: 80mm; padding: 4mm 4.5mm 6mm; font-family: "Segoe UI", system-ui, 
 .foot { margin-top: 3mm; font-size: 6.8pt; color: #444; text-align: center; }
 `;
 
-/** Cetak struk kecil (mis. surat persetujuan obat) di jendela popup. */
 export const printReceipt = (
   title: string,
   bodyHtml: string,

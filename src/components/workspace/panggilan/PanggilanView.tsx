@@ -30,7 +30,6 @@ export default function PanggilanView() {
   const lastSpoken = useRef<number | null>(null);
   const firstEffect = useRef(true);
 
-  // Layar panggilan tidak memakai login staf: cukup kode akses yang diisi sekali per tab.
   const [checked, setChecked] = useState(false);
   const [unlocked, setUnlocked] = useState(false);
   const [entry, setEntry] = useState('');
@@ -50,13 +49,10 @@ export default function PanggilanView() {
     return () => window.clearInterval(timer);
   }, []);
 
-  // Riwayat tetap rapi: selalu tampilkan panggilan terbaru di puncak daftar.
   useEffect(() => {
     historyRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
   }, [callHistory.length]);
 
-  // Suara hanya keluar dari layar ini, baik saat tombol ditekan maupun saat tab lain
-  // memperbarui panggilan lewat sinkronisasi localStorage.
   useEffect(() => {
     if (!activeCall) {
       lastSpoken.current = null;
@@ -64,8 +60,6 @@ export default function PanggilanView() {
       return;
     }
     if (lastSpoken.current === activeCall.calledAt) return;
-    // Saat layar baru dibuka, hanya panggilan yang masih baru yang disuarakan;
-    // panggilan lama tidak diulang hanya karena halaman di-refresh.
     if (firstEffect.current && Date.now() - activeCall.calledAt > 60_000) {
       firstEffect.current = false;
       lastSpoken.current = activeCall.calledAt;
@@ -91,7 +85,6 @@ export default function PanggilanView() {
       setEntry('');
       return;
     }
-    // Validasi lokal hanya dipakai bila backend tidak tersedia (mode demo).
     if (remote === null && entry.trim() !== displayCode) {
       setCodeError('Kode akses salah. Periksa kembali atau tanyakan ke admin klinik.');
       setEntry('');
@@ -100,12 +93,10 @@ export default function PanggilanView() {
     try {
       window.sessionStorage.setItem(DISPLAY_UNLOCK_KEY, '1');
     } catch {
-      // Mode privat bisa memblokir sessionStorage; layar tetap terbuka di tab ini.
     }
     setCodeError('');
     setEntry('');
     if (remote === 'ok') {
-      // Muat ulang agar sinkronisasi memakai cookie layar yang baru dibuat server.
       window.location.reload();
       return;
     }
@@ -185,7 +176,6 @@ export default function PanggilanView() {
     );
   }
 
-  // Yang sudah dipanggil langsung hilang dari daftar tunggu; tidak mengantre lagi.
   const waiting = queueOf(bookings, 'today').filter(
     (booking) =>
       booking.status === 'Checked-In' &&
@@ -195,7 +185,6 @@ export default function PanggilanView() {
   const readyPrescriptions = prescriptions.filter(
     (rx) => rx.status === 'Ready for Pickup' && !calledCodes.includes(rx.code),
   );
-  // Booking tebus resep online masuk antrean apotek, bukan ruang konsultasi.
   const rxBookings = queueOf(bookings, 'today').filter(
     (booking) =>
       booking.category === 'Resep' &&
@@ -205,7 +194,6 @@ export default function PanggilanView() {
   const pharmacyTotal = readyPrescriptions.length + rxBookings.length;
   const speechAvailable = canSpeak();
 
-  /** Panggilan langsung diputar; tidak ada tahap validasi. */
   const statusOf = (code: string): { label: string; tone: string } => {
     const codes = activeCall?.codes?.length ? activeCall.codes : activeCall ? [activeCall.code] : [];
     return codes.includes(code)
@@ -215,7 +203,6 @@ export default function PanggilanView() {
 
   const historyShown = callHistory.slice(0, 5);
 
-  // Jam dan waktu panggilan selalu WIB, bukan zona perangkat.
   const wibNow = new Date(now.getTime() + (420 + now.getTimezoneOffset()) * 60000);
   const clock = `${pad(wibNow.getHours())}:${pad(wibNow.getMinutes())}:${pad(wibNow.getSeconds())}`;
   const elapsed = activeCall ? Math.max(0, Math.floor((now.getTime() - activeCall.calledAt) / 1000)) : 0;

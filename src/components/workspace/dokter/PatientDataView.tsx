@@ -74,10 +74,6 @@ export default function PatientDataView() {
   const savedRecords = Object.keys(medicalRecords).length;
   const selectedVisits = selected ? visitsOf(bookings, selected.rm) : [];
 
-  /**
-   * Setiap pasien punya akses rekam medis. Pasien tanpa kunjungan dibuka dengan
-   * formulir kosong, bukan disembunyikan.
-   */
   const openRecord = (patient: Patient) => {
     const latest = visitsOf(bookings, patient.rm)[0];
     if (latest) {

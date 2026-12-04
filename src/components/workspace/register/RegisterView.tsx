@@ -84,7 +84,6 @@ interface VerifyResult {
   tone: 'ok' | 'error';
   message: string;
   booking?: Booking;
-  /** Semua booking milik pasien yang terbaca; ditampilkan sebagai daftar. */
   bookings?: Booking[];
   patient?: Patient;
 }
@@ -92,7 +91,6 @@ interface VerifyResult {
 const inputClass =
   'h-10 w-full rounded-sm border border-border bg-surface px-3 text-sm text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg';
 
-/** Penanda field wajib pada formulir registrasi. */
 function RequiredMark() {
   return (
     <span className="ml-0.5 text-danger-ink" aria-hidden="true">
@@ -445,7 +443,6 @@ export default function RegisterView() {
     return true;
   };
 
-  /** Keluhan dan tujuan kunjungan wajib: tanpa keduanya antrean tidak bisa dibuat. */
   const validateVisit = (): boolean => {
     if (!validatePatient()) return false;
     if (!walkCategory) {
@@ -839,7 +836,6 @@ export default function RegisterView() {
                         <button
                           type="button"
                           onClick={() => {
-                            // Pasien daftar mandiri wajib diverifikasi dulu sebelum bisa dipanggil.
                             if (booking.profileIncomplete) {
                               openCompleteProfile(booking, { checkIn: true });
                               return;

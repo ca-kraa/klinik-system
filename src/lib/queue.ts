@@ -1,6 +1,5 @@
 import type { Booking, Patient, VisitCategory } from '../stores/seed';
 
-/** Tanggal WIB (UTC+7) sebagai dasar penomoran harian. */
 const wibNow = (): Date => new Date(Date.now() + 7 * 60 * 60 * 1000);
 
 const dailyPrefix = (prefix: string): string => {
@@ -11,10 +10,6 @@ const dailyPrefix = (prefix: string): string => {
   )}${String(now.getUTCFullYear()).slice(-2)}`;
 };
 
-/**
- * No. Member kecantikan berjalan berdampingan dengan No. RM: satu pasien tetap
- * punya satu rekam medis, dan member mendapat nomor program `MB-DDMMYY-NNN`.
- */
 export const nextMemberNo = (patients: Patient[]): string => {
   const prefix = dailyPrefix('MB');
   const highest = patients.reduce((max, patient) => {
@@ -26,7 +21,6 @@ export const nextMemberNo = (patients: Patient[]): string => {
   return `${prefix}-${String(highest + 1).padStart(3, '0')}`;
 };
 
-/** Karakter acak tanpa 0/O/1/I agar ID transaksi mudah dibacakan. */
 const RANDOM_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
 const randomSuffix = (length = 5): string =>
@@ -35,7 +29,6 @@ const randomSuffix = (length = 5): string =>
     () => RANDOM_CHARS[Math.floor(Math.random() * RANDOM_CHARS.length)],
   ).join('');
 
-/** ID transaksi kasir apotek: `DRV-<timestamp detik>-<random>`. */
 export const newTransactionId = (): string =>
   `DRV-${Math.floor(Date.now() / 1000)}-${randomSuffix()}`;
 

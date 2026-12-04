@@ -4,13 +4,9 @@ import { api } from '../lib/api';
 import type { Lang } from '../lib/i18n';
 
 export interface ClinicSettings {
-  /** Jam buka, format HH:MM (WIB). */
   openTime: string;
-  /** Jam tutup, format HH:MM (WIB). */
   closeTime: string;
-  /** Durasi satu sesi dalam menit. */
   slotMinutes: number;
-  /** Hari tutup, 0 = Minggu. */
   closedDays: number[];
 }
 
@@ -31,7 +27,6 @@ export const saveSettings = (next: ClinicSettings): void => {
   void api.saveSettings(next as unknown as Record<string, unknown>);
 };
 
-/** Kode akses layar panggilan. Layar panggilan tidak memakai login staf. */
 export const DEFAULT_DISPLAY_CODE = '123456';
 
 export const $displayCode = persistentAtom<string>('dv_clinic:display_code', DEFAULT_DISPLAY_CODE);
@@ -43,7 +38,6 @@ export const saveDisplayCode = (code: string): void => {
   void api.saveDisplayCode(code.trim());
 };
 
-/** Kunci sesi layar panggilan per tab; hilang saat tab ditutup. */
 export const DISPLAY_UNLOCK_KEY = 'dv_clinic:display_unlocked';
 
 export const minutesOf = (time: string): number => {
@@ -54,7 +48,6 @@ export const minutesOf = (time: string): number => {
 export const toTimeLabel = (minutes: number): string =>
   `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
 
-/** Jam praktik per hari berdasarkan pengaturan, mis. 09:00–20:30 tiap 30 menit. */
 export const timeSlotsOf = (settings: ClinicSettings): string[] => {
   const start = minutesOf(settings.openTime);
   const end = minutesOf(settings.closeTime);
@@ -67,7 +60,6 @@ export const timeSlotsOf = (settings: ClinicSettings): string[] => {
 export const isClosedOn = (settings: ClinicSettings, iso: string): boolean =>
   settings.closedDays.includes(parseIso(iso).getDay());
 
-/** Pilihan jam 07:00–23:00 untuk form pengaturan. */
 export const HOUR_OPTIONS = Array.from({ length: 17 }, (_, index) => toTimeLabel((7 + index) * 60));
 
 export const SLOT_MINUTE_OPTIONS = [15, 30, 45, 60];
@@ -82,7 +74,6 @@ export const WEEKDAYS: { value: number; id: string; en: string }[] = [
   { value: 0, id: 'Minggu', en: 'Sunday' },
 ];
 
-// 2026-11-30 adalah hari Senin.
 const weekdayDate = (day: number): Date => new Date(2026, 10, 30 + ((day + 6) % 7));
 
 export const openDaysLabel = (settings: ClinicSettings, lang: Lang): string => {

@@ -56,24 +56,43 @@ export const $medicalRecords = persistentAtom<Record<string, MedicalRecord>>(
 export const $rxDrafts = persistentAtom<Record<string, RxItem[]>>('dv_clinic:rx-drafts', {}, codec);
 export const $staff = persistentAtom<StaffMember[]>('dv_clinic:staff', SEED_STAFF, codec);
 export const $stock = persistentAtom<StockItem[]>('dv_clinic:stock', STOCK_WATCHLIST, codec);
-/** Katalog obat bisa diedit apoteker (nama & harga); seed hanya nilai awal. */
 export const $catalog = persistentAtom<Drug[]>('dv_clinic:drug-catalog', DRUG_CATALOG, codec);
 export const $sessionId = persistentAtom<string | null>('dv_clinic:session', null, codec);
 
-// Data staf lama bisa memuat peran yang sudah dihapus (mis. kasir). Bersihkan sekali
-// saat modul dimuat agar akun tersebut tidak lagi ditawarkan dan sesi basi ikut keluar.
+const DATA_REVISION = '2';
+const DATA_REVISION_KEY = 'dv_clinic:data-revision';
+
+const purgeLegacyDeviceData = (): void => {
+  try {
+    if (window.localStorage.getItem(DATA_REVISION_KEY) === DATA_REVISION) return;
+    $bookings.set([]);
+    $slots.set({});
+    $patients.set([]);
+    $prescriptions.set([]);
+    $invoices.set([]);
+    $soap.set({});
+    $medicalRecords.set({});
+    $rxDrafts.set({});
+    $activeCall.set(null);
+    $callHistory.set([]);
+    $calledCodes.set([]);
+    window.localStorage.removeItem('dv_clinic:call-requests');
+    window.localStorage.setItem(DATA_REVISION_KEY, DATA_REVISION);
+  } catch {
+  }
+};
+
 if (typeof window !== 'undefined') {
+  purgeLegacyDeviceData();
   const validRoles = new Set<string>(Object.keys(ROLE_LABEL));
   const staff = $staff.get();
   const cleaned = staff.filter((member) => validRoles.has(member.role));
   if (cleaned.length !== staff.length) $staff.set(cleaned);
   const session = $sessionId.get();
   if (session && !cleaned.some((member) => member.id === session)) $sessionId.set(null);
-  // Antrean validasi panggilan sudah dihapus; buang sisa datanya agar tidak menumpuk.
   try {
     window.localStorage.removeItem('dv_clinic:call-requests');
   } catch {
-    // Mode privat bisa menolak akses localStorage.
   }
 }
 
@@ -93,7 +112,6 @@ export interface CurrentMedication {
   name: string;
   dose: string;
   frequency: string;
-  /** Durasi pemakaian atau catatan tambahan. */
   notes?: string;
 }
 
@@ -106,17 +124,13 @@ export interface TherapyItem {
 }
 
 export interface MedicalRecord {
-  // B. Anamnesis
   chiefComplaint: string;
   presentIllness: string;
   pastHistory: string;
   familyHistory: string;
   allergies: string;
-  /** Teks bebas lama; dipertahankan agar rekam medis tersimpan tetap terbaca. */
   currentMeds: string;
-  /** Daftar obat yang sedang digunakan (nama, dosis, frekuensi). */
   currentMedications?: CurrentMedication[];
-  // C. Pemeriksaan fisik umum
   generalCondition: 'Baik' | 'Sedang' | 'Lemah' | '';
   consciousness: 'Compos mentis' | 'Lainnya' | '';
   consciousnessNote: string;
@@ -127,7 +141,6 @@ export interface MedicalRecord {
   weight: string;
   height: string;
   generalNotes: string;
-  // D. Dermatologi
   lesionLocation: string;
   lesionDistribution: string;
   lesionMorphology: string;
@@ -136,13 +149,11 @@ export interface MedicalRecord {
   adnexa: string[];
   dermSupport: string[];
   bodyMap: string[];
-  // E. Venereologi
   veneralHistory: string;
   veneralSymptoms: string[];
   genitalExam: string;
   veneralSupport: string[];
   veneralResult: string;
-  // F. Estetika
   aestheticGoals: string;
   skinType: 'Normal' | 'Berminyak' | 'Kering' | 'Kombinasi' | 'Sensitif' | '';
   aestheticFindings: string[];
@@ -152,24 +163,17 @@ export interface MedicalRecord {
   clinicalPhoto: 'Ada' | 'Tidak' | '';
   aestheticAssessment: string;
   aestheticPlan: string;
-  // G. Diagnosis
   primaryDiagnosis: string;
   secondaryDiagnosis: string;
   icd10: string;
   diagnosisType: 'Kerja' | 'Final' | '';
-  // H. Pemeriksaan penunjang
   supportExamResults: string;
-  // I. Terapi & tatalaksana
   therapy: string;
-  /** Tabel terapi dinamis; obat ikut dikirim ke modul farmasi saat disimpan. */
   therapyItems?: TherapyItem[];
   education: string;
-  // F. Foto klinis (nama berkas; pratinjau hanya selama sesi berlangsung)
   clinicalPhotos?: string[];
-  // J. Rencana kontrol & pengesahan
   followUpDate: string;
   followUpPlan: string;
-  /** Tanda tangan dokter (data URL kanvas). */
   signature?: string;
   updatedAt?: string;
 }
@@ -232,9 +236,7 @@ export type CallDestination = 'dokter' | 'apoteker';
 
 export interface ActiveCall {
   code: string;
-  /** Diisi bila beberapa pasien dipanggil sekaligus dari apotek. */
   codes?: string[];
-  /** Pasangan kode & nama untuk daftar pasien pada panggilan sekaligus. */
   patients?: { code: string; name: string }[];
   name: string;
   point: CallDestination;
@@ -242,24 +244,16 @@ export interface ActiveCall {
   calledAt: number;
 }
 
-/** Panggilan aktif dibagikan ke layar antrean di tab lain. */
 export const $activeCall = persistentAtom<ActiveCall | null>('dv_clinic:active-call', null, codec);
-/** Riwayat panggilan untuk layar antrean; disimpan agar tetap tampil setelah refresh. */
 export const $callHistory = persistentAtom<ActiveCall[]>('dv_clinic:call-history', [], codec);
-/** Kode yang sudah dipanggil; hilang dari daftar tunggu agar tidak dipanggil berulang. */
 export const $calledCodes = persistentAtom<string[]>('dv_clinic:called-codes', [], codec);
 
-/**
- * Panggil pasien langsung ke layar panggilan. Tidak ada antrean validasi: staf
- * yang memanggil (front desk, dokter, apoteker) menentukan tujuan panggilan.
- */
 export const requestCall = (call: {
   code: string;
   name: string;
   point: CallDestination;
 }): ActiveCall => setActiveCall({ code: call.code, name: call.name, point: call.point });
 
-/** Simpan panggilan aktif sekaligus mencatatnya ke riwayat (maks. 20 entri). */
 export const setActiveCall = (call: {
   code: string;
   codes?: string[];
@@ -296,7 +290,6 @@ export const saveMedicalRecord = (code: string, record: MedicalRecord): void => 
     ...$medicalRecords.get(),
     [code]: { ...record, updatedAt: new Date().toISOString() },
   });
-  // Chip alergi di header dokter ikut rekam medis yang baru disimpan.
   const allergies = parseAllergyList(record.allergies);
   $bookings.set(
     $bookings.get().map((booking) => (booking.code === code ? { ...booking, allergies } : booking)),
@@ -306,7 +299,6 @@ export const saveMedicalRecord = (code: string, record: MedicalRecord): void => 
   void api.setBookingAllergies(code, allergies);
 };
 
-/** Tambah/hapus alergi dari header dokter; rekam medis yang sudah ada ikut diselaraskan. */
 export const setBookingAllergies = (code: string, allergies: string[]): void => {
   const unique = Array.from(new Set(allergies.map((item) => item.trim()).filter(Boolean)));
   $bookings.set(
@@ -328,21 +320,17 @@ export const setBookingAllergies = (code: string, allergies: string[]): void => 
 export interface NewBookingInput {
   name: string;
   phone: string;
-  /** No. RM pasien lama; jika kosong dicari lewat No. HP. */
   rm?: string;
   dob?: string;
   sex?: 'L' | 'P';
   nik?: string;
   category: VisitCategory;
   concern?: string;
-  /** Tanggal kunjungan (ISO). Jika kosong, memakai jadwal `day`. */
   date?: string;
   day: DayKey;
   time: string;
   online: boolean;
-  /** True untuk booking online pasien baru yang datanya dilengkapi di registrasi. */
   profileIncomplete?: boolean;
-  /** Metadata resep dokter untuk booking tebus resep online. */
   prescription?: Booking['prescription'];
 }
 
@@ -353,23 +341,19 @@ export const slotsOn = (slots: SlotMap, date: string): Record<string, SlotState>
 export const slotsForDay = (slots: SlotMap, day: DayKey): Record<string, SlotState> =>
   slots[DATE_BY_DAY[day].iso] ?? {};
 
-/** Kapasitas pasien untuk satu jam praktik. */
 export const SLOT_CAPACITY = 4;
 
 const bookingsAt = (bookings: Booking[], iso: string, time: string): Booking[] =>
   bookings.filter((booking) => dateOfBooking(booking) === iso && booking.time === time);
 
-/** Sisa kursi pada satu jam. Slot yang ditandai penuh dihitung 0. */
 export const seatsLeft = (slots: SlotMap, bookings: Booking[], iso: string, time: string): number =>
   slotsOn(slots, iso)[time] === 'booked'
     ? 0
     : Math.max(0, SLOT_CAPACITY - bookingsAt(bookings, iso, time).length);
 
-/** Kursi terisi pada satu jam, untuk label `2/4`. */
 export const seatsTaken = (slots: SlotMap, bookings: Booking[], iso: string, time: string): number =>
   SLOT_CAPACITY - seatsLeft(slots, bookings, iso, time);
 
-/** Jam yang masih bisa dipesan: klinik buka, jam belum lewat, dan kursi tersisa. */
 export const availableSlotsOn = (
   slots: SlotMap,
   bookings: Booking[],
@@ -382,7 +366,6 @@ export const availableSlotsOn = (
   );
 };
 
-/** Tanggal buka terdekat yang masih punya jam kosong. */
 export const nextOpenDate = (
   slots: SlotMap,
   bookings: Booking[],
@@ -420,13 +403,6 @@ export interface NewPatientInput {
 const genderOf = (sex?: 'L' | 'P' | ''): Booking['gender'] =>
   sex === 'P' ? 'Perempuan' : sex === 'L' ? 'Laki-laki' : undefined;
 
-/**
- * Nomor rekam medis otomatis: `RM-DDMMYY-NNN` (mis. `RM-031226-007`).
- * - `DDMMYY`: tanggal registrasi (hari, bulan, dua digit tahun).
- * - `NNN`   : urutan registrasi pada tanggal tersebut, 3 digit.
- * Urutan dihitung dari nomor dengan prefix tanggal yang sama, jadi nomor tidak
- * pernah bentrok. Nomor tidak pernah diketik manual oleh petugas.
- */
 const rmDatePrefix = (date = new Date()): string => {
   const dd = String(date.getDate()).padStart(2, '0');
   const mm = String(date.getMonth() + 1).padStart(2, '0');
@@ -452,10 +428,8 @@ const nextRm = (date = new Date()): string => {
   return candidate;
 };
 
-/** No. RM berikutnya yang akan dipakai, untuk ditampilkan di form registrasi. */
 export const nextPatientRm = (): string => nextRm();
 
-/** Simpan pasien baru ke master dan kembalikan No. RM yang dibuat otomatis. */
 export const addPatient = (input: NewPatientInput): Patient => {
   const patient: Patient = {
     rm: nextRm(),
@@ -499,20 +473,23 @@ export const updatePatient = (rm: string, patch: Partial<NewPatientInput>): Pati
 export const findPatientByRm = (rm: string): Patient | undefined =>
   $patients.get().find((patient) => patient.rm.toUpperCase() === rm.trim().toUpperCase());
 
+export const findPatientByMemberNo = (memberNo: string): Patient | undefined =>
+  $patients
+    .get()
+    .find((patient) => (patient.memberNo ?? '').toUpperCase() === memberNo.trim().toUpperCase());
+
 export const findPatientByPhone = (phone: string): Patient | undefined => {
   const digits = phone.replace(/\D/g, '');
   if (digits.length < 6) return undefined;
   return $patients.get().find((patient) => patient.phone.replace(/\D/g, '') === digits);
 };
 
-/** NIK unik: satu identitas hanya boleh punya satu nomor rekam medis. */
 export const findPatientByNik = (nik: string): Patient | undefined => {
   const digits = nik.replace(/\D/g, '');
   if (digits.length < 6) return undefined;
   return $patients.get().find((patient) => (patient.nik ?? '').replace(/\D/g, '') === digits);
 };
 
-/** Cari pasien lama berdasarkan nama, No. RM, No. HP, tanggal lahir, atau alamat. */
 export const searchPatients = (query: string): Patient[] => {
   const q = query.trim().toLowerCase();
   if (q.length < 2) return [];
@@ -532,7 +509,6 @@ export const searchPatients = (query: string): Patient[] => {
 export const createBooking = (input: NewBookingInput): Booking => {
   const bookings = $bookings.get();
   const date = input.date ?? DATE_BY_DAY[input.day].iso;
-  // Pasien lama dikenali lewat No. RM atau No. HP; pasien baru otomatis masuk master.
   const patient =
     (input.rm ? findPatientByRm(input.rm) : undefined) ??
     findPatientByPhone(input.phone) ??
@@ -544,7 +520,6 @@ export const createBooking = (input: NewBookingInput): Booking => {
       birthDate: input.dob,
       sex: input.sex,
     });
-  // Pasien estetika otomatis punya No. Member kecantikan di samping No. RM.
   if (input.category === 'Estetika' && !patient.memberNo) {
     const memberNo = nextMemberNo($patients.get());
     $patients.set(
@@ -574,7 +549,6 @@ export const createBooking = (input: NewBookingInput): Booking => {
   };
   $bookings.set([...bookings, booking]);
   void api.addBooking(booking);
-  // Slot baru ditandai penuh setelah kursinya habis (kapasitas SLOT_CAPACITY).
   if (bookingsAt([...bookings, booking], date, input.time).length >= SLOT_CAPACITY) {
     setSlotState(date, input.time, 'booked');
   }
@@ -590,7 +564,6 @@ export interface BookingProfilePatch {
   gender?: Booking['gender'];
 }
 
-/** Lengkapi identitas booking online pasien baru tanpa membuat antrean baru. */
 export const completeBookingProfile = (code: string, patch: BookingProfilePatch = {}): void => {
   $bookings.set(
     $bookings.get().map((booking) => {
@@ -609,14 +582,11 @@ export const completeBookingProfile = (code: string, patch: BookingProfilePatch 
   if (updated) void api.addBooking(updated);
 };
 
-/** Arsipkan kunjungan selesai ke riwayat pasien, lengkap dengan rekam medisnya. */
 const archiveVisit = (code: string): void => {
   const bookings = $bookings.get();
   const booking = bookings.find((item) => item.code === code);
   if (!booking) return;
 
-  // Pastikan setiap kunjungan punya rekam medis; bila dokter hanya mengisi SOAP,
-  // isi formulir disusun otomatis dari SOAP agar arsipnya tetap bisa dibuka & dicetak.
   const records = $medicalRecords.get();
   if (!records[code]) {
     const soap = $soap.get()[code];
@@ -747,11 +717,6 @@ export const advancePrescription = (id: string, status: Prescription['status']):
   }
 };
 
-/**
- * Centang sediaan; saat semua obat dicek resep otomatis siap diambil.
- * Membatalkan satu centang mengembalikan resep ke status penyiapan semula
- * (tombol checklist tampil lagi) dan tagihannya kembali menunggu farmasi.
- */
 export const toggleRxCheck = (id: string, itemName: string): void => {
   const target = $prescriptions.get().find((rx) => rx.id === id);
   if (!target) return;
@@ -775,12 +740,10 @@ export const toggleRxCheck = (id: string, itemName: string): void => {
     ),
   );
   void api.updatePrescription(id, { checked: nextChecked, status: nextStatus });
-  // Semua sediaan sudah dicek: resep siap diambil, kasir dinotifikasi, pasien bisa dipanggil.
   if (complete && target.status !== 'Ready for Pickup') {
     advancePrescription(id, 'Ready for Pickup');
     return;
   }
-  // Ada centang yang dibatalkan: tagihan belum siap dibayar lagi.
   if (nextStatus !== target.status) {
     $invoices.set(
       $invoices
@@ -806,7 +769,6 @@ export const payInvoice = (
   method: string,
   tendered: number,
   total: number,
-  /** Diskon dalam persen 0–100; nilai di luar rentang diabaikan. */
   discountPercent: number,
 ): Invoice | null => {
   const invoice = $invoices.get().find((item) => item.id === id);
@@ -821,7 +783,6 @@ export const payInvoice = (
     discountPercent: percent,
     discountApplied: percent > 0,
     paidAt: new Date().toISOString(),
-    // ID transaksi tampil di struk & dashboard kasir; server memastikan unik.
     transactionId: invoice.transactionId ?? newTransactionId(),
   };
   $invoices.set($invoices.get().map((item) => (item.id === id ? paid : item)));
@@ -837,7 +798,6 @@ export const invoiceTotal = (invoice: Invoice, discount: boolean): number => {
 export const invoiceSubtotal = (invoice: Invoice): number =>
   invoice.items.reduce((sum, item) => sum + item.qty * item.unit, 0);
 
-/** Harga tindakan untuk tagihan kasir saat terapi diisi di rekam medis. */
 export const THERAPY_SERVICE_PRICES: Record<string, number> = {
   'Chemical Peeling': 650000,
   'Laser Nd:YAG': 1500000,
@@ -848,11 +808,6 @@ export const THERAPY_SERVICE_PRICES: Record<string, number> = {
   Krioterapi: 250000,
 };
 
-/**
- * Teruskan tindakan pada tabel terapi ke tagihan kasir. Bila belum ada invoice
- * terbuka untuk kunjungan ini, buat satu berisi konsultasi + tindakan + admin.
- * Item yang sudah tercatat tidak ditambahkan dua kali saat rekam medis disimpan ulang.
- */
 export const syncTherapyToInvoice = (
   code: string,
   patient: string,
@@ -923,10 +878,6 @@ export const login = (staffId: string, password: string): LoginResult => {
   return { ok: true, home: ROLE_HOME[staff.role] };
 };
 
-/**
- * Pakai sesi yang sudah divalidasi server (cookie httpOnly). Profil staf lokal
- * hanya dipakai untuk tampilan; password tidak pernah dikirim server ke sini.
- */
 export const adoptSession = (remote: {
   id: string;
   name: string;
@@ -971,7 +922,6 @@ export interface NewStaffInput {
   password: string;
 }
 
-// Prefix Staff ID per peran, mengikuti kode yang sudah dipakai akun demo.
 const STAFF_PREFIX: Record<StaffRole, string> = {
   register: 'RG',
   dokter: 'DK',
@@ -979,7 +929,6 @@ const STAFF_PREFIX: Record<StaffRole, string> = {
   superadmin: 'SA',
 };
 
-// Tanpa 0/O dan 1/I supaya tidak salah baca saat dibagikan ke staf.
 const ID_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
 const randomBlock = (length: number): string => {
@@ -992,7 +941,6 @@ const randomBlock = (length: number): string => {
   return chars(Array.from({ length }, () => Math.floor(Math.random() * ID_ALPHABET.length)));
 };
 
-/** Staff ID otomatis: kode peran + 5 karakter acak, contoh `RG-K7M2Q`. */
 export const generateStaffId = (role: StaffRole): string => {
   const taken = new Set($staff.get().map((member) => member.id.toUpperCase()));
   const prefix = STAFF_PREFIX[role];
@@ -1026,7 +974,6 @@ export const addStaff = (input: NewStaffInput): LoginResult => {
     shift: input.shift?.trim() || '—',
     active: true,
   };
-  // Server menyimpan hash password; salinan lokal tidak menyimpan password staf baru.
   const localMember = { ...member };
   delete localMember.password;
   $staff.set([...staff, localMember]);
@@ -1043,7 +990,6 @@ export const toggleStaffActive = (id: string): void => {
   if (updated) void api.updateStaff(id, { active: updated.active });
 };
 
-/** Tambah stok obat; obat baru otomatis masuk watchlist apoteker. */
 export const addStock = (name: string, amount: number, unit?: string): void => {
   const stock = $stock.get();
   const target = stock.find((item) => item.name === name);
@@ -1069,7 +1015,6 @@ export interface StockEntryInput {
   price: number;
 }
 
-/** Simpan perubahan data obat: nama, harga, stok, dan satuan sekaligus. */
 export const saveStockEntry = (originalName: string, input: StockEntryInput): void => {
   const name = input.name.trim();
   if (!name) return;
@@ -1086,7 +1031,6 @@ export const saveStockEntry = (originalName: string, input: StockEntryInput): vo
     ),
   );
   if (name !== originalName) {
-    // Resep yang sudah masuk ikut memakai nama baru agar harga & stok tetap ketemu.
     $prescriptions.set(
       $prescriptions.get().map((rx) => ({
         ...rx,
@@ -1111,7 +1055,6 @@ export interface DrugEntryInput {
   unit: string;
 }
 
-/** Tambah obat baru: masuk ke katalog dokter sekaligus daftar stok apotek. */
 export const addDrugEntry = (input: DrugEntryInput): { ok: boolean; error?: string } => {
   const name = input.name.trim();
   if (!name) return { ok: false, error: 'Nama obat wajib diisi.' };

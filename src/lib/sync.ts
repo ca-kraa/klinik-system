@@ -1,11 +1,3 @@
-// Sinkronisasi state klinik lintas perangkat lewat API lokal.
-//
-// Selama API `/api/state` tersedia (astro dev / astro preview / node server.mjs),
-// setiap perubahan store dikirim ke server dan perubahan dari perangkat lain
-// ditarik lewat polling. Bila API tidak ada (mis. hosting statis), aplikasi tetap
-// berjalan seperti sebelumnya dengan localStorage.
-//
-// Data perangkat (sesi login, bahasa, preferensi suara) tidak ikut disinkronkan.
 import {
   $activeCall,
   $bookings,
@@ -76,8 +68,6 @@ export function startSync(): void {
   let active = false;
   let unsubscribers: (() => void)[] = [];
 
-  // Hanya Super Admin yang boleh mendorong snapshot penuh. Peran lain menulis
-  // lewat endpoint per aksi yang sudah diperiksa server (sesi + role).
   const canPush = () => {
     const id = $sessionId.get();
     if (!id) return false;
@@ -112,7 +102,6 @@ export function startSync(): void {
       const data = (await response.json()) as { version?: number };
       if (typeof data.version === 'number') lastVersion = data.version;
     } catch {
-      // Server sedang tidak tersedia; data lokal tetap dipakai.
     }
   };
 
@@ -135,14 +124,12 @@ export function startSync(): void {
       if (!data.state || typeof data.version !== 'number') return;
       if (data.version <= lastVersion) return;
       if (dirty) {
-        // Perubahan lokal belum terkirim; jangan timpa dengan state lama.
         void push();
         return;
       }
       applyRemote(data.state);
       lastVersion = data.version;
     } catch {
-      // Abaikan; coba lagi pada interval berikutnya.
     }
   };
 
@@ -160,7 +147,6 @@ export function startSync(): void {
         lastVersion = typeof data.version === 'number' ? data.version : 0;
       }
     } catch {
-      // Tidak ada backend (hosting statis): biarkan localStorage bekerja sendiri.
       return;
     }
 

@@ -28,7 +28,6 @@ export const maskNik = (nik?: string): string => {
   return `${digits.slice(0, 4)}${'*'.repeat(digits.length - 8)}${digits.slice(-4)}`;
 };
 
-/** Nomor HP tetap bisa dikenali pemiliknya lewat 4 digit awal dan akhir. */
 export const maskPhone = (phone: string): string => {
   if (!phone) return '—';
   const digits = phone.replace(/\D/g, '');
@@ -38,7 +37,6 @@ export const maskPhone = (phone: string): string => {
   return `${head}${'*'.repeat(Math.max(2, digits.length - 8))}${tail}`;
 };
 
-/** Tanggal lahir hanya menampilkan tahun agar data pribadi tidak terbuka penuh. */
 export const maskBirthDate = (iso?: string): string => {
   if (!iso) return '—';
   const year = iso.slice(0, 4);
@@ -47,7 +45,6 @@ export const maskBirthDate = (iso?: string): string => {
 
 export const formatPhone = (phone: string): string => phone;
 
-/** Umur lengkap sampai hari & bulan, mis. `32 tahun 2 bulan 5 hari`. */
 export const ageDetail = (iso?: string): string => {
   if (!iso) return '—';
   const birth = new Date(`${iso}T00:00:00`);
@@ -71,7 +68,6 @@ export const ageDetail = (iso?: string): string => {
   return parts.join(' ');
 };
 
-/** Nomor HP Indonesia maksimal 13 digit. */
 export const MAX_PHONE_DIGITS = 13;
 
 export const digitsOnly = (value: string, max = MAX_PHONE_DIGITS): string =>

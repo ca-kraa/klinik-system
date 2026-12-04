@@ -31,7 +31,6 @@ import { todayIso } from '../../../lib/date';
 import { formatClock, formatIDR } from '../../../lib/format';
 import { escapeHtml, printReceipt } from '../../../lib/print';
 
-/** Sticker obat ukuran label kecil (60 × 40 mm), satu label per obat. */
 const stickerStyles = `
 @page { size: 60mm 40mm; margin: 0; }
 * { box-sizing: border-box; }
@@ -62,7 +61,6 @@ export default function ApotekerView() {
   const catalog = useStore($catalog);
   const priceOf = (name: string) => catalog.find((drug) => drug.name === name)?.price ?? 0;
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  // Panggil pasien lalu langsung bayar di drawer yang sama.
   const [payOpen, setPayOpen] = useState(false);
 
   const stockOf = (name: string) => stock.find((item) => item.name === name);
@@ -72,7 +70,6 @@ export default function ApotekerView() {
     ? selected.items.filter((item) => (selected.checked ?? []).includes(item.name)).length
     : 0;
   const readyPrescriptions = prescriptions.filter((rx) => rx.status === 'Ready for Pickup');
-  // Booking tebus resep online: foto belum disimpan server, hanya metadata resep.
   const onlineRx = bookings.filter(
     (booking) =>
       booking.category === 'Resep' &&
@@ -135,12 +132,10 @@ export default function ApotekerView() {
     win.document.body.innerHTML = stickers;
     win.document.close();
     win.focus();
-    // Popup ditutup sendiri begitu dialog print selesai/dibatalkan.
     win.onafterprint = () => win.close();
     win.setTimeout(() => win.print(), 300);
   };
 
-  /** Centang sediaan; centang terakhir otomatis menandai resep siap diambil. */
   const toggleItem = (itemName: string) => {
     if (!selected) return;
     const wasChecked = (selected.checked ?? []).includes(itemName);
@@ -150,7 +145,6 @@ export default function ApotekerView() {
     }
   };
 
-  /** Surat persetujuan penggunaan obat, ditandatangani pasien & apoteker. */
   const printConsent = () => {
     if (!selected) return;
     const today = new Date().toLocaleDateString('id-ID', {
@@ -520,7 +514,6 @@ export default function ApotekerView() {
                     <button
                       type="button"
                       onClick={() => {
-                        // Panggilan langsung diputar di layar antrean, tanpa validasi.
                         requestCall({
                           code: selected.code,
                           name: selected.patient,

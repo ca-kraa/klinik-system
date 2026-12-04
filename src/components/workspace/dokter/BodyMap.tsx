@@ -42,7 +42,6 @@ const LEG_SEGMENTS = ['paha', 'tungkai', 'kaki'] as const;
 
 const labelOf = (id: string): string => BODY_MAP_LABELS[id] ?? id;
 
-/** `Paha kanan` → `Paha`, supaya kedua sisi bisa digabung jadi satu lokasi. */
 const baseLabelOf = (id: string): string =>
   labelOf(id)
     .replace(/\s+(kanan|kiri)$/i, '')
@@ -53,10 +52,6 @@ export interface BodyMapGroup {
   ids: string[];
 }
 
-/**
- * Lokasi lesi dikelompokkan per tampak tubuh. Bila sisi kanan dan kiri sama-sama
- * ditandai, keduanya menjadi satu lokasi (mis. `Kaki`), bukan dua entri terpisah.
- */
 export const bodyMapGroups = (ids: string[]): BodyMapGroup[] => {
   const groups: BodyMapGroup[] = [];
 
@@ -67,7 +62,6 @@ export const bodyMapGroups = (ids: string[]): BodyMapGroup[] => {
     const remaining = new Set(entries);
     const parts: BodyMapGroup[] = [];
 
-    // Seluruh tungkai kanan & kiri ditandai: cukup satu lokasi "Kaki".
     const wholeLeg = LEG_SEGMENTS.every(
       (segment) =>
         remaining.has(`${view}:${segment}-kanan`) && remaining.has(`${view}:${segment}-kiri`),
@@ -81,7 +75,6 @@ export const bodyMapGroups = (ids: string[]): BodyMapGroup[] => {
       parts.push({ label: 'Kaki', ids: legIds });
     }
 
-    // Sisi kanan dan kiri pada bagian yang sama digabung menjadi satu lokasi.
     Array.from(remaining).forEach((id) => {
       if (!remaining.has(id)) return;
       const pair = id.endsWith('-kanan')
@@ -105,7 +98,6 @@ export const bodyMapGroups = (ids: string[]): BodyMapGroup[] => {
   return groups;
 };
 
-/** Ringkasan teks lokasi lesi untuk cetak rekam medis. */
 export const describeBodyMap = (ids: string[]): string =>
   bodyMapGroups(ids)
     .map((group) => group.label)
@@ -118,7 +110,6 @@ interface FigureProps {
   className?: string;
 }
 
-/** Siluet tubuh yang sama dipakai untuk input interaktif dan cetak rekam medis. */
 export function BodyFigure({
   view,
   value,

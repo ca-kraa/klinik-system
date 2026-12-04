@@ -13,11 +13,6 @@ interface BarcodeDetectorLike {
 
 type BarcodeDetectorCtor = new (options?: { formats?: string[] }) => BarcodeDetectorLike;
 
-/**
- * Isi QR tiket berbentuk beberapa baris (`KODE|DV-001`, `RM|26-00-01`, ...).
- * Ambil kode antrean bila ada; selain itu pakai teks mentah agar kode/RM yang
- * ditempel manual tetap bisa diverifikasi.
- */
 export const parseQrPayload = (raw: string): string => {
   const match = raw.match(/(?:^|\n)\s*KODE\|([^\n]+)/i);
   return (match?.[1] ?? raw).trim();
@@ -26,7 +21,6 @@ export const parseQrPayload = (raw: string): string => {
 interface Props {
   open: boolean;
   onClose: () => void;
-  /** Dipanggil sekali saat QR/manual code terbaca; pemanggil menutup drawer. */
   onDetected: (raw: string) => void;
 }
 
@@ -51,12 +45,10 @@ export default function QrScanDrawer({ open, onClose, onDetected }: Props) {
       streamRef.current = null;
     };
 
-    /** Baca satu frame video memakai jsQR; cadangan bila BarcodeDetector tidak ada. */
     const readFrame = (video: HTMLVideoElement): string | null => {
       if (!video.videoWidth || !video.videoHeight) return null;
       const canvas = canvasRef.current ?? document.createElement('canvas');
       canvasRef.current = canvas;
-      // Perkecil frame agar pemindaian di ponsel tetap ringan.
       const ratio = Math.min(1, 640 / Math.max(video.videoWidth, video.videoHeight));
       canvas.width = Math.round(video.videoWidth * ratio);
       canvas.height = Math.round(video.videoHeight * ratio);
@@ -75,7 +67,6 @@ export default function QrScanDrawer({ open, onClose, onDetected }: Props) {
         return;
       }
 
-      // BarcodeDetector dipakai bila tersedia; selain itu jsQR membaca frame video.
       const Detector = (window as unknown as { BarcodeDetector?: BarcodeDetectorCtor }).BarcodeDetector;
       const detector = Detector ? new Detector({ formats: ['qr_code'] }) : null;
       let lastFrameScan = 0;
@@ -108,10 +99,8 @@ export default function QrScanDrawer({ open, onClose, onDetected }: Props) {
               value = readFrame(current) ?? undefined;
             }
           } catch {
-            // Frame yang belum siap diabaikan; pemindaian berjalan terus.
           }
           if (value) {
-            // Satu QR terbaca: kamera langsung ditutup dan hasil diteruskan.
             cancelled = true;
             stop();
             detectedRef.current(value);

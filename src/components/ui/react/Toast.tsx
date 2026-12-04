@@ -24,8 +24,6 @@ export function pushToast(message: string): void {
 
 export default function ToastHost() {
   const toasts = useStore($toasts);
-  // Saat drawer/modal terbuka, header judul ada di pojok kanan atas. Toast
-  // diturunkan sedikit agar tidak menutupi judul dan tombol tutup.
   const [modalOpen, setModalOpen] = useState(false);
 
   useEffect(() => {

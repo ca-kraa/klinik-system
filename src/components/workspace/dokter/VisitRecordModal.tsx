@@ -230,7 +230,6 @@ export default function VisitRecordModal({ open, onClose, booking, visit, record
         Simpan sebagai bukti kunjungan.
       </p>
     `;
-    // Popup cetak yang ditutup ikut menutup modal rekam medis.
     printDocument(`Rekam Medis — ${booking.name}`, body, '', onClose);
   };
 

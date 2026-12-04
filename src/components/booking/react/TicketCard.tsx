@@ -87,8 +87,6 @@ export default function TicketCard() {
 
   const date = booking.date ?? '';
 
-  // QR berisi data tiket yang bisa dibaca petugas saat verifikasi di klinik.
-  // Dibuat ringkas (satu baris per field) agar QR tetap tajam dan mudah dipindai.
   const qrPayload = [
     `TVS|${CLINIC.name}`,
     `KODE|${booking.code}`,
@@ -99,7 +97,6 @@ export default function TicketCard() {
     `DOKTER|${DOCTOR.name}`,
   ].join('\n');
 
-  /** Unduh tiket sebagai PDF langsung dari browser, tanpa dialog print. */
   const downloadPdf = async () => {
     if (downloading) return;
     setDownloading(true);

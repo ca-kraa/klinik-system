@@ -1,6 +1,6 @@
 import { useRef } from 'react';
 import { useStore } from '@nanostores/react';
-import { Clock3, ExternalLink, MapPin, MessageCircle } from 'lucide-react';
+import { Clock3, MapPin, MessageCircle } from 'lucide-react';
 import { CLINIC } from '../../../stores/seed';
 import { $settings, openDaysLabel } from '../../../stores/settings';
 import { useI18n } from '../../../lib/i18n';
@@ -12,9 +12,7 @@ export default function SiteFooter() {
   const settings = useStore($settings);
   const clicks = useRef<number[]>([]);
 
-  // Peta footer memakai sumber yang sama dengan peta di bagian depan halaman.
   const mapsQuery = encodeURIComponent(CLINIC.address);
-  const embedSrc = `https://maps.google.com/maps?q=${mapsQuery}&z=16&hl=${lang}&output=embed`;
   const mapsHref = `https://www.google.com/maps/search/?api=1&query=${mapsQuery}`;
 
   const emblemClick = () => {
@@ -73,32 +71,6 @@ export default function SiteFooter() {
               })}
             </p>
           </div>
-        </div>
-
-        <div className="mt-8 overflow-hidden rounded-md border border-border bg-surface-alt">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-3 py-2">
-            <p className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted">
-              <MapPin size={11} strokeWidth={1.8} className="text-brand" aria-hidden="true" />
-              {t('map.eyebrow')}
-            </p>
-            <a
-              href={mapsHref}
-              target="_blank"
-              rel="noreferrer noopener"
-              className="inline-flex items-center gap-1 text-[11px] font-medium text-muted hover:text-ink"
-            >
-              <ExternalLink size={11} strokeWidth={1.8} aria-hidden="true" />
-              {t('map.directions')}
-            </a>
-          </div>
-          <iframe
-            src={embedSrc}
-            title={t('map.frameTitle')}
-            loading="lazy"
-            referrerPolicy="no-referrer-when-downgrade"
-            allowFullScreen
-            className="block h-[220px] w-full border-0 outline-none"
-          />
         </div>
 
         <div className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-5">

@@ -58,7 +58,6 @@ const soapLabels: { key: keyof Soap; label: string; hint: string; rows: number }
   { key: 'p', label: 'P — Plan & Tindakan Klinis', hint: 'Terapi, tindakan, edukasi, kontrol.', rows: 4 },
 ];
 
-/** Jadwal minum obat ditentukan dokter, bukan apoteker. */
 const FREQ_OPTIONS = [
   { value: '1', label: '1 × sehari' },
   { value: '2', label: '2 × sehari' },
@@ -80,7 +79,6 @@ const dosageOf = (freq: string): string => {
   return `${freq} × sehari`;
 };
 
-/** Preset aturan pakai sekali klik, dipakai pada tiap item resep. */
 const RX_PRESETS = ['1x sehari', '2x sehari', '3x sehari', '1x malam', '2x pagi & malam', 'Oles tipis', 'Sesudah makan'];
 
 interface PanelProps {
@@ -93,7 +91,6 @@ interface PanelProps {
   aside?: ReactNode;
 }
 
-/** Bagian bisa dilipat supaya halaman dokter tetap ringkas. */
 function Panel({ eyebrow, title, icon, open, onToggle, children, aside }: PanelProps) {
   return (
     <section className="anim-fade-up overflow-hidden rounded-md border border-border bg-surface shadow-hairline">
@@ -136,7 +133,6 @@ export default function DokterView() {
   const prescriptions = useStore($prescriptions);
   const catalog = useStore($catalog);
 
-  // Semua panel ringkas secara default agar tidak perlu scroll jauh.
   const [panels, setPanels] = useState<Record<string, boolean>>({
     identitas: true,
     soap: false,
@@ -152,7 +148,6 @@ export default function DokterView() {
   const [recordView, setRecordView] = useState<PastVisit | null>(null);
 
   const todayQueue = queueOf(bookings, 'today');
-  // Pasien daftar mandiri yang datanya belum diverifikasi tidak masuk antrean panggilan.
   const waiting = todayQueue.filter(
     (booking) =>
       (booking.status === 'Checked-In' || booking.status === 'In Room') && !booking.profileIncomplete,
@@ -168,8 +163,6 @@ export default function DokterView() {
   const savedSoap = active ? soapMap[active.code] : undefined;
   const firstText = (...values: Array<string | undefined>): string =>
     values.find((value) => (value ?? '').trim() !== '') ?? '';
-  // Rekam medis dan SOAP di halaman utama berbagi data yang sama supaya dokter
-  // tidak perlu mengisi keluhan, diagnosis, dan terapi dua kali.
   const record = active
     ? {
         ...(storedRecord ?? emptyMedicalRecord(active)),
@@ -265,7 +258,6 @@ export default function DokterView() {
     setAllergyList([]);
   };
 
-  /** Enter menambah satu alergi ke daftar; simpan baru menulis ke store. */
   const stageAllergy = () => {
     const next = allergyDraft
       .split(',')
@@ -298,7 +290,6 @@ export default function DokterView() {
     setHistoryOpen(false);
   };
 
-  /** Tutup kunjungan tanpa resep: pasien keluar dari antrean dokter. */
   const finishPatient = () => {
     if (!active) return;
     updateBookingStatus(active.code, 'Completed');
@@ -307,7 +298,6 @@ export default function DokterView() {
     pushToast(`Kunjungan ${active.code} · ${active.name} diselesaikan.`);
   };
 
-  // Riwayat digabung dari semua kunjungan pasien dengan No. RM yang sama.
   const history = Array.from(
     new Map(
       bookings
@@ -318,7 +308,6 @@ export default function DokterView() {
   );
   const visits = history.length > 0 ? history : (active?.history ?? DEFAULT_HISTORY);
 
-  // Pencarian katalog hanya mencocokkan nama obat.
   const query = drugSearch.trim().toLowerCase();
   const drugs = query
     ? catalog.filter((drug) => drug.name.toLowerCase().includes(query))
@@ -783,7 +772,6 @@ export default function DokterView() {
           record={record}
           onSave={(next) => {
             saveMedicalRecord(active.code, next);
-            // Sinkron dua arah: perubahan di drawer langsung tercermin pada SOAP.
             saveSoap(active.code, {
               s: next.chiefComplaint || soap.s,
               o: soap.o,
@@ -791,7 +779,6 @@ export default function DokterView() {
                 [next.primaryDiagnosis, next.icd10].filter(Boolean).join(' — ') || soap.a,
               p: [next.therapy, next.education].filter(Boolean).join('\n') || soap.p,
             });
-            // Obat pada tabel terapi ikut masuk draf resep yang dibaca farmasi.
             const existingRx = $rxDrafts.get()[active.code] ?? [];
             const additions: RxItem[] = (next.therapyItems ?? [])
               .filter((item) => item.kind === 'Obat' && item.name.trim())
@@ -810,7 +797,6 @@ export default function DokterView() {
                 } as RxItem;
               });
             if (additions.length > 0) setRxDraft(active.code, [...existingRx, ...additions]);
-            // Tindakan pada tabel terapi langsung masuk tagihan modul kasir.
             syncTherapyToInvoice(active.code, active.name, next.therapyItems ?? []);
             setRecordOpen(false);
             pushToast(`Rekam medis ${active.code} · ${active.name} tersimpan.`);

@@ -27,7 +27,6 @@ interface MenuRect {
   above: boolean;
 }
 
-/** Posisi menu dihitung dari tombol, lalu dirender lewat portal agar tidak terpotong container. */
 const measure = (element: HTMLElement): MenuRect => {
   const rect = element.getBoundingClientRect();
   const spaceBelow = window.innerHeight - rect.bottom - 8;
@@ -73,7 +72,6 @@ export default function Select({
       setOpen(false);
     };
     const close = () => setOpen(false);
-    // Scroll di halaman menutup menu, tetapi scroll di dalam daftar opsi harus tetap jalan.
     const onScroll = (event: Event) => {
       const target = event.target as Node | null;
       if (target && listRef.current?.contains(target)) return;

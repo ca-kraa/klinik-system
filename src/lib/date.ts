@@ -10,16 +10,13 @@ export const parseIso = (iso: string): Date => {
   return new Date(year, month - 1, day);
 };
 
-/** Jadwal klinik memakai WIB (GMT+7), bukan zona perangkat pengunjung. */
 export const WIB_OFFSET_MINUTES = 7 * 60;
 
-/** Waktu sekarang diproyeksikan ke WIB (getter lokal menghasilkan jam WIB). */
 export const nowWib = (): Date => {
   const now = new Date();
   return new Date(now.getTime() + (WIB_OFFSET_MINUTES + now.getTimezoneOffset()) * 60000);
 };
 
-/** Offset zona perangkat dalam jam, contoh 3 untuk GMT+3. */
 export const deviceOffsetHours = (): number => -new Date().getTimezoneOffset() / 60;
 
 export const deviceOffsetLabel = (): string => {
@@ -36,7 +33,6 @@ export const todayIso = (): string => {
   return isoOf(now.getFullYear(), now.getMonth(), now.getDate());
 };
 
-/** Hari tutup mengikuti pengaturan klinik (default Minggu). */
 export const isClosed = (iso: string, closedDays: number[] = [0]): boolean =>
   closedDays.includes(parseIso(iso).getDay());
 
@@ -45,7 +41,6 @@ export const isPast = (iso: string): boolean => iso < todayIso();
 export const isBookable = (iso: string, closedDays: number[] = [0]): boolean =>
   !isClosed(iso, closedDays) && !isPast(iso);
 
-/** Waktu mulai sebuah slot jam pada tanggal ISO. */
 export const slotStart = (iso: string, time: string): Date => {
   const date = parseIso(iso);
   const [hour = 0, minute = 0] = time.split(':').map(Number);
@@ -53,7 +48,6 @@ export const slotStart = (iso: string, time: string): Date => {
   return date;
 };
 
-/** Slot yang jamnya sudah lewat tidak bisa dipesan lagi. */
 export const isSlotPast = (iso: string, time: string, now: Date = nowWib()): boolean =>
   slotStart(iso, time).getTime() <= now.getTime();
 
@@ -67,7 +61,6 @@ export interface MonthCell {
   day: number | null;
 }
 
-/** Senin sebagai kolom pertama. */
 export const monthCells = (month: Date): MonthCell[] => {
   const year = month.getFullYear();
   const monthIndex = month.getMonth();
@@ -90,7 +83,6 @@ export const weekdayShort = (iso: string, lang: Lang): string =>
 
 export const weekdayNarrow = (lang: Lang): string[] => {
   const format = new Intl.DateTimeFormat(localeOf(lang), { weekday: 'narrow' });
-  // 2026-11-30 is a Monday.
   return Array.from({ length: 7 }, (_, index) => format.format(new Date(2026, 10, 30 + index)));
 };
 
@@ -113,7 +105,6 @@ export const formatDateLong = (iso: string, lang: Lang): string =>
 export const formatDayMonth = (iso: string, lang: Lang): string =>
   new Intl.DateTimeFormat(localeOf(lang), { day: 'numeric', month: 'short' }).format(parseIso(iso));
 
-/** Daftar tanggal buka praktik berikutnya, dimulai dari hari ini. */
 export const upcomingOpenDates = (
   count: number,
   closedDays: number[] = [0],

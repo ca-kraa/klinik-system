@@ -68,7 +68,6 @@ export default function StockView() {
   const lowCount = stock.filter((item) => item.count < STOCK_THRESHOLD).length;
   const totalUnits = stock.reduce((sum, item) => sum + item.count, 0);
 
-  /** Stok hanya bisa ditambah; dosis & jadwal minum tetap ditentukan dokter. */
   const submit = () => {
     const name = pick.trim();
     const value = Number(amount.replace(/\D/g, ''));
@@ -101,7 +100,6 @@ export default function StockView() {
     setEditError('');
   };
 
-  /** Simpan nama, harga, stok, dan satuan obat lewat modal edit. */
   const saveEdit = () => {
     if (!editing) return;
     const name = editing.name.trim();
@@ -138,7 +136,6 @@ export default function StockView() {
     setDraftError('');
   };
 
-  /** Obat baru masuk ke katalog dokter sekaligus stok apotek. */
   const saveNewDrug = () => {
     if (!draft) return;
     if (!draft.name.trim()) {

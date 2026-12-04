@@ -1,11 +1,3 @@
-// Klien API untuk backend lokal (server/api.js).
-//
-// Aksi store tetap memperbarui state lokal lebih dulu (UI langsung responsif),
-// lalu memanggil endpoint yang sesuai. Bila backend tidak tersedia (hosting
-// statis), pemanggilan dilewati dan aplikasi tetap memakai localStorage.
-//
-// Semua panggilan bersifat "fire and forget": kegagalan jaringan tidak boleh
-// memblokir alur klinik di layar.
 import type { ActiveCall, MedicalRecord, Soap } from '../stores/clinic';
 import type {
   Booking,
@@ -41,13 +33,11 @@ const send = async (method: string, path: string, body?: JsonObject): Promise<un
     if (!response.ok) return null;
     return (await response.json().catch(() => ({}))) as unknown;
   } catch {
-    // Server lokal tidak ada (mis. dibuka dari GitHub Pages).
     reachable = false;
     return null;
   }
 };
 
-/** Kirim setelah jeda singkat; dipakai untuk input yang berubah tiap ketikan. */
 const debounced = (method: string, path: string, body: JsonObject, delay = 250): void => {
   const key = `${method} ${path}`;
   const pending = timers.get(key);
@@ -71,7 +61,6 @@ export interface RemoteLogin {
   role?: StaffRole;
 }
 
-/** Login lewat server; null berarti backend tidak tersedia. */
 export const loginRemote = async (
   staffId: string,
   password: string,
@@ -94,56 +83,46 @@ export const loginRemote = async (
 };
 
 export const api = {
-  // Pasien
   addPatient: (patient: Patient) => void send('POST', '/patients', { patient }),
   updatePatient: (rm: string, patch: Partial<Patient>) =>
     void send('PATCH', `/patients/${segment(rm)}`, { patch }),
 
-  // Booking & slot
   addBooking: (booking: Booking) => void send('POST', '/bookings', { booking }),
   deleteBooking: (code: string) => void send('DELETE', `/bookings/${segment(code)}`),
   setSlot: (date: string, time: string, state: string) =>
     void send('POST', '/slots', { date, time, state }),
 
-  // Resep
   addPrescription: (prescription: Prescription) =>
     void send('POST', '/prescriptions', { prescription }),
   updatePrescription: (id: string, patch: Partial<Prescription>) =>
     debounced('PATCH', `/prescriptions/${segment(id)}`, { patch }, 120),
 
-  // Tagihan
   addInvoice: (invoice: Invoice) => void send('POST', '/invoices', { invoice }),
   updateInvoice: (id: string, patch: Partial<Invoice>) =>
     void send('PATCH', `/invoices/${segment(id)}`, { patch }),
   payInvoice: (invoice: Invoice) =>
     void send('POST', `/invoices/${segment(invoice.id)}/pay`, { payment: invoice }),
 
-  // Rekam medis & SOAP
   saveMedicalRecord: (code: string, record: MedicalRecord) =>
     debounced('PUT', `/medical-records/${segment(code)}`, { record }, 300),
   saveSoap: (code: string, soap: Soap) => debounced('PUT', `/soap/${segment(code)}`, { soap }, 400),
   setBookingAllergies: (code: string, allergies: string[]) =>
     void send('PUT', `/bookings/${segment(code)}/allergies`, { allergies }),
 
-  // Panggilan
   postCall: (call: ActiveCall) => void send('POST', '/calls', { call }),
   clearCall: () => void send('DELETE', '/calls'),
 
-  // Staf
   addStaff: (staff: StaffMember) => void send('POST', '/staff', { staff }),
   updateStaff: (id: string, patch: Partial<StaffMember>) =>
     void send('PATCH', `/staff/${segment(id)}`, { patch }),
 
-  // Stok & katalog
   addStock: (item: StockItem) => void send('POST', '/stock', { item }),
   saveStockEntry: (originalName: string, drug: Drug | undefined, item: StockItem | undefined) =>
     void send('POST', '/stock-entry', { originalName, drug, item }),
   addDrug: (drug: Drug, item: StockItem) => void send('POST', '/drugs', { drug, item }),
 
-  // Auth
   logout: () => void send('POST', '/auth/logout'),
 
-  // Layar antrean (tanpa login staf)
   unlockDisplay: async (code: string): Promise<DisplayUnlock | null> => {
     try {
       const response = await fetch(`${ENDPOINT}/public/display/unlock`, {
@@ -161,7 +140,6 @@ export const api = {
     }
   },
 
-  // Pengaturan
   saveSettings: (settings: JsonObject) => void send('PUT', '/settings', { settings }),
   saveDisplayCode: (displayCode: string) => void send('PUT', '/settings', { displayCode }),
 };
@@ -229,7 +207,6 @@ export interface AuditEntry {
   status?: number;
 }
 
-/** Log aktivitas staf; null berarti backend tidak tersedia. */
 export const fetchAuditLog = async (limit = 200): Promise<AuditEntry[] | null> => {
   try {
     const response = await fetch(`${ENDPOINT}/audit?limit=${limit}`, {
@@ -272,10 +249,42 @@ export const fetchPublicAvailability = async (
   }
 };
 
+export type PatientLookupType = 'rm' | 'member';
+
+export interface PublicPatientLookup {
+  rm: string;
+  name: string;
+  phone: string;
+  birthDate: string;
+  memberNo?: string | null;
+}
+
+export type PublicPatientLookupResult =
+  | { found: true; patient: PublicPatientLookup; token: string }
+  | { found: false }
+  | null;
+
+export const lookupPublicPatient = async (
+  type: PatientLookupType,
+  query: string,
+): Promise<PublicPatientLookupResult> => {
+  try {
+    const response = await fetch(
+      `${ENDPOINT}/public/patients/lookup?type=${encodeURIComponent(type)}&q=${encodeURIComponent(query)}`,
+      { cache: 'no-store' },
+    );
+    if (!response.ok) return null;
+    return (await response.json()) as PublicPatientLookupResult;
+  } catch {
+    return null;
+  }
+};
+
 export interface PublicBookingInput {
   name: string;
   phone: string;
   rm?: string;
+  patientToken?: string;
   dob?: string;
   category: string;
   concern?: string;

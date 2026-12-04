@@ -1,8 +1,3 @@
-// Autentikasi staf untuk backend lokal.
-//
-// Sesi disimpan di memori server dan dirujuk lewat cookie httpOnly, jadi token
-// tidak pernah bisa dibaca JavaScript di browser. Password disimpan sebagai
-// hash scrypt; akun lama yang masih plaintext otomatis di-upgrade saat login.
 import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 
 export const SESSION_COOKIE = 'dv_session';
@@ -25,14 +20,12 @@ export const verifyPassword = (password, member) => {
     const actual = scryptSync(String(password), salt, expected.length);
     return { ok: actual.length === expected.length && timingSafeEqual(actual, expected), legacy: false };
   }
-  // Akun demo lama masih menyimpan password plaintext; cocokkan lalu hash.
   if (typeof member.password === 'string') {
     return { ok: member.password === String(password), legacy: true };
   }
   return { ok: false, legacy: false };
 };
 
-/** Buang semua materi rahasia sebelum state dikirim ke browser. */
 export const sanitizeStaff = (member) => {
   if (!member || typeof member !== 'object') return member;
   const { password, passwordHash, ...safe } = member;
@@ -64,9 +57,7 @@ const isSecure = (req, trustProxy) =>
     String(req.headers['x-forwarded-proto'] ?? '').split(',')[0].trim() === 'https');
 
 export function createAuth({ trustProxy = false } = {}) {
-  // token -> { staffId, name, role, expiresAt }
   const sessions = new Map();
-  // token -> { expiresAt } untuk layar antrean tanpa login staf.
   const displays = new Map();
 
   const prune = () => {
@@ -92,7 +83,6 @@ export function createAuth({ trustProxy = false } = {}) {
       return token;
     },
 
-    /** Ambil sesi dari cookie, sekaligus memperpanjang masa aktif (sliding). */
     get(req) {
       const token = parseCookies(req.headers.cookie)[SESSION_COOKIE];
       if (!token) return null;
@@ -111,7 +101,6 @@ export function createAuth({ trustProxy = false } = {}) {
       if (token) sessions.delete(token);
     },
 
-    /** Cabut semua sesi milik satu staf (mis. dinonaktifkan/ganti password). */
     revokeStaff(staffId) {
       for (const [token, session] of sessions) {
         if (session.staffId === staffId) sessions.delete(token);

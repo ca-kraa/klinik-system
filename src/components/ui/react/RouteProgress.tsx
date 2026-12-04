@@ -1,9 +1,5 @@
 import { useEffect, useState } from 'react';
 
-/**
- * Indikator loading tipis di bawah navbar. Muncul saat Astro ClientRouter
- * menyiapkan halaman berikutnya dan meredup setelah halaman selesai diganti.
- */
 export default function RouteProgress() {
   const [active, setActive] = useState(false);
 
@@ -13,7 +9,6 @@ export default function RouteProgress() {
     const start = () => {
       window.clearTimeout(hideTimer);
       setActive(true);
-      // Jaring pengaman bila event selesai tidak pernah datang.
       hideTimer = window.setTimeout(() => setActive(false), 10000);
     };
 

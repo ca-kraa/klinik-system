@@ -396,7 +396,6 @@ function SignaturePad({ value, onChange }: { value?: string; onChange: (value: s
   );
 }
 
-/** Baris tabel hanya dicetak bila ada isinya supaya rekam medis tetap ringkas. */
 function printRows(rows: Array<[string, string | undefined]>): Array<[string, string]> {
   return rows
     .map(([label, value]) => [label, (value ?? '').trim()] as [string, string])
@@ -458,14 +457,10 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
   useEffect(() => {
     if (!open) return;
     setDraft(record);
-    // Bagian opsional selalu tertutup saat drawer dibuka; dokter membukanya
-    // lewat checkbox “Isi pemeriksaan ini” atau tab Venereologi / Estetika.
     setVenerealOpen(false);
     setAestheticOpen(false);
     setActiveTab(TABS[0].id);
     setPhotos((record.clinicalPhotos ?? []).map((name) => ({ name })));
-    // Muat ulang hanya saat drawer dibuka atau pasien berganti.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, booking.code]);
 
   const set = <K extends keyof MedicalRecord>(key: K, value: MedicalRecord[K]) =>
@@ -557,7 +552,6 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
     }, 40);
   };
 
-  // Cetak di jendela baru agar rekam medis panjang bisa terpotong rapi per halaman.
   const printRecord = () => {
     const node = printRef.current;
     if (!node) {
@@ -569,7 +563,6 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
       window.print();
       return;
     }
-    // Link stylesheet harus absolut: jendela baru ber-URL about:blank, path relatif gagal dimuat.
     const styles = Array.from(document.querySelectorAll('link[rel="stylesheet"], style'))
       .map((element) => {
         if (element.tagName === 'LINK') {
@@ -637,7 +630,6 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
     win.document.close();
     win.focus();
     window.setTimeout(() => win.print(), 350);
-    // Menutup popup cetak juga menutup formulir rekam medis di belakangnya.
     const timer = window.setInterval(() => {
       if (!win.closed) return;
       window.clearInterval(timer);

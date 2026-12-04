@@ -130,7 +130,6 @@ export default function Sidebar({ active }: { active: NavKey }) {
   const me = mounted ? staff.find((member) => member.id === sessionId) ?? null : null;
 
   const [resetLabel, setResetLabel] = useState('Reset demo data');
-  // Dokter hanya membuka halaman utama praktik dan data pasien.
   const items = me
     ? ITEMS.filter(
         (item) =>

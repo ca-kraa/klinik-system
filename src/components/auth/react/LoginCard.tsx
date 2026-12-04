@@ -26,8 +26,6 @@ export default function LoginCard() {
 
   const submit = async (event: { preventDefault: () => void }) => {
     event.preventDefault();
-    // Server adalah sumber kebenaran: cookie sesi httpOnly hanya dibuat setelah
-    // password cocok. Login lokal hanya fallback saat backend tidak tersedia.
     const remote = await loginRemote(staffId, password);
     if (remote?.ok && remote.id && remote.name && remote.role) {
       adoptSession({ id: remote.id, name: remote.name, role: remote.role });

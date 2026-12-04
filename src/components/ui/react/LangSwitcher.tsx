@@ -13,7 +13,6 @@ export default function LangSwitcher({ className = '' }: { className?: string })
   const choose = (next: Lang) => {
     if (next === lang) return;
     setLang(next);
-    // Muat ulang agar seluruh halaman (termasuk teks .astro) ikut bahasa tersimpan.
     window.location.reload();
   };
 

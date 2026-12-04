@@ -1,16 +1,7 @@
-// Penyimpanan state klinik untuk backend lokal.
-//
-// Satu dokumen JSON berisi seluruh state aplikasi (booking, pasien, resep,
-// panggilan, staf, pengaturan). Versi dinaikkan pada setiap penulisan sehingga
-// klien bisa mendeteksi perubahan dari perangkat lain tanpa saling menimpa
-// state yang sama berulang-ulang.
-//
-// Catatan: ini backend lokal/prototype. Saat pindah ke Cloudflare Pages + D1,
-// bentuk JSON ini dipetakan ke tabel D1 (lihat docs/BACKEND.md, docs/DATABASE.md).
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
-export function createStore({ file, logger = console, seed } = {}) {
+export function createStore({ file, logger = console, seed, migrate } = {}) {
   if (!file) throw new Error('createStore: file wajib diisi');
 
   let state = null;
@@ -33,13 +24,18 @@ export function createStore({ file, logger = console, seed } = {}) {
         logger.warn(`[store] gagal membaca ${file}: ${error.message}`);
       }
     }
-    // Store baru/kosong: isi dengan state seeder (mis. akun Super Admin awal).
     if (state === null && typeof seed === 'function') state = seed();
+    if (state !== null && typeof migrate === 'function') {
+      const next = migrate(state);
+      if (next !== state) {
+        state = next;
+        version += 1;
+        await persist();
+      }
+    }
   };
 
   const replaceFile = async (temp, target) => {
-    // Windows/antivirus kadang mengunci file sesaat sehingga rename gagal EPERM.
-    // Coba beberapa kali sebelum menyerah agar satu permintaan tidak ikut gagal.
     for (let attempt = 0; attempt < 5; attempt += 1) {
       try {
         await rename(temp, target);
@@ -54,7 +50,6 @@ export function createStore({ file, logger = console, seed } = {}) {
 
   const persist = async () => {
     await mkdir(path.dirname(file), { recursive: true });
-    // Tulis ke file sementara lalu rename supaya file state tidak pernah setengah jadi.
     const temp = `${file}.${process.pid}.tmp`;
     await writeFile(temp, JSON.stringify({ version, state }), 'utf8');
     await replaceFile(temp, file);

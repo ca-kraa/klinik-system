@@ -9,15 +9,13 @@ import { createStore } from './server/store.js';
 import { createApiRouter } from './server/api.js';
 import { createAuth } from './server/auth.js';
 import { createKeyStore } from './server/keys.js';
-import { createSeedState } from './server/seed.js';
+import { createSeedState, migrateDemoState } from './server/seed.js';
 import { createAuditLog } from './server/audit.js';
 
-// Backend lokal: API state yang sama dipakai saat `astro dev`, `astro preview`,
-// dan server produksi (`node server.js`). State disimpan di .data/ (gitignored).
 const stateFile =
   process.env.CLINIC_STATE_FILE || path.resolve(process.cwd(), '.data', 'clinic-state.json');
 const trustProxy = ['1', 'true', 'yes'].includes(String(process.env.TRUST_PROXY ?? '').toLowerCase());
-const store = createStore({ file: stateFile, seed: createSeedState });
+const store = createStore({ file: stateFile, seed: createSeedState, migrate: migrateDemoState });
 const auth = createAuth({ trustProxy });
 const keys = createKeyStore({ file: path.join(path.dirname(stateFile), 'api-keys.json') });
 const audit = createAuditLog({ file: path.join(path.dirname(stateFile), 'audit-log.json') });
@@ -35,7 +33,6 @@ const handleApi = (req, res, next) => {
   apiApp(req, res, next);
 };
 
-/** Hapus komentar HTML dari hasil build produksi (tidak tampil di view-source). */
 const stripHtmlComments = {
   name: 'strip-html-comments',
   hooks: {
@@ -49,7 +46,6 @@ const stripHtmlComments = {
             await walk(target);
           } else if (entry.name.endsWith('.html')) {
             const source = await readFile(target, 'utf8');
-            // Sisakan komentar kondisional lama bila ada.
             const cleaned = source.replace(/<!--(?!\[if)[\s\S]*?-->/g, '');
             if (cleaned !== source) await writeFile(target, cleaned, 'utf8');
           }
@@ -73,15 +69,11 @@ const localApiPlugin = {
 
 export default defineConfig({
   integrations: [react(), stripHtmlComments],
-  // HTML, CSS, dan JS produksi selalu diminify; opsi di bawah dibuat eksplisit
-  // supaya output build tidak bergantung pada default tool.
   compressHTML: true,
   prefetch: { prefetchAll: true, defaultStrategy: 'hover' },
   build: { inlineStylesheets: 'auto' },
   vite: {
     plugins: [tailwindcss(), localApiPlugin],
-    // Minifier bawaan Vite/Astro aktif otomatis di build produksi dan membuang
-    // komentar JS/CSS. Komentar HTML dibersihkan oleh integrasi stripHtmlComments.
     build: { sourcemap: false, reportCompressedSize: false },
   },
 });

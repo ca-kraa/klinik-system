@@ -48,7 +48,6 @@ export default function PrescriptionBooking() {
     return { date, time: times[0] };
   }, [slots, bookings, settings]);
 
-  // Pratinjau foto hanya hidup di perangkat ini; blob lama dibersihkan.
   useEffect(() => {
     return () => {
       if (photoUrl) URL.revokeObjectURL(photoUrl);

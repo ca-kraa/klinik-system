@@ -1,8 +1,3 @@
-// API key untuk integrasi server-ke-server.
-//
-// Key mentah hanya dikembalikan sekali saat dibuat; yang disimpan adalah hash
-// SHA-256 beserta metadata untuk daftar/revoke. Key tidak pernah masuk ke
-// browser pengguna biasa dan tidak memberi akses ke state pasien penuh.
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -36,7 +31,6 @@ export function createKeyStore({ file, logger = console } = {}) {
     try {
       await rename(temp, file);
     } catch (error) {
-      // Windows/antivirus bisa mengunci file sesaat.
       if (!['EPERM', 'EBUSY', 'EACCES'].includes(error.code)) throw error;
       await new Promise((resolve) => setTimeout(resolve, 60));
       await rename(temp, file);
@@ -51,7 +45,6 @@ export function createKeyStore({ file, logger = console } = {}) {
   return {
     async list() {
       await load();
-      // Hash tidak pernah dikirim ke UI.
       return items.map(({ hash, ...meta }) => meta);
     },
 

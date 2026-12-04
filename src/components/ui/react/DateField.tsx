@@ -12,15 +12,12 @@ import {
 interface DateFieldProps {
   value: string | null;
   onChange: (iso: string | undefined) => void;
-  /** Tanggal paling awal yang boleh dipilih (ISO). */
   min?: string;
-  /** Tanggal paling akhir yang boleh dipilih (ISO), mis. tanggal lahir. */
   max?: string;
   placeholder?: string;
   ariaLabel?: string;
 }
 
-/** Tanggal tampil dengan format web (bukan input date bawaan browser). */
 const displayOf = (iso: string): string =>
   new Intl.DateTimeFormat('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }).format(
     new Date(`${iso}T00:00:00`),
@@ -45,7 +42,6 @@ export default function DateField({
   placeholder = 'Pilih tanggal',
   ariaLabel,
 }: DateFieldProps) {
-  // Tanggal lahir butuh rentang lampau; tanggal kontrol tetap dibatasi mulai hari ini.
   const floor = min ?? (max ? '1900-01-01' : todayIso());
   const [open, setOpen] = useState(false);
   const [month, setMonth] = useState(() => monthOfIso(value ?? max ?? floor));
@@ -79,7 +75,6 @@ export default function DateField({
   const canGoForward =
     month.getFullYear() < maxMonth.getFullYear() ||
     (month.getFullYear() === maxMonth.getFullYear() && month.getMonth() < maxMonth.getMonth());
-  // Rentang tanggal lahir bisa puluhan tahun; tahun dipilih langsung, bukan klik bulan.
   const years = max
     ? Array.from(
         { length: Number(max.slice(0, 4)) - Number(floor.slice(0, 4)) + 1 },
