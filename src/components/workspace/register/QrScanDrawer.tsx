@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import jsQR from 'jsqr';
 import { CameraOff, ScanLine } from 'lucide-react';
 import Drawer from '../../ui/react/Drawer';
 
@@ -31,12 +32,13 @@ interface Props {
 
 export default function QrScanDrawer({ open, onClose, onDetected }: Props) {
   const videoRef = useRef<HTMLVideoElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const frameRef = useRef<number>(0);
   const detectedRef = useRef(onDetected);
   detectedRef.current = onDetected;
 
-  const [status, setStatus] = useState<'starting' | 'scanning' | 'unsupported' | 'denied'>('starting');
+  const [status, setStatus] = useState<'starting' | 'scanning' | 'denied'>('starting');
   const [manual, setManual] = useState('');
 
   useEffect(() => {
@@ -49,17 +51,38 @@ export default function QrScanDrawer({ open, onClose, onDetected }: Props) {
       streamRef.current = null;
     };
 
+    /** Baca satu frame video memakai jsQR; cadangan bila BarcodeDetector tidak ada. */
+    const readFrame = (video: HTMLVideoElement): string | null => {
+      if (!video.videoWidth || !video.videoHeight) return null;
+      const canvas = canvasRef.current ?? document.createElement('canvas');
+      canvasRef.current = canvas;
+      // Perkecil frame agar pemindaian di ponsel tetap ringan.
+      const ratio = Math.min(1, 640 / Math.max(video.videoWidth, video.videoHeight));
+      canvas.width = Math.round(video.videoWidth * ratio);
+      canvas.height = Math.round(video.videoHeight * ratio);
+      const context = canvas.getContext('2d', { willReadFrequently: true });
+      if (!context) return null;
+      context.drawImage(video, 0, 0, canvas.width, canvas.height);
+      const image = context.getImageData(0, 0, canvas.width, canvas.height);
+      return jsQR(image.data, image.width, image.height, { inversionAttempts: 'attemptBoth' })?.data ?? null;
+    };
+
     const start = async () => {
       setStatus('starting');
       setManual('');
-      const Detector = (window as unknown as { BarcodeDetector?: BarcodeDetectorCtor }).BarcodeDetector;
-      if (!Detector) {
-        setStatus('unsupported');
+      if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
+        setStatus('denied');
         return;
       }
+
+      // BarcodeDetector dipakai bila tersedia; selain itu jsQR membaca frame video.
+      const Detector = (window as unknown as { BarcodeDetector?: BarcodeDetectorCtor }).BarcodeDetector;
+      const detector = Detector ? new Detector({ formats: ['qr_code'] }) : null;
+      let lastFrameScan = 0;
+
       try {
         const stream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: 'environment' },
+          video: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 720 } },
           audio: false,
         });
         if (cancelled) {
@@ -73,20 +96,26 @@ export default function QrScanDrawer({ open, onClose, onDetected }: Props) {
         await video.play();
         setStatus('scanning');
 
-        const detector = new Detector({ formats: ['qr_code'] });
         const tick = async () => {
-          if (cancelled || !videoRef.current) return;
+          const current = videoRef.current;
+          if (cancelled || !current) return;
+          let value: string | undefined;
           try {
-            const results = await detector.detect(videoRef.current);
-            const value = results[0]?.rawValue;
-            if (value) {
-              cancelled = true;
-              stop();
-              detectedRef.current(value);
-              return;
+            if (detector) {
+              value = (await detector.detect(current))[0]?.rawValue;
+            } else if (performance.now() - lastFrameScan >= 120) {
+              lastFrameScan = performance.now();
+              value = readFrame(current) ?? undefined;
             }
           } catch {
             // Frame yang belum siap diabaikan; pemindaian berjalan terus.
+          }
+          if (value) {
+            // Satu QR terbaca: kamera langsung ditutup dan hasil diteruskan.
+            cancelled = true;
+            stop();
+            detectedRef.current(value);
+            return;
           }
           frameRef.current = window.requestAnimationFrame(() => {
             void tick();
@@ -135,6 +164,7 @@ export default function QrScanDrawer({ open, onClose, onDetected }: Props) {
               aria-label="Pratinjau kamera pemindai QR"
               className={`h-full w-full object-cover ${status === 'scanning' ? '' : 'opacity-30'}`}
             />
+            <canvas ref={canvasRef} className="hidden" aria-hidden="true" />
           </div>
 
           <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
@@ -151,14 +181,10 @@ export default function QrScanDrawer({ open, onClose, onDetected }: Props) {
               ) : (
                 <>
                   <CameraOff size={20} strokeWidth={1.7} className="text-muted" aria-hidden="true" />
-                  <p className="text-[12px] font-medium text-ink">
-                    {status === 'denied'
-                      ? 'Kamera tidak dapat diakses.'
-                      : 'Browser ini belum mendukung pemindai QR.'}
-                  </p>
+                  <p className="text-[12px] font-medium text-ink">Kamera tidak dapat diakses.</p>
                   <p className="max-w-[280px] text-[11px] leading-relaxed text-muted">
                     Izinkan akses kamera lalu buka pemindai kembali, atau masukkan kode tiket secara
-                    manual di bawah.
+                    manual di bawah. Kamera juga butuh koneksi aman (https atau localhost).
                   </p>
                 </>
               )}

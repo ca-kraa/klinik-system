@@ -43,7 +43,7 @@ import { SessionCheck, useWorkspaceAccess } from '../WorkspaceGate';
 import { dateOfBooking, type Booking, type Patient, type VisitCategory } from '../../../stores/seed';
 import { ageDetail, digitsOnly, formatTime, maskBirthDate, maskName, maskNik, maskPhone } from '../../../lib/format';
 import { queueOf } from '../../../lib/queue';
-import { todayIso } from '../../../lib/date';
+import { formatDateLong, todayIso } from '../../../lib/date';
 
 const VISIT_OPTIONS = [
   { value: 'Kulit', label: 'Kulit' },
@@ -83,6 +83,8 @@ interface VerifyResult {
   tone: 'ok' | 'error';
   message: string;
   booking?: Booking;
+  /** Semua booking milik pasien yang terbaca; ditampilkan sebagai daftar. */
+  bookings?: Booking[];
   patient?: Patient;
 }
 
@@ -171,19 +173,27 @@ export default function RegisterView() {
     const match = bookings.find((booking) => booking.code.toUpperCase() === upper);
     if (match) {
       const patient = match.rm ? findPatientByRm(match.rm) : undefined;
+      const related = patient
+        ? bookings.filter((booking) => booking.rm === patient.rm)
+        : [match];
       setHighlight(match.code);
-      setVerifyResult({ tone: 'ok', message: '', booking: match, patient });
+      setVerifyResult({ tone: 'ok', message: '', booking: match, patient, bookings: related });
       setVerifyMasked(true);
       return;
     }
 
     const patient = findPatientByRm(upper) ?? findPatientByPhone(clean);
     if (patient) {
-      const todayBooking = bookings.find(
-        (booking) => booking.rm === patient.rm && dateOfBooking(booking) === todayIso(),
-      );
+      const related = bookings.filter((booking) => booking.rm === patient.rm);
+      const todayBooking = related.find((booking) => dateOfBooking(booking) === todayIso());
       setHighlight(todayBooking?.code ?? null);
-      setVerifyResult({ tone: 'ok', message: '', patient, booking: todayBooking });
+      setVerifyResult({
+        tone: 'ok',
+        message: '',
+        patient,
+        booking: todayBooking,
+        bookings: related,
+      });
       setVerifyMasked(true);
       return;
     }
@@ -654,46 +664,95 @@ export default function RegisterView() {
                 );
               })()}
 
-              {verifyResult.booking ? (
-                <div className="mt-2 flex flex-wrap items-center gap-2 border-t border-border pt-2 text-[11px]">
-                  <span className="font-mono tabular-nums text-ink">{verifyResult.booking.code}</span>
-                  <BookingStatusPill status={verifyResult.booking.status} />
-                  <span className="text-muted">
-                    {formatTime(verifyResult.booking.time)} · {verifyResult.booking.category}
-                  </span>
-                  {verifyResult.booking.profileIncomplete && (
-                    <>
-                      <span className="rounded-sm bg-warn-bg px-1.5 py-0.5 text-[10px] font-medium text-warn-ink">
-                        Data belum lengkap
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => openCompleteProfile(verifyResult.booking!)}
-                        className="h-7 rounded-sm border border-brand bg-brand px-2 text-[11px] font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand"
-                      >
-                        Lengkapi data
-                      </button>
-                    </>
-                  )}
-                </div>
-              ) : (
-                <div className="mt-2 flex flex-wrap items-center gap-2 border-t border-border pt-2 text-[11px]">
-                  <span className="text-muted">Belum ada antrean hari ini.</span>
-                  {verifyResult.patient && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        selectPatient(verifyResult.patient!);
-                        setPatientMode('existing');
-                        setWalkOpen(true);
-                      }}
-                      className="h-7 rounded-sm border border-border bg-surface px-2 text-[11px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand"
-                    >
-                      Buat antrean
-                    </button>
-                  )}
-                </div>
-              )}
+              {(() => {
+                const list = [
+                  ...(verifyResult.bookings ?? (verifyResult.booking ? [verifyResult.booking] : [])),
+                ].sort(
+                  (a, b) =>
+                    Number(dateOfBooking(b) === todayIso()) -
+                      Number(dateOfBooking(a) === todayIso()) ||
+                    dateOfBooking(b).localeCompare(dateOfBooking(a)) ||
+                    b.time.localeCompare(a.time),
+                );
+                const todayBooking = list.find(
+                  (booking) => dateOfBooking(booking) === todayIso(),
+                );
+                return (
+                  <div className="mt-2 border-t border-border pt-2">
+                    {list.length > 0 && (
+                      <>
+                        <p className="text-[10px] font-semibold uppercase tracking-[0.1em] text-muted">
+                          Daftar booking ({list.length})
+                        </p>
+                        <ul className="scroll-slim mt-1.5 max-h-[168px] space-y-1 overflow-y-auto">
+                          {list.map((booking) => {
+                            const isToday = dateOfBooking(booking) === todayIso();
+                            return (
+                              <li
+                                key={booking.code}
+                                className={`flex flex-wrap items-center justify-between gap-2 rounded-sm border px-2 py-1.5 text-[11px] ${
+                                  booking.code === highlight
+                                    ? 'border-brand bg-sand'
+                                    : 'border-border bg-surface'
+                                }`}
+                              >
+                                <span className="flex flex-wrap items-center gap-2">
+                                  <span className="font-mono tabular-nums text-ink">
+                                    {booking.code}
+                                  </span>
+                                  <BookingStatusPill status={booking.status} />
+                                  <span className={isToday ? 'text-ink' : 'text-muted'}>
+                                    {isToday
+                                      ? 'Hari ini'
+                                      : formatDateLong(dateOfBooking(booking), 'id')}
+                                  </span>
+                                  <span className="font-mono tabular-nums text-muted">
+                                    {formatTime(booking.time)} · {booking.category}
+                                  </span>
+                                </span>
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      </>
+                    )}
+                    <div className="mt-1.5 flex flex-wrap items-center gap-2">
+                      {todayBooking?.profileIncomplete ? (
+                        <>
+                          <span className="rounded-sm bg-warn-bg px-1.5 py-0.5 text-[10px] font-medium text-warn-ink">
+                            Data belum lengkap
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => openCompleteProfile(todayBooking)}
+                            className="h-7 rounded-sm border border-brand bg-brand px-2 text-[11px] font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand"
+                          >
+                            Lengkapi data
+                          </button>
+                        </>
+                      ) : null}
+                      {!todayBooking && (
+                        <>
+                          <span className="text-[11px] text-muted">Belum ada antrean hari ini.</span>
+                          {verifyResult.patient && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                selectPatient(verifyResult.patient!);
+                                setPatientMode('existing');
+                                setWalkOpen(true);
+                              }}
+                              className="h-7 rounded-sm border border-border bg-surface px-2 text-[11px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand"
+                            >
+                              Buat antrean
+                            </button>
+                          )}
+                        </>
+                      )}
+                    </div>
+                  </div>
+                );
+              })()}
             </div>
           )}
 
