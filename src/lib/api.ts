@@ -219,6 +219,31 @@ export const revokeApiKey = async (id: string): Promise<boolean> => {
   }
 };
 
+export interface AuditEntry {
+  id: string;
+  at: string;
+  actor: { id?: string; name?: string; role?: string };
+  action: string;
+  detail: string | null;
+  method?: string;
+  status?: number;
+}
+
+/** Log aktivitas staf; null berarti backend tidak tersedia. */
+export const fetchAuditLog = async (limit = 200): Promise<AuditEntry[] | null> => {
+  try {
+    const response = await fetch(`${ENDPOINT}/audit?limit=${limit}`, {
+      cache: 'no-store',
+      credentials: 'same-origin',
+    });
+    if (!response.ok) return null;
+    const data = (await response.json()) as { items?: AuditEntry[] };
+    return Array.isArray(data.items) ? data.items : [];
+  } catch {
+    return null;
+  }
+};
+
 export interface PublicSlot {
   time: string;
   taken: number;
@@ -261,7 +286,7 @@ export interface PublicBookingInput {
 }
 
 export type PublicBookingResult =
-  | { ok: true; booking: Booking; patient: { rm: string; name: string } }
+  | { ok: true; booking: Booking; patient: { rm: string; name: string; memberNo?: string | null } }
   | { ok: false; status: number; code?: string; message?: string }
   | null;
 
@@ -277,7 +302,7 @@ export const createPublicBooking = async (
     });
     const data = (await response.json().catch(() => ({}))) as {
       booking?: Booking;
-      patient?: { rm: string; name: string };
+      patient?: { rm: string; name: string; memberNo?: string | null };
       error?: { code?: string; message?: string };
     };
     if (!response.ok) {

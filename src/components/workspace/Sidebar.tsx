@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useStore } from '@nanostores/react';
 import {
+  Banknote,
   Boxes,
   ClipboardList,
   ExternalLink,
@@ -9,6 +10,7 @@ import {
   LogOut,
   Megaphone,
   RotateCcw,
+  ScrollText,
   Settings2,
   Stethoscope,
   Users,
@@ -23,8 +25,10 @@ type NavKey =
   | 'dokter'
   | 'pasien'
   | 'apoteker'
+  | 'kasir'
   | 'stok'
   | 'staf'
+  | 'log'
   | 'pengaturan';
 
 interface NavItem {
@@ -74,6 +78,13 @@ const ITEMS: NavItem[] = [
     icon: FlaskConical,
   },
   {
+    key: 'kasir',
+    label: 'Kasir Apotek',
+    href: '/workspace/kasir',
+    roles: ['apoteker', 'superadmin'],
+    icon: Banknote,
+  },
+  {
     key: 'stok',
     label: 'Stok Obat',
     href: '/workspace/stok',
@@ -86,6 +97,13 @@ const ITEMS: NavItem[] = [
     href: '/workspace/staf',
     roles: ['superadmin'],
     icon: Users,
+  },
+  {
+    key: 'log',
+    label: 'Log Aktivitas',
+    href: '/workspace/log',
+    roles: ['superadmin'],
+    icon: ScrollText,
   },
   {
     key: 'pengaturan',

@@ -115,6 +115,8 @@ export interface Patient {
   occupation: string;
   maritalStatus: string;
   createdAt: string;
+  /** No. Member program kecantikan (MB-DDMMYY-NNN), berdampingan dengan No. RM. */
+  memberNo?: string;
 }
 
 export const SEED_PATIENTS: Patient[] = [
@@ -527,6 +529,10 @@ export interface Invoice {
   /** Diskon dalam persen (0–100); nominal potongan dihitung dari subtotal. */
   discountPercent?: number;
   paidAt?: string;
+  /** ID transaksi kasir apotek: TRX-YYMMDD-NNN. */
+  transactionId?: string;
+  /** Nama kasir/apoteker yang menerima pembayaran. */
+  cashier?: string;
 }
 
 export const SEED_INVOICES: Invoice[] = [

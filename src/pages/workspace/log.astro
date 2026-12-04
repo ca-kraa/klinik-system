@@ -1,0 +1,8 @@
+---
+import WorkspaceLayout from '../../layouts/WorkspaceLayout.astro';
+import LogView from '../../components/workspace/log/LogView';
+---
+
+<WorkspaceLayout title="Log Aktivitas" subtitle="Workspace · Audit" active="log">
+  <LogView client:load />
+</WorkspaceLayout>

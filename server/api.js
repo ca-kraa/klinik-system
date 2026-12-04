@@ -122,7 +122,77 @@ const timeLabel = (minutes) =>
 
 const bad = (res, message) => res.status(400).json({ error: { code: 'invalid_request', message } });
 
-export function createApiRouter({ store, auth, keys }) {
+/** Label aksi yang mudah dibaca pada log aktivitas. */
+const AUDIT_ACTIONS = {
+  'POST /auth/login': 'Login',
+  'POST /auth/logout': 'Logout',
+  'POST /public/bookings': 'Booking publik',
+  'PUT /state': 'Sinkronisasi state',
+  'GET /audit': 'Buka log aktivitas',
+  'POST /staff': 'Tambah staf',
+  'PATCH /staff/:id': 'Ubah data staf',
+  'POST /patients': 'Tambah pasien',
+  'PATCH /patients/:rm': 'Ubah data pasien',
+  'POST /bookings': 'Tambah/ubah antrean',
+  'PATCH /bookings/:code': 'Ubah antrean',
+  'DELETE /bookings/:code': 'Hapus antrean',
+  'PUT /bookings/:code/allergies': 'Ubah alergi pasien',
+  'POST /slots': 'Ubah slot jadwal',
+  'PUT /medical-records/:code': 'Simpan rekam medis',
+  'PUT /soap/:code': 'Simpan SOAP',
+  'POST /prescriptions': 'Tambah resep',
+  'PATCH /prescriptions/:id': 'Ubah resep',
+  'POST /invoices': 'Buat tagihan',
+  'PATCH /invoices/:id': 'Ubah tagihan',
+  'POST /invoices/:id/pay': 'Pembayaran di apotek',
+  'POST /calls': 'Panggil pasien',
+  'DELETE /calls': 'Selesaikan panggilan',
+  'PUT /settings': 'Ubah pengaturan',
+  'POST /stock': 'Ubah stok obat',
+  'POST /stock-entry': 'Ubah data obat',
+  'POST /drugs': 'Tambah obat',
+  'POST /keys': 'Buat API key',
+  'DELETE /keys/:id': 'Cabut API key',
+  'POST /reset': 'Reset data demo',
+};
+
+const actorOf = (session) =>
+  session
+    ? { id: session.staffId ?? session.id, name: session.name, role: session.role }
+    : { id: '-', name: 'Booking publik', role: 'public' };
+
+/** Format No. Member kecantikan: MB-DDMMYY-NNN (urutan per tanggal). */
+const nextMemberNo = (patients) => {
+  const now = new Date(Date.now() + 7 * 60 * 60 * 1000);
+  const prefix = `MB-${String(now.getUTCDate()).padStart(2, '0')}${String(
+    now.getUTCMonth() + 1,
+  ).padStart(2, '0')}${String(now.getUTCFullYear()).slice(-2)}`;
+  let candidate = '';
+  let sequence = 1;
+  do {
+    candidate = `${prefix}-${String(sequence).padStart(3, '0')}`;
+    sequence += 1;
+  } while (patients.some((patient) => patient.memberNo === candidate));
+  return candidate;
+};
+
+/** ID transaksi kasir: TRX-YYMMDD-NNN, unik di antara tagihan yang sudah dibayar. */
+const nextTransactionId = (invoices) => {
+  const now = new Date(Date.now() + 7 * 60 * 60 * 1000);
+  const prefix = `TRX-${String(now.getUTCFullYear()).slice(-2)}${String(now.getUTCMonth() + 1).padStart(
+    2,
+    '0',
+  )}${String(now.getUTCDate()).padStart(2, '0')}`;
+  const highest = invoices.reduce((max, invoice) => {
+    const value = String(invoice.transactionId ?? '');
+    if (!value.startsWith(`${prefix}-`)) return max;
+    const parsed = Number.parseInt(value.slice(prefix.length + 1), 10);
+    return Number.isNaN(parsed) ? max : Math.max(max, parsed);
+  }, 0);
+  return `${prefix}-${String(highest + 1).padStart(3, '0')}`;
+};
+
+export function createApiRouter({ store, auth, keys, audit }) {
   if (!store) throw new Error('createApiRouter: store wajib diisi');
   if (!auth) throw new Error('createApiRouter: auth wajib diisi');
 
@@ -154,6 +224,33 @@ export function createApiRouter({ store, auth, keys }) {
   });
 
   router.use(express.json({ limit: '2mb' }));
+
+  // Catat setiap aksi yang mengubah data (login/logout ikut) ke log audit.
+  // Halaman/GET tidak dicatat; detail dibatasi pada parameter rute.
+  if (audit) {
+    router.use((req, res, next) => {
+      if (req.method === 'GET') return next();
+      res.on('finish', () => {
+        if (res.statusCode >= 400) return;
+        const routePath = req.route?.path ?? req.path;
+        const key = `${req.method} ${routePath}`;
+        const params = Object.entries(req.params ?? {})
+          .map(([name, value]) => `${name.toUpperCase()}: ${value}`)
+          .join(' · ');
+        const detail = res.locals.auditDetail ?? params;
+        void audit
+          .add({
+            actor: actorOf(res.locals.auditActor ?? req.staff),
+            action: AUDIT_ACTIONS[key] ?? key,
+            detail: detail || null,
+            method: req.method,
+            status: res.statusCode,
+          })
+          .catch(() => undefined);
+      });
+      next();
+    });
+  }
 
   const buckets = new Map();
   /** Rate limit sederhana per IP; cukup untuk backend lokal/prototype. */
@@ -427,6 +524,11 @@ export function createApiRouter({ store, auth, keys }) {
           maritalStatus: '',
         };
       if (!state.patients.some((row) => row.rm === patient.rm)) state.patients.push(patient);
+      // Kunjungan estetika sekaligus mendaftarkan No. Member kecantikan
+      // (berdampingan dengan No. RM, bukan pasien kedua).
+      if (category === 'Estetika' && !patient.memberNo) {
+        patient.memberNo = nextMemberNo(state.patients);
+      }
 
       const booking = {
         code: nextQueueCode(state.bookings, category),
@@ -454,7 +556,7 @@ export function createApiRouter({ store, auth, keys }) {
       await store.put(state);
       res.status(201).json({
         booking,
-        patient: { rm: patient.rm, name: patient.name },
+        patient: { rm: patient.rm, name: patient.name, memberNo: patient.memberNo ?? null },
       });
     } catch (error) {
       next(error);
@@ -612,6 +714,8 @@ export function createApiRouter({ store, auth, keys }) {
         });
       }
       const token = auth.create(member);
+      res.locals.auditActor = member;
+      res.locals.auditDetail = `Staff ID ${member.id}`;
       res.setHeader('Set-Cookie', auth.cookie(token, req));
       res.json({ ok: true, id: member.id, name: member.name, role: member.role });
     } catch (error) {
@@ -620,6 +724,8 @@ export function createApiRouter({ store, auth, keys }) {
   });
 
   router.post('/auth/logout', (req, res) => {
+    res.locals.auditActor = auth.get(req) ?? null;
+    res.locals.auditDetail = 'Keluar dari workspace';
     auth.destroy(req);
     res.setHeader('Set-Cookie', auth.clearCookie(req));
     res.json({ ok: true });
@@ -674,6 +780,20 @@ export function createApiRouter({ store, auth, keys }) {
         return;
       }
       res.json({ key: revoked });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  /** Log aktivitas staf (login, tambah/ubah data). Khusus Super Admin. */
+  router.get('/audit', allow('superadmin'), async (req, res, next) => {
+    try {
+      if (!audit) {
+        res.json({ items: [], total: 0 });
+        return;
+      }
+      const items = await audit.list({ limit: req.query.limit });
+      res.json({ items, total: items.length });
     } catch (error) {
       next(error);
     }
@@ -1135,8 +1255,23 @@ export function createApiRouter({ store, auth, keys }) {
       const state = await apply((draft) => {
         const index = draft.invoices.findIndex((row) => row.id === req.params.id);
         if (index < 0) throw new Error('not_found');
-        draft.invoices[index] = { ...draft.invoices[index], ...payment, id: draft.invoices[index].id };
+        const merged = { ...draft.invoices[index], ...payment, id: draft.invoices[index].id };
+        const taken = new Set(
+          draft.invoices
+            .filter((row) => row.id !== req.params.id)
+            .map((row) => row.transactionId)
+            .filter(Boolean),
+        );
+        // ID transaksi menjadi dasar log kasir; server memastikan unik.
+        merged.transactionId =
+          merged.transactionId && !taken.has(merged.transactionId)
+            ? merged.transactionId
+            : nextTransactionId(draft.invoices);
+        if (!merged.paidAt) merged.paidAt = new Date().toISOString();
+        if (!merged.cashier && req.staff?.name) merged.cashier = req.staff.name;
+        draft.invoices[index] = merged;
       });
+      res.locals.auditDetail = `ID: ${req.params.id} · Rp${Number(payment.total ?? 0).toLocaleString('id-ID')}`;
       res.json({ invoice: state.invoices.find((row) => row.id === req.params.id) });
     } catch (error) {
       if (error.message === 'not_found') {
@@ -1321,6 +1456,7 @@ export function createApiRouter({ store, auth, keys }) {
       const next = req.body?.state;
       if (next) await store.put(normalize(next));
       else await store.put(emptyState());
+      if (audit) await audit.clear();
       res.json({ ok: true });
     } catch (error) {
       next(error);

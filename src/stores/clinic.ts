@@ -34,7 +34,7 @@ import {
 import { formatClock } from '../lib/format';
 import { isBookable, isSlotPast, upcomingOpenDates } from '../lib/date';
 import { $settings, timeSlotsOf, type ClinicSettings } from './settings';
-import { generateQueueCode } from '../lib/queue';
+import { generateQueueCode, nextMemberNo, nextTransactionId } from '../lib/queue';
 import { api } from '../lib/api';
 
 const codec = {
@@ -544,6 +544,15 @@ export const createBooking = (input: NewBookingInput): Booking => {
       birthDate: input.dob,
       sex: input.sex,
     });
+  // Pasien estetika otomatis punya No. Member kecantikan di samping No. RM.
+  if (input.category === 'Estetika' && !patient.memberNo) {
+    const memberNo = nextMemberNo($patients.get());
+    $patients.set(
+      $patients.get().map((row) => (row.rm === patient.rm ? { ...row, memberNo } : row)),
+    );
+    patient.memberNo = memberNo;
+    void api.updatePatient(patient.rm, { memberNo });
+  }
   const booking: Booking = {
     code: generateQueueCode(bookings, input.category),
     rm: patient.rm,
@@ -812,6 +821,8 @@ export const payInvoice = (
     discountPercent: percent,
     discountApplied: percent > 0,
     paidAt: new Date().toISOString(),
+    // ID transaksi tampil di struk & dashboard kasir; server memastikan unik.
+    transactionId: invoice.transactionId ?? nextTransactionId($invoices.get()),
   };
   $invoices.set($invoices.get().map((item) => (item.id === id ? paid : item)));
   void api.payInvoice(paid);

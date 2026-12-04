@@ -12,6 +12,7 @@ import { createApiRouter } from './server/api.js';
 import { createAuth } from './server/auth.js';
 import { createKeyStore } from './server/keys.js';
 import { createSeedState } from './server/seed.js';
+import { createAuditLog } from './server/audit.js';
 
 const ROOT = process.cwd();
 const DIST = path.join(ROOT, 'dist');
@@ -29,8 +30,9 @@ app.set('trust proxy', TRUST_PROXY ? 1 : false);
 const store = createStore({ file: STATE_FILE, seed: createSeedState });
 const auth = createAuth({ trustProxy: TRUST_PROXY });
 const keys = createKeyStore({ file: path.join(path.dirname(STATE_FILE), 'api-keys.json') });
+const audit = createAuditLog({ file: path.join(path.dirname(STATE_FILE), 'audit-log.json') });
 
-app.use('/api', createApiRouter({ store, auth, keys }));
+app.use('/api', createApiRouter({ store, auth, keys, audit }));
 
 app.use(
   express.static(DIST, {

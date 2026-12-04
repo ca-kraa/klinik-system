@@ -10,6 +10,7 @@ import { createApiRouter } from './server/api.js';
 import { createAuth } from './server/auth.js';
 import { createKeyStore } from './server/keys.js';
 import { createSeedState } from './server/seed.js';
+import { createAuditLog } from './server/audit.js';
 
 // Backend lokal: API state yang sama dipakai saat `astro dev`, `astro preview`,
 // dan server produksi (`node server.js`). State disimpan di .data/ (gitignored).
@@ -19,10 +20,11 @@ const trustProxy = ['1', 'true', 'yes'].includes(String(process.env.TRUST_PROXY 
 const store = createStore({ file: stateFile, seed: createSeedState });
 const auth = createAuth({ trustProxy });
 const keys = createKeyStore({ file: path.join(path.dirname(stateFile), 'api-keys.json') });
+const audit = createAuditLog({ file: path.join(path.dirname(stateFile), 'audit-log.json') });
 
 const apiApp = express();
 apiApp.set('trust proxy', trustProxy ? 1 : false);
-apiApp.use('/api', createApiRouter({ store, auth, keys }));
+apiApp.use('/api', createApiRouter({ store, auth, keys, audit }));
 apiApp.use((_req, res) => res.status(404).json({ error: { code: 'not_found' } }));
 
 const handleApi = (req, res, next) => {

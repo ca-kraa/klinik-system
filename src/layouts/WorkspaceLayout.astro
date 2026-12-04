@@ -9,7 +9,17 @@ import { CLINIC } from '../stores/seed';
 
 interface Props {
   title: string;
-  active: 'register' | 'panggilan' | 'dokter' | 'pasien' | 'apoteker' | 'stok' | 'staf' | 'pengaturan';
+  active:
+    | 'register'
+    | 'panggilan'
+    | 'dokter'
+    | 'pasien'
+    | 'apoteker'
+    | 'kasir'
+    | 'stok'
+    | 'staf'
+    | 'log'
+    | 'pengaturan';
   subtitle?: string;
 }
 

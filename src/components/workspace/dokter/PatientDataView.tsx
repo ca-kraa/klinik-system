@@ -64,6 +64,7 @@ export default function PatientDataView() {
       (patient) =>
         patient.name.toLowerCase().includes(q) ||
         patient.rm.toLowerCase().includes(q) ||
+        (patient.memberNo ?? '').toLowerCase().includes(q) ||
         (patient.nik ?? '').includes(q) ||
         patient.phone.includes(q) ||
         patient.address.toLowerCase().includes(q),
@@ -184,7 +185,14 @@ export default function PatientDataView() {
                       className="border-b border-border transition-colors last:border-b-0 hover:bg-surface-alt"
                     >
                       <td className="px-4 py-2.5 font-mono text-[12px] tabular-nums text-ink">{patient.rm}</td>
-                      <td className="px-4 py-2.5 text-[13px] text-ink">{patient.name}</td>
+                      <td className="px-4 py-2.5 text-[13px] text-ink">
+                        {patient.name}
+                        {patient.memberNo && (
+                          <span className="ml-1.5 rounded-sm bg-sand px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-sand-ink">
+                            {patient.memberNo}
+                          </span>
+                        )}
+                      </td>
                       <td className="px-4 py-2.5 text-[12px] text-muted">
                         {ageDetail(patient.birthDate)} · {sexLabel(patient.sex)}
                       </td>
@@ -225,6 +233,7 @@ export default function PatientDataView() {
                   </div>
                   <p className="mt-0.5 text-[11px] text-muted">
                     {ageDetail(patient.birthDate)} · {sexLabel(patient.sex)} · {patient.phone}
+                    {patient.memberNo ? ` · Member ${patient.memberNo}` : ''}
                   </p>
                   <p className="mt-0.5 truncate text-[11px] text-muted">{patient.address || '—'}</p>
                   <div className="mt-2 flex gap-1.5">
@@ -264,6 +273,11 @@ export default function PatientDataView() {
                 <span className="rounded-sm bg-sand px-2 py-0.5 font-mono text-[11px] tabular-nums text-sand-ink">
                   {selected.rm}
                 </span>
+                {selected.memberNo && (
+                  <span className="rounded-sm bg-surface-alt px-2 py-0.5 font-mono text-[11px] tabular-nums text-muted">
+                    Member {selected.memberNo}
+                  </span>
+                )}
                 <span className="text-[11px] text-muted">
                   {ageDetail(selected.birthDate)} · {sexLabel(selected.sex)}
                 </span>
