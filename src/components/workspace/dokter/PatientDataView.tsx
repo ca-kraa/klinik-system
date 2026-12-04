@@ -2,6 +2,7 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { useStore } from '@nanostores/react';
 import { CalendarDays, ClipboardList, IdCard, Search, Users } from 'lucide-react';
 import Drawer from '../../ui/react/Drawer';
+import VisitRecordModal from './VisitRecordModal';
 import {
   $bookings,
   $medicalRecords,
@@ -9,7 +10,7 @@ import {
 } from '../../../stores/clinic';
 import AccessDenied from '../AccessDenied';
 import { SessionCheck, useWorkspaceAccess } from '../WorkspaceGate';
-import type { Booking, Patient } from '../../../stores/seed';
+import { dateOfBooking, type Booking, type Patient, type PastVisit } from '../../../stores/seed';
 import { ageDetail } from '../../../lib/format';
 import { formatDateLong } from '../../../lib/date';
 
@@ -53,6 +54,7 @@ export default function PatientDataView() {
   const medicalRecords = useStore($medicalRecords);
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState<Patient | null>(null);
+  const [recordView, setRecordView] = useState<{ booking: Booking; visit: PastVisit } | null>(null);
 
   const q = query.trim().toLowerCase();
   const results = useMemo(() => {
@@ -70,6 +72,46 @@ export default function PatientDataView() {
 
   const savedRecords = Object.keys(medicalRecords).length;
   const selectedVisits = selected ? visitsOf(bookings, selected.rm) : [];
+
+  /**
+   * Setiap pasien punya akses rekam medis. Pasien tanpa kunjungan dibuka dengan
+   * formulir kosong, bukan disembunyikan.
+   */
+  const openRecord = (patient: Patient) => {
+    const latest = visitsOf(bookings, patient.rm)[0];
+    if (latest) {
+      setRecordView({
+        booking: latest,
+        visit: {
+          date: formatDateLong(dateOfBooking(latest), 'id'),
+          diagnosis: medicalRecords[latest.code]?.primaryDiagnosis || latest.concern || '—',
+          note: medicalRecords[latest.code]?.therapy || '',
+          code: latest.code,
+        },
+      });
+      return;
+    }
+    const date = patient.createdAt ? patient.createdAt.slice(0, 10) : '';
+    setRecordView({
+      booking: {
+        code: patient.rm,
+        rm: patient.rm,
+        name: patient.name,
+        phone: patient.phone,
+        category: 'Kulit',
+        time: '—',
+        status: 'Completed',
+        day: 'today',
+        date,
+        online: false,
+      },
+      visit: {
+        date: date ? formatDateLong(date, 'id') : 'Belum ada kunjungan',
+        diagnosis: 'Belum ada rekam medis',
+        note: '',
+      },
+    });
+  };
 
   const { mounted, me, allowed } = useWorkspaceAccess(['dokter', 'superadmin']);
 
@@ -151,13 +193,22 @@ export default function PatientDataView() {
                         {patient.address || '—'}
                       </td>
                       <td className="px-4 py-2.5 text-right">
-                        <button
-                          type="button"
-                          onClick={() => setSelected(patient)}
-                          className="h-7 rounded-sm border border-border bg-surface px-2.5 text-[11px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
-                        >
-                          Lihat data
-                        </button>
+                        <div className="flex justify-end gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => openRecord(patient)}
+                            className="h-7 rounded-sm border border-border bg-surface px-2.5 text-[11px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
+                          >
+                            Rekam medis
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setSelected(patient)}
+                            className="h-7 rounded-sm border border-border bg-surface px-2.5 text-[11px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
+                          >
+                            Lihat data
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -176,13 +227,22 @@ export default function PatientDataView() {
                     {ageDetail(patient.birthDate)} · {sexLabel(patient.sex)} · {patient.phone}
                   </p>
                   <p className="mt-0.5 truncate text-[11px] text-muted">{patient.address || '—'}</p>
-                  <button
-                    type="button"
-                    onClick={() => setSelected(patient)}
-                    className="mt-2 h-7 rounded-sm border border-border bg-surface px-2.5 text-[11px] font-medium text-ink hover:bg-sand"
-                  >
-                    Lihat data
-                  </button>
+                  <div className="mt-2 flex gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => openRecord(patient)}
+                      className="h-7 rounded-sm border border-border bg-surface px-2.5 text-[11px] font-medium text-ink hover:bg-sand"
+                    >
+                      Rekam medis
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setSelected(patient)}
+                      className="h-7 rounded-sm border border-border bg-surface px-2.5 text-[11px] font-medium text-ink hover:bg-sand"
+                    >
+                      Lihat data
+                    </button>
+                  </div>
                 </li>
               ))}
             </ul>
@@ -284,6 +344,16 @@ export default function PatientDataView() {
           </div>
         )}
       </Drawer>
+
+      {recordView && (
+        <VisitRecordModal
+          open
+          onClose={() => setRecordView(null)}
+          booking={recordView.booking}
+          visit={recordView.visit}
+          record={medicalRecords[recordView.booking.code]}
+        />
+      )}
     </div>
   );
 }
