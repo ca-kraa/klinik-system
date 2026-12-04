@@ -176,20 +176,24 @@ const nextMemberNo = (patients) => {
   return candidate;
 };
 
-/** ID transaksi kasir: TRX-YYMMDD-NNN, unik di antara tagihan yang sudah dibayar. */
+/** Karakter acak tanpa 0/O/1/I agar ID transaksi mudah dibacakan. */
+const TRANSACTION_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+const randomSuffix = (length = 5) =>
+  Array.from(
+    { length },
+    () => TRANSACTION_CHARS[Math.floor(Math.random() * TRANSACTION_CHARS.length)],
+  ).join('');
+
+/** ID transaksi kasir: `DRV-<timestamp detik>-<random>`, unik antar tagihan. */
 const nextTransactionId = (invoices) => {
-  const now = new Date(Date.now() + 7 * 60 * 60 * 1000);
-  const prefix = `TRX-${String(now.getUTCFullYear()).slice(-2)}${String(now.getUTCMonth() + 1).padStart(
-    2,
-    '0',
-  )}${String(now.getUTCDate()).padStart(2, '0')}`;
-  const highest = invoices.reduce((max, invoice) => {
-    const value = String(invoice.transactionId ?? '');
-    if (!value.startsWith(`${prefix}-`)) return max;
-    const parsed = Number.parseInt(value.slice(prefix.length + 1), 10);
-    return Number.isNaN(parsed) ? max : Math.max(max, parsed);
-  }, 0);
-  return `${prefix}-${String(highest + 1).padStart(3, '0')}`;
+  const stamp = Math.floor(Date.now() / 1000);
+  const taken = new Set(invoices.map((invoice) => invoice.transactionId).filter(Boolean));
+  let candidate = '';
+  do {
+    candidate = `DRV-${stamp}-${randomSuffix()}`;
+  } while (taken.has(candidate));
+  return candidate;
 };
 
 export function createApiRouter({ store, auth, keys, audit }) {

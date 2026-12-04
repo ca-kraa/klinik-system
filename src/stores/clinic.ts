@@ -34,7 +34,7 @@ import {
 import { formatClock } from '../lib/format';
 import { isBookable, isSlotPast, upcomingOpenDates } from '../lib/date';
 import { $settings, timeSlotsOf, type ClinicSettings } from './settings';
-import { generateQueueCode, nextMemberNo, nextTransactionId } from '../lib/queue';
+import { generateQueueCode, newTransactionId, nextMemberNo } from '../lib/queue';
 import { api } from '../lib/api';
 
 const codec = {
@@ -822,7 +822,7 @@ export const payInvoice = (
     discountApplied: percent > 0,
     paidAt: new Date().toISOString(),
     // ID transaksi tampil di struk & dashboard kasir; server memastikan unik.
-    transactionId: invoice.transactionId ?? nextTransactionId($invoices.get()),
+    transactionId: invoice.transactionId ?? newTransactionId(),
   };
   $invoices.set($invoices.get().map((item) => (item.id === id ? paid : item)));
   void api.payInvoice(paid);

@@ -1,4 +1,4 @@
-import type { Booking, Invoice, Patient, VisitCategory } from '../stores/seed';
+import type { Booking, Patient, VisitCategory } from '../stores/seed';
 
 /** Tanggal WIB (UTC+7) sebagai dasar penomoran harian. */
 const wibNow = (): Date => new Date(Date.now() + 7 * 60 * 60 * 1000);
@@ -26,21 +26,18 @@ export const nextMemberNo = (patients: Patient[]): string => {
   return `${prefix}-${String(highest + 1).padStart(3, '0')}`;
 };
 
-/** ID transaksi kasir apotek: `TRX-YYMMDD-NNN`, urut per hari. */
-export const nextTransactionId = (invoices: Invoice[]): string => {
-  const now = wibNow();
-  const prefix = `TRX-${String(now.getUTCFullYear()).slice(-2)}${String(now.getUTCMonth() + 1).padStart(
-    2,
-    '0',
-  )}${String(now.getUTCDate()).padStart(2, '0')}`;
-  const highest = invoices.reduce((max, invoice) => {
-    const value = String(invoice.transactionId ?? '');
-    if (!value.startsWith(`${prefix}-`)) return max;
-    const parsed = Number.parseInt(value.slice(prefix.length + 1), 10);
-    return Number.isNaN(parsed) ? max : Math.max(max, parsed);
-  }, 0);
-  return `${prefix}-${String(highest + 1).padStart(3, '0')}`;
-};
+/** Karakter acak tanpa 0/O/1/I agar ID transaksi mudah dibacakan. */
+const RANDOM_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+const randomSuffix = (length = 5): string =>
+  Array.from(
+    { length },
+    () => RANDOM_CHARS[Math.floor(Math.random() * RANDOM_CHARS.length)],
+  ).join('');
+
+/** ID transaksi kasir apotek: `DRV-<timestamp detik>-<random>`. */
+export const newTransactionId = (): string =>
+  `DRV-${Math.floor(Date.now() / 1000)}-${randomSuffix()}`;
 
 export const prefixOf = (category: VisitCategory): string =>
   category === 'Estetika' ? 'ES' : category === 'Resep' ? 'RX' : 'DV';

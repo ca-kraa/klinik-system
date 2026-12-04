@@ -529,7 +529,7 @@ export interface Invoice {
   /** Diskon dalam persen (0–100); nominal potongan dihitung dari subtotal. */
   discountPercent?: number;
   paidAt?: string;
-  /** ID transaksi kasir apotek: TRX-YYMMDD-NNN. */
+  /** ID transaksi kasir apotek: DRV-<timestamp>-<random>. */
   transactionId?: string;
   /** Nama kasir/apoteker yang menerima pembayaran. */
   cashier?: string;
