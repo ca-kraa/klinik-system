@@ -66,6 +66,7 @@ const MARITAL_OPTIONS = [
 const PATIENT_MODE_OPTIONS = [
   { value: 'existing', label: 'Pasien Lama' },
   { value: 'new', label: 'Pasien Baru' },
+  { value: 'member', label: 'Member Baru' },
 ];
 
 const EMPTY_PATIENT_FORM = {
@@ -145,7 +146,7 @@ export default function RegisterView() {
 
   const [walkOpen, setWalkOpen] = useState(false);
   const [scanOpen, setScanOpen] = useState(false);
-  const [patientMode, setPatientMode] = useState<'existing' | 'new'>('existing');
+  const [patientMode, setPatientMode] = useState<'existing' | 'new' | 'member'>('existing');
   const [patientQuery, setPatientQuery] = useState('');
   const [selectedPatient, setSelectedPatient] = useState<Patient | null>(null);
   const [savedPatient, setSavedPatient] = useState<Patient | null>(null);
@@ -346,7 +347,7 @@ export default function RegisterView() {
   };
 
   const switchMode = (mode: string) => {
-    setPatientMode(mode === 'new' ? 'new' : 'existing');
+    setPatientMode(mode === 'new' ? 'new' : mode === 'member' ? 'member' : 'existing');
     resetPatientDraft();
     setWalkError('');
   };
@@ -468,7 +469,7 @@ export default function RegisterView() {
 
   const saveNewPatient = () => {
     if (!validatePatient()) return;
-    const patient = addPatient(readForm());
+    const patient = addPatient({ ...readForm(), member: patientMode === 'member' });
     setSavedPatient(patient);
     setWalkError('');
     pushToast(`${patient.rm} tersimpan. Lanjut ambil nomor antrean atau cukup simpan.`);
@@ -1010,7 +1011,7 @@ export default function RegisterView() {
         open={walkOpen}
         onClose={closeDrawer}
         eyebrow="Register"
-        title="Daftarkan Pasien"
+        title={patientMode === 'member' ? 'Daftarkan Member' : 'Daftarkan Pasien'}
         widthClass="sm:w-[520px]"
         footer={
           generated ? (
@@ -1021,7 +1022,7 @@ export default function RegisterView() {
             >
               Selesai
             </button>
-          ) : patientMode === 'new' && savedPatient ? (
+          ) : (patientMode === 'new' || patientMode === 'member') && savedPatient ? (
             <div className="flex flex-col gap-2 sm:flex-row">
               <button
                 type="button"
@@ -1041,11 +1042,15 @@ export default function RegisterView() {
           ) : (
             <button
               type="button"
-              onClick={patientMode === 'new' ? saveNewPatient : generateQueue}
+              onClick={patientMode === 'new' || patientMode === 'member' ? saveNewPatient : generateQueue}
               disabled={patientMode === 'existing' && !selectedPatient}
               className="h-10 w-full rounded-sm border border-brand bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg disabled:cursor-not-allowed disabled:opacity-50"
             >
-              {patientMode === 'new' ? 'Simpan Pasien' : 'Generate Antrean'}
+              {patientMode === 'member'
+                ? 'Simpan Member'
+                : patientMode === 'new'
+                  ? 'Simpan Pasien'
+                  : 'Generate Antrean'}
             </button>
           )
         }
@@ -1059,6 +1064,11 @@ export default function RegisterView() {
                   {generated.code}
                 </p>
                 <p className="mt-2 text-[13px] font-medium text-ink">{generated.name}</p>
+                {findPatientByRm(generated.rm ?? '')?.memberNo && (
+                  <p className="mt-1 font-mono text-[11px] tabular-nums text-muted">
+                    Member {findPatientByRm(generated.rm ?? '')?.memberNo}
+                  </p>
+                )}
                 <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 border-t border-border pt-2 text-[11px] sm:grid-cols-4">
                   <div>
                     <dt className="text-muted">No. RM</dt>
@@ -1109,7 +1119,7 @@ export default function RegisterView() {
                   value={patientQuery}
                   onChange={(event) => setPatientQuery(event.target.value)}
                   className={`${inputClass} pl-9`}
-                  placeholder="Nama, tanggal lahir, No. RM, No. HP, atau alamat"
+                  placeholder="Nama, No. RM, No. Member, No. HP, atau alamat"
                   aria-label="Cari pasien lama"
                 />
               </div>
@@ -1132,6 +1142,7 @@ export default function RegisterView() {
                           <span className="block truncate text-[13px] text-ink">{patient.name}</span>
                           <span className="block font-mono text-[11px] tabular-nums text-muted">
                             {patient.rm} · {patient.phone}
+                            {patient.memberNo ? ` · ${patient.memberNo}` : ''}
                             {patient.birthDate ? ` · ${patient.birthDate}` : ''}
                           </span>
                           <span className="block truncate text-[11px] text-muted">
@@ -1147,7 +1158,10 @@ export default function RegisterView() {
             )}
             {selectedPatient && (
               <p className="mt-2 flex items-center justify-between gap-2 text-[11px] text-ok-ink">
-                <span>Terpilih · {selectedPatient.name} · {selectedPatient.rm}</span>
+                <span>
+                  Terpilih · {selectedPatient.name} · {selectedPatient.rm}
+                  {selectedPatient.memberNo ? ` · ${selectedPatient.memberNo}` : ''}
+                </span>
                 <button
                   type="button"
                   onClick={resetPatientDraft}
@@ -1160,17 +1174,22 @@ export default function RegisterView() {
           </div>
               )}
 
-              {patientMode === 'new' && savedPatient && (
+              {(patientMode === 'new' || patientMode === 'member') && savedPatient && (
                 <div className="rounded-md border border-border bg-surface-alt p-3">
                   <p className="flex items-center gap-1.5 text-[11px] font-medium text-ok-ink">
                     <CheckCircle2 size={13} strokeWidth={1.8} aria-hidden="true" />
-                    Pasien tersimpan
+                    {savedPatient.memberNo ? 'Member tersimpan' : 'Pasien tersimpan'}
                   </p>
                   <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-0.5">
                     <span className="truncate text-[13px] font-medium text-ink">{savedPatient.name}</span>
                     <span className="rounded-sm border border-border bg-surface px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-muted">
                       {savedPatient.rm}
                     </span>
+                    {savedPatient.memberNo && (
+                      <span className="rounded-sm bg-sand px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-sand-ink">
+                        {savedPatient.memberNo}
+                      </span>
+                    )}
                   </div>
                   <p className="mt-1 text-[11px] leading-relaxed text-muted">
                     Lanjut ambil nomor antrean sekarang, atau tutup bila pasien belum perlu antrean hari ini.
@@ -1178,11 +1197,17 @@ export default function RegisterView() {
                 </div>
               )}
 
-              {(patientMode === 'new' || selectedPatient) && (
+              {(patientMode === 'new' || patientMode === 'member' || selectedPatient) && (
                 <>
           <p className="text-[10px] text-muted">
             <span className="text-danger-ink">*</span> Semua field wajib diisi untuk registrasi pasien.
           </p>
+          {patientMode === 'member' && !savedPatient && (
+            <p className="rounded-sm border border-border bg-surface-alt p-2.5 text-[11px] leading-relaxed text-muted">
+              Member baru akan mendapat nomor otomatis berformat{' '}
+              <span className="font-mono text-ink">MB-&lt;timestamp&gt;-&lt;5 karakter acak&gt;</span>.
+            </p>
+          )}
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="block sm:col-span-2">
               <span className="mb-1.5 block text-[13px] font-medium text-ink">
@@ -1201,7 +1226,8 @@ export default function RegisterView() {
               <span className="mb-1.5 block text-[13px] font-medium text-ink">No. RM (otomatis)</span>
               <div className="flex h-10 items-center justify-between gap-2 rounded-sm border border-border bg-surface-alt px-3">
                 <span className="font-mono text-[13px] tabular-nums text-ink">
-                  {activePatient?.rm || (patientMode === 'new' ? nextPatientRm() : '—')}
+                  {activePatient?.rm ||
+                    (patientMode === 'new' || patientMode === 'member' ? nextPatientRm() : '—')}
                 </span>
                 <span className="shrink-0 text-[10px] text-muted">Dibuat sistem</span>
               </div>
@@ -1210,6 +1236,23 @@ export default function RegisterView() {
                 Tidak perlu diisi manual.
               </span>
             </div>
+
+            {(patientMode === 'member' || activePatient?.memberNo) && (
+              <div className="block">
+                <span className="mb-1.5 block text-[13px] font-medium text-ink">
+                  No. Member (otomatis)
+                </span>
+                <div className="flex h-10 items-center justify-between gap-2 rounded-sm border border-border bg-surface-alt px-3">
+                  <span className="truncate font-mono text-[13px] tabular-nums text-ink">
+                    {activePatient?.memberNo || 'Dibuat saat disimpan'}
+                  </span>
+                  <span className="shrink-0 text-[10px] text-muted">Dibuat sistem</span>
+                </div>
+                <span className="mt-1 block text-[10px] leading-relaxed text-muted">
+                  Format MB-&lt;timestamp&gt;-&lt;5 karakter acak&gt;.
+                </span>
+              </div>
+            )}
 
             <label className="block">
               <span className="mb-1.5 block text-[13px] font-medium text-ink">
@@ -1359,7 +1402,8 @@ export default function RegisterView() {
 
               {patientMode === 'existing' && !selectedPatient && (
                 <p className="text-[11px] text-muted">
-                  Pilih pasien dari hasil pencarian, atau pindah ke tab Pasien Baru bila belum terdaftar.
+                  Pilih pasien dari hasil pencarian, atau pindah ke tab Pasien Baru / Member Baru bila
+                  belum terdaftar.
                 </p>
               )}
             </>

@@ -87,6 +87,7 @@ model Patient {
   address        String   @default("")
   occupation     String   @default("")
   maritalStatus  String   @default("")
+  memberNo       String?  @unique // No. Member, cth. MB-1764864000000-AB3K9
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 

@@ -45,6 +45,7 @@ CREATE TABLE "Patient" (
     "address" TEXT NOT NULL DEFAULT '',
     "occupation" TEXT NOT NULL DEFAULT '',
     "maritalStatus" TEXT NOT NULL DEFAULT '',
+    "memberNo" TEXT,
     "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" DATETIME NOT NULL
 );
@@ -317,6 +318,9 @@ CREATE UNIQUE INDEX "Patient_phone_key" ON "Patient"("phone");
 
 -- CreateIndex
 CREATE UNIQUE INDEX "Patient_nik_key" ON "Patient"("nik");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "Patient_memberNo_key" ON "Patient"("memberNo");
 
 -- CreateIndex
 CREATE INDEX "Patient_name_idx" ON "Patient"("name");

@@ -398,6 +398,7 @@ export interface NewPatientInput {
   address?: string;
   occupation?: string;
   maritalStatus?: string;
+  member?: boolean;
 }
 
 const genderOf = (sex?: 'L' | 'P' | ''): Booking['gender'] =>
@@ -431,6 +432,7 @@ const nextRm = (date = new Date()): string => {
 export const nextPatientRm = (): string => nextRm();
 
 export const addPatient = (input: NewPatientInput): Patient => {
+  const patients = $patients.get();
   const patient: Patient = {
     rm: nextRm(),
     name: input.name.trim(),
@@ -443,8 +445,9 @@ export const addPatient = (input: NewPatientInput): Patient => {
     occupation: input.occupation?.trim() ?? '',
     maritalStatus: input.maritalStatus?.trim() ?? '',
     createdAt: new Date().toISOString(),
+    ...(input.member ? { memberNo: nextMemberNo(patients) } : {}),
   };
-  $patients.set([...$patients.get(), patient]);
+  $patients.set([...patients, patient]);
   void api.addPatient(patient);
   return patient;
 };
@@ -464,6 +467,8 @@ export const updatePatient = (rm: string, patch: Partial<NewPatientInput>): Pati
     address: patch.address?.trim() ?? target.address,
     occupation: patch.occupation?.trim() ?? target.occupation,
     maritalStatus: patch.maritalStatus?.trim() ?? target.maritalStatus,
+    memberNo:
+      patch.member === true && !target.memberNo ? nextMemberNo(patients) : target.memberNo,
   };
   $patients.set(patients.map((patient) => (patient.rm === rm ? next : patient)));
   void api.updatePatient(rm, next);
@@ -498,6 +503,7 @@ export const searchPatients = (query: string): Patient[] => {
     (patient) =>
       patient.name.toLowerCase().includes(q) ||
       patient.rm.toLowerCase().includes(q) ||
+      (patient.memberNo ?? '').toLowerCase().includes(q) ||
       (patient.nik ?? '').includes(q) ||
       patient.birthDate.includes(q) ||
       patient.birthPlace.toLowerCase().includes(q) ||

@@ -1,26 +1,5 @@
 import type { Booking, Patient, VisitCategory } from '../stores/seed';
 
-const wibNow = (): Date => new Date(Date.now() + 7 * 60 * 60 * 1000);
-
-const dailyPrefix = (prefix: string): string => {
-  const now = wibNow();
-  return `${prefix}-${String(now.getUTCDate()).padStart(2, '0')}${String(now.getUTCMonth() + 1).padStart(
-    2,
-    '0',
-  )}${String(now.getUTCFullYear()).slice(-2)}`;
-};
-
-export const nextMemberNo = (patients: Patient[]): string => {
-  const prefix = dailyPrefix('MB');
-  const highest = patients.reduce((max, patient) => {
-    const value = String(patient.memberNo ?? '');
-    if (!value.startsWith(`${prefix}-`)) return max;
-    const parsed = Number.parseInt(value.slice(prefix.length + 1), 10);
-    return Number.isNaN(parsed) ? max : Math.max(max, parsed);
-  }, 0);
-  return `${prefix}-${String(highest + 1).padStart(3, '0')}`;
-};
-
 const RANDOM_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
 const randomSuffix = (length = 5): string =>
@@ -28,6 +7,18 @@ const randomSuffix = (length = 5): string =>
     { length },
     () => RANDOM_CHARS[Math.floor(Math.random() * RANDOM_CHARS.length)],
   ).join('');
+
+export const nextMemberNo = (patients: Patient[]): string => {
+  const taken = new Set(
+    patients.map((patient) => patient.memberNo).filter((value): value is string => Boolean(value)),
+  );
+  const stamp = Date.now();
+  for (let attempt = 0; attempt < 40; attempt += 1) {
+    const candidate = `MB-${stamp}-${randomSuffix(5)}`;
+    if (!taken.has(candidate)) return candidate;
+  }
+  return `MB-${stamp}-${randomSuffix(8)}`;
+};
 
 export const newTransactionId = (): string =>
   `DRV-${Math.floor(Date.now() / 1000)}-${randomSuffix()}`;

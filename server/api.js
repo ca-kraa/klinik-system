@@ -178,17 +178,13 @@ const actorOf = (session) =>
     : { id: '-', name: 'Booking publik', role: 'public' };
 
 const nextMemberNo = (patients) => {
-  const now = new Date(Date.now() + 7 * 60 * 60 * 1000);
-  const prefix = `MB-${String(now.getUTCDate()).padStart(2, '0')}${String(
-    now.getUTCMonth() + 1,
-  ).padStart(2, '0')}${String(now.getUTCFullYear()).slice(-2)}`;
-  let candidate = '';
-  let sequence = 1;
-  do {
-    candidate = `${prefix}-${String(sequence).padStart(3, '0')}`;
-    sequence += 1;
-  } while (patients.some((patient) => patient.memberNo === candidate));
-  return candidate;
+  const taken = new Set(patients.map((patient) => patient.memberNo).filter(Boolean));
+  const stamp = Date.now();
+  for (let attempt = 0; attempt < 40; attempt += 1) {
+    const candidate = `MB-${stamp}-${randomSuffix(5)}`;
+    if (!taken.has(candidate)) return candidate;
+  }
+  return `MB-${stamp}-${randomSuffix(8)}`;
 };
 
 const TRANSACTION_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';

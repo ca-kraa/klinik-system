@@ -14,7 +14,7 @@ import { DOCTOR, dayKeyOfIso, type Booking, type VisitCategory } from '../../../
 import { $settings, timeSlotsOf } from '../../../stores/settings';
 import { formatDateLong, isBookable } from '../../../lib/date';
 import { categoryKey, useI18n, type TranslationKey } from '../../../lib/i18n';
-import { digitsOnly, formatTime, maskBirthDate, maskName, maskPhone } from '../../../lib/format';
+import { digitsOnly, formatRmInput, formatTime, maskBirthDate, maskName, maskPhone } from '../../../lib/format';
 import {
   createPublicBooking,
   lookupPublicPatient,
@@ -108,8 +108,9 @@ export default function PatientForm() {
     setErrors((current) => ({ ...current, rm: undefined }));
   };
 
-  const minLookupLength = lookupType === 'member' ? 5 : 4;
-  const lookupReady = identifier.trim().length >= minLookupLength;
+  const identifierDigits = identifier.replace(/\D/g, '');
+  const lookupReady =
+    lookupType === 'member' ? identifier.trim().length >= 8 : identifierDigits.length >= 9;
 
   useEffect(() => {
     if (mode !== 'existing' || !lookupReady) {
@@ -356,14 +357,21 @@ export default function PatientForm() {
                 <input
                   value={identifier}
                   onChange={(event) => {
-                    setIdentifier(event.target.value.toUpperCase());
+                    setIdentifier(
+                      lookupType === 'member'
+                        ? event.target.value.toUpperCase()
+                        : formatRmInput(event.target.value),
+                    );
                     setErrors((current) => ({ ...current, rm: undefined }));
                   }}
                   placeholder={lookupType === 'member' ? t('booking.memberPh') : t('booking.rmPh')}
+                  inputMode={lookupType === 'member' ? undefined : 'numeric'}
                   autoComplete="off"
                   className={`${inputClass} font-mono uppercase tabular-nums`}
                 />
-                <span className="mt-1 block text-[11px] leading-relaxed text-muted">{t('booking.rmHint')}</span>
+                <span className="mt-1 block text-[11px] leading-relaxed text-muted">
+                  {lookupType === 'member' ? t('booking.memberHint') : t('booking.rmHint')}
+                </span>
                 {lookingUp && <span className="mt-1 block text-[11px] text-muted">{t('booking.lookupBusy')}</span>}
                 {errors.rm && <span className="mt-1 block text-[11px] text-danger-ink">{errors.rm}</span>}
               </label>
@@ -475,10 +483,18 @@ export default function PatientForm() {
               <dd className="text-right text-ink">{mode === 'new' ? t('booking.modeNew') : t('booking.modeExisting')}</dd>
             </div>
             {mode === 'existing' && matched && (
-              <div className="flex items-baseline justify-between gap-3">
-                <dt className="text-muted">{t('booking.rm')}</dt>
-                <dd className="font-mono tabular-nums text-ink">{matched.rm}</dd>
-              </div>
+              <>
+                <div className="flex items-baseline justify-between gap-3">
+                  <dt className="text-muted">{t('booking.rm')}</dt>
+                  <dd className="font-mono tabular-nums text-ink">{matched.rm}</dd>
+                </div>
+                {matched.memberNo && (
+                  <div className="flex items-baseline justify-between gap-3">
+                    <dt className="text-muted">{t('booking.lookupMember')}</dt>
+                    <dd className="font-mono tabular-nums text-ink">{matched.memberNo}</dd>
+                  </div>
+                )}
+              </>
             )}
             <div className="flex items-baseline justify-between gap-3">
               <dt className="text-muted">{t('booking.date')}</dt>
