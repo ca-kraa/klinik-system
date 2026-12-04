@@ -11,6 +11,7 @@ import { createStore } from './server/store.js';
 import { createApiRouter } from './server/api.js';
 import { createAuth } from './server/auth.js';
 import { createKeyStore } from './server/keys.js';
+import { createSeedState } from './server/seed.js';
 
 const ROOT = process.cwd();
 const DIST = path.join(ROOT, 'dist');
@@ -18,9 +19,15 @@ const PORT = Number(process.env.PORT) || 4321;
 const HOST = process.env.HOST || '0.0.0.0';
 const STATE_FILE = process.env.CLINIC_STATE_FILE || path.join(ROOT, '.data', 'clinic-state.json');
 
+// Aktifkan hanya bila server berada di belakang reverse proxy tepercaya, supaya
+// req.ip dan header X-Forwarded-Proto tidak bisa dipalsukan klien.
+const TRUST_PROXY = ['1', 'true', 'yes'].includes(String(process.env.TRUST_PROXY ?? '').toLowerCase());
+
 const app = express();
-const store = createStore({ file: STATE_FILE });
-const auth = createAuth();
+app.set('trust proxy', TRUST_PROXY ? 1 : false);
+// Seed idempoten: akun Super Admin awal dibuat saat store masih kosong.
+const store = createStore({ file: STATE_FILE, seed: createSeedState });
+const auth = createAuth({ trustProxy: TRUST_PROXY });
 const keys = createKeyStore({ file: path.join(path.dirname(STATE_FILE), 'api-keys.json') });
 
 app.use('/api', createApiRouter({ store, auth, keys }));
@@ -30,6 +37,9 @@ app.use(
     index: 'index.html',
     extensions: ['html'],
     setHeaders: (res, filePath) => {
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader('Referrer-Policy', 'no-referrer');
+      res.setHeader('X-Frame-Options', 'DENY');
       // Aset ber-hash aman di-cache lama; halaman HTML selalu dicek ulang.
       if (path.basename(filePath) === 'index.html') {
         res.setHeader('Cache-Control', 'no-cache');

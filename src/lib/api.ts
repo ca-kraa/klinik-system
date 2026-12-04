@@ -61,6 +61,8 @@ const debounced = (method: string, path: string, body: JsonObject, delay = 250):
   );
 };
 
+export type DisplayUnlock = 'ok' | 'invalid' | 'unconfigured';
+
 export interface RemoteLogin {
   ok: boolean;
   code?: 'invalid-id' | 'inactive' | 'password';
@@ -142,7 +144,7 @@ export const api = {
   logout: () => void send('POST', '/auth/logout'),
 
   // Layar antrean (tanpa login staf)
-  unlockDisplay: async (code: string): Promise<boolean | null> => {
+  unlockDisplay: async (code: string): Promise<DisplayUnlock | null> => {
     try {
       const response = await fetch(`${ENDPOINT}/public/display/unlock`, {
         method: 'POST',
@@ -151,7 +153,9 @@ export const api = {
         cache: 'no-store',
         credentials: 'same-origin',
       });
-      return response.ok;
+      if (response.ok) return 'ok';
+      const data = (await response.json().catch(() => ({}))) as { error?: { code?: string } };
+      return data.error?.code === 'display_not_configured' ? 'unconfigured' : 'invalid';
     } catch {
       return null;
     }

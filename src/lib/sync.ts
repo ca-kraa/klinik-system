@@ -74,7 +74,6 @@ export function startSync(): void {
   let lastVersion = 0;
   let pushTimer = window.setTimeout(() => undefined, 0);
   let active = false;
-  let bootstrapping = false;
   let unsubscribers: (() => void)[] = [];
 
   // Hanya Super Admin yang boleh mendorong snapshot penuh. Peran lain menulis
@@ -99,7 +98,7 @@ export function startSync(): void {
   };
 
   const push = async () => {
-    if (applying || (!canPush() && !bootstrapping)) return;
+    if (applying || !canPush()) return;
     dirty = false;
     try {
       const response = await fetch(ENDPOINT, {
@@ -159,11 +158,6 @@ export function startSync(): void {
       if (data.state) {
         applyRemote(data.state);
         lastVersion = typeof data.version === 'number' ? data.version : 0;
-      } else {
-        // Server masih kosong: jadikan data demo di perangkat ini sebagai isi awal.
-        bootstrapping = true;
-        await push();
-        bootstrapping = false;
       }
     } catch {
       // Tidak ada backend (hosting statis): biarkan localStorage bekerja sendiri.

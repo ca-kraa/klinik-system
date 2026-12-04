@@ -58,10 +58,12 @@ const parseCookies = (header = '') =>
       return acc;
     }, {});
 
-const isSecure = (req) =>
-  req.secure === true || String(req.headers['x-forwarded-proto'] ?? '').split(',')[0] === 'https';
+const isSecure = (req, trustProxy) =>
+  req.secure === true ||
+  (trustProxy === true &&
+    String(req.headers['x-forwarded-proto'] ?? '').split(',')[0].trim() === 'https');
 
-export function createAuth() {
+export function createAuth({ trustProxy = false } = {}) {
   // token -> { staffId, name, role, expiresAt }
   const sessions = new Map();
   // token -> { expiresAt } untuk layar antrean tanpa login staf.
@@ -109,15 +111,22 @@ export function createAuth() {
       if (token) sessions.delete(token);
     },
 
+    /** Cabut semua sesi milik satu staf (mis. dinonaktifkan/ganti password). */
+    revokeStaff(staffId) {
+      for (const [token, session] of sessions) {
+        if (session.staffId === staffId) sessions.delete(token);
+      }
+    },
+
     cookie(token, req) {
-      const secure = isSecure(req) ? '; Secure' : '';
+      const secure = isSecure(req, trustProxy) ? '; Secure' : '';
       return `${SESSION_COOKIE}=${token}; HttpOnly; Path=/; SameSite=Strict; Max-Age=${
         SESSION_TTL_MS / 1000
       }${secure}`;
     },
 
     clearCookie(req) {
-      const secure = isSecure(req) ? '; Secure' : '';
+      const secure = isSecure(req, trustProxy) ? '; Secure' : '';
       return `${SESSION_COOKIE}=; HttpOnly; Path=/; SameSite=Strict; Max-Age=0${secure}`;
     },
 
@@ -142,7 +151,7 @@ export function createAuth() {
     },
 
     displayCookie(token, req) {
-      const secure = isSecure(req) ? '; Secure' : '';
+      const secure = isSecure(req, trustProxy) ? '; Secure' : '';
       return `${DISPLAY_COOKIE}=${token}; HttpOnly; Path=/; SameSite=Strict; Max-Age=${
         DISPLAY_TTL_MS / 1000
       }${secure}`;

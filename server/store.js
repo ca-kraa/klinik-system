@@ -10,7 +10,7 @@
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
-export function createStore({ file, logger = console } = {}) {
+export function createStore({ file, logger = console, seed } = {}) {
   if (!file) throw new Error('createStore: file wajib diisi');
 
   let state = null;
@@ -33,6 +33,8 @@ export function createStore({ file, logger = console } = {}) {
         logger.warn(`[store] gagal membaca ${file}: ${error.message}`);
       }
     }
+    // Store baru/kosong: isi dengan state seeder (mis. akun Super Admin awal).
+    if (state === null && typeof seed === 'function') state = seed();
   };
 
   const replaceFile = async (temp, target) => {

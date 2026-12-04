@@ -81,7 +81,12 @@ export default function PanggilanView() {
   const submitCode = async (event: { preventDefault: () => void }) => {
     event.preventDefault();
     const remote = await api.unlockDisplay(entry.trim());
-    if (remote === false) {
+    if (remote === 'unconfigured') {
+      setCodeError('Kode akses layar belum diatur. Minta Super Admin mengaturnya di menu Pengaturan.');
+      setEntry('');
+      return;
+    }
+    if (remote === 'invalid') {
       setCodeError('Kode akses salah. Periksa kembali atau tanyakan ke admin klinik.');
       setEntry('');
       return;
@@ -99,7 +104,7 @@ export default function PanggilanView() {
     }
     setCodeError('');
     setEntry('');
-    if (remote === true) {
+    if (remote === 'ok') {
       // Muat ulang agar sinkronisasi memakai cookie layar yang baru dibuat server.
       window.location.reload();
       return;

@@ -9,16 +9,19 @@ import { createStore } from './server/store.js';
 import { createApiRouter } from './server/api.js';
 import { createAuth } from './server/auth.js';
 import { createKeyStore } from './server/keys.js';
+import { createSeedState } from './server/seed.js';
 
 // Backend lokal: API state yang sama dipakai saat `astro dev`, `astro preview`,
 // dan server produksi (`node server.js`). State disimpan di .data/ (gitignored).
 const stateFile =
   process.env.CLINIC_STATE_FILE || path.resolve(process.cwd(), '.data', 'clinic-state.json');
-const store = createStore({ file: stateFile });
-const auth = createAuth();
+const trustProxy = ['1', 'true', 'yes'].includes(String(process.env.TRUST_PROXY ?? '').toLowerCase());
+const store = createStore({ file: stateFile, seed: createSeedState });
+const auth = createAuth({ trustProxy });
 const keys = createKeyStore({ file: path.join(path.dirname(stateFile), 'api-keys.json') });
 
 const apiApp = express();
+apiApp.set('trust proxy', trustProxy ? 1 : false);
 apiApp.use('/api', createApiRouter({ store, auth, keys }));
 apiApp.use((_req, res) => res.status(404).json({ error: { code: 'not_found' } }));
 

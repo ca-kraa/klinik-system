@@ -70,7 +70,6 @@ const displayStateOf = (state) => {
     })),
     calledCodes: state.calledCodes ?? [],
     settings: state.settings,
-    displayCode: state.displayCode,
   };
 };
 
@@ -145,6 +144,8 @@ export function createApiRouter({ store, auth, keys }) {
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
     res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-API-Key');
     res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'no-referrer');
     if (req.method === 'OPTIONS') {
       res.status(204).end();
       return;
@@ -176,7 +177,7 @@ export function createApiRouter({ store, auth, keys }) {
     next();
   };
 
-  /** Session staf, cookie layar, atau bootstrap sekali saat server masih kosong. */
+  /** Sesi staf atau cookie layar antrean. */
   const authGate = async (req, res, next) => {
     try {
       const session = auth.get(req);
@@ -189,15 +190,6 @@ export function createApiRouter({ store, auth, keys }) {
         req.display = true;
         next();
         return;
-      }
-      if (req.path === '/state' && (req.method === 'GET' || req.method === 'PUT')) {
-        const current = await readState();
-        // Cukup cek staf: sebelum ada akun, belum ada siapa pun yang bisa login.
-        if ((current.staff?.length ?? 0) === 0) {
-          req.bootstrap = true;
-          next();
-          return;
-        }
       }
       unauth(res);
     } catch (error) {
@@ -305,7 +297,13 @@ export function createApiRouter({ store, auth, keys }) {
     try {
       if (limited(req, res, 'display-unlock', 10, 15 * 60 * 1000)) return;
       const state = await readState();
-      const expected = String(state.displayCode ?? '123456');
+      // Layar antrean hanya bisa dibuka bila Super Admin sudah mengatur kode;
+      // jangan pakai kode default yang mudah ditebak.
+      const expected = String(state.displayCode ?? '').trim();
+      if (!expected) {
+        res.status(403).json({ error: { code: 'display_not_configured' } });
+        return;
+      }
       const code = String(req.body?.code ?? '').trim();
       if (!code || code !== expected) {
         res.status(401).json({ error: { code: 'invalid_code' } });
@@ -396,6 +394,23 @@ export function createApiRouter({ store, auth, keys }) {
       const requested = requestedRm
         ? state.patients.find((patient) => patient.rm === requestedRm)
         : null;
+      const normalizeName = (value) => String(value ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
+      // Nomor HP milik pasien lain tidak boleh dipakai untuk menebak identitas:
+      // tanpa No. RM atau nama yang sama, permintaan ditolak (bukan dikembalikan
+      // nama & No. RM pasien lama).
+      if (
+        existingByPhone &&
+        digitsOf(requested?.phone ?? '') !== phone &&
+        normalizeName(existingByPhone.name) !== normalizeName(name)
+      ) {
+        res.status(409).json({
+          error: {
+            code: 'phone_mismatch',
+            message: 'Nomor WhatsApp sudah terdaftar. Isi No. RM atau gunakan nomor lain.',
+          },
+        });
+        return;
+      }
       // Jangan izinkan memakai No. RM orang lain tanpa nomor HP yang cocok.
       const patient =
         (requested && digitsOf(requested.phone) === phone ? requested : null) ??
@@ -452,10 +467,6 @@ export function createApiRouter({ store, auth, keys }) {
 
   router.get('/state', authGate, async (req, res, next) => {
     try {
-      if (req.bootstrap) {
-        res.json({ version: 0, state: null });
-        return;
-      }
       const data = await store.get();
       if (req.display) {
         res.json({ version: data.version, state: displayStateOf(normalize(data.state)) });
@@ -478,25 +489,12 @@ export function createApiRouter({ store, auth, keys }) {
 
   router.put('/state', authGate, async (req, res, next) => {
     try {
-      if (req.display || (!req.bootstrap && req.staff?.role !== 'superadmin')) {
+      if (req.display || req.staff?.role !== 'superadmin') {
         forbidden(res);
         return;
       }
       const nextState = normalize(req.body?.state);
       const current = await readState();
-      if (req.bootstrap) {
-        // Jangan buang booking publik yang mungkin sudah masuk sebelum admin
-        // pertama kali login; gabungkan berdasarkan kode/No. RM.
-        const merge = (first, second, key) => {
-          const map = new Map();
-          [...first, ...second].forEach((item) => {
-            if (item?.[key]) map.set(item[key], item);
-          });
-          return [...map.values()];
-        };
-        nextState.bookings = merge(current.bookings ?? [], nextState.bookings ?? [], 'code');
-        nextState.patients = merge(current.patients ?? [], nextState.patients ?? [], 'rm');
-      }
       const previous = new Map(current.staff.map((member) => [member.id, member]));
       // Password yang datang dari snapshot klien langsung di-hash dan tidak
       // pernah disimpan plaintext.
@@ -509,6 +507,14 @@ export function createApiRouter({ store, auth, keys }) {
         delete target.password;
         return target;
       });
+      // Staf yang dihapus, dinonaktifkan, atau ganti password kehilangan sesinya.
+      const nextById = new Map(nextState.staff.map((member) => [member.id, member]));
+      for (const [id, before] of previous) {
+        const after = nextById.get(id);
+        if (!after || after.active === false || after.passwordHash !== before.passwordHash) {
+          auth.revokeStaff(id);
+        }
+      }
       const data = await store.put(nextState);
       res.json({ version: data.version });
     } catch (error) {
@@ -721,6 +727,7 @@ export function createApiRouter({ store, auth, keys }) {
         }
         draft.staff[index] = member;
       });
+      if (patch.active === false || patch.password) auth.revokeStaff(req.params.id);
       res.json({ staff: sanitizeStaff(state.staff.find((row) => row.id === req.params.id)) });
     } catch (error) {
       if (error.message === 'not_found') {
