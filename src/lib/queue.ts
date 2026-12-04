@@ -1,6 +1,7 @@
 import type { Booking, VisitCategory } from '../stores/seed';
 
-export const prefixOf = (category: VisitCategory): string => (category === 'Estetika' ? 'ES' : 'DV');
+export const prefixOf = (category: VisitCategory): string =>
+  category === 'Estetika' ? 'ES' : category === 'Resep' ? 'RX' : 'DV';
 
 export const generateQueueCode = (bookings: Booking[], category: VisitCategory): string => {
   const prefix = prefixOf(category);

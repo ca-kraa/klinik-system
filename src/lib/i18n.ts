@@ -80,6 +80,7 @@ const id = {
   'visit.skin': 'Konsultasi Kulit',
   'visit.private': 'Konsultasi Kelamin',
   'visit.aesthetic': 'Tindakan Estetika',
+  'visit.prescription': 'Tebus Resep',
 
   'cal.prev': 'Bulan sebelumnya',
   'cal.next': 'Bulan berikutnya',
@@ -149,6 +150,11 @@ const id = {
   'booking.rmHint': 'Masukkan No. RM untuk mengisi data pasien otomatis. Data ditampilkan tersensor.',
   'booking.rmNotFound': 'No. RM tidak ditemukan. Periksa kembali atau pilih Pasien Baru.',
   'booking.rmFound': 'Data pasien ditemukan',
+  'booking.searchPatient': 'Cari pasien lama',
+  'booking.searchPatientPh': 'Nama, No. RM, atau No. WhatsApp',
+  'booking.searchHint':
+    'Pilih pasien dari hasil pencarian; No. RM terisi otomatis dan data ditampilkan tersensor.',
+  'booking.usePatient': 'Gunakan',
   'booking.maskedNote': 'Data pribadi disamarkan untuk keamanan.',
   'booking.patientData': 'Data pasien',
   'booking.verifyNote': 'Data diri akan diverifikasi di meja registrasi. Cukup bawa KTP saat datang ke klinik.',
@@ -198,6 +204,32 @@ const id = {
   'booking.missing': 'Data booking tidak ditemukan',
   'booking.missingBody': 'Slot atau kode booking tidak tersedia. Silakan mulai lagi dari halaman booking.',
   'booking.startOver': 'Mulai booking',
+
+  'rx.eyebrow': 'Resep Dokter',
+  'rx.title': 'Booking tebus resep',
+  'rx.lead':
+    'Punya resep dari dokter? Kirim foto resep dan pilih waktu pengambilan obat di apotek klinik.',
+  'rx.name': 'Nama lengkap',
+  'rx.phone': 'Nomor WhatsApp',
+  'rx.doctorName': 'Nama dokter peresep',
+  'rx.doctorPh': 'cth. dr. Andini',
+  'rx.note': 'Nama obat & aturan pakai',
+  'rx.notePh': 'Tulis nama obat, dosis, dan jumlah yang diresepkan',
+  'rx.photo': 'Foto resep',
+  'rx.photoHint': 'Ambil foto resep yang jelas. Format JPG/PNG.',
+  'rx.photoPending':
+    'Foto hanya berupa pratinjau di perangkat ini; penyimpanan gambar di server menyusul.',
+  'rx.summary': 'Ringkasan pengambilan',
+  'rx.room': 'Apotek',
+  'rx.nextPickup': 'Perkiraan kedatangan',
+  'rx.submit': 'Kirim permintaan tebus resep',
+  'rx.errName': 'Nama lengkap minimal 3 karakter.',
+  'rx.errPhone': 'Nomor WhatsApp tidak valid.',
+  'rx.errNote': 'Tulis nama obat atau catatan resep.',
+  'rx.errPhoto': 'Pilih foto resep terlebih dahulu.',
+  'rx.slotMissing': 'Belum ada slot pengambilan. Coba lagi nanti.',
+  'rx.entry': 'Tebus resep dokter',
+  'rx.entryBody': 'Kirim foto resep, ambil obat tanpa antre konsultasi.',
 
   'how.eyebrow': 'Alur kunjungan',
   'how.title': 'Tiga langkah, tanpa antre di depan.',
@@ -314,6 +346,7 @@ const en: Dictionary = {
   'visit.skin': 'Skin consultation',
   'visit.private': 'Sexual health consultation',
   'visit.aesthetic': 'Aesthetic treatment',
+  'visit.prescription': 'Prescription pickup',
 
   'cal.prev': 'Previous month',
   'cal.next': 'Next month',
@@ -382,6 +415,11 @@ const en: Dictionary = {
   'booking.rmHint': 'Enter the medical record number to fill patient data automatically. Data is shown masked.',
   'booking.rmNotFound': 'Medical record number not found. Check again or choose New patient.',
   'booking.rmFound': 'Patient found',
+  'booking.searchPatient': 'Search existing patient',
+  'booking.searchPatientPh': 'Name, medical record no., or WhatsApp',
+  'booking.searchHint':
+    'Pick a patient from the results; the medical record number fills in automatically and data is masked.',
+  'booking.usePatient': 'Use',
   'booking.maskedNote': 'Personal data is masked for security.',
   'booking.patientData': 'Patient data',
   'booking.verifyNote': 'Your identity will be verified at the registration desk. Just bring your ID when you arrive at the clinic.',
@@ -430,6 +468,32 @@ const en: Dictionary = {
   'booking.missing': 'Booking data not found',
   'booking.missingBody': 'That slot or booking code is unavailable. Please start again from the booking page.',
   'booking.startOver': 'Start booking',
+
+  'rx.eyebrow': 'Doctor prescription',
+  'rx.title': 'Prescription pickup booking',
+  'rx.lead':
+    'Have a doctor prescription? Send a photo and choose when to pick up the medicine at the clinic pharmacy.',
+  'rx.name': 'Full name',
+  'rx.phone': 'WhatsApp number',
+  'rx.doctorName': 'Prescribing doctor',
+  'rx.doctorPh': 'e.g. dr. Andini',
+  'rx.note': 'Medicine & directions',
+  'rx.notePh': 'List the prescribed medicine, dose, and quantity',
+  'rx.photo': 'Prescription photo',
+  'rx.photoHint': 'Take a clear photo of the prescription. JPG/PNG.',
+  'rx.photoPending':
+    'The photo is only previewed on this device; server-side image storage is coming next.',
+  'rx.summary': 'Pickup summary',
+  'rx.room': 'Pharmacy',
+  'rx.nextPickup': 'Estimated arrival',
+  'rx.submit': 'Send prescription request',
+  'rx.errName': 'Full name must be at least 3 characters.',
+  'rx.errPhone': 'WhatsApp number is not valid.',
+  'rx.errNote': 'Write the medicine name or prescription note.',
+  'rx.errPhoto': 'Choose a prescription photo first.',
+  'rx.slotMissing': 'No pickup slot available yet. Try again later.',
+  'rx.entry': 'Redeem a prescription',
+  'rx.entryBody': 'Send a photo of your prescription and skip the consultation queue.',
 
   'how.eyebrow': 'Visit flow',
   'how.title': 'Three steps, no queue at the door.',
@@ -507,5 +571,13 @@ export const useI18n = () => {
 
 export const localeOf = (lang: Lang): string => (lang === 'id' ? 'id-ID' : 'en-GB');
 
-export const categoryKey = (category: 'Kulit' | 'Kelamin' | 'Estetika'): TranslationKey =>
-  category === 'Kulit' ? 'visit.skin' : category === 'Kelamin' ? 'visit.private' : 'visit.aesthetic';
+export const categoryKey = (
+  category: 'Kulit' | 'Kelamin' | 'Estetika' | 'Resep',
+): TranslationKey =>
+  category === 'Kulit'
+    ? 'visit.skin'
+    : category === 'Kelamin'
+      ? 'visit.private'
+      : category === 'Resep'
+        ? 'visit.prescription'
+        : 'visit.aesthetic';

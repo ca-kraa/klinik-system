@@ -1,6 +1,6 @@
 import { formatDateLong, formatDateShort, upcomingOpenDates } from '../lib/date';
 
-export type VisitCategory = 'Kulit' | 'Kelamin' | 'Estetika';
+export type VisitCategory = 'Kulit' | 'Kelamin' | 'Estetika' | 'Resep';
 export type BookingStatus = 'Booked' | 'Checked-In' | 'In Room' | 'Completed';
 export type DayKey = 'today' | 'tomorrow' | 'week';
 export type RxStatus = 'Pending' | 'Compounding' | 'Ready for Pickup';
@@ -93,6 +93,13 @@ export interface Booking {
   history?: PastVisit[];
   /** Booking online pasien baru: identitas lengkap dilengkapi di registrasi. */
   profileIncomplete?: boolean;
+  /** Permintaan tebus resep online: metadata resep (foto belum disimpan). */
+  prescription?: {
+    doctorName?: string;
+    note?: string;
+    /** Nama berkas foto resep; penyimpanan gambar menunggu API upload. */
+    photoName?: string;
+  };
 }
 
 export interface Patient {

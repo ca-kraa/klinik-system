@@ -169,11 +169,22 @@ export default function PanggilanView() {
 
   // Yang sudah dipanggil langsung hilang dari daftar tunggu; tidak mengantre lagi.
   const waiting = queueOf(bookings, 'today').filter(
-    (booking) => booking.status === 'Checked-In' && !calledCodes.includes(booking.code),
+    (booking) =>
+      booking.status === 'Checked-In' &&
+      booking.category !== 'Resep' &&
+      !calledCodes.includes(booking.code),
   );
   const readyPrescriptions = prescriptions.filter(
     (rx) => rx.status === 'Ready for Pickup' && !calledCodes.includes(rx.code),
   );
+  // Booking tebus resep online masuk antrean apotek, bukan ruang konsultasi.
+  const rxBookings = queueOf(bookings, 'today').filter(
+    (booking) =>
+      booking.category === 'Resep' &&
+      booking.status !== 'Completed' &&
+      !calledCodes.includes(booking.code),
+  );
+  const pharmacyTotal = readyPrescriptions.length + rxBookings.length;
   const speechAvailable = canSpeak();
 
   /** Panggilan langsung diputar; tidak ada tahap validasi. */
@@ -334,13 +345,28 @@ export default function PanggilanView() {
                   <p className="text-[10px] text-muted">Resep siap diambil</p>
                 </div>
                 <span className="rounded-sm border border-border bg-surface px-2 py-0.5 font-mono text-[11px] tabular-nums text-muted">
-                  {readyPrescriptions.length}
+                  {pharmacyTotal}
                 </span>
               </div>
-              {readyPrescriptions.length === 0 ? (
+              {pharmacyTotal === 0 ? (
                 <p className="px-4 py-6 text-center text-[11px] text-muted">Belum ada resep siap diambil.</p>
               ) : (
                 <ul className="divide-y divide-border">
+                  {rxBookings.map((booking) => (
+                    <li key={booking.code} className="px-4 py-3">
+                      <div className="flex items-center justify-between gap-3">
+                        <p className="font-mono text-[14px] font-semibold tabular-nums text-ink">{booking.code}</p>
+                        <p className="font-mono text-[12px] tabular-nums text-muted">{booking.time}</p>
+                      </div>
+                      <p className="mt-0.5 truncate text-[15px] text-ink">{maskName(booking.name)}</p>
+                      <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2">
+                        <p className="truncate text-[11px] text-muted">
+                          Tebus resep{booking.prescription?.doctorName ? ` · ${booking.prescription.doctorName}` : ''}
+                        </p>
+                        <p className="text-[11px] text-muted">Booking online</p>
+                      </div>
+                    </li>
+                  ))}
                   {readyPrescriptions.map((rx) => (
                     <li key={rx.id} className="px-4 py-3">
                       <div className="flex items-center justify-between gap-3">

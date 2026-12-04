@@ -1,4 +1,5 @@
 import { useStore } from '@nanostores/react';
+import { Pill } from 'lucide-react';
 import LangSwitcher from '../../ui/react/LangSwitcher';
 import { useI18n } from '../../../lib/i18n';
 import { CLINIC } from '../../../stores/seed';
@@ -17,6 +18,13 @@ export default function SiteHeader() {
         </a>
 
         <div className="flex items-center gap-2">
+          <a
+            href="/booking/resep"
+            className="hidden items-center gap-1.5 rounded-sm border border-border bg-surface px-2.5 py-1.5 text-[11px] font-medium text-ink hover:bg-sand sm:inline-flex"
+          >
+            <Pill size={12} strokeWidth={1.9} className="text-brand" aria-hidden="true" />
+            {t('rx.entry')}
+          </a>
           <span className="hidden items-center gap-2 rounded-sm bg-ok-bg px-2.5 py-1 text-[11px] font-medium text-ok-ink lg:inline-flex">
             <span className="live-dot h-1.5 w-1.5 rounded-full bg-current" aria-hidden="true" />
             {t('header.open', { open: settings.openTime, close: settings.closeTime })}

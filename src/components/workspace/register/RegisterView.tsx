@@ -49,6 +49,7 @@ const VISIT_OPTIONS = [
   { value: 'Kulit', label: 'Kulit' },
   { value: 'Kelamin', label: 'Kelamin' },
   { value: 'Estetika', label: 'Estetika' },
+  { value: 'Resep', label: 'Tebus Resep' },
 ];
 
 const SEX_OPTIONS = [

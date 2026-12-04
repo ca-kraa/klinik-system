@@ -226,9 +226,13 @@ html {
   transition: transform 0.18s ease, border-color 0.18s ease, background-color 0.18s ease;
 }
 
-.hover-lift:hover {
-  transform: translateY(-2px);
-  border-color: var(--color-border-strong);
+/* Efek hover hanya untuk perangkat berpointer; di layar sentuh hover bisa
+   tertinggal setelah diketuk dan terlihat seperti bayangan/border gelap. */
+@media (hover: hover) {
+  .hover-lift:hover {
+    transform: translateY(-2px);
+    border-color: var(--color-border-strong);
+  }
 }
 
 @keyframes clinic-rise {

@@ -3,7 +3,7 @@ import { ArrowLeft, ArrowRight, ShieldCheck } from 'lucide-react';
 import Segmented from '../../ui/react/Segmented';
 import Skeleton, { SkeletonScreen } from '../../ui/react/Skeleton';
 import BookingSteps from './BookingSteps';
-import { $slotDraft, createBooking, findPatientByRm } from '../../../stores/clinic';
+import { $slotDraft, createBooking, findPatientByRm, searchPatients } from '../../../stores/clinic';
 import { DOCTOR, dayKeyOfIso, type Booking, type Patient, type VisitCategory } from '../../../stores/seed';
 import { $settings, timeSlotsOf } from '../../../stores/settings';
 import { formatDateLong, isBookable } from '../../../lib/date';
@@ -45,6 +45,7 @@ export default function PatientForm() {
   const [ready, setReady] = useState(false);
   const [mode, setMode] = useState<PatientMode>('new');
   const [rm, setRm] = useState('');
+  const [patientQuery, setPatientQuery] = useState('');
   const [matched, setMatched] = useState<Patient | null>(null);
   const [form, setForm] = useState<FormState>(BLANK);
   const [errors, setErrors] = useState<Errors>({});
@@ -75,8 +76,20 @@ export default function PatientForm() {
     setMode(next === 'existing' ? 'existing' : 'new');
     setErrors({});
     setRm('');
+    setPatientQuery('');
     setMatched(null);
   };
+
+  /** Pilih pasien lama dari hasil pencarian: No. RM langsung terisi otomatis. */
+  const choosePatient = (patient: Patient) => {
+    setMatched(patient);
+    setRm(patient.rm);
+    setPatientQuery('');
+    setErrors((current) => ({ ...current, rm: undefined }));
+  };
+
+  const patientResults =
+    patientQuery.trim().length >= 2 ? searchPatients(patientQuery).slice(0, 5) : [];
 
   /** No. RM langsung mencari master pasien; hasilnya ditampilkan tersensor. */
   const lookupRm = (value: string) => {
@@ -243,6 +256,47 @@ export default function PatientForm() {
             </>
           ) : (
             <>
+              <div className="rounded-sm border border-border bg-surface-alt p-3">
+                <label className="block">
+                  <span className="mb-1.5 block text-[13px] font-medium text-ink">
+                    {t('booking.searchPatient')}
+                  </span>
+                  <input
+                    value={patientQuery}
+                    onChange={(event) => setPatientQuery(event.target.value)}
+                    placeholder={t('booking.searchPatientPh')}
+                    autoComplete="off"
+                    className={inputClass}
+                  />
+                </label>
+                {patientResults.length > 0 && (
+                  <ul className="mt-2 space-y-1">
+                    {patientResults.map((patient) => (
+                      <li key={patient.rm}>
+                        <button
+                          type="button"
+                          onClick={() => choosePatient(patient)}
+                          className="flex w-full items-center justify-between gap-2 rounded-sm border border-border bg-surface px-2.5 py-2 text-left hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand"
+                        >
+                          <span className="min-w-0">
+                            <span className="block truncate text-[12px] text-ink">{maskName(patient.name)}</span>
+                            <span className="block font-mono text-[11px] tabular-nums text-muted">
+                              {patient.rm} · {maskPhone(patient.phone)}
+                            </span>
+                          </span>
+                          <span className="shrink-0 text-[10px] font-medium text-brand">
+                            {t('booking.usePatient')}
+                          </span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <p className="mt-1 text-[10px] leading-relaxed text-muted">
+                  {t('booking.searchHint')}
+                </p>
+              </div>
+
               <label className="block">
                 <span className="mb-1.5 block text-[13px] font-medium text-ink">
                   {t('booking.rm')} <RequiredMark />

@@ -342,6 +342,8 @@ export interface NewBookingInput {
   online: boolean;
   /** True untuk booking online pasien baru yang datanya dilengkapi di registrasi. */
   profileIncomplete?: boolean;
+  /** Metadata resep dokter untuk booking tebus resep online. */
+  prescription?: Booking['prescription'];
 }
 
 const relabelInvoice = (stage: Invoice['stage']): Invoice['stage'] => stage;
@@ -559,6 +561,7 @@ export const createBooking = (input: NewBookingInput): Booking => {
     concern: input.concern?.trim() || undefined,
     allergies: [],
     profileIncomplete: (input.profileIncomplete ?? false) && !patient.birthDate,
+    prescription: input.prescription,
   };
   $bookings.set([...bookings, booking]);
   void api.addBooking(booking);

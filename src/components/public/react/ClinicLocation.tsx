@@ -85,7 +85,7 @@ export default function ClinicLocation() {
             loading="lazy"
             referrerPolicy="no-referrer-when-downgrade"
             allowFullScreen
-            className="block h-[260px] w-full border-0 sm:h-[320px] lg:h-full lg:min-h-[300px]"
+            className="block h-[260px] w-full border-0 outline-none sm:h-[320px] lg:h-full lg:min-h-[300px]"
           />
         </div>
       </div>

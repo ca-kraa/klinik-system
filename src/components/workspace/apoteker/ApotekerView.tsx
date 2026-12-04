@@ -7,6 +7,7 @@ import {
   FileSignature,
   ListChecks,
   Megaphone,
+  Pill,
   Printer,
 } from 'lucide-react';
 import DateField from '../../ui/react/DateField';
@@ -15,6 +16,7 @@ import ToastHost, { pushToast } from '../../ui/react/Toast';
 import PharmacyPayment from './PharmacyPayment';
 import { RxStatusPill } from '../../ui/react/StatusPill';
 import {
+  $bookings,
   $catalog,
   $prescriptions,
   $stock,
@@ -24,7 +26,8 @@ import {
 } from '../../../stores/clinic';
 import AccessDenied from '../AccessDenied';
 import { SessionCheck, useWorkspaceAccess } from '../WorkspaceGate';
-import { CLINIC, STOCK_THRESHOLD, etiketOf } from '../../../stores/seed';
+import { CLINIC, STOCK_THRESHOLD, dateOfBooking, etiketOf } from '../../../stores/seed';
+import { todayIso } from '../../../lib/date';
 import { formatClock, formatIDR } from '../../../lib/format';
 import { escapeHtml, printReceipt } from '../../../lib/print';
 
@@ -54,6 +57,7 @@ body { font-family: "Segoe UI", system-ui, -apple-system, sans-serif; }
 
 export default function ApotekerView() {
   const prescriptions = useStore($prescriptions);
+  const bookings = useStore($bookings);
   const stock = useStore($stock);
   const catalog = useStore($catalog);
   const priceOf = (name: string) => catalog.find((drug) => drug.name === name)?.price ?? 0;
@@ -68,6 +72,13 @@ export default function ApotekerView() {
     ? selected.items.filter((item) => (selected.checked ?? []).includes(item.name)).length
     : 0;
   const readyPrescriptions = prescriptions.filter((rx) => rx.status === 'Ready for Pickup');
+  // Booking tebus resep online: foto belum disimpan server, hanya metadata resep.
+  const onlineRx = bookings.filter(
+    (booking) =>
+      booking.category === 'Resep' &&
+      booking.status !== 'Completed' &&
+      dateOfBooking(booking) === todayIso(),
+  );
 
   const { mounted, me, allowed } = useWorkspaceAccess(['apoteker', 'dokter', 'superadmin']);
 
@@ -261,6 +272,52 @@ export default function ApotekerView() {
             );
           })}
         </ul>
+
+        <div className="border-t border-border">
+          <div className="flex items-center justify-between gap-2 bg-surface-alt px-3 py-2">
+            <p className="flex items-center gap-1.5 text-[11.5px] font-semibold text-ink">
+              <Pill size={12} strokeWidth={1.9} aria-hidden="true" /> Resep Online
+            </p>
+            <span className="rounded-sm border border-border bg-surface px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-muted">
+              {onlineRx.length}
+            </span>
+          </div>
+          {onlineRx.length === 0 ? (
+            <p className="px-3 py-3 text-center text-[10.5px] text-muted">
+              Belum ada booking tebus resep hari ini.
+            </p>
+          ) : (
+            <ul className="scroll-slim max-h-[168px] divide-y divide-border overflow-y-auto">
+              {onlineRx.map((booking) => (
+                <li key={booking.code} className="px-3 py-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono text-[11px] font-semibold tabular-nums text-ink">
+                      {booking.code}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        requestCall({ code: booking.code, name: booking.name, point: 'apoteker' });
+                        pushToast(`${booking.code} dipanggil ke apotek.`);
+                      }}
+                      className="inline-flex items-center gap-1 rounded-sm border border-border bg-surface px-1.5 py-0.5 text-[10px] font-medium text-ink hover:bg-sand"
+                    >
+                      <Megaphone size={10} strokeWidth={1.9} aria-hidden="true" /> Panggil
+                    </button>
+                  </div>
+                  <p className="mt-0.5 truncate text-[11.5px] font-medium text-ink">{booking.name}</p>
+                  <p className="mt-0.5 line-clamp-2 text-[10px] leading-relaxed text-muted">
+                    {booking.prescription?.doctorName ? `${booking.prescription.doctorName} · ` : ''}
+                    {booking.prescription?.note ?? booking.concern ?? 'Resep dokter'}
+                  </p>
+                  <p className="mt-0.5 truncate text-[10px] text-muted">
+                    Foto: {booking.prescription?.photoName ?? 'belum ada'} · menunggu API upload
+                  </p>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
 
         <div className="border-t border-border p-2">
           <a

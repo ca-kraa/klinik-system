@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useStore } from '@nanostores/react';
-import { ArrowRight, CalendarDays, Clock, ShieldCheck } from 'lucide-react';
+import { ArrowRight, CalendarDays, Clock, Pill, ShieldCheck } from 'lucide-react';
 import Calendar, { type CalendarMarker } from '../../ui/react/Calendar';
 import BookingSteps from './BookingSteps';
 import {
@@ -86,6 +86,13 @@ export default function SchedulePicker() {
         </p>
         <h1 className="mt-2 text-[28px] font-semibold leading-tight text-ink sm:text-[34px]">{t('booking.title')}</h1>
         <p className="mt-2 max-w-[560px] text-[14px] leading-relaxed text-muted">{t('booking.pickLead')}</p>
+        <a
+          href="/booking/resep"
+          className="mt-3 inline-flex items-center gap-1.5 text-[12px] font-medium text-brand hover:text-brand-hover"
+        >
+          <Pill size={13} strokeWidth={1.9} aria-hidden="true" />
+          {t('rx.entry')}
+        </a>
         <div className="mt-5 max-w-[520px]">
           <BookingSteps current={1} />
         </div>
