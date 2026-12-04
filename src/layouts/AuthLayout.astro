@@ -36,8 +36,6 @@ const { title = `Internal Clinical Operations — ${CLINIC.name}` } = Astro.prop
         </main>
 
     <script>
-      // Halaman login juga mengisi state server saat pertama kali masih kosong,
-      // supaya akun demo bisa dipakai sebelum ada sesi staf.
       import { startSync } from '../lib/sync';
 
       startSync();

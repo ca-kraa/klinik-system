@@ -62,7 +62,6 @@
   }
 }
 
-/* Scrollbar: tipis, warna token, tanpa track yang mencolok */
 html {
   scrollbar-width: thin;
   scrollbar-color: #D9D4C9 transparent;
@@ -89,7 +88,6 @@ html {
   background-color: var(--color-muted);
 }
 
-/* Area scroll di dalam panel (drawer, sidebar, daftar jadwal) */
 .scroll-slim {
   scrollbar-width: thin;
   scrollbar-color: var(--color-border) transparent;
@@ -106,7 +104,6 @@ html {
   border-radius: var(--radius-sm);
 }
 
-/* Auth shell: faint architectural grid, 48px cells */
 .arch-grid {
   background-image:
     repeating-linear-gradient(
@@ -121,13 +118,11 @@ html {
     );
 }
 
-/* Numerals */
 .num {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
 }
 
-/* Motion */
 @keyframes clinic-fade-up {
   from { opacity: 0; transform: translateY(8px); }
   to { opacity: 1; transform: translateY(0); }
@@ -172,7 +167,6 @@ html {
 
 .live-dot { animation: clinic-pulse-dot 2.6s ease-in-out infinite; }
 
-/* Indikator loading di bawah navbar (RouteProgress) */
 @keyframes clinic-loadbar {
   0% { transform: translateX(-110%) scaleX(0.35); }
   50% { transform: translateX(55%) scaleX(0.75); }
@@ -207,7 +201,6 @@ html {
 .route-loading i:nth-child(2) { animation-delay: 0.12s; opacity: 0.6; }
 .route-loading i:nth-child(3) { animation-delay: 0.24s; opacity: 0.35; }
 
-/* Loading skeleton: solid token color, pulsing opacity (no gradient) */
 @keyframes clinic-skeleton {
   0%, 100% { opacity: 1; }
   50% { opacity: 0.5; }
@@ -221,13 +214,10 @@ html {
 .tap { transition: transform 0.12s ease, background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease; }
 .tap:active { transform: scale(0.985); }
 
-/* Card hover: subtle lift, still within the quiet design system */
 .hover-lift {
   transition: transform 0.18s ease, border-color 0.18s ease, background-color 0.18s ease;
 }
 
-/* Efek hover hanya untuk perangkat berpointer; di layar sentuh hover bisa
-   tertinggal setelah diketuk dan terlihat seperti bayangan/border gelap. */
 @media (hover: hover) {
   .hover-lift:hover {
     transform: translateY(-2px);
@@ -248,7 +238,6 @@ html {
 .anim-rise { animation: clinic-rise 0.5s cubic-bezier(0.22, 0.68, 0.24, 1) both; }
 .anim-slide-left { animation: clinic-slide-left 0.32s cubic-bezier(0.22, 0.68, 0.24, 1) both; }
 
-/* Animated underline for quiet text links */
 .link-underline {
   position: relative;
 }
@@ -271,7 +260,6 @@ html {
   transform: scaleX(1);
 }
 
-
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -284,16 +272,12 @@ html {
   html { scroll-behavior: auto; }
 }
 
-/* Blok yang hanya muncul saat dicetak (mis. rekam medis). */
 @media screen {
   .print-area.print-only {
     display: none;
   }
 }
 
-/* Print: queue ticket + kasir receipt.
-   Margin nol menahan header/footer browser (judul halaman, tanggal, nomor
-   halaman); jarak aman dibuat lewat padding elemen cetak. */
 @media print {
   @page {
     margin: 0;
