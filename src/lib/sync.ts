@@ -13,6 +13,7 @@ import {
   $calledCodes,
   $catalog,
   $invoices,
+  $sessionId,
   $medicalRecords,
   $patients,
   $prescriptions,
@@ -73,7 +74,16 @@ export function startSync(): void {
   let lastVersion = 0;
   let pushTimer = window.setTimeout(() => undefined, 0);
   let active = false;
+  let bootstrapping = false;
   let unsubscribers: (() => void)[] = [];
+
+  // Hanya Super Admin yang boleh mendorong snapshot penuh. Peran lain menulis
+  // lewat endpoint per aksi yang sudah diperiksa server (sesi + role).
+  const canPush = () => {
+    const id = $sessionId.get();
+    if (!id) return false;
+    return $staff.get().find((member) => member.id === id)?.role === 'superadmin';
+  };
 
   const applyRemote = (state: Record<string, unknown>) => {
     applying = true;
@@ -89,7 +99,7 @@ export function startSync(): void {
   };
 
   const push = async () => {
-    if (applying) return;
+    if (applying || (!canPush() && !bootstrapping)) return;
     dirty = false;
     try {
       const response = await fetch(ENDPOINT, {
@@ -97,6 +107,7 @@ export function startSync(): void {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ state: snapshot() }),
         cache: 'no-store',
+        credentials: 'same-origin',
       });
       if (!response.ok) return;
       const data = (await response.json()) as { version?: number };
@@ -108,6 +119,7 @@ export function startSync(): void {
 
   const schedulePush = () => {
     if (applying) return;
+    if (!canPush()) return;
     dirty = true;
     window.clearTimeout(pushTimer);
     pushTimer = window.setTimeout(() => void push(), PUSH_DELAY_MS);
@@ -115,7 +127,7 @@ export function startSync(): void {
 
   const poll = async () => {
     try {
-      const response = await fetch(ENDPOINT, { cache: 'no-store' });
+      const response = await fetch(ENDPOINT, { cache: 'no-store', credentials: 'same-origin' });
       if (!response.ok) return;
       const data = (await response.json()) as {
         version?: number;
@@ -137,7 +149,8 @@ export function startSync(): void {
 
   const boot = async () => {
     try {
-      const response = await fetch(ENDPOINT, { cache: 'no-store' });
+      const response = await fetch(ENDPOINT, { cache: 'no-store', credentials: 'same-origin' });
+      if (response.status === 401) return;
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const data = (await response.json()) as {
         version?: number;
@@ -148,7 +161,9 @@ export function startSync(): void {
         lastVersion = typeof data.version === 'number' ? data.version : 0;
       } else {
         // Server masih kosong: jadikan data demo di perangkat ini sebagai isi awal.
+        bootstrapping = true;
         await push();
+        bootstrapping = false;
       }
     } catch {
       // Tidak ada backend (hosting statis): biarkan localStorage bekerja sendiri.
@@ -156,7 +171,9 @@ export function startSync(): void {
     }
 
     active = true;
-    unsubscribers = KEYS.map((key) => ATOMS[key].subscribe(() => schedulePush()));
+    if (canPush()) {
+      unsubscribers = KEYS.map((key) => ATOMS[key].subscribe(() => schedulePush()));
+    }
     window.setInterval(() => void poll(), POLL_INTERVAL_MS);
   };
 

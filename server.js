@@ -9,6 +9,8 @@ import express from 'express';
 import path from 'node:path';
 import { createStore } from './server/store.js';
 import { createApiRouter } from './server/api.js';
+import { createAuth } from './server/auth.js';
+import { createKeyStore } from './server/keys.js';
 
 const ROOT = process.cwd();
 const DIST = path.join(ROOT, 'dist');
@@ -18,8 +20,10 @@ const STATE_FILE = process.env.CLINIC_STATE_FILE || path.join(ROOT, '.data', 'cl
 
 const app = express();
 const store = createStore({ file: STATE_FILE });
+const auth = createAuth();
+const keys = createKeyStore({ file: path.join(path.dirname(STATE_FILE), 'api-keys.json') });
 
-app.use('/api', createApiRouter({ store }));
+app.use('/api', createApiRouter({ store, auth, keys }));
 
 app.use(
   express.static(DIST, {

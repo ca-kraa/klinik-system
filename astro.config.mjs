@@ -7,15 +7,19 @@ import react from '@astrojs/react';
 import tailwindcss from '@tailwindcss/vite';
 import { createStore } from './server/store.js';
 import { createApiRouter } from './server/api.js';
+import { createAuth } from './server/auth.js';
+import { createKeyStore } from './server/keys.js';
 
 // Backend lokal: API state yang sama dipakai saat `astro dev`, `astro preview`,
 // dan server produksi (`node server.js`). State disimpan di .data/ (gitignored).
 const stateFile =
   process.env.CLINIC_STATE_FILE || path.resolve(process.cwd(), '.data', 'clinic-state.json');
 const store = createStore({ file: stateFile });
+const auth = createAuth();
+const keys = createKeyStore({ file: path.join(path.dirname(stateFile), 'api-keys.json') });
 
 const apiApp = express();
-apiApp.use('/api', createApiRouter({ store }));
+apiApp.use('/api', createApiRouter({ store, auth, keys }));
 apiApp.use((_req, res) => res.status(404).json({ error: { code: 'not_found' } }));
 
 const handleApi = (req, res, next) => {

@@ -33,9 +33,11 @@ const { title = `Internal Clinical Operations — ${CLINIC.name}` } = Astro.prop
     <main class="relative flex min-h-screen flex-col items-center justify-center px-4 py-10">
       <slot />
       <p class="mt-8 font-mono text-[11px] uppercase tracking-[0.14em] text-muted">{CLINIC.name}</p>
-    </main>
+        </main>
 
     <script>
+      // Halaman login juga mengisi state server saat pertama kali masih kosong,
+      // supaya akun demo bisa dipakai sebelum ada sesi staf.
       import { startSync } from '../lib/sync';
 
       startSync();

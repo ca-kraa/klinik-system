@@ -35,6 +35,7 @@ const send = async (method: string, path: string, body?: JsonObject): Promise<un
       headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
       body: body === undefined ? undefined : JSON.stringify(body),
       cache: 'no-store',
+      credentials: 'same-origin',
     });
     reachable = true;
     if (!response.ok) return null;
@@ -80,6 +81,7 @@ export const loginRemote = async (
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ staffId, password }),
       cache: 'no-store',
+      credentials: 'same-origin',
     });
     reachable = true;
     return (await response.json()) as RemoteLogin;
@@ -139,7 +141,152 @@ export const api = {
   // Auth
   logout: () => void send('POST', '/auth/logout'),
 
+  // Layar antrean (tanpa login staf)
+  unlockDisplay: async (code: string): Promise<boolean | null> => {
+    try {
+      const response = await fetch(`${ENDPOINT}/public/display/unlock`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code }),
+        cache: 'no-store',
+        credentials: 'same-origin',
+      });
+      return response.ok;
+    } catch {
+      return null;
+    }
+  },
+
   // Pengaturan
   saveSettings: (settings: JsonObject) => void send('PUT', '/settings', { settings }),
   saveDisplayCode: (displayCode: string) => void send('PUT', '/settings', { displayCode }),
+};
+
+export interface ApiKeyMeta {
+  id: string;
+  name: string;
+  prefix: string;
+  scopes: string[];
+  createdBy: string | null;
+  createdAt: string;
+  lastUsedAt: string | null;
+  revokedAt: string | null;
+}
+
+export const listApiKeys = async (): Promise<ApiKeyMeta[]> => {
+  try {
+    const response = await fetch(`${ENDPOINT}/keys`, { cache: 'no-store', credentials: 'same-origin' });
+    if (!response.ok) return [];
+    const data = (await response.json()) as { items?: ApiKeyMeta[] };
+    return Array.isArray(data.items) ? data.items.filter((item) => !item.revokedAt) : [];
+  } catch {
+    return [];
+  }
+};
+
+export const createApiKey = async (
+  name: string,
+): Promise<{ key: string; meta: ApiKeyMeta } | null> => {
+  try {
+    const response = await fetch(`${ENDPOINT}/keys`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name }),
+      cache: 'no-store',
+      credentials: 'same-origin',
+    });
+    if (!response.ok) return null;
+    return (await response.json()) as { key: string; meta: ApiKeyMeta };
+  } catch {
+    return null;
+  }
+};
+
+export const revokeApiKey = async (id: string): Promise<boolean> => {
+  try {
+    const response = await fetch(`${ENDPOINT}/keys/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+      cache: 'no-store',
+      credentials: 'same-origin',
+    });
+    return response.ok;
+  } catch {
+    return false;
+  }
+};
+
+export interface PublicSlot {
+  time: string;
+  taken: number;
+  seatsLeft: number;
+  state: 'available' | 'booked' | 'past';
+}
+
+export interface PublicAvailability {
+  date: string;
+  closed: boolean;
+  capacity: number;
+  slots: PublicSlot[];
+}
+
+export const fetchPublicAvailability = async (
+  date: string,
+): Promise<PublicAvailability | null> => {
+  try {
+    const response = await fetch(`${ENDPOINT}/public/availability?date=${encodeURIComponent(date)}`, {
+      cache: 'no-store',
+    });
+    if (!response.ok) return null;
+    return (await response.json()) as PublicAvailability;
+  } catch {
+    return null;
+  }
+};
+
+export interface PublicBookingInput {
+  name: string;
+  phone: string;
+  rm?: string;
+  dob?: string;
+  category: string;
+  concern?: string;
+  date: string;
+  time: string;
+  prescription?: { doctorName?: string; note?: string; photoName?: string };
+  website?: string;
+}
+
+export type PublicBookingResult =
+  | { ok: true; booking: Booking; patient: { rm: string; name: string } }
+  | { ok: false; status: number; code?: string; message?: string }
+  | null;
+
+export const createPublicBooking = async (
+  input: PublicBookingInput,
+): Promise<PublicBookingResult> => {
+  try {
+    const response = await fetch(`${ENDPOINT}/public/bookings`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+      cache: 'no-store',
+    });
+    const data = (await response.json().catch(() => ({}))) as {
+      booking?: Booking;
+      patient?: { rm: string; name: string };
+      error?: { code?: string; message?: string };
+    };
+    if (!response.ok) {
+      return {
+        ok: false,
+        status: response.status,
+        code: data.error?.code,
+        message: data.error?.message,
+      };
+    }
+    if (!data.booking || !data.patient) return null;
+    return { ok: true, booking: data.booking, patient: data.patient };
+  } catch {
+    return null;
+  }
 };

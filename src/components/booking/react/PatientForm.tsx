@@ -3,12 +3,19 @@ import { ArrowLeft, ArrowRight, ShieldCheck } from 'lucide-react';
 import Segmented from '../../ui/react/Segmented';
 import Skeleton, { SkeletonScreen } from '../../ui/react/Skeleton';
 import BookingSteps from './BookingSteps';
-import { $slotDraft, createBooking, findPatientByRm, searchPatients } from '../../../stores/clinic';
+import {
+  $bookings,
+  $slotDraft,
+  createBooking,
+  findPatientByRm,
+  searchPatients,
+} from '../../../stores/clinic';
 import { DOCTOR, dayKeyOfIso, type Booking, type Patient, type VisitCategory } from '../../../stores/seed';
 import { $settings, timeSlotsOf } from '../../../stores/settings';
 import { formatDateLong, isBookable } from '../../../lib/date';
 import { categoryKey, useI18n, type TranslationKey } from '../../../lib/i18n';
 import { digitsOnly, formatTime, maskBirthDate, maskName, maskPhone } from '../../../lib/format';
+import { createPublicBooking } from '../../../lib/api';
 
 type PatientMode = 'new' | 'existing';
 
@@ -21,7 +28,7 @@ interface FormState {
 
 const BLANK: FormState = { name: '', phone: '', category: 'Kulit', concern: '' };
 
-type Errors = Partial<Record<'name' | 'phone' | 'rm' | 'concern', string>>;
+type Errors = Partial<Record<'name' | 'phone' | 'rm' | 'concern' | 'form', string>>;
 
 function RequiredMark() {
   return (
@@ -47,6 +54,7 @@ export default function PatientForm() {
   const [rm, setRm] = useState('');
   const [patientQuery, setPatientQuery] = useState('');
   const [matched, setMatched] = useState<Patient | null>(null);
+  const [website, setWebsite] = useState('');
   const [form, setForm] = useState<FormState>(BLANK);
   const [errors, setErrors] = useState<Errors>({});
   const [submitting, setSubmitting] = useState(false);
@@ -114,23 +122,43 @@ export default function PatientForm() {
     return Object.keys(next).length === 0;
   };
 
-  const submit = (event: { preventDefault: () => void }) => {
+  const submit = async (event: { preventDefault: () => void }) => {
     event.preventDefault();
     if (!slot || !validate()) return;
     setSubmitting(true);
     const existing = mode === 'existing' ? matched : null;
-    const booking: Booking = createBooking({
+    const input = {
       name: existing ? existing.name : form.name,
       phone: existing ? existing.phone : form.phone,
       rm: existing?.rm,
       category: form.category,
       concern: form.concern,
       date: slot.date,
-      day: dayKeyOfIso(slot.date) ?? 'week',
       time: slot.time,
-      online: true,
-      profileIncomplete: !existing,
-    });
+      website,
+    };
+
+    // Server publik memvalidasi slot & menyimpan booking; fallback lokal hanya
+    // saat backend tidak tersedia (mode demo statis).
+    const remote = await createPublicBooking(input);
+    if (remote && !remote.ok) {
+      setSubmitting(false);
+      setErrors({ form: remote.message ?? t('booking.errServer') });
+      return;
+    }
+
+    let booking: Booking;
+    if (remote?.ok) {
+      booking = remote.booking;
+      $bookings.set([...$bookings.get().filter((row) => row.code !== booking.code), booking]);
+    } else {
+      booking = createBooking({
+        ...input,
+        day: dayKeyOfIso(slot.date) ?? 'week',
+        online: true,
+        profileIncomplete: !existing,
+      });
+    }
     $slotDraft.set(null);
     window.location.href = `/booking/tiket?code=${booking.code}`;
   };
@@ -200,6 +228,15 @@ export default function PatientForm() {
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
         <form onSubmit={submit} className="anim-fade-up anim-delay-1 space-y-4 rounded-md border border-border bg-surface p-4 shadow-hairline sm:p-5">
+          <input
+            type="text"
+            value={website}
+            onChange={(event) => setWebsite(event.target.value)}
+            tabIndex={-1}
+            autoComplete="off"
+            aria-hidden="true"
+            className="hidden"
+          />
           <p className="text-[10px] text-muted">
             <span className="text-danger-ink">*</span> {t('booking.requiredHint')}
           </p>
@@ -376,6 +413,12 @@ export default function PatientForm() {
           <p className="text-[11px] leading-relaxed text-muted">
             {mode === 'new' ? t('booking.verifyNote') : t('booking.note')}
           </p>
+
+          {errors.form && (
+            <p role="alert" className="rounded-sm bg-danger-bg px-3 py-2 text-[12px] text-danger-ink">
+              {errors.form}
+            </p>
+          )}
 
           <div className="flex flex-col gap-2 border-t border-border pt-4 sm:flex-row">
             <a

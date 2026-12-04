@@ -907,9 +907,35 @@ export const login = (staffId: string, password: string): LoginResult => {
   const staff = $staff.get().find((member) => member.id.toLowerCase() === staffId.trim().toLowerCase());
   if (!staff) return { ok: false, code: 'invalid-id', message: 'Staff ID tidak terdaftar.' };
   if (!staff.active) return { ok: false, code: 'inactive', message: 'Akun staf nonaktif. Hubungi Super Admin.' };
-  if (staff.password !== password) return { ok: false, code: 'password', message: 'Password salah.' };
+  if ((staff.password ?? '') !== password) return { ok: false, code: 'password', message: 'Password salah.' };
   $sessionId.set(staff.id);
   return { ok: true, home: ROLE_HOME[staff.role] };
+};
+
+/**
+ * Pakai sesi yang sudah divalidasi server (cookie httpOnly). Profil staf lokal
+ * hanya dipakai untuk tampilan; password tidak pernah dikirim server ke sini.
+ */
+export const adoptSession = (remote: {
+  id: string;
+  name: string;
+  role: StaffRole;
+}): void => {
+  const staff = $staff.get();
+  const existing = staff.find((member) => member.id === remote.id);
+  if (!existing) {
+    $staff.set([
+      ...staff,
+      { id: remote.id, name: remote.name, role: remote.role, shift: '—', active: true },
+    ]);
+  } else if (existing.name !== remote.name || existing.role !== remote.role) {
+    $staff.set(
+      staff.map((member) =>
+        member.id === remote.id ? { ...member, name: remote.name, role: remote.role } : member,
+      ),
+    );
+  }
+  $sessionId.set(remote.id);
 };
 
 export const logout = (): void => {
@@ -989,7 +1015,10 @@ export const addStaff = (input: NewStaffInput): LoginResult => {
     shift: input.shift?.trim() || '—',
     active: true,
   };
-  $staff.set([...staff, member]);
+  // Server menyimpan hash password; salinan lokal tidak menyimpan password staf baru.
+  const localMember = { ...member };
+  delete localMember.password;
+  $staff.set([...staff, localMember]);
   void api.addStaff(member);
   return { ok: true, id };
 };

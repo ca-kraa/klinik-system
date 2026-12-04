@@ -608,7 +608,8 @@ export interface StaffMember {
   id: string;
   name: string;
   role: StaffRole;
-  password: string;
+  /** Hanya ada di sesi demo lokal; server menyimpan hash dan tidak mengirimnya. */
+  password?: string;
   shift: string;
   active: boolean;
 }

@@ -9,8 +9,70 @@
 // tanpa autentikasi; saat deploy, pindahkan endpoint ini ke Cloudflare Pages
 // Functions dengan sesi staf dan D1.
 import express from 'express';
+import { hashPassword, sanitizeStaff, sanitizeState, verifyPassword } from './auth.js';
 
 const SLOT_CAPACITY = 4;
+const VISIT_CATEGORIES = new Set(['Kulit', 'Kelamin', 'Estetika', 'Resep']);
+
+const isIsoDate = (value) => /^\d{4}-\d{2}-\d{2}$/.test(String(value ?? ''));
+const isClock = (value) => /^\d{2}:\d{2}$/.test(String(value ?? ''));
+const digitsOf = (value) => String(value ?? '').replace(/\D/g, '');
+
+/** Samarkan nama untuk layar publik/layar antrean. */
+const maskName = (value) =>
+  String(value ?? '')
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((word, index) =>
+      index === 0 ? `${word.charAt(0)}${'*'.repeat(Math.max(1, word.length - 1))}` : `${word.charAt(0)}${'*'.repeat(Math.max(1, word.length - 1))}`,
+    )
+    .join(' ');
+
+/** Data minimal untuk layar antrean (tanpa identitas lengkap). */
+const displayStateOf = (state) => {
+  const today = new Date(Date.now() + 7 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  return {
+    bookings: (state.bookings ?? [])
+      .filter((booking) => booking.date === today)
+      .map((booking) => ({
+        code: booking.code,
+        name: maskName(booking.name),
+        category: booking.category,
+        date: booking.date,
+        day: booking.day,
+        time: booking.time,
+        status: booking.status,
+        prescription: booking.prescription
+          ? { doctorName: booking.prescription.doctorName, note: booking.prescription.note }
+          : undefined,
+      })),
+    prescriptions: (state.prescriptions ?? []).map((rx) => ({
+      ...rx,
+      patient: maskName(rx.patient),
+    })),
+    activeCall: state.activeCall
+      ? {
+          ...state.activeCall,
+          name: maskName(state.activeCall.name),
+          patients: (state.activeCall.patients ?? []).map((patient) => ({
+            ...patient,
+            name: maskName(patient.name),
+          })),
+        }
+      : null,
+    callHistory: (state.callHistory ?? []).map((entry) => ({
+      ...entry,
+      name: maskName(entry.name),
+      patients: (entry.patients ?? []).map((patient) => ({
+        ...patient,
+        name: maskName(patient.name),
+      })),
+    })),
+    calledCodes: state.calledCodes ?? [],
+    settings: state.settings,
+    displayCode: state.displayCode,
+  };
+};
 
 const emptyState = () => ({
   bookings: [],
@@ -61,15 +123,27 @@ const timeLabel = (minutes) =>
 
 const bad = (res, message) => res.status(400).json({ error: { code: 'invalid_request', message } });
 
-export function createApiRouter({ store }) {
+export function createApiRouter({ store, auth, keys }) {
   if (!store) throw new Error('createApiRouter: store wajib diisi');
+  if (!auth) throw new Error('createApiRouter: auth wajib diisi');
 
   const router = express.Router();
 
   router.use((req, res, next) => {
-    res.setHeader('Access-Control-Allow-Origin', '*');
+    // Jangan buka CORS ke origin asing: cookie sesi hanya untuk origin yang sama.
+    const origin = req.headers.origin;
+    if (origin) {
+      try {
+        if (new URL(origin).host === req.headers.host) {
+          res.setHeader('Access-Control-Allow-Origin', origin);
+          res.setHeader('Vary', 'Origin');
+        }
+      } catch {
+        // Origin tidak valid: biarkan tanpa header CORS.
+      }
+    }
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-API-Key');
     res.setHeader('Cache-Control', 'no-store');
     if (req.method === 'OPTIONS') {
       res.status(204).end();
@@ -78,7 +152,58 @@ export function createApiRouter({ store }) {
     next();
   });
 
-  router.use(express.json({ limit: '8mb' }));
+  router.use(express.json({ limit: '2mb' }));
+
+  const buckets = new Map();
+  /** Rate limit sederhana per IP; cukup untuk backend lokal/prototype. */
+  const limited = (req, res, key, limit, windowMs) => {
+    const now = Date.now();
+    const id = `${key}:${req.ip ?? req.socket?.remoteAddress ?? 'unknown'}`;
+    const hits = (buckets.get(id) ?? []).filter((time) => now - time < windowMs);
+    hits.push(now);
+    buckets.set(id, hits);
+    if (hits.length <= limit) return false;
+    res.setHeader('Retry-After', String(Math.ceil(windowMs / 1000)));
+    res.status(429).json({ error: { code: 'rate_limited', message: 'Terlalu banyak permintaan. Coba lagi nanti.' } });
+    return true;
+  };
+
+  const unauth = (res) => res.status(401).json({ error: { code: 'unauthorized' } });
+  const forbidden = (res) => res.status(403).json({ error: { code: 'forbidden' } });
+  const allow = (...roles) => (req, res, next) => {
+    if (!req.staff) return unauth(res);
+    if (!roles.includes(req.staff.role)) return forbidden(res);
+    next();
+  };
+
+  /** Session staf, cookie layar, atau bootstrap sekali saat server masih kosong. */
+  const authGate = async (req, res, next) => {
+    try {
+      const session = auth.get(req);
+      if (session) {
+        req.staff = session;
+        next();
+        return;
+      }
+      if (auth.getDisplay(req)) {
+        req.display = true;
+        next();
+        return;
+      }
+      if (req.path === '/state' && (req.method === 'GET' || req.method === 'PUT')) {
+        const current = await readState();
+        // Cukup cek staf: sebelum ada akun, belum ada siapa pun yang bisa login.
+        if ((current.staff?.length ?? 0) === 0) {
+          req.bootstrap = true;
+          next();
+          return;
+        }
+      }
+      unauth(res);
+    } catch (error) {
+      next(error);
+    }
+  };
 
   const readState = async () => normalize((await store.get()).state);
 
@@ -90,30 +215,301 @@ export function createApiRouter({ store }) {
     return state;
   };
 
+  const settingsOf = (state) => ({
+    openTime: '09:00',
+    closeTime: '21:00',
+    slotMinutes: 30,
+    closedDays: [0],
+    ...(state.settings ?? {}),
+  });
+
+  const slotTimesOf = (settings) => {
+    const step = settings.slotMinutes > 0 ? settings.slotMinutes : 30;
+    const start = minutesOf(settings.openTime);
+    const end = minutesOf(settings.closeTime);
+    const times = [];
+    for (let minute = start; minute + step <= end; minute += step) times.push(timeLabel(minute));
+    return times;
+  };
+
+  const availabilityOf = (state, date) => {
+    const settings = settingsOf(state);
+    const day = new Date(`${date}T00:00:00Z`).getUTCDay();
+    if (Array.isArray(settings.closedDays) && settings.closedDays.includes(day)) {
+      return { date, closed: true, capacity: SLOT_CAPACITY, slots: [] };
+    }
+    const nowWib = new Date(Date.now() + 7 * 60 * 60 * 1000);
+    const todayIso = nowWib.toISOString().slice(0, 10);
+    const nowTime = nowWib.toISOString().slice(11, 16);
+    const slots = slotTimesOf(settings).map((time) => {
+      const taken = (state.bookings ?? []).filter(
+        (booking) => booking.date === date && booking.time === time && booking.status !== 'Completed',
+      ).length;
+      const past = date < todayIso || (date === todayIso && time <= nowTime);
+      return {
+        time,
+        taken,
+        seatsLeft: Math.max(0, SLOT_CAPACITY - taken),
+        state: past ? 'past' : taken >= SLOT_CAPACITY ? 'booked' : 'available',
+      };
+    });
+    return { date, closed: false, capacity: SLOT_CAPACITY, slots };
+  };
+
+  const prefixOf = (category) => (category === 'Estetika' ? 'ES' : category === 'Resep' ? 'RX' : 'DV');
+
+  const dayOf = (date) => {
+    const today = new Date(Date.now() + 7 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    const tomorrow = new Date(Date.now() + 7 * 60 * 60 * 1000 + 86400000).toISOString().slice(0, 10);
+    if (date === today) return 'today';
+    if (date === tomorrow) return 'tomorrow';
+    return 'week';
+  };
+
+  const nextRm = (patients) => {
+    const now = new Date();
+    const prefix = `RM-${String(now.getDate()).padStart(2, '0')}${String(now.getMonth() + 1).padStart(
+      2,
+      '0',
+    )}${String(now.getFullYear()).slice(-2)}`;
+    const highest = patients.reduce((max, patient) => {
+      if (!String(patient.rm ?? '').startsWith(`${prefix}-`)) return max;
+      const value = Number.parseInt(String(patient.rm).slice(prefix.length + 1), 10);
+      return Number.isNaN(value) ? max : Math.max(max, value);
+    }, 0);
+    let sequence = highest + 1;
+    let candidate = `${prefix}-${String(sequence).padStart(3, '0')}`;
+    while (patients.some((patient) => patient.rm === candidate)) {
+      sequence += 1;
+      candidate = `${prefix}-${String(sequence).padStart(3, '0')}`;
+    }
+    return candidate;
+  };
+
+  const nextQueueCode = (bookings, category) => {
+    const prefix = prefixOf(category);
+    const highest = bookings
+      .filter((booking) => String(booking.code ?? '').startsWith(`${prefix}-`))
+      .reduce((max, booking) => {
+        const value = Number.parseInt(String(booking.code).slice(prefix.length + 1), 10);
+        return Number.isNaN(value) ? max : Math.max(max, value);
+      }, 0);
+    return `${prefix}-${String(highest + 1).padStart(3, '0')}`;
+  };
+
+  // ---------------------------------------------------------------------------
+  // Publik (tanpa login) & layar antrean
+  // ---------------------------------------------------------------------------
+
+  router.post('/public/display/unlock', async (req, res, next) => {
+    try {
+      if (limited(req, res, 'display-unlock', 10, 15 * 60 * 1000)) return;
+      const state = await readState();
+      const expected = String(state.displayCode ?? '123456');
+      const code = String(req.body?.code ?? '').trim();
+      if (!code || code !== expected) {
+        res.status(401).json({ error: { code: 'invalid_code' } });
+        return;
+      }
+      const token = auth.createDisplay();
+      res.setHeader('Set-Cookie', auth.displayCookie(token, req));
+      res.json({ ok: true });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  router.get('/public/availability', async (req, res, next) => {
+    try {
+      if (limited(req, res, 'public-availability', 120, 60 * 1000)) return;
+      const date = String(req.query.date ?? '');
+      if (!isIsoDate(date)) {
+        bad(res, 'date harus YYYY-MM-DD');
+        return;
+      }
+      res.json(availabilityOf(await readState(), date));
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  router.post('/public/bookings', async (req, res, next) => {
+    try {
+      if (limited(req, res, 'public-booking', 8, 10 * 60 * 1000)) return;
+      const body = req.body ?? {};
+      // Honeypot: field tersembunyi yang hanya diisi bot.
+      if (String(body.website ?? '').trim()) {
+        bad(res, 'Permintaan tidak valid.');
+        return;
+      }
+      const name = String(body.name ?? '').trim();
+      const phone = digitsOf(body.phone);
+      const category = String(body.category ?? 'Kulit');
+      const date = String(body.date ?? '');
+      const time = String(body.time ?? '');
+      if (name.length < 3 || name.length > 120) {
+        bad(res, 'Nama minimal 3 karakter.');
+        return;
+      }
+      if (phone.length < 9 || phone.length > 15) {
+        bad(res, 'Nomor WhatsApp tidak valid.');
+        return;
+      }
+      if (!VISIT_CATEGORIES.has(category)) {
+        bad(res, 'Jenis kunjungan tidak valid.');
+        return;
+      }
+      if (!isIsoDate(date) || !isClock(time)) {
+        bad(res, 'Tanggal atau jam tidak valid.');
+        return;
+      }
+      const prescription = body.prescription ?? null;
+      if (category === 'Resep') {
+        const note = String(prescription?.note ?? '').trim();
+        const photoName = String(prescription?.photoName ?? '').trim();
+        if (note.length < 3 || !photoName) {
+          bad(res, 'Catatan dan foto resep wajib diisi.');
+          return;
+        }
+      }
+
+      const state = await readState();
+      const availability = availabilityOf(state, date);
+      const slot = availability.slots.find((row) => row.time === time);
+      if (availability.closed) {
+        bad(res, 'Klinik tutup pada tanggal tersebut.');
+        return;
+      }
+      if (!slot || slot.state === 'past') {
+        bad(res, 'Jam yang dipilih tidak tersedia.');
+        return;
+      }
+      if (slot.state === 'booked') {
+        res.status(409).json({ error: { code: 'slot_full', message: 'Slot sudah penuh.' } });
+        return;
+      }
+
+      const existingByPhone = state.patients.find(
+        (patient) => digitsOf(patient.phone).length >= 6 && digitsOf(patient.phone) === phone,
+      );
+      const requestedRm = String(body.rm ?? '').trim();
+      const requested = requestedRm
+        ? state.patients.find((patient) => patient.rm === requestedRm)
+        : null;
+      // Jangan izinkan memakai No. RM orang lain tanpa nomor HP yang cocok.
+      const patient =
+        (requested && digitsOf(requested.phone) === phone ? requested : null) ??
+        existingByPhone ?? {
+          rm: nextRm(state.patients),
+          name,
+          phone,
+          nik: '',
+          birthPlace: '',
+          birthDate: String(body.dob ?? '').trim(),
+          sex: '',
+          address: '',
+          occupation: '',
+          maritalStatus: '',
+        };
+      if (!state.patients.some((row) => row.rm === patient.rm)) state.patients.push(patient);
+
+      const booking = {
+        code: nextQueueCode(state.bookings, category),
+        rm: patient.rm,
+        name: patient.name || name,
+        phone: patient.phone || phone,
+        category,
+        time,
+        status: 'Booked',
+        day: dayOf(date),
+        date,
+        online: true,
+        concern: String(body.concern ?? '').trim() || undefined,
+        allergies: [],
+        profileIncomplete: !patient.birthDate,
+        prescription: prescription
+          ? {
+              doctorName: String(prescription.doctorName ?? '').trim() || undefined,
+              note: String(prescription.note ?? '').trim() || undefined,
+              photoName: String(prescription.photoName ?? '').trim() || undefined,
+            }
+          : undefined,
+      };
+      state.bookings.push(booking);
+      await store.put(state);
+      res.status(201).json({
+        booking,
+        patient: { rm: patient.rm, name: patient.name },
+      });
+    } catch (error) {
+      next(error);
+    }
+  });
+
   // ---------------------------------------------------------------------------
   // State penuh (dipakai sinkronisasi klien)
   // ---------------------------------------------------------------------------
 
-  router.get('/state', async (_req, res, next) => {
+  router.get('/state', authGate, async (req, res, next) => {
     try {
-      res.json(await store.get());
+      if (req.bootstrap) {
+        res.json({ version: 0, state: null });
+        return;
+      }
+      const data = await store.get();
+      if (req.display) {
+        res.json({ version: data.version, state: displayStateOf(normalize(data.state)) });
+        return;
+      }
+      res.json({ ...data, state: sanitizeState(normalize(data.state)) });
     } catch (error) {
       next(error);
     }
   });
 
-  router.get('/bootstrap', async (_req, res, next) => {
+  router.get('/bootstrap', authGate, allow('register', 'dokter', 'apoteker', 'superadmin'), async (_req, res, next) => {
     try {
       const data = await store.get();
-      res.json({ version: data.version, state: normalize(data.state) });
+      res.json({ version: data.version, state: sanitizeState(normalize(data.state)) });
     } catch (error) {
       next(error);
     }
   });
 
-  router.put('/state', async (req, res, next) => {
+  router.put('/state', authGate, async (req, res, next) => {
     try {
-      const data = await store.put(req.body?.state);
+      if (req.display || (!req.bootstrap && req.staff?.role !== 'superadmin')) {
+        forbidden(res);
+        return;
+      }
+      const nextState = normalize(req.body?.state);
+      const current = await readState();
+      if (req.bootstrap) {
+        // Jangan buang booking publik yang mungkin sudah masuk sebelum admin
+        // pertama kali login; gabungkan berdasarkan kode/No. RM.
+        const merge = (first, second, key) => {
+          const map = new Map();
+          [...first, ...second].forEach((item) => {
+            if (item?.[key]) map.set(item[key], item);
+          });
+          return [...map.values()];
+        };
+        nextState.bookings = merge(current.bookings ?? [], nextState.bookings ?? [], 'code');
+        nextState.patients = merge(current.patients ?? [], nextState.patients ?? [], 'rm');
+      }
+      const previous = new Map(current.staff.map((member) => [member.id, member]));
+      // Password yang datang dari snapshot klien langsung di-hash dan tidak
+      // pernah disimpan plaintext.
+      nextState.staff = (nextState.staff ?? []).map((member) => {
+        const before = previous.get(member.id);
+        const target = { ...before, ...member };
+        if (member.password) target.passwordHash = hashPassword(member.password);
+        else if (before?.password) target.passwordHash = hashPassword(before.password);
+        else if (before?.passwordHash) target.passwordHash = before.passwordHash;
+        delete target.password;
+        return target;
+      });
+      const data = await store.put(nextState);
       res.json({ version: data.version });
     } catch (error) {
       if (error instanceof TypeError) {
@@ -125,11 +521,65 @@ export function createApiRouter({ store }) {
   });
 
   // ---------------------------------------------------------------------------
+  // Integrasi mesin-ke-mesin (API key, read-only)
+  // ---------------------------------------------------------------------------
+
+  const integrationKey = (scope) => async (req, res, next) => {
+    try {
+      const header = String(req.headers.authorization ?? '');
+      const raw = String(
+        req.headers['x-api-key'] ?? (header.toLowerCase().startsWith('bearer ') ? header.slice(7).trim() : ''),
+      ).trim();
+      if (!raw) return unauth(res);
+      if (!keys) return forbidden(res);
+      const meta = await keys.verify(raw);
+      if (!meta) return unauth(res);
+      if (!Array.isArray(meta.scopes) || !meta.scopes.includes(scope)) return forbidden(res);
+      req.apiKey = meta;
+      next();
+    } catch (error) {
+      next(error);
+    }
+  };
+
+  router.get('/integration/bookings', integrationKey('bookings:read'), async (req, res, next) => {
+    try {
+      const date = req.query.date;
+      const items = (await readState()).bookings
+        .filter((booking) => !date || booking.date === date)
+        .map(({ code, date: bookingDate, time, status, category }) => ({
+          code,
+          date: bookingDate,
+          time,
+          status,
+          category,
+        }));
+      res.json({ items, total: items.length });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  router.get('/integration/availability', integrationKey('availability:read'), async (req, res, next) => {
+    try {
+      const date = String(req.query.date ?? '');
+      if (!isIsoDate(date)) {
+        bad(res, 'date harus YYYY-MM-DD');
+        return;
+      }
+      res.json(availabilityOf(await readState(), date));
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // ---------------------------------------------------------------------------
   // Auth & staf
   // ---------------------------------------------------------------------------
 
   router.post('/auth/login', async (req, res, next) => {
     try {
+      if (limited(req, res, 'login', 10, 15 * 60 * 1000)) return;
       const { staffId = '', password = '' } = req.body ?? {};
       const state = await readState();
       const id = String(staffId).trim().toUpperCase();
@@ -142,41 +592,112 @@ export function createApiRouter({ store }) {
         res.status(403).json({ ok: false, code: 'inactive' });
         return;
       }
-      if (member.password !== password) {
+      const check = verifyPassword(password, member);
+      if (!check.ok) {
         res.status(401).json({ ok: false, code: 'password' });
         return;
       }
+      if (check.legacy) {
+        await apply((draft) => {
+          const target = draft.staff.find((row) => row.id === member.id);
+          if (!target) return;
+          target.passwordHash = hashPassword(password);
+          delete target.password;
+        });
+      }
+      const token = auth.create(member);
+      res.setHeader('Set-Cookie', auth.cookie(token, req));
       res.json({ ok: true, id: member.id, name: member.name, role: member.role });
     } catch (error) {
       next(error);
     }
   });
 
-  router.post('/auth/logout', (_req, res) => {
-    // Sesi staf masih disimpan di perangkat; endpoint ini disediakan agar
-    // pemanggilan logout tetap tercatat saat backend produksi ditambahkan.
+  router.post('/auth/logout', (req, res) => {
+    auth.destroy(req);
+    res.setHeader('Set-Cookie', auth.clearCookie(req));
     res.json({ ok: true });
   });
 
-  router.get('/staff', async (_req, res, next) => {
+  // Endpoint pengelolaan (key, staf, pasien, dan seterusnya) butuh sesi staf.
+  // Layar antrean memakai cookie tampilan terpisah dengan data tersamarkan.
+  router.use(authGate);
+
+  router.get('/auth/me', authGate, (req, res) => {
+    if (!req.staff) return forbidden(res);
+    res.json({ staff: { id: req.staff.staffId, name: req.staff.name, role: req.staff.role } });
+  });
+
+  // API key hanya dikelola Super Admin; key mentah tidak pernah dikirim lagi
+  // setelah respons pembuatan pertama.
+  router.get('/keys', allow('superadmin'), async (_req, res, next) => {
     try {
-      res.json({ items: (await readState()).staff });
+      res.json({ items: keys ? await keys.list() : [] });
     } catch (error) {
       next(error);
     }
   });
 
-  router.post('/staff', async (req, res, next) => {
+  router.post('/keys', allow('superadmin'), async (req, res, next) => {
     try {
-      const member = req.body?.staff;
-      if (!member?.id) {
+      if (!keys) {
+        forbidden(res);
+        return;
+      }
+      const name = String(req.body?.name ?? '').trim();
+      if (name.length < 3) {
+        bad(res, 'Nama integrasi minimal 3 karakter.');
+        return;
+      }
+      const created = await keys.create({ name, createdBy: req.staff.staffId });
+      res.status(201).json(created);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  router.delete('/keys/:id', allow('superadmin'), async (req, res, next) => {
+    try {
+      if (!keys) {
+        forbidden(res);
+        return;
+      }
+      const revoked = await keys.revoke(req.params.id);
+      if (!revoked) {
+        res.status(404).json({ error: { code: 'not_found' } });
+        return;
+      }
+      res.json({ key: revoked });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  router.get('/staff', allow('superadmin'), async (_req, res, next) => {
+    try {
+      res.json({ items: (await readState()).staff.map(sanitizeStaff) });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  router.post('/staff', allow('superadmin'), async (req, res, next) => {
+    try {
+      const incoming = req.body?.staff;
+      if (!incoming?.id) {
         bad(res, 'staff.id wajib diisi');
         return;
       }
       const state = await apply((draft) => {
+        const previous = draft.staff.find((row) => row.id === incoming.id);
+        const member = { ...previous, ...incoming, id: incoming.id };
+        if (incoming.password) member.passwordHash = hashPassword(incoming.password);
+        else if (previous?.passwordHash) member.passwordHash = previous.passwordHash;
+        else if (previous?.password) member.passwordHash = hashPassword(previous.password);
+        delete member.password;
         upsert(draft.staff, 'id', member);
       });
-      res.status(201).json({ staff: state.staff.find((row) => row.id === member.id) });
+      res.status(201).json({ staff: sanitizeStaff(state.staff.find((row) => row.id === incoming.id)) });
     } catch (error) {
       if (error instanceof TypeError) {
         bad(res, error.message);
@@ -186,15 +707,21 @@ export function createApiRouter({ store }) {
     }
   });
 
-  router.patch('/staff/:id', async (req, res, next) => {
+  router.patch('/staff/:id', allow('superadmin'), async (req, res, next) => {
     try {
-      const patch = req.body ?? {};
+      // Klien mengirim { patch }, terima juga body datar untuk kompatibilitas.
+      const patch = req.body?.patch ?? req.body ?? {};
       const state = await apply((draft) => {
         const index = draft.staff.findIndex((row) => row.id === req.params.id);
         if (index < 0) throw new Error('not_found');
-        draft.staff[index] = { ...draft.staff[index], ...patch, id: draft.staff[index].id };
+        const member = { ...draft.staff[index], ...patch, id: draft.staff[index].id };
+        if (patch.password) {
+          member.passwordHash = hashPassword(patch.password);
+          delete member.password;
+        }
+        draft.staff[index] = member;
       });
-      res.json({ staff: state.staff.find((row) => row.id === req.params.id) });
+      res.json({ staff: sanitizeStaff(state.staff.find((row) => row.id === req.params.id)) });
     } catch (error) {
       if (error.message === 'not_found') {
         res.status(404).json({ error: { code: 'not_found' } });
@@ -208,7 +735,7 @@ export function createApiRouter({ store }) {
   // Pasien
   // ---------------------------------------------------------------------------
 
-  router.get('/patients', async (req, res, next) => {
+  router.get('/patients', allow('register', 'dokter', 'apoteker', 'superadmin'), async (req, res, next) => {
     try {
       const query = String(req.query.q ?? '').trim().toLowerCase();
       const items = (await readState()).patients.filter((patient) => {
@@ -230,7 +757,7 @@ export function createApiRouter({ store }) {
     }
   });
 
-  router.post('/patients', async (req, res, next) => {
+  router.post('/patients', allow('register', 'dokter', 'apoteker', 'superadmin'), async (req, res, next) => {
     try {
       const patient = req.body?.patient;
       if (!patient?.rm) {
@@ -250,7 +777,7 @@ export function createApiRouter({ store }) {
     }
   });
 
-  router.patch('/patients/:rm', async (req, res, next) => {
+  router.patch('/patients/:rm', allow('register', 'dokter', 'apoteker', 'superadmin'), async (req, res, next) => {
     try {
       const patch = req.body?.patch ?? {};
       const state = await apply((draft) => {
@@ -272,7 +799,7 @@ export function createApiRouter({ store }) {
   // Booking, slot, dan ketersediaan
   // ---------------------------------------------------------------------------
 
-  router.get('/bookings', async (req, res, next) => {
+  router.get('/bookings', allow('register', 'dokter', 'apoteker', 'superadmin'), async (req, res, next) => {
     try {
       const date = req.query.date;
       const status = req.query.status;
@@ -286,7 +813,7 @@ export function createApiRouter({ store }) {
     }
   });
 
-  router.get('/bookings/:code', async (req, res, next) => {
+  router.get('/bookings/:code', allow('register', 'dokter', 'apoteker', 'superadmin'), async (req, res, next) => {
     try {
       const booking = (await readState()).bookings.find((row) => row.code === req.params.code);
       if (!booking) {
@@ -299,7 +826,7 @@ export function createApiRouter({ store }) {
     }
   });
 
-  router.post('/bookings', async (req, res, next) => {
+  router.post('/bookings', allow('register', 'dokter', 'apoteker', 'superadmin'), async (req, res, next) => {
     try {
       const booking = req.body?.booking;
       if (!booking?.code) {
@@ -319,7 +846,7 @@ export function createApiRouter({ store }) {
     }
   });
 
-  router.patch('/bookings/:code', async (req, res, next) => {
+  router.patch('/bookings/:code', allow('register', 'dokter', 'apoteker', 'superadmin'), async (req, res, next) => {
     try {
       const patch = req.body?.patch ?? {};
       const state = await apply((draft) => {
@@ -337,7 +864,7 @@ export function createApiRouter({ store }) {
     }
   });
 
-  router.delete('/bookings/:code', async (req, res, next) => {
+  router.delete('/bookings/:code', allow('register', 'superadmin'), async (req, res, next) => {
     try {
       const state = await apply((draft) => {
         removeBy(draft.bookings, 'code', req.params.code);
@@ -348,7 +875,7 @@ export function createApiRouter({ store }) {
     }
   });
 
-  router.put('/bookings/:code/allergies', async (req, res, next) => {
+  router.put('/bookings/:code/allergies', allow('dokter', 'apoteker', 'superadmin'), async (req, res, next) => {
     try {
       const allergies = Array.isArray(req.body?.allergies) ? req.body.allergies : null;
       if (!allergies) {
@@ -370,7 +897,7 @@ export function createApiRouter({ store }) {
     }
   });
 
-  router.post('/slots', async (req, res, next) => {
+  router.post('/slots', allow('register', 'dokter', 'apoteker', 'superadmin'), async (req, res, next) => {
     try {
       const { date, time, state: slotState } = req.body ?? {};
       if (!date || !time) {
@@ -389,7 +916,7 @@ export function createApiRouter({ store }) {
     }
   });
 
-  router.get('/availability', async (req, res, next) => {
+  router.get('/availability', allow('register', 'dokter', 'apoteker', 'superadmin'), async (req, res, next) => {
     try {
       const date = String(req.query.date ?? '');
       if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
@@ -439,7 +966,7 @@ export function createApiRouter({ store }) {
   // Rekam medis
   // ---------------------------------------------------------------------------
 
-  router.get('/medical-records/:code', async (req, res, next) => {
+  router.get('/medical-records/:code', allow('dokter', 'superadmin'), async (req, res, next) => {
     try {
       const record = (await readState()).medicalRecords[req.params.code] ?? null;
       res.json({ record });
@@ -448,7 +975,7 @@ export function createApiRouter({ store }) {
     }
   });
 
-  router.put('/medical-records/:code', async (req, res, next) => {
+  router.put('/medical-records/:code', allow('dokter', 'superadmin'), async (req, res, next) => {
     try {
       const record = req.body?.record;
       if (!record || typeof record !== 'object' || Array.isArray(record)) {
@@ -467,7 +994,7 @@ export function createApiRouter({ store }) {
     }
   });
 
-  router.put('/soap/:code', async (req, res, next) => {
+  router.put('/soap/:code', allow('dokter', 'superadmin'), async (req, res, next) => {
     try {
       const soap = req.body?.soap;
       if (!soap || typeof soap !== 'object' || Array.isArray(soap)) {
@@ -487,7 +1014,7 @@ export function createApiRouter({ store }) {
   // Resep & tagihan
   // ---------------------------------------------------------------------------
 
-  router.get('/prescriptions', async (req, res, next) => {
+  router.get('/prescriptions', allow('dokter', 'apoteker', 'superadmin'), async (req, res, next) => {
     try {
       const status = req.query.status;
       const items = (await readState()).prescriptions.filter(
@@ -499,7 +1026,7 @@ export function createApiRouter({ store }) {
     }
   });
 
-  router.post('/prescriptions', async (req, res, next) => {
+  router.post('/prescriptions', allow('dokter', 'apoteker', 'superadmin'), async (req, res, next) => {
     try {
       const prescription = req.body?.prescription;
       if (!prescription?.id) {
@@ -519,7 +1046,7 @@ export function createApiRouter({ store }) {
     }
   });
 
-  router.patch('/prescriptions/:id', async (req, res, next) => {
+  router.patch('/prescriptions/:id', allow('dokter', 'apoteker', 'superadmin'), async (req, res, next) => {
     try {
       const patch = req.body?.patch ?? {};
       const state = await apply((draft) => {
@@ -541,7 +1068,7 @@ export function createApiRouter({ store }) {
     }
   });
 
-  router.get('/invoices', async (req, res, next) => {
+  router.get('/invoices', allow('dokter', 'apoteker', 'superadmin'), async (req, res, next) => {
     try {
       const { status, stage } = req.query;
       const items = (await readState()).invoices.filter(
@@ -553,7 +1080,7 @@ export function createApiRouter({ store }) {
     }
   });
 
-  router.post('/invoices', async (req, res, next) => {
+  router.post('/invoices', allow('dokter', 'apoteker', 'superadmin'), async (req, res, next) => {
     try {
       const invoice = req.body?.invoice;
       if (!invoice?.id) {
@@ -573,7 +1100,7 @@ export function createApiRouter({ store }) {
     }
   });
 
-  router.patch('/invoices/:id', async (req, res, next) => {
+  router.patch('/invoices/:id', allow('dokter', 'apoteker', 'superadmin'), async (req, res, next) => {
     try {
       const patch = req.body?.patch ?? {};
       const state = await apply((draft) => {
@@ -591,7 +1118,7 @@ export function createApiRouter({ store }) {
     }
   });
 
-  router.post('/invoices/:id/pay', async (req, res, next) => {
+  router.post('/invoices/:id/pay', allow('apoteker', 'superadmin'), async (req, res, next) => {
     try {
       const payment = req.body?.payment;
       if (!payment || typeof payment !== 'object') {
@@ -617,7 +1144,7 @@ export function createApiRouter({ store }) {
   // Panggilan pasien
   // ---------------------------------------------------------------------------
 
-  router.get('/calls/current', async (_req, res, next) => {
+  router.get('/calls/current', allow('register', 'dokter', 'apoteker', 'superadmin'), async (_req, res, next) => {
     try {
       const state = await readState();
       res.json({
@@ -630,7 +1157,7 @@ export function createApiRouter({ store }) {
     }
   });
 
-  router.post('/calls', async (req, res, next) => {
+  router.post('/calls', allow('register', 'dokter', 'apoteker', 'superadmin'), async (req, res, next) => {
     try {
       const call = req.body?.call;
       if (!call?.code || !call?.point) {
@@ -649,7 +1176,7 @@ export function createApiRouter({ store }) {
     }
   });
 
-  router.delete('/calls', async (_req, res, next) => {
+  router.delete('/calls', allow('register', 'dokter', 'apoteker', 'superadmin'), async (_req, res, next) => {
     try {
       await apply((state) => {
         state.activeCall = null;
@@ -664,7 +1191,7 @@ export function createApiRouter({ store }) {
   // Pengaturan
   // ---------------------------------------------------------------------------
 
-  router.get('/settings', async (_req, res, next) => {
+  router.get('/settings', allow('register', 'dokter', 'apoteker', 'superadmin'), async (_req, res, next) => {
     try {
       const state = await readState();
       res.json({ settings: state.settings, displayCode: state.displayCode });
@@ -673,7 +1200,7 @@ export function createApiRouter({ store }) {
     }
   });
 
-  router.put('/settings', async (req, res, next) => {
+  router.put('/settings', allow('superadmin'), async (req, res, next) => {
     try {
       const { settings, displayCode } = req.body ?? {};
       await apply((state) => {
@@ -690,7 +1217,7 @@ export function createApiRouter({ store }) {
   // Stok & katalog obat
   // ---------------------------------------------------------------------------
 
-  router.get('/stock', async (_req, res, next) => {
+  router.get('/stock', allow('apoteker', 'superadmin'), async (_req, res, next) => {
     try {
       res.json({ items: (await readState()).stock });
     } catch (error) {
@@ -698,7 +1225,7 @@ export function createApiRouter({ store }) {
     }
   });
 
-  router.post('/stock', async (req, res, next) => {
+  router.post('/stock', allow('apoteker', 'superadmin'), async (req, res, next) => {
     try {
       const item = req.body?.item;
       if (!item?.name) {
@@ -718,11 +1245,11 @@ export function createApiRouter({ store }) {
     }
   });
 
-  router.post('/stock-entry', async (req, res, next) => {
+  router.post('/stock-entry', allow('apoteker', 'superadmin'), async (req, res, next) => {
     try {
-      const { originalName, input, drug, item } = req.body ?? {};
-      if (!originalName || !input || !item) {
-        bad(res, 'originalName, input, dan item wajib diisi');
+      const { originalName, drug, item } = req.body ?? {};
+      if (!originalName || !item) {
+        bad(res, 'originalName dan item wajib diisi');
         return;
       }
       await apply((state) => {
@@ -749,7 +1276,7 @@ export function createApiRouter({ store }) {
     }
   });
 
-  router.get('/drugs', async (_req, res, next) => {
+  router.get('/drugs', allow('apoteker', 'superadmin'), async (_req, res, next) => {
     try {
       res.json({ items: (await readState()).catalog });
     } catch (error) {
@@ -757,7 +1284,7 @@ export function createApiRouter({ store }) {
     }
   });
 
-  router.post('/drugs', async (req, res, next) => {
+  router.post('/drugs', allow('apoteker', 'superadmin'), async (req, res, next) => {
     try {
       const { drug, item } = req.body ?? {};
       if (!drug?.name) {
@@ -782,7 +1309,7 @@ export function createApiRouter({ store }) {
   // Reset demo
   // ---------------------------------------------------------------------------
 
-  router.post('/reset', async (req, res, next) => {
+  router.post('/reset', allow('superadmin'), async (req, res, next) => {
     try {
       const next = req.body?.state;
       if (next) await store.put(normalize(next));

@@ -10,6 +10,7 @@ import {
 } from '../../../stores/clinic';
 import Skeleton, { SkeletonScreen } from '../../ui/react/Skeleton';
 import { CALL_POINTS, announceCall, announceCallMany, canSpeak } from '../../../lib/announce';
+import { api } from '../../../lib/api';
 import { maskName } from '../../../lib/format';
 import { queueOf } from '../../../lib/queue';
 import { CLINIC } from '../../../stores/seed';
@@ -77,9 +78,16 @@ export default function PanggilanView() {
     else announceCall(activeCall.point, codes[0]);
   }, [activeCall]);
 
-  const submitCode = (event: { preventDefault: () => void }) => {
+  const submitCode = async (event: { preventDefault: () => void }) => {
     event.preventDefault();
-    if (entry.trim() !== displayCode) {
+    const remote = await api.unlockDisplay(entry.trim());
+    if (remote === false) {
+      setCodeError('Kode akses salah. Periksa kembali atau tanyakan ke admin klinik.');
+      setEntry('');
+      return;
+    }
+    // Validasi lokal hanya dipakai bila backend tidak tersedia (mode demo).
+    if (remote === null && entry.trim() !== displayCode) {
       setCodeError('Kode akses salah. Periksa kembali atau tanyakan ke admin klinik.');
       setEntry('');
       return;
@@ -91,6 +99,11 @@ export default function PanggilanView() {
     }
     setCodeError('');
     setEntry('');
+    if (remote === true) {
+      // Muat ulang agar sinkronisasi memakai cookie layar yang baru dibuat server.
+      window.location.reload();
+      return;
+    }
     setUnlocked(true);
   };
 

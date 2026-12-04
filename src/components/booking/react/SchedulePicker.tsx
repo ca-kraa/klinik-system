@@ -25,6 +25,7 @@ import {
 } from '../../../lib/date';
 import { useI18n } from '../../../lib/i18n';
 import { formatTime } from '../../../lib/format';
+import { fetchPublicAvailability, type PublicAvailability } from '../../../lib/api';
 
 const primary =
   'flex h-11 w-full items-center justify-center gap-2 rounded-sm border border-brand bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg';
@@ -43,6 +44,19 @@ export default function SchedulePicker() {
   const [month, setMonth] = useState(() => monthOfIso(fallbackDate));
   const [date, setDate] = useState(fallbackDate);
   const [time, setTime] = useState<string | null>(null);
+  const [availability, setAvailability] = useState<PublicAvailability | null>(null);
+
+  // Slot publik diambil tanpa login; fallback ke data lokal bila backend mati.
+  useEffect(() => {
+    let alive = true;
+    setAvailability(null);
+    void fetchPublicAvailability(date).then((data) => {
+      if (alive) setAvailability(data);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [date]);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -58,7 +72,12 @@ export default function SchedulePicker() {
   }, []);
 
   const available = availableSlotsOn(slots, bookings, date, settings);
-  const filled = slotTimes.length - available.length;
+  const remoteSlots = availability?.date === date ? availability.slots : null;
+  const closed = availability?.date === date && availability.closed;
+  const availableCount = remoteSlots
+    ? remoteSlots.filter((slot) => slot.state === 'available').length
+    : available.length;
+  const filled = slotTimes.length - availableCount;
 
   const markers = useMemo(() => {
     const result: Record<string, CalendarMarker> = {};
@@ -121,16 +140,17 @@ export default function SchedulePicker() {
                 <p className="mt-1 text-[14px] font-medium capitalize text-ink">{formatDateLong(date, lang)}</p>
               </div>
               <span className="font-mono text-[11px] tabular-nums text-muted">
-                {available.length} / {slotTimes.length} · {SLOT_CAPACITY} {t('slots.perSlot')} · {settings.slotMinutes} {t('common.minutes')}
+                {availableCount} / {slotTimes.length} · {SLOT_CAPACITY} {t('slots.perSlot')} · {settings.slotMinutes} {t('common.minutes')}
               </span>
             </div>
 
             <div key={date} className="anim-fade mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
               {slotTimes.map((slot, index) => {
-                const past = isSlotPast(date, slot);
-                const seats = seatsLeft(slots, bookings, date, slot);
-                const booked = seats === 0;
-                const disabled = past || booked;
+                const remote = remoteSlots?.find((row) => row.time === slot);
+                const past = remote ? remote.state === 'past' : isSlotPast(date, slot);
+                const seats = remote ? remote.seatsLeft : seatsLeft(slots, bookings, date, slot);
+                const booked = remote ? remote.state === 'booked' : seats === 0;
+                const disabled = Boolean(closed) || past || booked;
                 const selected = time === slot;
                 return (
                   <button

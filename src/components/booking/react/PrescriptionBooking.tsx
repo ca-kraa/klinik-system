@@ -9,10 +9,11 @@ import {
   nextOpenDate,
 } from '../../../stores/clinic';
 import { $settings } from '../../../stores/settings';
-import { DOCTOR, dayKeyOfIso } from '../../../stores/seed';
+import { DOCTOR, dayKeyOfIso, type Booking } from '../../../stores/seed';
 import { formatDateLong } from '../../../lib/date';
 import { formatTime } from '../../../lib/format';
 import { useI18n } from '../../../lib/i18n';
+import { createPublicBooking } from '../../../lib/api';
 
 type Field = 'name' | 'phone' | 'note' | 'photo';
 
@@ -35,6 +36,8 @@ export default function PrescriptionBooking() {
   const [photoName, setPhotoName] = useState('');
   const [photoUrl, setPhotoUrl] = useState('');
   const [errors, setErrors] = useState<Partial<Record<Field, string>>>({});
+  const [formError, setFormError] = useState('');
+  const [website, setWebsite] = useState('');
   const [busy, setBusy] = useState(false);
 
   const pickup = useMemo(() => {
@@ -60,7 +63,7 @@ export default function PrescriptionBooking() {
     setErrors((current) => ({ ...current, photo: undefined }));
   };
 
-  const submit: NonNullable<ComponentProps<'form'>['onSubmit']> = (event) => {
+  const submit: NonNullable<ComponentProps<'form'>['onSubmit']> = async (event) => {
     event.preventDefault();
     const digits = phone.replace(/\D/g, '');
     const nextErrors: Partial<Record<Field, string>> = {};
@@ -69,26 +72,45 @@ export default function PrescriptionBooking() {
     if (note.trim().length < 3) nextErrors.note = t('rx.errNote');
     if (!photoName) nextErrors.photo = t('rx.errPhoto');
     setErrors(nextErrors);
+    setFormError('');
     if (Object.keys(nextErrors).length > 0 || !pickup) return;
 
     setBusy(true);
     const noteText = note.trim();
-    const booking = createBooking({
+    const input = {
       name: name.trim(),
       phone: digits,
-      category: 'Resep',
+      category: 'Resep' as const,
       concern: `Tebus resep${doctorName.trim() ? ` dari ${doctorName.trim()}` : ''}: ${noteText}`,
       date: pickup.date,
-      day: dayKeyOfIso(pickup.date) ?? 'week',
       time: pickup.time,
-      online: true,
-      profileIncomplete: true,
+      website,
       prescription: {
         doctorName: doctorName.trim() || undefined,
         note: noteText,
         photoName,
       },
-    });
+    };
+
+    const remote = await createPublicBooking(input);
+    if (remote && !remote.ok) {
+      setBusy(false);
+      setFormError(remote.message ?? t('booking.errServer'));
+      return;
+    }
+
+    let booking: Booking;
+    if (remote?.ok) {
+      booking = remote.booking;
+      $bookings.set([...$bookings.get().filter((row) => row.code !== booking.code), booking]);
+    } else {
+      booking = createBooking({
+        ...input,
+        day: dayKeyOfIso(pickup.date) ?? 'week',
+        online: true,
+        profileIncomplete: true,
+      });
+    }
     window.location.href = `/booking/tiket?code=${encodeURIComponent(booking.code)}`;
   };
 
@@ -104,6 +126,15 @@ export default function PrescriptionBooking() {
       <p className="mt-2 max-w-[560px] text-sm leading-relaxed text-muted">{t('rx.lead')}</p>
 
       <form onSubmit={submit} noValidate className="mt-6 grid gap-5 lg:grid-cols-[1.35fr_0.9fr] lg:items-start">
+        <input
+          type="text"
+          value={website}
+          onChange={(event) => setWebsite(event.target.value)}
+          tabIndex={-1}
+          autoComplete="off"
+          aria-hidden="true"
+          className="hidden"
+        />
         <div className="space-y-4 rounded-md border border-border bg-surface p-4 shadow-hairline sm:p-5">
           <div className="grid gap-4 sm:grid-cols-2">
             <label className="block">
@@ -191,6 +222,12 @@ export default function PrescriptionBooking() {
               {t('rx.photoPending')}
             </p>
           </div>
+
+          {formError && (
+            <p role="alert" className="rounded-sm bg-danger-bg px-3 py-2 text-[12px] text-danger-ink">
+              {formError}
+            </p>
+          )}
 
           <button
             type="submit"

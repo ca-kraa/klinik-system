@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useStore } from '@nanostores/react';
 import { ArrowRight, Eye, EyeOff, IdCard, Lock, ShieldCheck } from 'lucide-react';
-import { $staff, login, type LoginErrorCode } from '../../../stores/clinic';
+import { $staff, adoptSession, login, type LoginErrorCode } from '../../../stores/clinic';
 import { DEMO_PASSWORD, ROLE_HOME, ROLE_LABEL, type StaffRole } from '../../../stores/seed';
 import { loginRemote } from '../../../lib/api';
 import LangSwitcher from '../../ui/react/LangSwitcher';
@@ -26,19 +26,27 @@ export default function LoginCard() {
 
   const submit = async (event: { preventDefault: () => void }) => {
     event.preventDefault();
-    // Validasi & sesi tetap berjalan lokal; server hanya memberi tujuan peran
-    // bila API lokal tersedia, sehingga login tidak gagal saat backend mati.
+    // Server adalah sumber kebenaran: cookie sesi httpOnly hanya dibuat setelah
+    // password cocok. Login lokal hanya fallback saat backend tidak tersedia.
     const remote = await loginRemote(staffId, password);
+    if (remote?.ok && remote.id && remote.name && remote.role) {
+      adoptSession({ id: remote.id, name: remote.name, role: remote.role });
+      setError('');
+      window.location.href = ROLE_HOME[remote.role as StaffRole] ?? '/workspace/register';
+      return;
+    }
+    if (remote !== null) {
+      const code = remote.ok === false ? remote.code : undefined;
+      setError(code ? t(ERROR_KEYS[code]) : t('login.errPassword'));
+      return;
+    }
     const result = login(staffId, password);
     if (!result.ok) {
-      const code = remote?.ok === false ? remote.code : result.code;
-      setError(code ? t(ERROR_KEYS[code]) : (result.message ?? t('login.errPassword')));
+      setError(result.code ? t(ERROR_KEYS[result.code]) : (result.message ?? t('login.errPassword')));
       return;
     }
     setError('');
-    const home =
-      remote?.ok && remote.role ? ROLE_HOME[remote.role as StaffRole] : result.home;
-    window.location.href = home ?? '/workspace/register';
+    window.location.href = result.home ?? '/workspace/register';
   };
 
   const fillDemo = (id: string) => {

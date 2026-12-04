@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useStore } from '@nanostores/react';
-import { RefreshCw, ShieldCheck, UserPlus, Users } from 'lucide-react';
+import { Copy, KeyRound, RefreshCw, ShieldCheck, Trash2, UserPlus, Users } from 'lucide-react';
 import Drawer from '../../ui/react/Drawer';
 import Select from '../../ui/react/Select';
 import ToastHost, { pushToast } from '../../ui/react/Toast';
@@ -8,6 +8,12 @@ import AccessDenied from '../AccessDenied';
 import { SessionCheck, useWorkspaceAccess } from '../WorkspaceGate';
 import { $sessionId, $staff, addStaff, generateStaffId, toggleStaffActive } from '../../../stores/clinic';
 import { ROLE_LABEL, type StaffRole } from '../../../stores/seed';
+import {
+  createApiKey,
+  listApiKeys,
+  revokeApiKey,
+  type ApiKeyMeta,
+} from '../../../lib/api';
 
 const ROLES: StaffRole[] = ['register', 'dokter', 'apoteker'];
 
@@ -42,7 +48,19 @@ export default function StafView() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
 
+  const [apiKeys, setApiKeys] = useState<ApiKeyMeta[]>([]);
+  const [keyOpen, setKeyOpen] = useState(false);
+  const [keyName, setKeyName] = useState('');
+  const [keyBusy, setKeyBusy] = useState(false);
+  const [keyError, setKeyError] = useState('');
+  const [freshKey, setFreshKey] = useState('');
+
   const { mounted, allowed } = useWorkspaceAccess(['superadmin']);
+
+  useEffect(() => {
+    if (!mounted || !allowed) return;
+    void listApiKeys().then(setApiKeys);
+  }, [mounted, allowed]);
 
   if (!mounted) return <SessionCheck />;
   if (!me) return <AccessDenied signedIn={false} />;
@@ -67,6 +85,46 @@ export default function StafView() {
     setRole(null);
     setPassword('');
     setError('');
+  };
+
+  const submitKey = async () => {
+    if (keyName.trim().length < 3) {
+      setKeyError('Nama integrasi minimal 3 karakter.');
+      return;
+    }
+    setKeyBusy(true);
+    setKeyError('');
+    const created = await createApiKey(keyName.trim());
+    setKeyBusy(false);
+    if (!created) {
+      setKeyError('Gagal membuat API key. Pastikan sesi Super Admin masih aktif.');
+      return;
+    }
+    setFreshKey(created.key);
+    setKeyName('');
+    setKeyOpen(false);
+    setApiKeys(await listApiKeys());
+    pushToast('API key baru dibuat. Salin sekarang; key tidak ditampilkan lagi.');
+  };
+
+  const revokeKey = async (item: ApiKeyMeta) => {
+    if (!window.confirm(`Cabut API key “${item.name}”? Integrasi yang memakainya langsung ditolak.`)) return;
+    const ok = await revokeApiKey(item.id);
+    if (!ok) {
+      pushToast('Gagal mencabut API key.');
+      return;
+    }
+    setApiKeys(await listApiKeys());
+    pushToast(`API key “${item.name}” dicabut.`);
+  };
+
+  const copyKey = async () => {
+    try {
+      await navigator.clipboard.writeText(freshKey);
+      pushToast('API key disalin.');
+    } catch {
+      pushToast('Clipboard diblokir. Salin key secara manual.');
+    }
   };
 
   return (
@@ -164,6 +222,94 @@ export default function StafView() {
             </li>
           ))}
         </ul>
+      </section>
+
+      <section className="anim-fade-up anim-delay-2 rounded-md border border-border bg-surface shadow-hairline">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3">
+          <div className="flex items-start gap-2.5">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-sm bg-sand text-sand-ink" aria-hidden="true">
+              <KeyRound size={15} strokeWidth={1.8} />
+            </span>
+            <div>
+              <p className="text-[13px] font-semibold text-ink">API Key Integrasi</p>
+              <p className="mt-0.5 text-[11px] leading-relaxed text-muted">
+                Untuk integrasi server-ke-server (mis. mesin antrean atau laporan). Key hanya
+                ditampilkan sekali, disimpan sebagai hash, dan hanya bisa membaca jadwal booking.
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setKeyName('');
+              setKeyError('');
+              setKeyOpen(true);
+            }}
+            className="tap inline-flex h-9 items-center gap-1.5 rounded-sm border border-brand bg-brand px-3 text-[12px] font-medium text-white hover:bg-brand-hover"
+          >
+            <KeyRound size={13} strokeWidth={1.8} aria-hidden="true" /> Buat API Key
+          </button>
+        </div>
+
+        {freshKey && (
+          <div className="border-b border-border bg-warn-bg px-4 py-3">
+            <p className="text-[11px] font-semibold text-warn-ink">
+              Salin key ini sekarang. Setelah ditutup, key tidak bisa dilihat lagi.
+            </p>
+            <div className="mt-2 flex items-center gap-2">
+              <code className="min-w-0 flex-1 overflow-x-auto rounded-sm border border-border bg-surface px-2.5 py-2 font-mono text-[11px] text-ink">
+                {freshKey}
+              </code>
+              <button
+                type="button"
+                onClick={copyKey}
+                className="tap inline-flex h-8 shrink-0 items-center gap-1.5 rounded-sm border border-border bg-surface px-2.5 text-[11px] font-medium text-ink hover:bg-sand"
+              >
+                <Copy size={12} strokeWidth={1.8} aria-hidden="true" /> Salin
+              </button>
+              <button
+                type="button"
+                onClick={() => setFreshKey('')}
+                className="tap h-8 shrink-0 rounded-sm border border-border bg-surface px-2.5 text-[11px] font-medium text-ink hover:bg-sand"
+              >
+                Tutup
+              </button>
+            </div>
+          </div>
+        )}
+
+        {apiKeys.length === 0 ? (
+          <p className="px-4 py-5 text-center text-[11px] text-muted">Belum ada API key aktif.</p>
+        ) : (
+          <ul>
+            {apiKeys.map((item) => (
+              <li
+                key={item.id}
+                className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3 last:border-b-0"
+              >
+                <div className="min-w-0">
+                  <p className="truncate text-[12.5px] font-medium text-ink">{item.name}</p>
+                  <p className="font-mono text-[10.5px] tabular-nums text-muted">
+                    {item.prefix} · {item.scopes.join(', ')}
+                  </p>
+                  <p className="mt-0.5 text-[10px] text-muted">
+                    Dibuat {new Date(item.createdAt).toLocaleDateString('id-ID')}
+                    {item.lastUsedAt
+                      ? ` · terakhir dipakai ${new Date(item.lastUsedAt).toLocaleString('id-ID')}`
+                      : ' · belum pernah dipakai'}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void revokeKey(item)}
+                  className="tap inline-flex h-7 items-center gap-1 rounded-sm border border-border bg-surface px-2 text-[10px] font-medium text-danger-ink hover:bg-danger-bg"
+                >
+                  <Trash2 size={11} strokeWidth={1.8} aria-hidden="true" /> Cabut
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
       </section>
 
       <section className="anim-fade-up anim-delay-2 rounded-md border border-border bg-surface p-4 shadow-hairline">
@@ -272,6 +418,49 @@ export default function StafView() {
             Staf langsung aktif dan dapat login dengan Staff ID serta kata sandi ini. Tidak ada email yang
             digunakan. Sesi staf otomatis berakhir setelah 30 menit tanpa aktivitas.
           </p>
+        </div>
+      </Drawer>
+
+      <Drawer
+        open={keyOpen}
+        onClose={() => setKeyOpen(false)}
+        eyebrow="Super Admin"
+        title="Buat API Key"
+        footer={
+          <button
+            type="button"
+            onClick={() => void submitKey()}
+            disabled={keyBusy}
+            className="tap h-10 w-full rounded-sm border border-brand bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover disabled:opacity-60"
+          >
+            {keyBusy ? 'Membuat…' : 'Buat API Key'}
+          </button>
+        }
+      >
+        <div className="space-y-3">
+          <label className="block">
+            <span className="mb-1.5 block text-[13px] font-medium text-ink">Nama integrasi</span>
+            <input
+              value={keyName}
+              onChange={(event) => {
+                setKeyName(event.target.value);
+                setKeyError('');
+              }}
+              placeholder="cth. Display Antrean Cabang"
+              className={inputClass}
+            />
+          </label>
+          {keyError && (
+            <p className="rounded-sm bg-danger-bg px-3 py-2 text-[12px] text-danger-ink">{keyError}</p>
+          )}
+          <div className="rounded-sm border border-border bg-surface-alt p-3 text-[11px] leading-relaxed text-muted">
+            <p className="font-medium text-ink">Izin key ini</p>
+            <p className="mt-1 font-mono text-[10.5px] tabular-nums">bookings:read · availability:read</p>
+            <p className="mt-2">
+              Key tidak bisa membuka data pasien, rekam medis, atau mengubah booking. Jangan
+              menaruh key di kode frontend; simpan di server integrasi sebagai environment variable.
+            </p>
+          </div>
         </div>
       </Drawer>
 
