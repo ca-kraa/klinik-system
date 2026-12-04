@@ -35,12 +35,27 @@ export function createStore({ file, logger = console } = {}) {
     }
   };
 
+  const replaceFile = async (temp, target) => {
+    // Windows/antivirus kadang mengunci file sesaat sehingga rename gagal EPERM.
+    // Coba beberapa kali sebelum menyerah agar satu permintaan tidak ikut gagal.
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      try {
+        await rename(temp, target);
+        return;
+      } catch (error) {
+        const retryable = ['EPERM', 'EBUSY', 'EACCES'].includes(error.code);
+        if (!retryable || attempt === 4) throw error;
+        await new Promise((resolve) => setTimeout(resolve, 40 * (attempt + 1)));
+      }
+    }
+  };
+
   const persist = async () => {
     await mkdir(path.dirname(file), { recursive: true });
     // Tulis ke file sementara lalu rename supaya file state tidak pernah setengah jadi.
     const temp = `${file}.${process.pid}.tmp`;
     await writeFile(temp, JSON.stringify({ version, state }), 'utf8');
-    await rename(temp, file);
+    await replaceFile(temp, file);
   };
 
   return {

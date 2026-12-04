@@ -10,7 +10,22 @@ implemented for development (see §0). Companion document: [`DATABASE.md`](./DAT
 Untuk demo lokal, repo ini punya backend sederhana tanpa database eksternal:
 
 - `server.js` — Express: menyajikan `dist/` dan API state.
-- `server/api.js` — `GET /api/state`, `PUT /api/state` (JSON, versi naik tiap tulis).
+- `server/api.js` — REST API per fitur, semua menulis ke state yang sama:
+  - `GET/PUT /api/state`, `GET /api/bootstrap` — sinkronisasi penuh.
+  - `POST /api/auth/login`, `POST /api/auth/logout`.
+  - `GET/POST /api/staff`, `PATCH /api/staff/:id`.
+  - `GET/POST /api/patients`, `PATCH /api/patients/:rm`.
+  - `GET/POST /api/bookings`, `GET/PATCH/DELETE /api/bookings/:code`,
+    `PUT /api/bookings/:code/allergies`, `POST /api/slots`, `GET /api/availability`.
+  - `GET/PUT /api/medical-records/:code`, `PUT /api/soap/:code`.
+  - `GET/POST /api/prescriptions`, `PATCH /api/prescriptions/:id`.
+  - `GET/POST /api/invoices`, `PATCH /api/invoices/:id`, `POST /api/invoices/:id/pay`.
+  - `GET /api/calls/current`, `POST/DELETE /api/calls`.
+  - `GET/PUT /api/settings`.
+  - `GET/POST /api/stock`, `POST /api/stock-entry`, `GET/POST /api/drugs`,
+    `POST /api/reset`.
+- `src/lib/api.ts` — klien yang dipanggil aksi store (`addPatient`, `addBooking`,
+  `toggleRxCheck`, `payInvoice`, `postCall`, dan seterusnya).
 - `server/store.js` — menyimpan satu dokumen state ke `.data/clinic-state.json`
   (gitignored, ditulis atomik).
 - `src/lib/sync.ts` — klien: hidrasi dari API, dorong perubahan store, polling

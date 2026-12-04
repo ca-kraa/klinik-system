@@ -1,5 +1,6 @@
 import { persistentAtom } from '@nanostores/persistent';
 import { parseIso } from '../lib/date';
+import { api } from '../lib/api';
 import type { Lang } from '../lib/i18n';
 
 export interface ClinicSettings {
@@ -27,6 +28,7 @@ export const $settings = persistentAtom<ClinicSettings>('dv_clinic:settings', DE
 
 export const saveSettings = (next: ClinicSettings): void => {
   $settings.set(next);
+  void api.saveSettings(next as unknown as Record<string, unknown>);
 };
 
 /** Kode akses layar panggilan. Layar panggilan tidak memakai login staf. */
@@ -38,6 +40,7 @@ export const isValidDisplayCode = (code: string): boolean => /^\d{4,12}$/.test(c
 
 export const saveDisplayCode = (code: string): void => {
   $displayCode.set(code.trim());
+  void api.saveDisplayCode(code.trim());
 };
 
 /** Kunci sesi layar panggilan per tab; hilang saat tab ditutup. */

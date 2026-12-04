@@ -35,6 +35,7 @@ import { formatClock } from '../lib/format';
 import { isBookable, isSlotPast, upcomingOpenDates } from '../lib/date';
 import { $settings, timeSlotsOf, type ClinicSettings } from './settings';
 import { generateQueueCode } from '../lib/queue';
+import { api } from '../lib/api';
 
 const codec = {
   encode: JSON.stringify,
@@ -275,11 +276,13 @@ export const setActiveCall = (call: {
   $callHistory.set([entry, ...$callHistory.get()].slice(0, 20));
   const codes = entry.codes?.length ? entry.codes : [entry.code];
   $calledCodes.set([...new Set([...codes, ...$calledCodes.get()])].slice(0, 200));
+  void api.postCall(entry);
   return entry;
 };
 
 export const clearActiveCall = (): void => {
   $activeCall.set(null);
+  void api.clearCall();
 };
 
 const parseAllergyList = (value: string): string[] =>
@@ -298,6 +301,9 @@ export const saveMedicalRecord = (code: string, record: MedicalRecord): void => 
   $bookings.set(
     $bookings.get().map((booking) => (booking.code === code ? { ...booking, allergies } : booking)),
   );
+  const saved = $medicalRecords.get()[code];
+  if (saved) void api.saveMedicalRecord(code, saved);
+  void api.setBookingAllergies(code, allergies);
 };
 
 /** Tambah/hapus alergi dari header dokter; rekam medis yang sudah ada ikut diselaraskan. */
@@ -313,7 +319,10 @@ export const setBookingAllergies = (code: string, allergies: string[]): void => 
       ...records,
       [code]: { ...record, allergies: unique.join(', ') },
     });
+    const updated = $medicalRecords.get()[code];
+    if (updated) void api.saveMedicalRecord(code, updated);
   }
+  void api.setBookingAllergies(code, unique);
 };
 
 export interface NewBookingInput {
@@ -391,6 +400,7 @@ export const setSlotState = (date: string, time: string, state: SlotState): void
       [time]: state,
     },
   });
+  void api.setSlot(date, time, state);
 };
 
 export interface NewPatientInput {
@@ -459,6 +469,7 @@ export const addPatient = (input: NewPatientInput): Patient => {
     createdAt: new Date().toISOString(),
   };
   $patients.set([...$patients.get(), patient]);
+  void api.addPatient(patient);
   return patient;
 };
 
@@ -479,6 +490,7 @@ export const updatePatient = (rm: string, patch: Partial<NewPatientInput>): Pati
     maritalStatus: patch.maritalStatus?.trim() ?? target.maritalStatus,
   };
   $patients.set(patients.map((patient) => (patient.rm === rm ? next : patient)));
+  void api.updatePatient(rm, next);
   return next;
 };
 
@@ -549,6 +561,7 @@ export const createBooking = (input: NewBookingInput): Booking => {
     profileIncomplete: (input.profileIncomplete ?? false) && !patient.birthDate,
   };
   $bookings.set([...bookings, booking]);
+  void api.addBooking(booking);
   // Slot baru ditandai penuh setelah kursinya habis (kapasitas SLOT_CAPACITY).
   if (bookingsAt([...bookings, booking], date, input.time).length >= SLOT_CAPACITY) {
     setSlotState(date, input.time, 'booked');
@@ -580,6 +593,8 @@ export const completeBookingProfile = (code: string, patch: BookingProfilePatch 
       return next;
     }),
   );
+  const updated = $bookings.get().find((booking) => booking.code === code);
+  if (updated) void api.addBooking(updated);
 };
 
 /** Arsipkan kunjungan selesai ke riwayat pasien, lengkap dengan rekam medisnya. */
@@ -635,6 +650,8 @@ const archiveVisit = (code: string): void => {
 export const updateBookingStatus = (code: string, status: BookingStatus): void => {
   $bookings.set($bookings.get().map((booking) => (booking.code === code ? { ...booking, status } : booking)));
   if (status === 'Completed') archiveVisit(code);
+  const updated = $bookings.get().find((booking) => booking.code === code);
+  if (updated) void api.addBooking(updated);
 };
 
 export const cancelBooking = (code: string): void => {
@@ -642,6 +659,7 @@ export const cancelBooking = (code: string): void => {
   if (!booking) return;
   $bookings.set($bookings.get().filter((item) => item.code !== code));
   setSlotState(dateOfBooking(booking), booking.time, 'available');
+  void api.deleteBooking(code);
 };
 
 export const findBooking = (code: string): Booking | undefined =>
@@ -649,6 +667,7 @@ export const findBooking = (code: string): Booking | undefined =>
 
 export const saveSoap = (code: string, soap: Soap): void => {
   $soap.set({ ...$soap.get(), [code]: soap });
+  void api.saveSoap(code, soap);
 };
 
 export const ensureSoap = (code: string): Soap => {
@@ -688,6 +707,7 @@ export const completeConsultation = (code: string, items: RxItem[]): Prescriptio
     arrival: formatClock(new Date()),
   };
   $prescriptions.set([prescription, ...$prescriptions.get()]);
+  void api.addPrescription(prescription);
   return prescription;
 };
 
@@ -697,6 +717,8 @@ export const advancePrescription = (id: string, status: Prescription['status']):
   if (!target) return;
 
   $prescriptions.set(prescriptions.map((item) => (item.id === id ? { ...item, status } : item)));
+
+  void api.updatePrescription(id, { status });
 
   if (status === 'Ready for Pickup') {
     $invoices.set(
@@ -708,6 +730,8 @@ export const advancePrescription = (id: string, status: Prescription['status']):
             : invoice,
         ),
     );
+    const invoice = $invoices.get().find((row) => row.code === target.code && row.status === 'Open');
+    if (invoice) void api.updateInvoice(invoice.id, { stage: 'Ready' });
   }
 };
 
@@ -738,6 +762,7 @@ export const toggleRxCheck = (id: string, itemName: string): void => {
       rx.id === id ? { ...rx, checked: nextChecked, status: nextStatus } : rx,
     ),
   );
+  void api.updatePrescription(id, { checked: nextChecked, status: nextStatus });
   // Semua sediaan sudah dicek: resep siap diambil, kasir dinotifikasi, pasien bisa dipanggil.
   if (complete && target.status !== 'Ready for Pickup') {
     advancePrescription(id, 'Ready for Pickup');
@@ -754,11 +779,14 @@ export const toggleRxCheck = (id: string, itemName: string): void => {
             : invoice,
         ),
     );
+    const invoice = $invoices.get().find((row) => row.code === target.code && row.status === 'Open');
+    if (invoice) void api.updateInvoice(invoice.id, { stage: 'Waiting Pharmacy' });
   }
 };
 
 export const updatePrescription = (id: string, patch: Partial<Prescription>): void => {
   $prescriptions.set($prescriptions.get().map((rx) => (rx.id === id ? { ...rx, ...patch } : rx)));
+  void api.updatePrescription(id, patch);
 };
 
 export const payInvoice = (
@@ -783,6 +811,7 @@ export const payInvoice = (
     paidAt: new Date().toISOString(),
   };
   $invoices.set($invoices.get().map((item) => (item.id === id ? paid : item)));
+  void api.payInvoice(paid);
   return paid;
 };
 
@@ -830,22 +859,21 @@ export const syncTherapyToInvoice = (
   if (!existing) {
     const year = new Date().getFullYear();
     const invoiceNo = `INV-${year}-${String(invoices.length + 1).padStart(4, '0')}`;
-    $invoices.set([
-      {
-        id: `in-${Date.now()}`,
-        invoiceNo,
-        code,
-        patient,
-        items: [
-          { label: 'Konsultasi Spesialis', qty: 1, unit: 250000 },
-          ...tindakan,
-          { label: 'Biaya Admin', qty: 1, unit: 25000 },
-        ],
-        stage: 'Waiting Pharmacy',
-        status: 'Open',
-      },
-      ...invoices,
-    ]);
+    const created: Invoice = {
+      id: `in-${Date.now()}`,
+      invoiceNo,
+      code,
+      patient,
+      items: [
+        { label: 'Konsultasi Spesialis', qty: 1, unit: 250000 },
+        ...tindakan,
+        { label: 'Biaya Admin', qty: 1, unit: 25000 },
+      ],
+      stage: 'Waiting Pharmacy',
+      status: 'Open',
+    };
+    $invoices.set([created, ...invoices]);
+    void api.addInvoice(created);
     return;
   }
 
@@ -853,13 +881,13 @@ export const syncTherapyToInvoice = (
     (item) => !existing.items.some((row) => row.label === item.label),
   );
   if (additions.length === 0) return;
+  const nextItems = [...existing.items, ...additions];
   $invoices.set(
     invoices.map((invoice) =>
-      invoice.id === existing.id
-        ? { ...invoice, items: [...invoice.items, ...additions] }
-        : invoice,
+      invoice.id === existing.id ? { ...invoice, items: nextItems } : invoice,
     ),
   );
+  void api.updateInvoice(existing.id, { items: nextItems });
 };
 
 export type LoginErrorCode = 'invalid-id' | 'inactive' | 'password';
@@ -883,6 +911,7 @@ export const login = (staffId: string, password: string): LoginResult => {
 
 export const logout = (): void => {
   $sessionId.set(null);
+  void api.logout();
 };
 
 export const currentStaff = (): StaffMember | null => {
@@ -949,17 +978,16 @@ export const addStaff = (input: NewStaffInput): LoginResult => {
   if (input.password.length < 6) {
     return { ok: false, message: 'Password minimal 6 karakter.' };
   }
-  $staff.set([
-    ...staff,
-    {
-      id,
-      name: input.name.trim(),
-      role: input.role,
-      password: input.password,
-      shift: input.shift?.trim() || '—',
-      active: true,
-    },
-  ]);
+  const member: StaffMember = {
+    id,
+    name: input.name.trim(),
+    role: input.role,
+    password: input.password,
+    shift: input.shift?.trim() || '—',
+    active: true,
+  };
+  $staff.set([...staff, member]);
+  void api.addStaff(member);
   return { ok: true, id };
 };
 
@@ -968,6 +996,8 @@ export const toggleStaffActive = (id: string): void => {
   $staff.set(
     $staff.get().map((member) => (member.id === id ? { ...member, active: !member.active } : member)),
   );
+  const updated = $staff.get().find((member) => member.id === id);
+  if (updated) void api.updateStaff(id, { active: updated.active });
 };
 
 /** Tambah stok obat; obat baru otomatis masuk watchlist apoteker. */
@@ -980,9 +1010,13 @@ export const addStock = (name: string, amount: number, unit?: string): void => {
         item.name === name ? { ...item, count: Math.max(0, item.count + amount) } : item,
       ),
     );
+    const updated = $stock.get().find((item) => item.name === name);
+    if (updated) void api.addStock(updated);
     return;
   }
-  $stock.set([...stock, { name, count: Math.max(0, amount), unit: unit ?? 'unit' }]);
+  const nextStock = { name, count: Math.max(0, amount), unit: unit ?? 'unit' };
+  $stock.set([...stock, nextStock]);
+  void api.addStock(nextStock);
 };
 
 export interface StockEntryInput {
@@ -1017,6 +1051,11 @@ export const saveStockEntry = (originalName: string, input: StockEntryInput): vo
       })),
     );
   }
+  void api.saveStockEntry(
+    originalName,
+    $catalog.get().find((drug) => drug.name === name),
+    $stock.get().find((item) => item.name === name),
+  );
 };
 
 export interface DrugEntryInput {
@@ -1060,6 +1099,9 @@ export const addDrugEntry = (input: DrugEntryInput): { ok: boolean; error?: stri
     },
   ]);
   $stock.set([...$stock.get(), { name, count, unit }]);
+  const drug = $catalog.get().find((entry) => entry.name === name);
+  const item = $stock.get().find((entry) => entry.name === name);
+  if (drug && item) void api.addDrug(drug, item);
   return { ok: true };
 };
 

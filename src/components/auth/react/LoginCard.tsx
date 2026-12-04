@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { useStore } from '@nanostores/react';
 import { ArrowRight, Eye, EyeOff, IdCard, Lock, ShieldCheck } from 'lucide-react';
 import { $staff, login, type LoginErrorCode } from '../../../stores/clinic';
-import { DEMO_PASSWORD, ROLE_LABEL } from '../../../stores/seed';
+import { DEMO_PASSWORD, ROLE_HOME, ROLE_LABEL, type StaffRole } from '../../../stores/seed';
+import { loginRemote } from '../../../lib/api';
 import LangSwitcher from '../../ui/react/LangSwitcher';
 import { useI18n, type TranslationKey } from '../../../lib/i18n';
 
@@ -23,15 +24,21 @@ export default function LoginCard() {
   const [visible, setVisible] = useState(false);
   const [error, setError] = useState('');
 
-  const submit = (event: { preventDefault: () => void }) => {
+  const submit = async (event: { preventDefault: () => void }) => {
     event.preventDefault();
+    // Validasi & sesi tetap berjalan lokal; server hanya memberi tujuan peran
+    // bila API lokal tersedia, sehingga login tidak gagal saat backend mati.
+    const remote = await loginRemote(staffId, password);
     const result = login(staffId, password);
     if (!result.ok) {
-      setError(result.code ? t(ERROR_KEYS[result.code]) : (result.message ?? t('login.errPassword')));
+      const code = remote?.ok === false ? remote.code : result.code;
+      setError(code ? t(ERROR_KEYS[code]) : (result.message ?? t('login.errPassword')));
       return;
     }
     setError('');
-    window.location.href = result.home ?? '/workspace/register';
+    const home =
+      remote?.ok && remote.role ? ROLE_HOME[remote.role as StaffRole] : result.home;
+    window.location.href = home ?? '/workspace/register';
   };
 
   const fillDemo = (id: string) => {
