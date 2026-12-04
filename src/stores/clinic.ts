@@ -711,20 +711,49 @@ export const advancePrescription = (id: string, status: Prescription['status']):
   }
 };
 
-/** Centang sediaan; saat semua obat dicek resep otomatis siap diambil. */
+/**
+ * Centang sediaan; saat semua obat dicek resep otomatis siap diambil.
+ * Membatalkan satu centang mengembalikan resep ke status penyiapan semula
+ * (tombol checklist tampil lagi) dan tagihannya kembali menunggu farmasi.
+ */
 export const toggleRxCheck = (id: string, itemName: string): void => {
   const target = $prescriptions.get().find((rx) => rx.id === id);
   if (!target) return;
   const checked = target.checked ?? [];
-  const nextChecked = checked.includes(itemName)
+  const wasChecked = checked.includes(itemName);
+  const nextChecked = wasChecked
     ? checked.filter((name) => name !== itemName)
     : [...checked, itemName];
+  const complete = nextChecked.length >= target.items.length;
+  const nextStatus: Prescription['status'] = complete
+    ? 'Ready for Pickup'
+    : wasChecked && target.status === 'Ready for Pickup'
+      ? target.batchVerified
+        ? 'Compounding'
+        : 'Pending'
+      : target.status;
+
   $prescriptions.set(
-    $prescriptions.get().map((rx) => (rx.id === id ? { ...rx, checked: nextChecked } : rx)),
+    $prescriptions.get().map((rx) =>
+      rx.id === id ? { ...rx, checked: nextChecked, status: nextStatus } : rx,
+    ),
   );
   // Semua sediaan sudah dicek: resep siap diambil, kasir dinotifikasi, pasien bisa dipanggil.
-  if (nextChecked.length >= target.items.length && target.status !== 'Ready for Pickup') {
+  if (complete && target.status !== 'Ready for Pickup') {
     advancePrescription(id, 'Ready for Pickup');
+    return;
+  }
+  // Ada centang yang dibatalkan: tagihan belum siap dibayar lagi.
+  if (nextStatus !== target.status) {
+    $invoices.set(
+      $invoices
+        .get()
+        .map((invoice) =>
+          invoice.code === target.code && invoice.status === 'Open'
+            ? { ...invoice, stage: 'Waiting Pharmacy' }
+            : invoice,
+        ),
+    );
   }
 };
 

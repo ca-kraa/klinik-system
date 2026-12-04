@@ -6,6 +6,7 @@ import {
   ClipboardList,
   FileSignature,
   ListChecks,
+  Megaphone,
   Printer,
 } from 'lucide-react';
 import DateField from '../../ui/react/DateField';
@@ -473,6 +474,7 @@ export default function ApotekerView() {
                       }}
                       className="inline-flex h-8 items-center gap-1.5 rounded-sm border border-border bg-surface px-3 text-[11.5px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
                     >
+                      <Megaphone size={12} strokeWidth={1.8} aria-hidden="true" />
                       Panggil
                     </button>
                     <button
@@ -481,7 +483,7 @@ export default function ApotekerView() {
                       className="inline-flex h-8 items-center gap-1.5 rounded-sm border border-brand bg-brand px-3 text-[11.5px] font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
                     >
                       <Banknote size={12} strokeWidth={1.8} aria-hidden="true" />
-                      Panggil &amp; Bayar
+                      Bayar
                     </button>
                   </div>
                 </div>
