@@ -34,5 +34,11 @@ const { title = `Internal Clinical Operations — ${CLINIC.name}` } = Astro.prop
       <slot />
       <p class="mt-8 font-mono text-[11px] uppercase tracking-[0.14em] text-muted">{CLINIC.name}</p>
     </main>
+
+    <script>
+      import { startSync } from '../lib/sync';
+
+      startSync();
+    </script>
   </body>
 </html>

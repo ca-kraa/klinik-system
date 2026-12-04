@@ -23,3 +23,6 @@ Thumbs.db
 # prisma local database
 *.db
 *.db-journal
+
+# state backend lokal
+.data/

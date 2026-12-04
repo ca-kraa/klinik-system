@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "astro dev",
     "build": "astro build",
+    "start": "node server.js",
     "preview": "astro preview",
     "check": "astro check"
   },
@@ -15,7 +16,9 @@
     "@nanostores/react": "^2.0.1",
     "@tailwindcss/vite": "^4.3.5",
     "astro": "^7.4.13",
+    "express": "^5.3.0",
     "jspdf": "^4.2.1",
+    "jsqr": "^1.4.0",
     "lucide-react": "^1.85.0",
     "nanostores": "^1.5.5",
     "qrcode": "^1.5.4",

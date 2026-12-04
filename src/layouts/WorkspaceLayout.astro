@@ -44,8 +44,10 @@ const { title, active, subtitle } = Astro.props;
 
     <script>
       import { startWorkspaceClock } from '../scripts/workspace-clock.js';
+      import { startSync } from '../lib/sync';
 
       startWorkspaceClock();
+      startSync();
     </script>
   </body>
 </html>

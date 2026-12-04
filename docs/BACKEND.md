@@ -1,7 +1,34 @@
 # Backend Specification — Klinik Badag
 
-Status: planning document. Nothing here is implemented yet.
-Companion document: [`DATABASE.md`](./DATABASE.md).
+Status: planning document for the production backend. A local backend is already
+implemented for development (see §0). Companion document: [`DATABASE.md`](./DATABASE.md).
+
+---
+
+## 0. Backend lokal (sudah ada)
+
+Untuk demo lokal, repo ini punya backend sederhana tanpa database eksternal:
+
+- `server.js` — Express: menyajikan `dist/` dan API state.
+- `server/api.js` — `GET /api/state`, `PUT /api/state` (JSON, versi naik tiap tulis).
+- `server/store.js` — menyimpan satu dokumen state ke `.data/clinic-state.json`
+  (gitignored, ditulis atomik).
+- `src/lib/sync.ts` — klien: hidrasi dari API, dorong perubahan store, polling
+  1,5 detik untuk perubahan dari perangkat lain. Bila API tidak tersedia,
+  aplikasi tetap memakai `localStorage` seperti semula.
+
+```bash
+npm run build
+npm start          # http://localhost:4321, bisa dibuka dari perangkat lain di LAN
+npm run dev        # API yang sama juga aktif di dev server Astro
+```
+
+Yang **belum** aman untuk produksi: login dan otorisasi masih di klien, state
+(termasuk data pasien dan password demo) masih ikut di bundle seed, dan API lokal
+belum punya sesi. Saat deploy ke Cloudflare Pages + D1, pindahkan endpoint ini ke
+Pages Functions, hash password staf, dan jangan kirim data sensitif ke klien
+selain yang dibutuhkan halaman. Bagian §1–§15 di bawah tetap menjadi acuan
+backend produksi.
 
 This document lists everything that must be built to move the clinic prototype from
 browser `localStorage` state to a real backend: architecture, authentication and

@@ -85,10 +85,13 @@ No. RM dibuat otomatis oleh `nextRm()`: `RM-DDMMYY-NNN` (tanggal registrasi + ur
 
 ```bash
 npm install      # install dependency
-npm run dev      # dev server
+npm run dev      # dev server (sekaligus API state lokal di /api/state)
 npm run build    # build produksi
+npm start        # server lokal: dist + API state (.data/clinic-state.json)
 npm run check    # astro check (TypeScript)
 ```
+
+Backend lokal (Express) ada di `server.js`, `server/api.js`, `server/store.js`; sinkronisasi klien di `src/lib/sync.ts` memakai polling 1,5 detik agar panggilan pasien sampai ke layar antrean di perangkat lain. Tanpa API, aplikasi tetap berjalan dengan `localStorage`. Struktur ini sementara; target produksi tetap Cloudflare Pages + D1 (`docs/BACKEND.md`).
 
 ## Konvensi commit
 
