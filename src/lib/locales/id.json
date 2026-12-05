@@ -158,7 +158,7 @@
   "booking.bringProof": "Bawa bukti tiket ini ke klinik untuk verifikasi data pasien di resepsionis.",
   "booking.qrHint": "Pindai QR untuk membaca data tiket pasien.",
   "booking.age": "Umur",
-  "booking.verifyFirst": "Data diri Anda belum lengkap. Cukup bawa KTP ke meja registrasi untuk verifikasi sebelum konsultasi.",
+  "booking.verifyFirst": "Data diri Anda belum lengkap. Silakan lanjutkan registrasi langsung di front desk atau layanan registrasi klinik sebelum konsultasi.",
   "booking.print": "Cetak Tiket",
   "booking.downloadPdf": "Unduh PDF",
   "booking.pdfBusy": "Menyiapkan PDF…",

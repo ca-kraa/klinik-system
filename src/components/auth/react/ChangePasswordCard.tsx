@@ -19,8 +19,15 @@ export default function ChangePasswordCard() {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
+  const nextHref = (): string | null => {
+    const next = new URLSearchParams(window.location.search).get('next');
+    return next && next.startsWith('/') && !next.startsWith('//') ? next : null;
+  };
+
   useEffect(() => {
-    if (mounted && !sessionId) window.location.replace('/staff-portal');
+    if (!mounted || sessionId) return;
+    const next = nextHref();
+    window.location.replace(`/staff-portal${next ? `?next=${encodeURIComponent(next)}` : ''}`);
   }, [mounted, sessionId]);
 
   if (!mounted || !me) {
@@ -50,7 +57,7 @@ export default function ChangePasswordCard() {
       setError(result.message ?? 'Password gagal disimpan.');
       return;
     }
-    window.location.href = result.home ?? ROLE_HOME[me.role];
+    window.location.href = nextHref() ?? result.home ?? ROLE_HOME[me.role];
   };
 
   return (

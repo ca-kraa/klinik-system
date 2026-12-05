@@ -116,7 +116,9 @@ export const api = {
 
   logout: () => void send('POST', '/auth/logout'),
 
-  changePassword: async (password: string): Promise<boolean | null> => {
+  changePassword: async (
+    password: string,
+  ): Promise<{ ok: boolean; message?: string }> => {
     try {
       const response = await fetch(`${ENDPOINT}/auth/password`, {
         method: 'POST',
@@ -125,9 +127,16 @@ export const api = {
         cache: 'no-store',
         credentials: 'same-origin',
       });
-      return response.ok;
+      if (response.ok) return { ok: true };
+      const data = (await response.json().catch(() => ({}))) as {
+        error?: { message?: string };
+      };
+      return {
+        ok: false,
+        message: data.error?.message ?? 'Password gagal disimpan. Coba lagi.',
+      };
     } catch {
-      return null;
+      return { ok: false, message: 'Server tidak terjangkau. Coba lagi.' };
     }
   },
 

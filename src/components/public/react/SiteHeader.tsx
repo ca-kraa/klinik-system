@@ -3,6 +3,7 @@ import { Pill } from 'lucide-react';
 import { useI18n } from '../../../lib/i18n';
 import { CLINIC } from '../../../stores/seed';
 import { $settings } from '../../../stores/settings';
+import LangSwitcher from '../../ui/react/LangSwitcher';
 
 export default function SiteHeader() {
   const { t } = useI18n();
@@ -17,6 +18,7 @@ export default function SiteHeader() {
         </a>
 
         <div className="flex items-center gap-2">
+          <LangSwitcher />
           <a
             href="/booking/resep"
             className="hidden items-center gap-1.5 rounded-sm border border-border bg-surface px-2.5 py-1.5 text-[11px] font-medium text-ink hover:bg-sand sm:inline-flex"

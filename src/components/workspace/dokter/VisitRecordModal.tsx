@@ -1,7 +1,7 @@
 import { Fragment, useEffect } from 'react';
-import { Printer, X } from 'lucide-react';
+import { Eye, Printer, X } from 'lucide-react';
 import { formatDateLong } from '../../../lib/date';
-import { documentHead, escapeHtml, printDocument } from '../../../lib/print';
+import { documentHead, escapeHtml, printDocument, viewDocument } from '../../../lib/print';
 import type { MedicalRecord } from '../../../stores/clinic';
 import { DOCTOR, type Booking, type PastVisit } from '../../../stores/seed';
 
@@ -180,8 +180,7 @@ export default function VisitRecordModal({ open, onClose, booking, visit, record
         },
       ];
 
-  const print = () => {
-    const body = `
+  const buildBody = () => `
       ${documentHead('Rekam Medis Rawat Jalan', visit.code ?? booking.code, formatDateLong(booking.date ?? '', 'id'))}
       <div class="section">
         <table class="sheet">
@@ -230,7 +229,13 @@ export default function VisitRecordModal({ open, onClose, booking, visit, record
         Simpan sebagai bukti kunjungan.
       </p>
     `;
-    printDocument(`Rekam Medis — ${booking.name}`, body, '', onClose);
+
+  const print = () => {
+    printDocument(`Rekam Medis — ${booking.name}`, buildBody(), '', onClose);
+  };
+
+  const view = () => {
+    viewDocument(`Rekam Medis — ${booking.name}`, buildBody());
   };
 
   return (
@@ -256,6 +261,15 @@ export default function VisitRecordModal({ open, onClose, booking, visit, record
               <span>{visit.date}</span>
             </p>
           </div>
+          <button
+            type="button"
+            onClick={print}
+            aria-label="Cetak rekam medis"
+            title="Cetak rekam medis"
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-sm border border-border text-muted hover:bg-surface-alt hover:text-ink focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
+          >
+            <Printer size={14} strokeWidth={1.7} aria-hidden="true" />
+          </button>
           <button
             type="button"
             onClick={onClose}
@@ -307,6 +321,14 @@ export default function VisitRecordModal({ open, onClose, booking, visit, record
               className="h-9 rounded-sm border border-border bg-surface px-3 text-[12px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
             >
               Tutup
+            </button>
+            <button
+              type="button"
+              onClick={view}
+              className="inline-flex h-9 items-center gap-1.5 rounded-sm border border-border bg-surface px-3 text-[12px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
+            >
+              <Eye size={13} strokeWidth={1.8} aria-hidden="true" />
+              Lihat
             </button>
             <button
               type="button"

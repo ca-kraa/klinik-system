@@ -55,6 +55,30 @@ const snapshot = (): Record<string, unknown> =>
 
 const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
 
+const applySnapshot = (state: Record<string, unknown>): void => {
+  for (const key of KEYS) {
+    if (!(key in state)) continue;
+    const value = state[key];
+    if (same(ATOMS[key].get(), value)) continue;
+    ATOMS[key].set(value as never);
+  }
+};
+
+/** Mengambil ulang seluruh state dari API tanpa memuat ulang halaman. */
+export async function refreshFromServer(): Promise<boolean> {
+  if (typeof window === 'undefined') return false;
+  try {
+    const response = await fetch(ENDPOINT, { cache: 'no-store', credentials: 'same-origin' });
+    if (!response.ok) return false;
+    const data = (await response.json()) as { state?: Record<string, unknown> | null };
+    if (!data.state) return false;
+    applySnapshot(data.state);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function startSync(): void {
   if (typeof window === 'undefined') return;
   const globalKey = '__dvClinicSyncStarted';
@@ -77,12 +101,7 @@ export function startSync(): void {
   const applyRemote = (state: Record<string, unknown>) => {
     applying = true;
     try {
-      for (const key of KEYS) {
-        if (!(key in state)) continue;
-        const value = state[key];
-        if (same(ATOMS[key].get(), value)) continue;
-        ATOMS[key].set(value as never);
-      }
+      applySnapshot(state);
     } finally {
       applying = false;
     }

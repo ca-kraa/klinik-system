@@ -16,11 +16,21 @@ interface Access {
   allowed: boolean;
 }
 
+export const loginHref = (): string => {
+  const next = `${window.location.pathname}${window.location.search}`;
+  if (next === '/' || next.startsWith('/staff-portal')) return '/staff-portal';
+  return `/staff-portal?next=${encodeURIComponent(next)}`;
+};
+
 export function useWorkspaceAccess(allowedRoles: StaffRole[]): Access {
   const staff = useStore($staff);
   const sessionId = useStore($sessionId);
   const mounted = useMounted();
   const me = staff.find((member) => member.id === sessionId) ?? null;
+
+  useEffect(() => {
+    if (mounted && !me) window.location.replace(loginHref());
+  }, [mounted, me]);
 
   return {
     mounted,

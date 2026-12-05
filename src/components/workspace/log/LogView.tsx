@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { RefreshCw, ScrollText, Search } from 'lucide-react';
+import TablePagination from '../../ui/react/TablePagination';
+import { usePagination } from '../../../lib/usePagination';
 import AccessDenied from '../AccessDenied';
 import { SessionCheck, useWorkspaceAccess } from '../WorkspaceGate';
 import { fetchAuditLog, type AuditEntry } from '../../../lib/api';
@@ -68,6 +70,9 @@ export default function LogView() {
     });
   }, [items, q, role]);
 
+  const page = usePagination(rows.length);
+  const visibleRows = rows.slice(page.start, page.end);
+
   if (!mounted) return <SessionCheck />;
   if (!me) return <AccessDenied signedIn={false} />;
   if (!allowed) return <AccessDenied signedIn role={me.role} />;
@@ -95,7 +100,10 @@ export default function LogView() {
               />
               <input
                 value={query}
-                onChange={(event) => setQuery(event.target.value)}
+                onChange={(event) => {
+                  setQuery(event.target.value);
+                  page.setPage(1);
+                }}
                 placeholder="Cari aktor, aksi, atau detail"
                 aria-label="Cari log aktivitas"
                 className="h-10 w-full rounded-sm border border-border bg-surface pl-9 pr-3 text-sm text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
@@ -103,7 +111,10 @@ export default function LogView() {
             </div>
             <select
               value={role}
-              onChange={(event) => setRole(event.target.value)}
+              onChange={(event) => {
+                setRole(event.target.value);
+                page.setPage(1);
+              }}
               aria-label="Filter peran"
               className="h-10 rounded-sm border border-border bg-surface px-3 text-sm text-ink focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
             >
@@ -146,7 +157,7 @@ export default function LogView() {
                 </tr>
               </thead>
               <tbody>
-                {rows.map((entry) => (
+                {visibleRows.map((entry) => (
                   <tr key={entry.id} className="border-b border-border last:border-b-0 hover:bg-surface-alt">
                     <td className="whitespace-nowrap px-4 py-2.5 font-mono text-[11px] tabular-nums text-muted">
                       {timeOf(entry.at)}
@@ -167,6 +178,15 @@ export default function LogView() {
           </div>
         )}
 
+        <TablePagination
+          page={page.page}
+          pageCount={page.pageCount}
+          start={page.start}
+          end={page.end}
+          total={rows.length}
+          onPageChange={page.setPage}
+          noun="entri"
+        />
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border px-4 py-2.5 text-[11px] text-muted">
           <span>
             {items?.length ?? 0} entri terakhir (maks. 500) · {rows.length} ditampilkan

@@ -3,12 +3,28 @@ import { Clock, Users } from 'lucide-react';
 import { $bookings, $slots, availableSlotsOn } from '../../../stores/clinic';
 import { useI18n } from '../../../lib/i18n';
 import { DATE_BY_DAY } from '../../../stores/seed';
+import { useHydrated } from '../../../lib/useHydrated';
+import Skeleton, { SkeletonScreen } from '../../ui/react/Skeleton';
 
 export default function PulseStrip() {
   const { t } = useI18n();
   const slots = useStore($slots);
   const bookings = useStore($bookings);
   const left = availableSlotsOn(slots, bookings, DATE_BY_DAY.today.iso).length;
+  const hydrated = useHydrated();
+
+  if (!hydrated) {
+    return (
+      <SkeletonScreen label={t('common.loading')}>
+        <section className="mx-auto w-full max-w-[1200px] px-5 sm:px-8">
+          <div className="flex flex-wrap gap-6 rounded-md border border-border bg-surface-alt px-4 py-3">
+            <Skeleton className="h-4 w-48" />
+            <Skeleton className="h-4 w-36" />
+          </div>
+        </section>
+      </SkeletonScreen>
+    );
+  }
 
   const pulses = [
     { key: 'pulse.wait', label: t('pulse.wait'), icon: Clock },

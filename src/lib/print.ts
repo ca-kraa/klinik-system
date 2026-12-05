@@ -103,6 +103,21 @@ const watchPrintWindow = (win: Window, onClosed?: () => void): void => {
   }, 400);
 };
 
+export const viewDocument = (
+  title: string,
+  bodyHtml: string,
+  extraStyles = '',
+): boolean => {
+  const win = window.open('', '_blank', 'width=900,height=820');
+  if (!win) return false;
+  win.document.title = title;
+  win.document.head.innerHTML = `<meta charset="utf-8" /><style>${baseStyles}${extraStyles}</style>`;
+  win.document.body.innerHTML = `<div class="doc">${bodyHtml}</div>`;
+  win.document.close();
+  win.focus();
+  return true;
+};
+
 export const printDocument = (
   title: string,
   bodyHtml: string,

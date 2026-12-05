@@ -181,7 +181,7 @@ export default function TicketCard() {
         maxWidth: width - margin * 2 - 42,
       });
 
-      doc.save(`Tiket-${booking.code}.pdf`);
+      doc.save(`Derma_VE - Tiket ${booking.code}.pdf`);
       setDownloadDone(true);
     } catch {
       setPdfError(t('booking.pdfError'));

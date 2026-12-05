@@ -380,9 +380,11 @@ export function createApiRouter({ store, auth, keys, audit }) {
     return candidate;
   };
 
-  const nextQueueCode = (bookings, category) => {
+  const nextQueueCode = (bookings, category, date) => {
     const prefix = prefixOf(category);
+    // Nomor antrean direset setiap hari: hanya booking pada tanggal yang sama dihitung.
     const highest = bookings
+      .filter((booking) => booking.date === date)
       .filter((booking) => String(booking.code ?? '').startsWith(`${prefix}-`))
       .reduce((max, booking) => {
         const value = Number.parseInt(String(booking.code).slice(prefix.length + 1), 10);
@@ -571,7 +573,7 @@ export function createApiRouter({ store, auth, keys, audit }) {
       }
 
       const booking = {
-        code: nextQueueCode(state.bookings, category),
+        code: nextQueueCode(state.bookings, category, date),
         publicId: randomUUID(),
         rm: patient?.rm,
         name: patient?.name || name,
@@ -804,6 +806,21 @@ export function createApiRouter({ store, auth, keys, audit }) {
         return;
       }
       const staffId = req.staff.staffId;
+      const current = await readState();
+      const currentMember = current.staff.find((row) => row.id === staffId);
+      if (!currentMember) {
+        res.status(404).json({ error: { code: 'not_found' } });
+        return;
+      }
+      if (verifyPassword(password, currentMember).ok) {
+        res.status(409).json({
+          error: {
+            code: 'same_password',
+            message: 'Password baru tidak boleh sama dengan password lama.',
+          },
+        });
+        return;
+      }
       await apply((draft) => {
         const target = draft.staff.find((row) => row.id === staffId);
         if (!target) throw new Error('not_found');

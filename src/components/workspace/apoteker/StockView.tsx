@@ -5,6 +5,8 @@ import Select from '../../ui/react/Select';
 import Drawer from '../../ui/react/Drawer';
 import ToastHost, { pushToast } from '../../ui/react/Toast';
 import RefreshButton from '../../ui/react/RefreshButton';
+import TablePagination from '../../ui/react/TablePagination';
+import { usePagination } from '../../../lib/usePagination';
 import { $catalog, $stock, addDrugEntry, addStock, saveStockEntry } from '../../../stores/clinic';
 import AccessDenied from '../AccessDenied';
 import { SessionCheck, useWorkspaceAccess } from '../WorkspaceGate';
@@ -66,6 +68,8 @@ export default function StockView() {
         );
       })
     : stock;
+  const page = usePagination(visible.length);
+  const visibleRows = visible.slice(page.start, page.end);
   const lowCount = stock.filter((item) => item.count < STOCK_THRESHOLD).length;
   const totalUnits = stock.reduce((sum, item) => sum + item.count, 0);
 
@@ -262,7 +266,10 @@ export default function StockView() {
             />
             <input
               value={query}
-              onChange={(event) => setQuery(event.target.value)}
+              onChange={(event) => {
+                setQuery(event.target.value);
+                page.setPage(1);
+              }}
               placeholder="Cari nama obat atau etiket…"
               aria-label="Cari stok obat"
               className="h-9 w-full rounded-sm border border-border bg-surface pl-8 pr-3 text-[12px] text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
@@ -298,7 +305,7 @@ export default function StockView() {
                   </tr>
                 </thead>
                 <tbody>
-                  {visible.map((item) => {
+                  {visibleRows.map((item) => {
                     const drug = drugOf(item.name);
                     const low = item.count < STOCK_THRESHOLD;
                     return (
@@ -358,7 +365,7 @@ export default function StockView() {
             </div>
 
             <ul className="divide-y divide-border md:hidden">
-              {visible.map((item) => {
+              {visibleRows.map((item) => {
                 const low = item.count < STOCK_THRESHOLD;
                 return (
                   <li key={item.name} className="flex items-start justify-between gap-3 px-4 py-3">
@@ -401,6 +408,15 @@ export default function StockView() {
             </ul>
           </>
         )}
+        <TablePagination
+          page={page.page}
+          pageCount={page.pageCount}
+          start={page.start}
+          end={page.end}
+          total={visible.length}
+          onPageChange={page.setPage}
+          noun="obat"
+        />
       </section>
 
       <Drawer

@@ -600,7 +600,7 @@ export const createBooking = (input: NewBookingInput): Booking => {
     void api.updatePatient(patient.rm, { memberNo });
   }
   const booking: Booking = {
-    code: generateQueueCode(bookings, input.category),
+    code: generateQueueCode(bookings, input.category, date),
     publicId: input.publicId ?? newTicketId(),
     rm: patient?.rm,
     name: patient?.name ?? input.name,
@@ -1002,7 +1002,9 @@ export const changePassword = async (password: string): Promise<LoginResult> => 
   if (!member) return { ok: false, message: 'Akun staf tidak ditemukan.' };
 
   const saved = await api.changePassword(password);
-  if (saved !== true) return { ok: false, message: 'Password gagal disimpan. Coba lagi.' };
+  if (!saved.ok) {
+    return { ok: false, message: saved.message ?? 'Password gagal disimpan. Coba lagi.' };
+  }
 
   $staff.set(
     $staff.get().map((row) =>
@@ -1037,7 +1039,7 @@ const STAFF_PREFIX: Record<StaffRole, string> = {
   register: 'RG',
   dokter: 'DK',
   apoteker: 'AP',
-  superadmin: 'SA',
+  superadmin: 'SP',
 };
 
 const ID_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -1085,6 +1087,42 @@ export const addStaff = (input: NewStaffInput): LoginResult => {
   $staff.set([...staff, member]);
   void api.addStaff({ ...member, password: id });
   return { ok: true, id };
+};
+
+const PASSWORD_ALPHABET = 'abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+const randomPassword = (length = 12): string => {
+  const values = new Uint32Array(length);
+  if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+    crypto.getRandomValues(values);
+  } else {
+    values.forEach((_, index) => {
+      values[index] = Math.floor(Math.random() * PASSWORD_ALPHABET.length);
+    });
+  }
+  return Array.from(values)
+    .map((value) => PASSWORD_ALPHABET[value % PASSWORD_ALPHABET.length])
+    .join('');
+};
+
+export interface ResetPasswordResult {
+  ok: boolean;
+  password?: string;
+  message?: string;
+}
+
+/** Super Admin mereset password staf: password dibuat otomatis dan wajib diganti saat login. */
+export const resetStaffPassword = (id: string): ResetPasswordResult => {
+  const member = $staff.get().find((row) => row.id === id);
+  if (!member) return { ok: false, message: 'Akun staf tidak ditemukan.' };
+  const password = randomPassword();
+  $staff.set(
+    $staff.get().map((row) =>
+      row.id === id ? { ...row, mustChangePassword: true } : row,
+    ),
+  );
+  void api.updateStaff(id, { password, mustChangePassword: true });
+  return { ok: true, password };
 };
 
 export const toggleStaffActive = (id: string): void => {

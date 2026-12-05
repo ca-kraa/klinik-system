@@ -2,6 +2,8 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { useStore } from '@nanostores/react';
 import { Banknote, Receipt, Search, Wallet } from 'lucide-react';
 import RefreshButton from '../../ui/react/RefreshButton';
+import TablePagination from '../../ui/react/TablePagination';
+import { usePagination } from '../../../lib/usePagination';
 import AccessDenied from '../AccessDenied';
 import { SessionCheck, useWorkspaceAccess } from '../WorkspaceGate';
 import { $invoices } from '../../../stores/clinic';
@@ -75,6 +77,9 @@ export default function KasirView() {
       )
     : paid;
 
+  const page = usePagination(rows.length);
+  const visibleRows = rows.slice(page.start, page.end);
+
   if (!mounted) return <SessionCheck />;
   if (!me) return <AccessDenied signedIn={false} />;
   if (!allowed) return <AccessDenied signedIn role={me.role} />;
@@ -109,7 +114,10 @@ export default function KasirView() {
               />
               <input
                 value={query}
-                onChange={(event) => setQuery(event.target.value)}
+                onChange={(event) => {
+                  setQuery(event.target.value);
+                  page.setPage(1);
+                }}
                 placeholder="Cari ID transaksi, invoice, pasien"
                 aria-label="Cari transaksi"
                 className="h-10 w-full rounded-sm border border-border bg-surface pl-9 pr-3 text-sm text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
@@ -141,7 +149,7 @@ export default function KasirView() {
                 </tr>
               </thead>
               <tbody>
-                {rows.map((invoice) => (
+                {visibleRows.map((invoice) => (
                   <tr key={invoice.id} className="border-b border-border last:border-b-0 hover:bg-surface-alt">
                     <td className="px-4 py-2.5 font-mono text-[12px] tabular-nums text-ink">
                       {invoice.transactionId ?? '—'}
@@ -163,6 +171,15 @@ export default function KasirView() {
             </table>
           </div>
         )}
+        <TablePagination
+          page={page.page}
+          pageCount={page.pageCount}
+          start={page.start}
+          end={page.end}
+          total={rows.length}
+          onPageChange={page.setPage}
+          noun="transaksi"
+        />
       </section>
 
       <p className="text-[11px] text-muted">

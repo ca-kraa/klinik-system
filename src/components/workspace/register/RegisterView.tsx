@@ -23,6 +23,8 @@ import ToastHost, { pushToast } from '../../ui/react/Toast';
 import { BookingStatusPill } from '../../ui/react/StatusPill';
 import QrScanDrawer, { parseQrPayload } from './QrScanDrawer';
 import RefreshButton from '../../ui/react/RefreshButton';
+import TablePagination from '../../ui/react/TablePagination';
+import { usePagination } from '../../../lib/usePagination';
 import {
   $bookings,
   $slots,
@@ -144,7 +146,28 @@ function Kpi({
 export default function RegisterView() {
   const bookings = useStore($bookings);
   const slots = useStore($slots);
+  const [queueQuery, setQueueQuery] = useState('');
   const today = queueOf(bookings, 'today');
+  const queueTerm = queueQuery.trim().toLowerCase();
+  const queue = queueTerm
+    ? today.filter((booking) =>
+        [
+          booking.code,
+          booking.name,
+          booking.rm ?? '',
+          booking.phone,
+          booking.category,
+          booking.status,
+          booking.time,
+          dateOfBooking(booking),
+        ]
+          .join(' ')
+          .toLowerCase()
+          .includes(queueTerm),
+      )
+    : today;
+  const queuePage = usePagination(queue.length);
+  const visibleQueue = queue.slice(queuePage.start, queuePage.end);
 
   const [maskOverrides, setMaskOverrides] = useState<Record<string, boolean>>({});
   const [verify, setVerify] = useState('');
@@ -563,6 +586,41 @@ export default function RegisterView() {
 
   return (
     <div className="space-y-5">
+      <section className="anim-fade-up rounded-md border border-border bg-surface p-4 shadow-hairline">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">
+              Meja registrasi
+            </p>
+            <h2 className="mt-0.5 flex items-center gap-1.5 text-[15px] font-semibold text-ink">
+              <ShieldCheck size={14} strokeWidth={1.8} className="text-brand" aria-hidden="true" />
+              Verifikasi & antrean pasien
+            </h2>
+            <p className="mt-1 max-w-[620px] text-[12px] leading-relaxed text-muted">
+              Cari kode booking atau pindai QR tiket untuk check-in. Booking mandiri yang dibuat
+              pasien hari ini otomatis muncul pada tabel antrean di bawah.
+            </p>
+          </div>
+          <span className="rounded-sm border border-border bg-surface-alt px-2.5 py-1 text-[11px] text-muted">
+            {today.length} booking hari ini
+          </span>
+        </div>
+        <ol className="mt-3 grid gap-2 text-[11px] leading-relaxed text-muted sm:grid-cols-3">
+          <li className="flex gap-2 rounded-sm border border-border bg-bg px-2.5 py-2">
+            <span className="font-mono text-brand">01</span>
+            Pindai QR / cari kode tiket pasien.
+          </li>
+          <li className="flex gap-2 rounded-sm border border-border bg-bg px-2.5 py-2">
+            <span className="font-mono text-brand">02</span>
+            Lengkapi data identitas bila ditandai belum verifikasi.
+          </li>
+          <li className="flex gap-2 rounded-sm border border-border bg-bg px-2.5 py-2">
+            <span className="font-mono text-brand">03</span>
+            Check-in agar pasien masuk ruang tunggu dokter.
+          </li>
+        </ol>
+      </section>
+
       <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4 lg:gap-3">
         <Kpi
           label="Total Bookings Today"
@@ -832,12 +890,46 @@ export default function RegisterView() {
             <ListOrdered size={13} strokeWidth={1.8} aria-hidden="true" /> Live queue
           </p>
           <div className="flex flex-wrap items-center gap-2">
+            <div className="relative">
+              <Search
+                size={13}
+                strokeWidth={1.8}
+                className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-muted"
+                aria-hidden="true"
+              />
+              <input
+                value={queueQuery}
+                onChange={(event) => {
+                  setQueueQuery(event.target.value);
+                  queuePage.setPage(1);
+                }}
+                placeholder="Cari antrean…"
+                aria-label="Cari antrean hari ini"
+                className="h-8 w-[180px] rounded-sm border border-border bg-surface pl-8 pr-2 text-[11px] text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand"
+              />
+            </div>
             <RefreshButton />
             <span className="rounded-sm border border-border bg-surface px-2 py-0.5 font-mono text-[11px] tabular-nums text-muted">
-              {today.length} pasien
+              {queue.length} pasien
             </span>
           </div>
         </div>
+        {queue.length === 0 ? (
+          <p className="px-4 py-8 text-center text-[12px] text-muted">
+            {today.length === 0
+              ? 'Belum ada booking hari ini. Booking mandiri pasien akan tampil di sini setelah tersinkron.'
+              : 'Tidak ada antrean yang cocok dengan pencarian.'}
+          </p>
+        ) : null}
+        <TablePagination
+          page={queuePage.page}
+          pageCount={queuePage.pageCount}
+          start={queuePage.start}
+          end={queuePage.end}
+          total={queue.length}
+          onPageChange={queuePage.setPage}
+          noun="antrean"
+        />
         <div className="scroll-slim hidden overflow-x-auto rounded-md border border-border bg-surface shadow-hairline md:block">
         <table className="w-full min-w-[820px] border-collapse text-left text-sm">
           <thead>
@@ -852,7 +944,7 @@ export default function RegisterView() {
             </tr>
           </thead>
           <tbody>
-            {today.map((booking) => {
+            {visibleQueue.map((booking) => {
               const masked = maskOverrides[booking.code] ?? booking.category === 'Kelamin';
               const isHighlighted = highlight === booking.code;
               return (
@@ -998,7 +1090,7 @@ export default function RegisterView() {
         </div>
 
         <ul className="space-y-2 md:hidden">
-          {today.map((booking) => {
+          {visibleQueue.map((booking) => {
             const masked = maskOverrides[booking.code] ?? booking.category === 'Kelamin';
             return (
               <li

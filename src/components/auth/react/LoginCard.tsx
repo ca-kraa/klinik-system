@@ -16,6 +16,12 @@ const ERROR_KEYS: Record<LoginErrorCode, TranslationKey> = {
 
 const CHANGE_PASSWORD_HREF = '/staff-portal/ganti-password';
 
+const nextHref = (): string | null => {
+  const next = new URLSearchParams(window.location.search).get('next');
+  if (!next || !next.startsWith('/') || next.startsWith('//')) return null;
+  return next;
+};
+
 export default function LoginCard() {
   const { t } = useI18n();
   const [staffId, setStaffId] = useState('');
@@ -34,9 +40,10 @@ export default function LoginCard() {
         mustChangePassword: remote.mustChangePassword,
       });
       setError('');
+      const next = nextHref();
       window.location.href = remote.mustChangePassword
-        ? CHANGE_PASSWORD_HREF
-        : (ROLE_HOME[remote.role as StaffRole] ?? '/workspace/register');
+        ? `${CHANGE_PASSWORD_HREF}${next ? `?next=${encodeURIComponent(next)}` : ''}`
+        : (next ?? ROLE_HOME[remote.role as StaffRole] ?? '/workspace/register');
       return;
     }
     if (remote === null) {
@@ -70,7 +77,7 @@ export default function LoginCard() {
                 setStaffId(event.target.value.toUpperCase());
                 setError('');
               }}
-              placeholder="NK-0142"
+              placeholder="RG-K7M2Q"
               autoComplete="username"
               className={`${inputClass} font-mono uppercase tabular-nums`}
             />

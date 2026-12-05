@@ -7,8 +7,15 @@ import ToastHost, { pushToast } from '../../ui/react/Toast';
 import AccessDenied from '../AccessDenied';
 import { SessionCheck, useWorkspaceAccess } from '../WorkspaceGate';
 import RefreshButton from '../../ui/react/RefreshButton';
-import { $sessionId, $staff, addStaff, generateStaffId, toggleStaffActive } from '../../../stores/clinic';
-import { ROLE_LABEL, type StaffRole } from '../../../stores/seed';
+import {
+  $sessionId,
+  $staff,
+  addStaff,
+  generateStaffId,
+  resetStaffPassword,
+  toggleStaffActive,
+} from '../../../stores/clinic';
+import { ROLE_LABEL, type StaffMember, type StaffRole } from '../../../stores/seed';
 import {
   createApiKey,
   listApiKeys,
@@ -16,7 +23,7 @@ import {
   type ApiKeyMeta,
 } from '../../../lib/api';
 
-const ROLES: StaffRole[] = ['register', 'dokter', 'apoteker'];
+const ROLES: StaffRole[] = ['register', 'dokter', 'apoteker', 'superadmin'];
 
 const ACCESS_MATRIX: { role: StaffRole; menus: string }[] = [
   { role: 'register', menus: 'Register, Panggilan' },
@@ -48,6 +55,9 @@ export default function StafView() {
   const [role, setRole] = useState<StaffRole | null>(null);
   const [error, setError] = useState('');
 
+  const [resetTarget, setResetTarget] = useState<StaffMember | null>(null);
+  const [resetPassword, setResetPassword] = useState('');
+
   const [apiKeys, setApiKeys] = useState<ApiKeyMeta[]>([]);
   const [keyOpen, setKeyOpen] = useState(false);
   const [keyName, setKeyName] = useState('');
@@ -78,7 +88,7 @@ export default function StafView() {
       setError(result.message ?? 'Gagal menambah staf.');
       return;
     }
-    pushToast(`Staf ${result.id} ditambahkan. Password awal: ${result.id}`);
+    pushToast(`Staf ${result.id} ditambahkan. Password awal adalah Staff ID tersebut.`);
     setOpen(false);
     setStaffId('');
     setName('');
@@ -123,6 +133,26 @@ export default function StafView() {
       pushToast('API key disalin.');
     } catch {
       pushToast('Clipboard diblokir. Salin key secara manual.');
+    }
+  };
+
+  const openReset = (member: StaffMember) => {
+    const result = resetStaffPassword(member.id);
+    if (!result.ok || !result.password) {
+      pushToast(result.message ?? 'Password gagal direset.');
+      return;
+    }
+    setResetTarget(member);
+    setResetPassword(result.password);
+    pushToast(`Password ${member.id} berhasil direset.`);
+  };
+
+  const copyResetPassword = async () => {
+    try {
+      await navigator.clipboard.writeText(resetPassword);
+      pushToast('Password baru disalin.');
+    } catch {
+      pushToast('Clipboard diblokir. Salin password secara manual.');
     }
   };
 
@@ -209,6 +239,14 @@ export default function StafView() {
                   <span className="h-1 w-1 rounded-full bg-current" aria-hidden="true" />
                   {member.active ? 'Aktif' : 'Nonaktif'}
                 </span>
+                <button
+                  type="button"
+                  disabled={member.id === sessionId}
+                  onClick={() => openReset(member)}
+                  className="tap h-7 rounded-sm border border-border bg-surface px-2 text-[10px] font-medium text-ink hover:bg-sand disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  Reset Password
+                </button>
                 <button
                   type="button"
                   disabled={member.id === sessionId}
@@ -367,7 +405,7 @@ export default function StafView() {
               </button>
             </div>
             <span className="mt-1 block text-[11px] text-muted">
-              Dibuat otomatis dari kode peran + 5 karakter acak. Bagikan ID ini ke staf untuk login.
+              Dibuat otomatis dari kode peran (RG/DK/AP/SP) + 5 karakter acak. Bagikan ID ini ke staf untuk login.
             </span>
           </div>
 
@@ -450,6 +488,55 @@ export default function StafView() {
               menaruh key di kode frontend; simpan di server integrasi sebagai environment variable.
             </p>
           </div>
+        </div>
+      </Drawer>
+
+      <Drawer
+        open={resetTarget !== null}
+        onClose={() => {
+          setResetTarget(null);
+          setResetPassword('');
+        }}
+        eyebrow="Super Admin"
+        title="Password Baru Staf"
+        footer={
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={() => void copyResetPassword()}
+              className="tap h-10 flex-1 rounded-sm border border-brand bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover"
+            >
+              Salin Password
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setResetTarget(null);
+                setResetPassword('');
+              }}
+              className="tap h-10 rounded-sm border border-border bg-surface px-4 text-sm font-medium text-ink hover:bg-sand"
+            >
+              Tutup
+            </button>
+          </div>
+        }
+      >
+        <div className="space-y-4">
+          <p className="text-[13px] leading-relaxed text-muted">
+            Password untuk <span className="font-mono text-ink">{resetTarget?.id}</span> sudah
+            direset. Sampaikan password sementara ini; staf wajib menggantinya saat login berikutnya.
+          </p>
+          <div className="rounded-sm border border-border bg-surface-alt px-4 py-3">
+            <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">
+              Password sementara
+            </p>
+            <code className="mt-1 block select-all break-all font-mono text-[18px] font-semibold tracking-[0.06em] text-ink">
+              {resetPassword}
+            </code>
+          </div>
+          <p className="rounded-sm bg-warn-bg px-3 py-2 text-[11px] leading-relaxed text-warn-ink">
+            Password hanya ditampilkan sekali. Setelah ditutup, lakukan reset ulang bila lupa.
+          </p>
         </div>
       </Drawer>
 

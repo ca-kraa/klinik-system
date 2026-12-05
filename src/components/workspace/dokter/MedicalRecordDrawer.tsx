@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useStore } from '@nanostores/react';
-import { AlertTriangle, Check, Plus, Printer, Trash2, Upload, X } from 'lucide-react';
+import { AlertTriangle, Check, Eye, Plus, Printer, Trash2, Upload, X } from 'lucide-react';
 import DateField from '../../ui/react/DateField';
 import Drawer from '../../ui/react/Drawer';
 import BodyMap, { describeBodyMap, BodyFigure } from './BodyMap';
@@ -552,7 +552,7 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
     }, 40);
   };
 
-  const printRecord = () => {
+  const openRecordTab = (shouldPrint: boolean) => {
     const node = printRef.current;
     if (!node) {
       window.print();
@@ -629,6 +629,7 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
     win.document.body.innerHTML = node.outerHTML;
     win.document.close();
     win.focus();
+    if (!shouldPrint) return;
     window.setTimeout(() => win.print(), 350);
     const timer = window.setInterval(() => {
       if (!win.closed) return;
@@ -636,6 +637,9 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
       onClose();
     }, 400);
   };
+
+  const printRecord = () => openRecordTab(true);
+  const viewRecord = () => openRecordTab(false);
 
   return (
     <Drawer
@@ -647,6 +651,14 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
       bodyClass="bg-bg"
       footer={
         <div className="flex gap-2">
+          <button
+            type="button"
+            onClick={viewRecord}
+            className="inline-flex h-10 shrink-0 items-center gap-2 rounded-sm border border-border bg-surface px-4 text-sm font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
+          >
+            <Eye size={14} strokeWidth={1.7} aria-hidden="true" />
+            Lihat
+          </button>
           <button
             type="button"
             onClick={printRecord}

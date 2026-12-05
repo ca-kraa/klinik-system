@@ -12,7 +12,11 @@ export default function CredentialGate() {
   useEffect(() => {
     if (!sessionId) return;
     const me = staff.find((member) => member.id === sessionId);
-    if (me?.mustChangePassword) window.location.replace(CHANGE_PASSWORD_HREF);
+    if (!me?.mustChangePassword) return;
+    const next = `${window.location.pathname}${window.location.search}`;
+    window.location.replace(
+      `${CHANGE_PASSWORD_HREF}${next.startsWith('/workspace') ? `?next=${encodeURIComponent(next)}` : ''}`,
+    );
   }, [staff, sessionId]);
 
   return null;

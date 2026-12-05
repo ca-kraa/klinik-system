@@ -3,6 +3,8 @@ import { useStore } from '@nanostores/react';
 import { CalendarDays, ClipboardList, IdCard, Search, Users } from 'lucide-react';
 import Drawer from '../../ui/react/Drawer';
 import RefreshButton from '../../ui/react/RefreshButton';
+import TablePagination from '../../ui/react/TablePagination';
+import { usePagination } from '../../../lib/usePagination';
 import VisitRecordModal from './VisitRecordModal';
 import {
   $bookings,
@@ -74,6 +76,8 @@ export default function PatientDataView() {
 
   const savedRecords = Object.keys(medicalRecords).length;
   const selectedVisits = selected ? visitsOf(bookings, selected.rm) : [];
+  const patientPage = usePagination(results.length);
+  const visiblePatients = results.slice(patientPage.start, patientPage.end);
 
   const openRecord = (patient: Patient) => {
     const latest = visitsOf(bookings, patient.rm)[0];
@@ -150,7 +154,10 @@ export default function PatientDataView() {
             />
             <input
               value={query}
-              onChange={(event) => setQuery(event.target.value)}
+              onChange={(event) => {
+                setQuery(event.target.value);
+                patientPage.setPage(1);
+              }}
               placeholder="Cari nama, No. RM, NIK, HP, atau alamat"
               aria-label="Cari pasien"
               className={inputClass}
@@ -159,6 +166,18 @@ export default function PatientDataView() {
             <RefreshButton />
           </div>
         </div>
+
+        {results.length > 0 && (
+          <TablePagination
+            page={patientPage.page}
+            pageCount={patientPage.pageCount}
+            start={patientPage.start}
+            end={patientPage.end}
+            total={results.length}
+            onPageChange={patientPage.setPage}
+            noun="pasien"
+          />
+        )}
 
         {results.length === 0 ? (
           <p className="px-4 py-12 text-center text-[12px] text-muted">
@@ -179,7 +198,7 @@ export default function PatientDataView() {
                   </tr>
                 </thead>
                 <tbody>
-                  {results.map((patient) => (
+                  {visiblePatients.map((patient) => (
                     <tr
                       key={patient.rm}
                       className="border-b border-border transition-colors last:border-b-0 hover:bg-surface-alt"
@@ -225,7 +244,7 @@ export default function PatientDataView() {
             </div>
 
             <ul className="divide-y divide-border md:hidden">
-              {results.map((patient) => (
+              {visiblePatients.map((patient) => (
                 <li key={patient.rm} className="px-4 py-3">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-[13px] font-medium text-ink">{patient.name}</span>

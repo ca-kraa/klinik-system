@@ -1,4 +1,5 @@
-import type { Booking, Patient, VisitCategory } from '../stores/seed';
+import { DATE_BY_DAY, type Booking, type Patient, type VisitCategory } from '../stores/seed';
+import { todayIso } from './date';
 
 const RANDOM_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
@@ -29,9 +30,16 @@ export const newTicketId = (): string =>
 export const prefixOf = (category: VisitCategory): string =>
   category === 'Estetika' ? 'ES' : category === 'Resep' ? 'RX' : 'DV';
 
-export const generateQueueCode = (bookings: Booking[], category: VisitCategory): string => {
+export const generateQueueCode = (
+  bookings: Booking[],
+  category: VisitCategory,
+  date: string,
+): string => {
   const prefix = prefixOf(category);
-  const highest = bookings
+  const queueToday = bookings.filter(
+    (booking) => (booking.date ?? DATE_BY_DAY[booking.day]?.iso) === date,
+  );
+  const highest = queueToday
     .filter((booking) => booking.code.startsWith(`${prefix}-`))
     .reduce((max, booking) => {
       const value = Number.parseInt(booking.code.slice(prefix.length + 1), 10);
@@ -40,11 +48,13 @@ export const generateQueueCode = (bookings: Booking[], category: VisitCategory):
   return `${prefix}-${String(highest + 1).padStart(3, '0')}`;
 };
 
-export const queueOf = (bookings: Booking[], day: Booking['day']): Booking[] =>
-  bookings
-    .filter((booking) => booking.day === day)
+export const queueOf = (bookings: Booking[], day: Booking['day']): Booking[] => {
+  const iso = day === 'today' ? todayIso() : DATE_BY_DAY[day]?.iso;
+  return bookings
+    .filter((booking) => (booking.date ?? DATE_BY_DAY[booking.day]?.iso) === iso)
     .slice()
     .sort((a, b) => a.time.localeCompare(b.time));
+};
 
 export const positionOf = (bookings: Booking[], code: string): number => {
   const queue = queueOf(bookings, 'today').filter((booking) => booking.status !== 'Completed');

@@ -2,10 +2,13 @@ const idr = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 });
 
 export const formatIDR = (value: number): string => `Rp ${idr.format(Math.round(value))}`;
 
-export const formatTime = (time: string, _lang?: 'id'): string => {
+import type { Lang } from './i18n';
+
+export const formatTime = (time: string, lang: Lang = 'id'): string => {
   const [hour, minute] = time.split(':').map(Number);
   if (Number.isNaN(hour) || Number.isNaN(minute)) return time;
-  return `${String(hour).padStart(2, '0')}.${String(minute).padStart(2, '0')}`;
+  const separator = lang === 'en' ? ':' : '.';
+  return `${String(hour).padStart(2, '0')}${separator}${String(minute).padStart(2, '0')}`;
 };
 
 export const formatClock = (date: Date): string =>
