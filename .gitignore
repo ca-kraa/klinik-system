@@ -26,3 +26,6 @@ Thumbs.db
 
 # state backend lokal
 .data/
+
+# artefak tooling agent
+.freebuff/
