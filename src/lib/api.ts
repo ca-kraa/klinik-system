@@ -292,10 +292,15 @@ export interface PublicBookingInput {
   time: string;
   prescription?: { doctorName?: string; note?: string; photoName?: string };
   website?: string;
+  skipPatient?: boolean;
 }
 
 export type PublicBookingResult =
-  | { ok: true; booking: Booking; patient: { rm: string; name: string; memberNo?: string | null } }
+  | {
+      ok: true;
+      booking: Booking;
+      patient: { rm: string; name: string; memberNo?: string | null } | null;
+    }
   | { ok: false; status: number; code?: string; message?: string }
   | null;
 
@@ -311,7 +316,7 @@ export const createPublicBooking = async (
     });
     const data = (await response.json().catch(() => ({}))) as {
       booking?: Booking;
-      patient?: { rm: string; name: string; memberNo?: string | null };
+      patient?: { rm: string; name: string; memberNo?: string | null } | null;
       error?: { code?: string; message?: string };
     };
     if (!response.ok) {
@@ -322,8 +327,8 @@ export const createPublicBooking = async (
         message: data.error?.message,
       };
     }
-    if (!data.booking || !data.patient) return null;
-    return { ok: true, booking: data.booking, patient: data.patient };
+    if (!data.booking) return null;
+    return { ok: true, booking: data.booking, patient: data.patient ?? null };
   } catch {
     return null;
   }

@@ -6,6 +6,7 @@ import Select from '../../ui/react/Select';
 import ToastHost, { pushToast } from '../../ui/react/Toast';
 import AccessDenied from '../AccessDenied';
 import { SessionCheck, useWorkspaceAccess } from '../WorkspaceGate';
+import RefreshButton from '../../ui/react/RefreshButton';
 import { $sessionId, $staff, addStaff, generateStaffId, toggleStaffActive } from '../../../stores/clinic';
 import { ROLE_LABEL, type StaffRole } from '../../../stores/seed';
 import {
@@ -167,7 +168,10 @@ export default function StafView() {
           <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
             <Users size={12} strokeWidth={1.8} aria-hidden="true" /> Daftar staf
           </p>
-          <span className="font-mono text-[11px] tabular-nums text-muted">{staff.length} akun</span>
+          <div className="flex items-center gap-2">
+            <RefreshButton />
+            <span className="font-mono text-[11px] tabular-nums text-muted">{staff.length} akun</span>
+          </div>
         </div>
 
         <ul>

@@ -2,6 +2,7 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { useStore } from '@nanostores/react';
 import { CalendarDays, ClipboardList, IdCard, Search, Users } from 'lucide-react';
 import Drawer from '../../ui/react/Drawer';
+import RefreshButton from '../../ui/react/RefreshButton';
 import VisitRecordModal from './VisitRecordModal';
 import {
   $bookings,
@@ -139,7 +140,8 @@ export default function PatientDataView() {
               {results.length} dari {patients.length} pasien
             </p>
           </div>
-          <div className="relative w-full max-w-[320px]">
+          <div className="flex w-full max-w-[420px] items-center gap-2">
+            <div className="relative flex-1">
             <Search
               size={15}
               strokeWidth={1.6}
@@ -153,6 +155,8 @@ export default function PatientDataView() {
               aria-label="Cari pasien"
               className={inputClass}
             />
+            </div>
+            <RefreshButton />
           </div>
         </div>
 

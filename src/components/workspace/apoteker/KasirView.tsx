@@ -1,6 +1,7 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { useStore } from '@nanostores/react';
 import { Banknote, Receipt, Search, Wallet } from 'lucide-react';
+import RefreshButton from '../../ui/react/RefreshButton';
 import AccessDenied from '../AccessDenied';
 import { SessionCheck, useWorkspaceAccess } from '../WorkspaceGate';
 import { $invoices } from '../../../stores/clinic';
@@ -98,20 +99,23 @@ export default function KasirView() {
               Pembayaran yang diterima di meja apotek, lengkap dengan ID transaksi.
             </p>
           </div>
-          <div className="relative w-full sm:w-[280px]">
-            <Search
-              size={15}
-              strokeWidth={1.7}
-              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted"
-              aria-hidden="true"
-            />
-            <input
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder="Cari ID transaksi, invoice, pasien"
-              aria-label="Cari transaksi"
-              className="h-10 w-full rounded-sm border border-border bg-surface pl-9 pr-3 text-sm text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
-            />
+          <div className="flex w-full items-center gap-2 sm:w-auto">
+            <div className="relative w-full sm:w-[280px]">
+              <Search
+                size={15}
+                strokeWidth={1.7}
+                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted"
+                aria-hidden="true"
+              />
+              <input
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder="Cari ID transaksi, invoice, pasien"
+                aria-label="Cari transaksi"
+                className="h-10 w-full rounded-sm border border-border bg-surface pl-9 pr-3 text-sm text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
+              />
+            </div>
+            <RefreshButton />
           </div>
         </div>
 

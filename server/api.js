@@ -1,5 +1,5 @@
 import express from 'express';
-import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import { createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { hashPassword, sanitizeStaff, sanitizeState, verifyPassword } from './auth.js';
 
 const SLOT_CAPACITY = 4;
@@ -495,10 +495,9 @@ export function createApiRouter({ store, auth, keys, audit }) {
       }
       const prescription = body.prescription ?? null;
       if (category === 'Resep') {
-        const note = String(prescription?.note ?? '').trim();
         const photoName = String(prescription?.photoName ?? '').trim();
-        if (note.length < 3 || !photoName) {
-          bad(res, 'Catatan dan foto resep wajib diisi.');
+        if (!photoName) {
+          bad(res, 'Foto resep wajib diisi.');
           return;
         }
       }
@@ -519,13 +518,16 @@ export function createApiRouter({ store, auth, keys, audit }) {
         return;
       }
 
-      const existingByPhone = state.patients.find(
-        (patient) => digitsOf(patient.phone).length >= 6 && digitsOf(patient.phone) === phone,
-      );
+      const skipPatient = category === 'Resep' && body.skipPatient === true;
+      const existingByPhone = skipPatient
+        ? null
+        : state.patients.find(
+            (patient) => digitsOf(patient.phone).length >= 6 && digitsOf(patient.phone) === phone,
+          );
       const requested = requestedRm
         ? state.patients.find((patient) => patient.rm === requestedRm)
         : null;
-      if (lookupVerified && !requested) {
+      if (!skipPatient && lookupVerified && !requested) {
         res.status(409).json({
           error: { code: 'patient_not_found', message: 'Data pasien tidak ditemukan.' },
         });
@@ -533,6 +535,7 @@ export function createApiRouter({ store, auth, keys, audit }) {
       }
       const normalizeName = (value) => String(value ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
       if (
+        !skipPatient &&
         !lookupVerified &&
         existingByPhone &&
         digitsOf(requested?.phone ?? '') !== phone &&
@@ -546,30 +549,34 @@ export function createApiRouter({ store, auth, keys, audit }) {
         });
         return;
       }
-      const patient =
-        (requested && (lookupVerified || digitsOf(requested.phone) === phone) ? requested : null) ??
-        existingByPhone ?? {
-          rm: nextRm(state.patients),
-          name,
-          phone,
-          nik: '',
-          birthPlace: '',
-          birthDate: String(body.dob ?? '').trim(),
-          sex: '',
-          address: '',
-          occupation: '',
-          maritalStatus: '',
-        };
-      if (!state.patients.some((row) => row.rm === patient.rm)) state.patients.push(patient);
-      if (category === 'Estetika' && !patient.memberNo) {
-        patient.memberNo = nextMemberNo(state.patients);
+      let patient = null;
+      if (!skipPatient) {
+        patient =
+          (requested && (lookupVerified || digitsOf(requested.phone) === phone) ? requested : null) ??
+          existingByPhone ?? {
+            rm: nextRm(state.patients),
+            name,
+            phone,
+            nik: '',
+            birthPlace: '',
+            birthDate: String(body.dob ?? '').trim(),
+            sex: '',
+            address: '',
+            occupation: '',
+            maritalStatus: '',
+          };
+        if (!state.patients.some((row) => row.rm === patient.rm)) state.patients.push(patient);
+        if (category === 'Estetika' && !patient.memberNo) {
+          patient.memberNo = nextMemberNo(state.patients);
+        }
       }
 
       const booking = {
         code: nextQueueCode(state.bookings, category),
-        rm: patient.rm,
-        name: patient.name || name,
-        phone: patient.phone || phone,
+        publicId: randomUUID(),
+        rm: patient?.rm,
+        name: patient?.name || name,
+        phone: patient?.phone || phone,
         category,
         time,
         status: 'Booked',
@@ -578,7 +585,7 @@ export function createApiRouter({ store, auth, keys, audit }) {
         online: true,
         concern: String(body.concern ?? '').trim() || undefined,
         allergies: [],
-        profileIncomplete: !patient.birthDate,
+        profileIncomplete: !patient?.birthDate,
         prescription: prescription
           ? {
               doctorName: String(prescription.doctorName ?? '').trim() || undefined,
@@ -591,7 +598,9 @@ export function createApiRouter({ store, auth, keys, audit }) {
       await store.put(state);
       res.status(201).json({
         booking,
-        patient: { rm: patient.rm, name: patient.name, memberNo: patient.memberNo ?? null },
+        patient: patient
+          ? { rm: patient.rm, name: patient.name, memberNo: patient.memberNo ?? null }
+          : null,
       });
     } catch (error) {
       next(error);
@@ -917,15 +926,25 @@ export function createApiRouter({ store, auth, keys, audit }) {
   router.patch('/patients/:rm', allow('register', 'dokter', 'apoteker', 'superadmin'), async (req, res, next) => {
     try {
       const patch = req.body?.patch ?? {};
+      let nextRm;
       const state = await apply((draft) => {
         const index = draft.patients.findIndex((row) => row.rm === req.params.rm);
         if (index < 0) throw new Error('not_found');
-        draft.patients[index] = { ...draft.patients[index], ...patch, rm: draft.patients[index].rm };
+        const current = draft.patients[index];
+        nextRm = String(patch.rm ?? '').trim() || current.rm;
+        if (nextRm !== current.rm && draft.patients.some((row) => row.rm === nextRm)) {
+          throw new Error('rm_taken');
+        }
+        draft.patients[index] = { ...current, ...patch, rm: nextRm };
       });
-      res.json({ patient: state.patients.find((row) => row.rm === req.params.rm) });
+      res.json({ patient: state.patients.find((row) => row.rm === nextRm) });
     } catch (error) {
       if (error.message === 'not_found') {
         res.status(404).json({ error: { code: 'not_found' } });
+        return;
+      }
+      if (error.message === 'rm_taken') {
+        res.status(409).json({ error: { code: 'rm_taken' } });
         return;
       }
       next(error);

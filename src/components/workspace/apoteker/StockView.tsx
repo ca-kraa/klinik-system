@@ -4,6 +4,7 @@ import { Boxes, PackagePlus, Pencil, Plus, Search, TriangleAlert } from 'lucide-
 import Select from '../../ui/react/Select';
 import Drawer from '../../ui/react/Drawer';
 import ToastHost, { pushToast } from '../../ui/react/Toast';
+import RefreshButton from '../../ui/react/RefreshButton';
 import { $catalog, $stock, addDrugEntry, addStock, saveStockEntry } from '../../../stores/clinic';
 import AccessDenied from '../AccessDenied';
 import { SessionCheck, useWorkspaceAccess } from '../WorkspaceGate';
@@ -251,6 +252,7 @@ export default function StockView() {
             <p className="mt-0.5 text-[13px] font-semibold text-ink">Daftar stok obat</p>
           </div>
           <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+          <RefreshButton />
           <div className="relative w-full sm:w-[260px]">
             <Search
               size={14}

@@ -24,12 +24,21 @@ interface CalendarProps {
   onSelect: (iso: string) => void;
   markers: Record<string, CalendarMarker>;
   closedDays?: number[];
+  maxDate?: string;
 }
 
 const navButton =
   'tap flex h-7 w-7 items-center justify-center rounded-sm border border-border text-muted hover:bg-surface-alt hover:text-ink focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-1 focus-visible:ring-offset-surface';
 
-export default function Calendar({ month, onMonthChange, selected, onSelect, markers, closedDays = [0] }: CalendarProps) {
+export default function Calendar({
+  month,
+  onMonthChange,
+  selected,
+  onSelect,
+  markers,
+  closedDays = [0],
+  maxDate,
+}: CalendarProps) {
   const { lang, t } = useI18n();
   const today = todayIso();
   const cells = monthCells(month);
@@ -54,7 +63,13 @@ export default function Calendar({ month, onMonthChange, selected, onSelect, mar
             {t('cal.today')}
           </button>
         </div>
-        <button type="button" onClick={() => onMonthChange(shiftMonth(month, 1))} aria-label={t('cal.next')} className={navButton}>
+        <button
+          type="button"
+          onClick={() => onMonthChange(shiftMonth(month, 1))}
+          disabled={Boolean(maxDate && month >= monthOfIso(maxDate))}
+          aria-label={t('cal.next')}
+          className={`${navButton} disabled:cursor-not-allowed disabled:opacity-40`}
+        >
           <ChevronRight size={14} strokeWidth={1.8} aria-hidden="true" />
         </button>
       </div>
@@ -71,7 +86,8 @@ export default function Calendar({ month, onMonthChange, selected, onSelect, mar
         {cells.map((cell, index) => {
           if (!cell.iso || cell.day === null) return <span key={`empty-${index}`} aria-hidden="true" />;
           const closed = isClosed(cell.iso, closedDays);
-          const disabled = !isBookable(cell.iso, closedDays);
+          const outsideWindow = Boolean(maxDate && cell.iso > maxDate);
+          const disabled = !isBookable(cell.iso, closedDays) || outsideWindow;
           const marker = markers[cell.iso];
           const isSelected = selected === cell.iso;
           const isToday = cell.iso === today;

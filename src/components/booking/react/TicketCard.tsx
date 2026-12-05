@@ -24,7 +24,11 @@ export default function TicketCard() {
   const [downloadDone, setDownloadDone] = useState(false);
 
   useEffect(() => {
-    setCode(new URLSearchParams(window.location.search).get('code'));
+    const params = new URLSearchParams(window.location.search);
+    const segments = window.location.pathname.split('/').filter(Boolean);
+    const last = segments[segments.length - 1];
+    const pathToken = last && last !== 'tiket' ? decodeURIComponent(last) : null;
+    setCode(pathToken ?? params.get('code'));
     setReady(true);
   }, []);
 
@@ -65,7 +69,8 @@ export default function TicketCard() {
   }
 
   const booking: Booking | undefined = code
-    ? bookings.find((item) => item.code.toUpperCase() === code.trim().toUpperCase())
+    ? (bookings.find((item) => item.publicId === code) ??
+      bookings.find((item) => item.code.toUpperCase() === code.trim().toUpperCase()))
     : undefined;
 
   if (!booking) {

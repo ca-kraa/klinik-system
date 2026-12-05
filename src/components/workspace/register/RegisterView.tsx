@@ -21,6 +21,7 @@ import Select from '../../ui/react/Select';
 import ToastHost, { pushToast } from '../../ui/react/Toast';
 import { BookingStatusPill } from '../../ui/react/StatusPill';
 import QrScanDrawer, { parseQrPayload } from './QrScanDrawer';
+import RefreshButton from '../../ui/react/RefreshButton';
 import {
   $bookings,
   $slots,
@@ -32,6 +33,8 @@ import {
   findPatientByNik,
   findPatientByPhone,
   findPatientByRm,
+  linkMemberRm,
+  nextMemberNumber,
   nextPatientRm,
   searchPatients,
   updateBookingStatus,
@@ -41,7 +44,16 @@ import {
 import AccessDenied from '../AccessDenied';
 import { SessionCheck, useWorkspaceAccess } from '../WorkspaceGate';
 import { dateOfBooking, type Booking, type Patient, type VisitCategory } from '../../../stores/seed';
-import { ageDetail, digitsOnly, formatTime, maskBirthDate, maskName, maskNik, maskPhone } from '../../../lib/format';
+import {
+  ageDetail,
+  digitsOnly,
+  formatRmInput,
+  formatTime,
+  maskBirthDate,
+  maskName,
+  maskNik,
+  maskPhone,
+} from '../../../lib/format';
 import { queueOf } from '../../../lib/queue';
 import { formatDateLong, todayIso } from '../../../lib/date';
 
@@ -152,6 +164,9 @@ export default function RegisterView() {
   const [savedPatient, setSavedPatient] = useState<Patient | null>(null);
   const [generated, setGenerated] = useState<Booking | null>(null);
   const [form, setForm] = useState(EMPTY_PATIENT_FORM);
+  const [previewMemberNo, setPreviewMemberNo] = useState('');
+  const [linkRm, setLinkRm] = useState('');
+  const [linkError, setLinkError] = useState('');
   const [walkCategory, setWalkCategory] = useState<VisitCategory | ''>('');
   const [walkConcern, setWalkConcern] = useState('');
   const [walkError, setWalkError] = useState('');
@@ -317,22 +332,28 @@ export default function RegisterView() {
     setCompleteTarget(null);
     setCompleteCheckIn(false);
     setCompleteError('');
-    setVerifyResult((current) =>
-      current?.booking?.code === completeTarget.code
-        ? {
-            ...current,
-            booking: {
-              ...current.booking,
-              name: patient.name,
-              phone: patient.phone,
-              rm: patient.rm,
-              dob: completeForm.birthDate || current.booking.dob,
-              nik: completeForm.nik || current.booking.nik,
-              profileIncomplete: false,
-            },
-          }
-        : current,
-    );
+    if (completeCheckIn) {
+      setVerifyResult(null);
+      setVerify('');
+      setHighlight(null);
+    } else {
+      setVerifyResult((current) =>
+        current?.booking?.code === completeTarget.code
+          ? {
+              ...current,
+              booking: {
+                ...current.booking,
+                name: patient.name,
+                phone: patient.phone,
+                rm: patient.rm,
+                dob: completeForm.birthDate || current.booking.dob,
+                nik: completeForm.nik || current.booking.nik,
+                profileIncomplete: false,
+              },
+            }
+          : current,
+      );
+    }
   };
 
   const setField = (key: keyof typeof form, value: string) =>
@@ -344,11 +365,15 @@ export default function RegisterView() {
     setGenerated(null);
     setPatientQuery('');
     setForm(EMPTY_PATIENT_FORM);
+    setPreviewMemberNo('');
+    setLinkRm('');
+    setLinkError('');
   };
 
   const switchMode = (mode: string) => {
     setPatientMode(mode === 'new' ? 'new' : mode === 'member' ? 'member' : 'existing');
     resetPatientDraft();
+    if (mode === 'member') setPreviewMemberNo(nextMemberNumber());
     setWalkError('');
   };
 
@@ -469,11 +494,28 @@ export default function RegisterView() {
 
   const saveNewPatient = () => {
     if (!validatePatient()) return;
-    const patient = addPatient({ ...readForm(), member: patientMode === 'member' });
+    const patient = addPatient({
+      ...readForm(),
+      member: patientMode === 'member',
+      memberNo: patientMode === 'member' ? previewMemberNo : undefined,
+    });
     setSavedPatient(patient);
     setWalkError('');
-    pushToast(`${patient.rm} tersimpan. Lanjut ambil nomor antrean atau cukup simpan.`);
+    pushToast(`${patient.memberNo ?? patient.rm} tersimpan. Lanjut ambil nomor antrean atau cukup simpan.`);
     scrollDrawerTop();
+  };
+
+  const linkSavedMemberRm = () => {
+    if (!savedPatient?.memberNo) return;
+    const result = linkMemberRm(savedPatient.memberNo, linkRm);
+    if (!result.ok || !result.patient) {
+      setLinkError(result.error ?? 'No. RM gagal dihubungkan.');
+      return;
+    }
+    setSavedPatient(result.patient);
+    setLinkRm('');
+    setLinkError('');
+    pushToast(`No. RM ${result.patient.rm} terhubung ke member ${result.patient.memberNo}.`);
   };
 
   const generateQueue = () => {
@@ -767,7 +809,7 @@ export default function RegisterView() {
             <ListOrdered size={13} strokeWidth={1.8} aria-hidden="true" /> Live queue
           </p>
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-[11px] text-muted">Panggilan pasien dilakukan dari layar Panggilan.</span>
+            <RefreshButton />
             <span className="rounded-sm border border-border bg-surface px-2 py-0.5 font-mono text-[11px] tabular-nums text-muted">
               {today.length} pasien
             </span>
@@ -843,6 +885,9 @@ export default function RegisterView() {
                             }
                             updateBookingStatus(booking.code, 'Checked-In');
                             pushToast(`${booking.code} check-in.`);
+                            setVerifyResult(null);
+                            setVerify('');
+                            setHighlight(null);
                           }}
                           className={`h-7 rounded-sm border px-2.5 text-[11px] font-medium focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface ${
                             booking.profileIncomplete
@@ -955,6 +1000,9 @@ export default function RegisterView() {
                         }
                         updateBookingStatus(booking.code, 'Checked-In');
                         pushToast(`${booking.code} check-in.`);
+                        setVerifyResult(null);
+                        setVerify('');
+                        setHighlight(null);
                       }}
                       className={`h-7 rounded-sm border px-2.5 text-[11px] font-medium ${
                         booking.profileIncomplete
@@ -1064,14 +1112,11 @@ export default function RegisterView() {
                   {generated.code}
                 </p>
                 <p className="mt-2 text-[13px] font-medium text-ink">{generated.name}</p>
-                {findPatientByRm(generated.rm ?? '')?.memberNo && (
-                  <p className="mt-1 font-mono text-[11px] tabular-nums text-muted">
-                    Member {findPatientByRm(generated.rm ?? '')?.memberNo}
-                  </p>
-                )}
                 <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 border-t border-border pt-2 text-[11px] sm:grid-cols-4">
                   <div>
-                    <dt className="text-muted">No. RM</dt>
+                    <dt className="text-muted">
+                      {generated.rm?.startsWith('MB-') ? 'No. Member' : 'No. RM'}
+                    </dt>
                     <dd className="truncate font-mono tabular-nums text-ink">{generated.rm}</dd>
                   </div>
                   <div>
@@ -1141,8 +1186,7 @@ export default function RegisterView() {
                         <span className="min-w-0">
                           <span className="block truncate text-[13px] text-ink">{patient.name}</span>
                           <span className="block font-mono text-[11px] tabular-nums text-muted">
-                            {patient.rm} · {patient.phone}
-                            {patient.memberNo ? ` · ${patient.memberNo}` : ''}
+                            {patient.memberNo ?? patient.rm} · {patient.phone}
                             {patient.birthDate ? ` · ${patient.birthDate}` : ''}
                           </span>
                           <span className="block truncate text-[11px] text-muted">
@@ -1159,8 +1203,7 @@ export default function RegisterView() {
             {selectedPatient && (
               <p className="mt-2 flex items-center justify-between gap-2 text-[11px] text-ok-ink">
                 <span>
-                  Terpilih · {selectedPatient.name} · {selectedPatient.rm}
-                  {selectedPatient.memberNo ? ` · ${selectedPatient.memberNo}` : ''}
+                  Terpilih · {selectedPatient.name} · {selectedPatient.memberNo ?? selectedPatient.rm}
                 </span>
                 <button
                   type="button"
@@ -1182,32 +1225,50 @@ export default function RegisterView() {
                   </p>
                   <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-0.5">
                     <span className="truncate text-[13px] font-medium text-ink">{savedPatient.name}</span>
-                    <span className="rounded-sm border border-border bg-surface px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-muted">
-                      {savedPatient.rm}
-                    </span>
-                    {savedPatient.memberNo && (
+                    {savedPatient.memberNo ? (
                       <span className="rounded-sm bg-sand px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-sand-ink">
                         {savedPatient.memberNo}
                       </span>
+                    ) : (
+                      <span className="rounded-sm border border-border bg-surface px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-muted">
+                        {savedPatient.rm}
+                      </span>
+                    )}
+                    {savedPatient.memberNo && savedPatient.rm !== savedPatient.memberNo && (
+                      <span className="rounded-sm border border-border bg-surface px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-muted">
+                        {savedPatient.rm}
+                      </span>
                     )}
                   </div>
-                  <p className="mt-1 text-[11px] leading-relaxed text-muted">
-                    Lanjut ambil nomor antrean sekarang, atau tutup bila pasien belum perlu antrean hari ini.
-                  </p>
+                  {savedPatient.memberNo && savedPatient.rm === savedPatient.memberNo && (
+                    <div className="mt-2 border-t border-border pt-2">
+                      <label className="block text-[11px] font-medium text-ink">Hubungkan No. RM</label>
+                      <div className="mt-1 flex gap-2">
+                        <input
+                          value={linkRm}
+                          onChange={(event) => {
+                            setLinkRm(formatRmInput(event.target.value));
+                            setLinkError('');
+                          }}
+                          placeholder="RM-031226-007"
+                          className={`${inputClass} h-9 font-mono uppercase tabular-nums`}
+                        />
+                        <button
+                          type="button"
+                          onClick={linkSavedMemberRm}
+                          className="h-9 shrink-0 rounded-sm border border-border bg-surface px-3 text-[12px] font-medium text-ink hover:bg-sand"
+                        >
+                          Hubungkan
+                        </button>
+                      </div>
+                      {linkError && <p className="mt-1 text-[11px] text-danger-ink">{linkError}</p>}
+                    </div>
+                  )}
                 </div>
               )}
 
               {(patientMode === 'new' || patientMode === 'member' || selectedPatient) && (
                 <>
-          <p className="text-[10px] text-muted">
-            <span className="text-danger-ink">*</span> Semua field wajib diisi untuk registrasi pasien.
-          </p>
-          {patientMode === 'member' && !savedPatient && (
-            <p className="rounded-sm border border-border bg-surface-alt p-2.5 text-[11px] leading-relaxed text-muted">
-              Member baru akan mendapat nomor otomatis berformat{' '}
-              <span className="font-mono text-ink">MB-&lt;timestamp&gt;-&lt;5 karakter acak&gt;</span>.
-            </p>
-          )}
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="block sm:col-span-2">
               <span className="mb-1.5 block text-[13px] font-medium text-ink">
@@ -1222,35 +1283,28 @@ export default function RegisterView() {
               />
             </label>
 
-            <div className="block">
-              <span className="mb-1.5 block text-[13px] font-medium text-ink">No. RM (otomatis)</span>
-              <div className="flex h-10 items-center justify-between gap-2 rounded-sm border border-border bg-surface-alt px-3">
-                <span className="font-mono text-[13px] tabular-nums text-ink">
-                  {activePatient?.rm ||
-                    (patientMode === 'new' || patientMode === 'member' ? nextPatientRm() : '—')}
-                </span>
-                <span className="shrink-0 text-[10px] text-muted">Dibuat sistem</span>
+            {patientMode !== 'member' && (
+              <div className="block">
+                <span className="mb-1.5 block text-[13px] font-medium text-ink">No. RM (otomatis)</span>
+                <div className="flex h-10 items-center justify-between gap-2 rounded-sm border border-border bg-surface-alt px-3">
+                  <span className="font-mono text-[13px] tabular-nums text-ink">
+                    {activePatient?.rm || (patientMode === 'new' ? nextPatientRm() : '—')}
+                  </span>
+                  <span className="shrink-0 text-[10px] text-muted">Dibuat sistem</span>
+                </div>
               </div>
-              <span className="mt-1 block text-[10px] leading-relaxed text-muted">
-                Format RM-DDMMYY-NNN (cth. RM-031226-007): tanggal registrasi + urutan hari itu.
-                Tidak perlu diisi manual.
-              </span>
-            </div>
+            )}
 
             {(patientMode === 'member' || activePatient?.memberNo) && (
               <div className="block">
                 <span className="mb-1.5 block text-[13px] font-medium text-ink">
                   No. Member (otomatis)
                 </span>
-                <div className="flex h-10 items-center justify-between gap-2 rounded-sm border border-border bg-surface-alt px-3">
+                <div className="flex h-10 items-center gap-2 rounded-sm border border-border bg-surface-alt px-3">
                   <span className="truncate font-mono text-[13px] tabular-nums text-ink">
-                    {activePatient?.memberNo || 'Dibuat saat disimpan'}
+                    {activePatient?.memberNo || previewMemberNo || '—'}
                   </span>
-                  <span className="shrink-0 text-[10px] text-muted">Dibuat sistem</span>
                 </div>
-                <span className="mt-1 block text-[10px] leading-relaxed text-muted">
-                  Format MB-&lt;timestamp&gt;-&lt;5 karakter acak&gt;.
-                </span>
               </div>
             )}
 
@@ -1325,9 +1379,6 @@ export default function RegisterView() {
                 className={`${inputClass} font-mono tabular-nums`}
                 placeholder="0812xxxxxxx"
               />
-              <span className="mt-1 block text-[10px] leading-relaxed text-muted">
-                Nomor HP harus unik dan belum dipakai pasien lain.
-              </span>
             </label>
 
             <label className="block sm:col-span-2">
@@ -1400,12 +1451,6 @@ export default function RegisterView() {
                 </>
               )}
 
-              {patientMode === 'existing' && !selectedPatient && (
-                <p className="text-[11px] text-muted">
-                  Pilih pasien dari hasil pencarian, atau pindah ke tab Pasien Baru / Member Baru bila
-                  belum terdaftar.
-                </p>
-              )}
             </>
           )}
 

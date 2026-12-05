@@ -23,6 +23,9 @@ export const nextMemberNo = (patients: Patient[]): string => {
 export const newTransactionId = (): string =>
   `DRV-${Math.floor(Date.now() / 1000)}-${randomSuffix()}`;
 
+export const newTicketId = (): string =>
+  globalThis.crypto?.randomUUID?.() ?? `t-${Date.now()}-${randomSuffix(10)}`;
+
 export const prefixOf = (category: VisitCategory): string =>
   category === 'Estetika' ? 'ES' : category === 'Resep' ? 'RX' : 'DV';
 

@@ -26,6 +26,7 @@ import {
 } from '../../../stores/clinic';
 import AccessDenied from '../AccessDenied';
 import { SessionCheck, useWorkspaceAccess } from '../WorkspaceGate';
+import RefreshButton from '../../ui/react/RefreshButton';
 import { CLINIC, STOCK_THRESHOLD, dateOfBooking, etiketOf } from '../../../stores/seed';
 import { todayIso } from '../../../lib/date';
 import { formatClock, formatIDR } from '../../../lib/format';
@@ -214,9 +215,12 @@ export default function ApotekerView() {
             <p className="flex items-center gap-1.5 text-[12.5px] font-semibold text-ink">
               <ClipboardList size={13} strokeWidth={1.8} aria-hidden="true" /> Resep Masuk
             </p>
-            <span className="rounded-sm border border-border bg-surface-alt px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-muted">
-              {prescriptions.length}
-            </span>
+            <div className="flex items-center gap-2">
+              <RefreshButton />
+              <span className="rounded-sm border border-border bg-surface-alt px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-muted">
+                {prescriptions.length}
+              </span>
+            </div>
           </div>
           <p className="mt-0.5 text-[10.5px] text-muted">
             {readyPrescriptions.length > 0

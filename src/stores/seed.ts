@@ -70,6 +70,7 @@ export interface PastVisit {
 
 export interface Booking {
   code: string;
+  publicId?: string;
   rm?: string;
   name: string;
   phone: string;

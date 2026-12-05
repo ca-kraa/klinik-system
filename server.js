@@ -24,6 +24,10 @@ const audit = createAuditLog({ file: path.join(path.dirname(STATE_FILE), 'audit-
 
 app.use('/api', createApiRouter({ store, auth, keys, audit }));
 
+app.get('/booking/tiket/:token', (_req, res) => {
+  res.sendFile(path.join(DIST, 'booking', 'tiket', 'index.html'));
+});
+
 app.use(
   express.static(DIST, {
     index: 'index.html',

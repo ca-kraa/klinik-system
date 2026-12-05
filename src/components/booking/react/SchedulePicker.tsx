@@ -15,11 +15,13 @@ import {
 import { DATE_BY_DAY, DOCTOR, dateOfBooking } from '../../../stores/seed';
 import { $settings, timeSlotsOf } from '../../../stores/settings';
 import {
+  bookingWindowMax,
   deviceOffsetLabel,
   formatDateLong,
   isBookable,
   isDeviceWib,
   isSlotPast,
+  isWithinBookingWindow,
   monthOfIso,
   todayIso,
 } from '../../../lib/date';
@@ -42,7 +44,8 @@ export default function SchedulePicker() {
       ? todayIso()
       : (nextOpenDate(slots, bookings, 14, settings) ?? DATE_BY_DAY.tomorrow.iso);
   const [month, setMonth] = useState(() => monthOfIso(fallbackDate));
-  const [date, setDate] = useState(fallbackDate);
+  const maxDate = bookingWindowMax();
+  const [date, setDate] = useState(fallbackDate > maxDate ? maxDate : fallbackDate);
   const [time, setTime] = useState<string | null>(null);
   const [availability, setAvailability] = useState<PublicAvailability | null>(null);
 
@@ -62,6 +65,7 @@ export default function SchedulePicker() {
     const paramDate = params.get('date');
     const paramTime = params.get('time');
     if (!paramDate || !isBookable(paramDate, settings.closedDays)) return;
+    if (!isWithinBookingWindow(paramDate)) return;
     setDate(paramDate);
     setMonth(monthOfIso(paramDate));
     if (paramTime && slotTimes.includes(paramTime)) {
@@ -93,7 +97,7 @@ export default function SchedulePicker() {
     setTime(null);
   };
 
-  const bookHref = time ? `/booking/data?date=${date}&time=${time}` : undefined;
+  const bookHref = time && date <= maxDate ? `/booking/data?date=${date}&time=${time}` : undefined;
 
   return (
     <div className="space-y-6">
@@ -125,6 +129,7 @@ export default function SchedulePicker() {
             onSelect={pickDate}
             markers={markers}
             closedDays={settings.closedDays}
+            maxDate={maxDate}
           />
         </div>
 

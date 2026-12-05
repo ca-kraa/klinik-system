@@ -33,6 +33,14 @@ const handleApi = (req, res, next) => {
   apiApp(req, res, next);
 };
 
+const handleTicketPath = (req, _res, next) => {
+  if (req.url) {
+    const match = req.url.match(/^\/booking\/tiket\/[^/?#]+/);
+    if (match) req.url = match[0].replace(/\/[^/?#]+$/, '');
+  }
+  next();
+};
+
 const stripHtmlComments = {
   name: 'strip-html-comments',
   hooks: {
@@ -60,9 +68,11 @@ const stripHtmlComments = {
 const localApiPlugin = {
   name: 'clinic-local-api',
   configureServer(server) {
+    server.middlewares.use(handleTicketPath);
     server.middlewares.use(handleApi);
   },
   configurePreviewServer(server) {
+    server.middlewares.use(handleTicketPath);
     server.middlewares.use(handleApi);
   },
 };

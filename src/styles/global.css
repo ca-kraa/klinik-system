@@ -57,8 +57,13 @@
     color: var(--color-sand-ink);
   }
 
+  :focus,
   :focus-visible {
     outline: none;
+  }
+
+  html {
+    -webkit-tap-highlight-color: transparent;
   }
 }
 

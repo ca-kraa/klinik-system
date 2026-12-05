@@ -12,7 +12,7 @@ import {
 } from '../../../stores/clinic';
 import { DOCTOR, dayKeyOfIso, type Booking, type VisitCategory } from '../../../stores/seed';
 import { $settings, timeSlotsOf } from '../../../stores/settings';
-import { formatDateLong, isBookable } from '../../../lib/date';
+import { formatDateLong, isBookable, isWithinBookingWindow } from '../../../lib/date';
 import { categoryKey, useI18n, type TranslationKey } from '../../../lib/i18n';
 import { digitsOnly, formatRmInput, formatTime, maskBirthDate, maskName, maskPhone } from '../../../lib/format';
 import {
@@ -81,10 +81,21 @@ export default function PatientForm() {
     const settings = $settings.get();
     const slotTimes = timeSlotsOf(settings);
     const fromUrl =
-      date && time && slotTimes.includes(time) && isBookable(date, settings.closedDays) ? { date, time } : null;
+      date &&
+      time &&
+      slotTimes.includes(time) &&
+      isBookable(date, settings.closedDays) &&
+      isWithinBookingWindow(date)
+        ? { date, time }
+        : null;
     setSlot(
       fromUrl ??
-        (draft && isBookable(draft.date, settings.closedDays) && slotTimes.includes(draft.time) ? draft : null),
+        (draft &&
+        isBookable(draft.date, settings.closedDays) &&
+        slotTimes.includes(draft.time) &&
+        isWithinBookingWindow(draft.date)
+          ? draft
+          : null),
     );
     setReady(true);
   }, []);
@@ -203,7 +214,7 @@ export default function PatientForm() {
       });
     }
     $slotDraft.set(null);
-    window.location.href = `/booking/tiket?code=${booking.code}`;
+    window.location.href = `/booking/tiket/${encodeURIComponent(booking.publicId ?? booking.code)}`;
   };
 
   if (!ready) {
@@ -280,9 +291,6 @@ export default function PatientForm() {
             aria-hidden="true"
             className="hidden"
           />
-          <p className="text-[10px] text-muted">
-            <span className="text-danger-ink">*</span> {t('booking.requiredHint')}
-          </p>
           <div>
             <span className="mb-1.5 block text-[13px] font-medium text-ink">{t('booking.mode')}</span>
             <Segmented
@@ -299,11 +307,6 @@ export default function PatientForm() {
 
           {mode === 'new' ? (
             <>
-              <p className="flex items-start gap-2 rounded-sm border border-border bg-surface-alt p-2.5 text-[11px] leading-relaxed text-muted">
-                <ShieldCheck size={13} strokeWidth={1.8} className="mt-0.5 shrink-0 text-ok-ink" aria-hidden="true" />
-                {t('booking.newLead')}
-              </p>
-
               <div className="grid gap-3 sm:grid-cols-2">
                 <label className="block">
                   <span className="mb-1.5 block text-[13px] font-medium text-ink">
@@ -369,9 +372,6 @@ export default function PatientForm() {
                   autoComplete="off"
                   className={`${inputClass} font-mono uppercase tabular-nums`}
                 />
-                <span className="mt-1 block text-[11px] leading-relaxed text-muted">
-                  {lookupType === 'member' ? t('booking.memberHint') : t('booking.rmHint')}
-                </span>
                 {lookingUp && <span className="mt-1 block text-[11px] text-muted">{t('booking.lookupBusy')}</span>}
                 {errors.rm && <span className="mt-1 block text-[11px] text-danger-ink">{errors.rm}</span>}
               </label>
@@ -406,7 +406,6 @@ export default function PatientForm() {
                       <dd className="font-mono tabular-nums text-ink">{matched.birthDate}</dd>
                     </div>
                   </dl>
-                  <p className="mt-2 text-[10px] leading-relaxed text-muted">{t('booking.maskedNote')}</p>
                 </div>
               ) : (
                 lookupMissing && <p className="text-[11px] text-danger-ink">{t('booking.rmNotFound')}</p>
@@ -442,10 +441,6 @@ export default function PatientForm() {
             />
             {errors.concern && <span className="mt-1 block text-[11px] text-danger-ink">{errors.concern}</span>}
           </label>
-
-          <p className="text-[11px] leading-relaxed text-muted">
-            {mode === 'new' ? t('booking.verifyNote') : t('booking.note')}
-          </p>
 
           {errors.form && (
             <p role="alert" className="rounded-sm bg-danger-bg px-3 py-2 text-[12px] text-danger-ink">

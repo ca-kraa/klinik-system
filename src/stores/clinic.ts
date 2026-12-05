@@ -34,7 +34,7 @@ import {
 import { formatClock } from '../lib/format';
 import { isBookable, isSlotPast, upcomingOpenDates } from '../lib/date';
 import { $settings, timeSlotsOf, type ClinicSettings } from './settings';
-import { generateQueueCode, newTransactionId, nextMemberNo } from '../lib/queue';
+import { generateQueueCode, newTicketId, newTransactionId, nextMemberNo } from '../lib/queue';
 import { api } from '../lib/api';
 
 const codec = {
@@ -73,9 +73,9 @@ const purgeLegacyDeviceData = (): void => {
     $soap.set({});
     $medicalRecords.set({});
     $rxDrafts.set({});
-    $activeCall.set(null);
-    $callHistory.set([]);
-    $calledCodes.set([]);
+    window.localStorage.removeItem('dv_clinic:active-call');
+    window.localStorage.removeItem('dv_clinic:call-history');
+    window.localStorage.removeItem('dv_clinic:called-codes');
     window.localStorage.removeItem('dv_clinic:call-requests');
     window.localStorage.setItem(DATA_REVISION_KEY, DATA_REVISION);
   } catch {
@@ -331,6 +331,8 @@ export interface NewBookingInput {
   time: string;
   online: boolean;
   profileIncomplete?: boolean;
+  skipPatient?: boolean;
+  publicId?: string;
   prescription?: Booking['prescription'];
 }
 
@@ -399,6 +401,7 @@ export interface NewPatientInput {
   occupation?: string;
   maritalStatus?: string;
   member?: boolean;
+  memberNo?: string;
 }
 
 const genderOf = (sex?: 'L' | 'P' | ''): Booking['gender'] =>
@@ -431,10 +434,19 @@ const nextRm = (date = new Date()): string => {
 
 export const nextPatientRm = (): string => nextRm();
 
+export const nextMemberNumber = (): string => nextMemberNo($patients.get());
+
 export const addPatient = (input: NewPatientInput): Patient => {
   const patients = $patients.get();
+  const memberNo = input.member
+    ? (() => {
+        const wanted = input.memberNo?.trim();
+        if (wanted && !patients.some((row) => row.memberNo === wanted)) return wanted;
+        return nextMemberNo(patients);
+      })()
+    : undefined;
   const patient: Patient = {
-    rm: nextRm(),
+    rm: memberNo ?? nextRm(),
     name: input.name.trim(),
     phone: input.phone.trim(),
     nik: input.nik?.trim() ?? '',
@@ -445,7 +457,7 @@ export const addPatient = (input: NewPatientInput): Patient => {
     occupation: input.occupation?.trim() ?? '',
     maritalStatus: input.maritalStatus?.trim() ?? '',
     createdAt: new Date().toISOString(),
-    ...(input.member ? { memberNo: nextMemberNo(patients) } : {}),
+    ...(memberNo ? { memberNo } : {}),
   };
   $patients.set([...patients, patient]);
   void api.addPatient(patient);
@@ -453,6 +465,7 @@ export const addPatient = (input: NewPatientInput): Patient => {
 };
 
 export const updatePatient = (rm: string, patch: Partial<NewPatientInput>): Patient | null => {
+  if (!rm.trim()) return null;
   const patients = $patients.get();
   const target = patients.find((patient) => patient.rm === rm);
   if (!target) return null;
@@ -475,8 +488,46 @@ export const updatePatient = (rm: string, patch: Partial<NewPatientInput>): Pati
   return next;
 };
 
-export const findPatientByRm = (rm: string): Patient | undefined =>
-  $patients.get().find((patient) => patient.rm.toUpperCase() === rm.trim().toUpperCase());
+export const findPatientByRm = (rm: string): Patient | undefined => {
+  const value = rm.trim().toUpperCase();
+  if (!value) return undefined;
+  return $patients.get().find((patient) => patient.rm.toUpperCase() === value);
+};
+
+export interface LinkMemberResult {
+  ok: boolean;
+  patient?: Patient;
+  error?: string;
+}
+
+export const linkMemberRm = (memberNo: string, rmInput?: string): LinkMemberResult => {
+  const patients = $patients.get();
+  const target = patients.find(
+    (patient) => (patient.memberNo ?? '').toUpperCase() === memberNo.trim().toUpperCase(),
+  );
+  if (!target) return { ok: false, error: 'Member tidak ditemukan.' };
+  const nextRmValue = rmInput?.trim().toUpperCase() || nextRm();
+  if (!/^RM-\d{6}-\d{3}$/.test(nextRmValue)) {
+    return { ok: false, error: 'Format No. RM tidak valid.' };
+  }
+  if (patients.some((patient) => patient.rm === nextRmValue && patient !== target)) {
+    return { ok: false, error: 'No. RM sudah dipakai pasien lain.' };
+  }
+  if (target.rm === nextRmValue) return { ok: true, patient: target };
+  const oldRm = target.rm;
+  const next: Patient = { ...target, rm: nextRmValue };
+  $patients.set(patients.map((patient) => (patient === target ? next : patient)));
+  const bookings = $bookings.get();
+  if (bookings.some((booking) => booking.rm === oldRm)) {
+    $bookings.set(
+      bookings.map((booking) =>
+        booking.rm === oldRm ? { ...booking, rm: nextRmValue } : booking,
+      ),
+    );
+  }
+  void api.updatePatient(oldRm, { rm: nextRmValue });
+  return { ok: true, patient: next };
+};
 
 export const findPatientByMemberNo = (memberNo: string): Patient | undefined =>
   $patients
@@ -515,18 +566,19 @@ export const searchPatients = (query: string): Patient[] => {
 export const createBooking = (input: NewBookingInput): Booking => {
   const bookings = $bookings.get();
   const date = input.date ?? DATE_BY_DAY[input.day].iso;
-  const patient =
-    (input.rm ? findPatientByRm(input.rm) : undefined) ??
-    findPatientByPhone(input.phone) ??
-    (input.nik ? findPatientByNik(input.nik) : undefined) ??
-    addPatient({
-      name: input.name,
-      phone: input.phone,
-      nik: input.nik,
-      birthDate: input.dob,
-      sex: input.sex,
-    });
-  if (input.category === 'Estetika' && !patient.memberNo) {
+  const patient = input.skipPatient
+    ? undefined
+    : ((input.rm ? findPatientByRm(input.rm) : undefined) ??
+      findPatientByPhone(input.phone) ??
+      (input.nik ? findPatientByNik(input.nik) : undefined) ??
+      addPatient({
+        name: input.name,
+        phone: input.phone,
+        nik: input.nik,
+        birthDate: input.dob,
+        sex: input.sex,
+      }));
+  if (patient && input.category === 'Estetika' && !patient.memberNo) {
     const memberNo = nextMemberNo($patients.get());
     $patients.set(
       $patients.get().map((row) => (row.rm === patient.rm ? { ...row, memberNo } : row)),
@@ -536,21 +588,22 @@ export const createBooking = (input: NewBookingInput): Booking => {
   }
   const booking: Booking = {
     code: generateQueueCode(bookings, input.category),
-    rm: patient.rm,
-    name: patient.name,
-    phone: patient.phone,
+    publicId: input.publicId ?? newTicketId(),
+    rm: patient?.rm,
+    name: patient?.name ?? input.name,
+    phone: patient?.phone ?? input.phone,
     category: input.category,
     time: input.time,
     status: 'Booked',
     day: dayKeyOfIso(date) ?? input.day,
     date,
     online: input.online,
-    dob: input.dob?.trim() || patient.birthDate || undefined,
-    nik: input.nik?.trim() || patient.nik || undefined,
-    gender: genderOf(input.sex) ?? genderOf(patient.sex),
+    dob: input.dob?.trim() || patient?.birthDate || undefined,
+    nik: input.nik?.trim() || patient?.nik || undefined,
+    gender: genderOf(input.sex) ?? genderOf(patient?.sex),
     concern: input.concern?.trim() || undefined,
     allergies: [],
-    profileIncomplete: (input.profileIncomplete ?? false) && !patient.birthDate,
+    profileIncomplete: (input.profileIncomplete ?? false) && !patient?.birthDate,
     prescription: input.prescription,
   };
   $bookings.set([...bookings, booking]);

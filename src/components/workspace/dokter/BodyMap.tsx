@@ -31,10 +31,18 @@ export const BODY_MAP_LABELS: Record<string, string> = {
   'belakang:punggung-atas': 'Punggung atas',
   'belakang:punggung-bawah': 'Punggung bawah',
   'belakang:bokong': 'Bokong',
-  'belakang:lengan-kanan': 'Lengan kanan',
-  'belakang:lengan-kiri': 'Lengan kiri',
+  'belakang:lengan-atas-kanan': 'Lengan atas kanan',
+  'belakang:lengan-bawah-kanan': 'Lengan bawah kanan',
+  'belakang:tangan-kanan': 'Tangan kanan',
+  'belakang:lengan-atas-kiri': 'Lengan atas kiri',
+  'belakang:lengan-bawah-kiri': 'Lengan bawah kiri',
+  'belakang:tangan-kiri': 'Tangan kiri',
+  'belakang:paha-kanan': 'Paha kanan',
   'belakang:tungkai-kanan': 'Tungkai kanan',
+  'belakang:kaki-kanan': 'Kaki kanan',
+  'belakang:paha-kiri': 'Paha kiri',
   'belakang:tungkai-kiri': 'Tungkai kiri',
+  'belakang:kaki-kiri': 'Kaki kiri',
 };
 
 const VIEW_LABEL: Record<BodyView, string> = { depan: 'Depan', belakang: 'Belakang' };
@@ -118,7 +126,7 @@ export function BodyFigure({
 }: FigureProps) {
   const zoneClass = (id: string) =>
     onToggle
-      ? `cursor-pointer transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand ${
+      ? `cursor-pointer transition-colors focus:outline-none focus-visible:outline-none ${
           value.includes(id) ? 'fill-brand/30 stroke-brand' : 'fill-transparent stroke-transparent hover:fill-brand/15'
         }`
       : value.includes(id)
@@ -242,30 +250,42 @@ export function BodyFigure({
           <ellipse cx="112" cy="148" rx="14" ry="8" {...zoneProps('belakang:bokong')}>
             <title>Bokong</title>
           </ellipse>
-          <path d="M64 68 L48 126 L56 128 L72 78 Z" {...zoneProps('belakang:lengan-kanan')}>
-            <title>Lengan kanan</title>
+          <path d="M64 68 L48 126 L56 128 L72 78 Z" {...zoneProps('belakang:lengan-atas-kanan')}>
+            <title>Lengan atas kanan</title>
           </path>
-          <path d="M48 126 L56 128 L44 178 L36 176 Z" {...zoneProps('belakang:lengan-kanan')}>
-            <title>Lengan kanan</title>
+          <path d="M48 126 L56 128 L44 178 L36 176 Z" {...zoneProps('belakang:lengan-bawah-kanan')}>
+            <title>Lengan bawah kanan</title>
           </path>
-          <path d="M136 68 L152 126 L144 128 L128 78 Z" {...zoneProps('belakang:lengan-kiri')}>
-            <title>Lengan kiri</title>
+          <circle cx="38" cy="186" r="8" {...zoneProps('belakang:tangan-kanan')}>
+            <title>Tangan kanan</title>
+          </circle>
+          <path d="M136 68 L152 126 L144 128 L128 78 Z" {...zoneProps('belakang:lengan-atas-kiri')}>
+            <title>Lengan atas kiri</title>
           </path>
-          <path d="M152 126 L144 128 L156 178 L164 176 Z" {...zoneProps('belakang:lengan-kiri')}>
-            <title>Lengan kiri</title>
+          <path d="M152 126 L144 128 L156 178 L164 176 Z" {...zoneProps('belakang:lengan-bawah-kiri')}>
+            <title>Lengan bawah kiri</title>
           </path>
-          <path d="M78 150 L72 226 L86 228 L94 155 Z" {...zoneProps('belakang:tungkai-kanan')}>
-            <title>Tungkai kanan</title>
+          <circle cx="162" cy="186" r="8" {...zoneProps('belakang:tangan-kiri')}>
+            <title>Tangan kiri</title>
+          </circle>
+          <path d="M78 150 L72 226 L86 228 L94 155 Z" {...zoneProps('belakang:paha-kanan')}>
+            <title>Paha kanan</title>
           </path>
           <path d="M72 226 L86 228 L80 292 L66 290 Z" {...zoneProps('belakang:tungkai-kanan')}>
             <title>Tungkai kanan</title>
           </path>
-          <path d="M122 150 L128 226 L114 228 L106 155 Z" {...zoneProps('belakang:tungkai-kiri')}>
-            <title>Tungkai kiri</title>
+          <ellipse cx="72" cy="300" rx="12" ry="7" {...zoneProps('belakang:kaki-kanan')}>
+            <title>Kaki kanan</title>
+          </ellipse>
+          <path d="M122 150 L128 226 L114 228 L106 155 Z" {...zoneProps('belakang:paha-kiri')}>
+            <title>Paha kiri</title>
           </path>
           <path d="M128 226 L114 228 L120 292 L134 290 Z" {...zoneProps('belakang:tungkai-kiri')}>
             <title>Tungkai kiri</title>
           </path>
+          <ellipse cx="128" cy="300" rx="12" ry="7" {...zoneProps('belakang:kaki-kiri')}>
+            <title>Kaki kiri</title>
+          </ellipse>
         </g>
       )}
     </svg>
@@ -295,15 +315,6 @@ export default function BodyMap({ value, onChange }: Props) {
 
       <div className="rounded-md border border-border bg-surface-alt p-3">
         <BodyFigure view={view} value={value} onToggle={toggle} />
-        <div className="mx-auto mt-2 max-w-[420px] rounded-sm bg-surface px-3 py-2 text-center">
-          <p className="text-[12.5px] font-medium leading-relaxed text-ink">
-            Klik area tubuh untuk menandai lokasi lesi.
-          </p>
-          <p className="mt-0.5 text-[12px] leading-relaxed text-muted">
-            Centang kanan dan kiri untuk kedua sisi; seluruh tungkai kanan &amp; kiri ditandai
-            menjadi satu lokasi “Kaki”.
-          </p>
-        </div>
       </div>
 
       {value.length > 0 && (

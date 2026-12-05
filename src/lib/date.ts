@@ -128,6 +128,14 @@ export const addDays = (iso: string, days: number): string => {
   return isoOf(date.getFullYear(), date.getMonth(), date.getDate());
 };
 
+export const BOOKING_WINDOW_DAYS = 7;
+
+export const bookingWindowMax = (from: string = todayIso()): string =>
+  addDays(from, BOOKING_WINDOW_DAYS - 1);
+
+export const isWithinBookingWindow = (iso: string, from: string = todayIso()): boolean =>
+  iso >= from && iso <= bookingWindowMax(from);
+
 export const relativeDayLabel = (iso: string, lang: Lang): string | null => {
   const today = todayIso();
   if (iso === today) return lang === 'id' ? 'Hari ini' : 'Today';
