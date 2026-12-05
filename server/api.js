@@ -585,12 +585,17 @@ export function createApiRouter({ store, auth, keys, audit }) {
         online: true,
         concern: String(body.concern ?? '').trim() || undefined,
         allergies: [],
-        profileIncomplete: !patient?.birthDate,
+        profileIncomplete: skipPatient ? false : !patient?.birthDate,
         prescription: prescription
           ? {
               doctorName: String(prescription.doctorName ?? '').trim() || undefined,
               note: String(prescription.note ?? '').trim() || undefined,
               photoName: String(prescription.photoName ?? '').trim() || undefined,
+              photo:
+                typeof prescription.photo === 'string' &&
+                prescription.photo.startsWith('data:image/')
+                  ? prescription.photo
+                  : undefined,
             }
           : undefined,
       };

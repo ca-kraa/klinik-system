@@ -233,6 +233,10 @@ const id = {
   'rx.slotMissing': 'Belum ada slot pengambilan. Coba lagi nanti.',
   'rx.entry': 'Tebus resep dokter',
   'rx.entryBody': 'Kirim foto resep, ambil obat tanpa antre konsultasi.',
+  'rx.ticketBring':
+    'Bawa resep asli ke meja registrasi. Setelah diverifikasi front desk, obat masuk antrean apotek.',
+  'rx.ticketVerified':
+    'Resep sudah diverifikasi front desk dan masuk antrean apotek.',
 
   'how.eyebrow': 'Alur kunjungan',
   'how.title': 'Tiga langkah, tanpa antre di depan.',
@@ -499,6 +503,10 @@ const en: Dictionary = {
   'rx.slotMissing': 'No pickup slot available yet. Try again later.',
   'rx.entry': 'Redeem a prescription',
   'rx.entryBody': 'Send a photo of your prescription and skip the consultation queue.',
+  'rx.ticketBring':
+    'Bring the original prescription to the registration desk. Once verified, the medicine joins the pharmacy queue.',
+  'rx.ticketVerified':
+    'The prescription has been verified by the front desk and is queued at the pharmacy.',
 
   'how.eyebrow': 'Visit flow',
   'how.title': 'Three steps, no queue at the door.',

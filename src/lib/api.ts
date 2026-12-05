@@ -290,7 +290,7 @@ export interface PublicBookingInput {
   concern?: string;
   date: string;
   time: string;
-  prescription?: { doctorName?: string; note?: string; photoName?: string };
+  prescription?: { doctorName?: string; note?: string; photoName?: string; photo?: string };
   website?: string;
   skipPatient?: boolean;
 }

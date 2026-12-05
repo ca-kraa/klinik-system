@@ -89,10 +89,12 @@ export interface Booking {
   concern?: string;
   history?: PastVisit[];
   profileIncomplete?: boolean;
+  prescriptionVerified?: boolean;
   prescription?: {
     doctorName?: string;
     note?: string;
     photoName?: string;
+    photo?: string;
   };
 }
 

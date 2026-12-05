@@ -150,10 +150,13 @@ export default function DokterView() {
   const todayQueue = queueOf(bookings, 'today');
   const waiting = todayQueue.filter(
     (booking) =>
-      (booking.status === 'Checked-In' || booking.status === 'In Room') && !booking.profileIncomplete,
+      booking.category !== 'Resep' &&
+      (booking.status === 'Checked-In' || booking.status === 'In Room') &&
+      !booking.profileIncomplete,
   );
   const unverified = todayQueue.filter(
-    (booking) => booking.status === 'Booked' && booking.profileIncomplete,
+    (booking) =>
+      booking.category !== 'Resep' && booking.status === 'Booked' && booking.profileIncomplete,
   );
   const active = waiting.find((booking) => booking.code === activeCode) ?? waiting[0] ?? null;
   const patient = active ? findPatientByRm(active.rm ?? '') : undefined;

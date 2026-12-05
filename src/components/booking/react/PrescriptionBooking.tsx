@@ -14,6 +14,7 @@ import { formatDateLong } from '../../../lib/date';
 import { formatTime } from '../../../lib/format';
 import { useI18n } from '../../../lib/i18n';
 import { createPublicBooking } from '../../../lib/api';
+import { fileToDataUrl } from '../../../lib/image';
 
 type Field = 'name' | 'phone' | 'photo';
 
@@ -30,13 +31,14 @@ export default function PrescriptionBooking() {
   const [phone, setPhone] = useState('');
   const [photoName, setPhotoName] = useState('');
   const [photoUrl, setPhotoUrl] = useState('');
+  const [photoData, setPhotoData] = useState('');
   const [errors, setErrors] = useState<Partial<Record<Field, string>>>({});
   const [formError, setFormError] = useState('');
   const [website, setWebsite] = useState('');
   const [busy, setBusy] = useState(false);
 
   const pickup = useMemo(() => {
-    const date = nextOpenDate(slots, bookings, 14, settings);
+    const date = nextOpenDate(slots, bookings, 7, settings);
     if (!date) return null;
     const times = availableSlotsOn(slots, bookings, date, settings);
     if (times.length === 0) return null;
@@ -54,7 +56,9 @@ export default function PrescriptionBooking() {
     if (!file) return;
     setPhotoName(file.name);
     setPhotoUrl(URL.createObjectURL(file));
+    setPhotoData('');
     setErrors((current) => ({ ...current, photo: undefined }));
+    void fileToDataUrl(file).then(setPhotoData);
   };
 
   const submit: NonNullable<ComponentProps<'form'>['onSubmit']> = async (event) => {
@@ -63,7 +67,7 @@ export default function PrescriptionBooking() {
     const nextErrors: Partial<Record<Field, string>> = {};
     if (name.trim().length < 3) nextErrors.name = t('rx.errName');
     if (digits.length < 9 || digits.length > 15) nextErrors.phone = t('rx.errPhone');
-    if (!photoName) nextErrors.photo = t('rx.errPhoto');
+    if (!photoName || !photoData) nextErrors.photo = t('rx.errPhoto');
     setErrors(nextErrors);
     setFormError('');
     if (Object.keys(nextErrors).length > 0 || !pickup) return;
@@ -78,7 +82,7 @@ export default function PrescriptionBooking() {
       time: pickup.time,
       website,
       skipPatient: true,
-      prescription: { photoName },
+      prescription: { photoName, photo: photoData },
     };
 
     const remote = await createPublicBooking(input);
@@ -97,7 +101,7 @@ export default function PrescriptionBooking() {
         ...input,
         day: dayKeyOfIso(pickup.date) ?? 'week',
         online: true,
-        profileIncomplete: true,
+        profileIncomplete: false,
         skipPatient: true,
       });
     }

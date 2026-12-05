@@ -603,7 +603,7 @@ export const createBooking = (input: NewBookingInput): Booking => {
     gender: genderOf(input.sex) ?? genderOf(patient?.sex),
     concern: input.concern?.trim() || undefined,
     allergies: [],
-    profileIncomplete: (input.profileIncomplete ?? false) && !patient?.birthDate,
+    profileIncomplete: input.skipPatient ? false : (input.profileIncomplete ?? false) && !patient?.birthDate,
     prescription: input.prescription,
   };
   $bookings.set([...bookings, booking]);
@@ -693,6 +693,20 @@ export const updateBookingStatus = (code: string, status: BookingStatus): void =
   if (status === 'Completed') archiveVisit(code);
   const updated = $bookings.get().find((booking) => booking.code === code);
   if (updated) void api.addBooking(updated);
+};
+
+export const verifyPrescription = (code: string): void => {
+  const bookings = $bookings.get();
+  const target = bookings.find((booking) => booking.code === code);
+  if (!target) return;
+  const next: Booking = {
+    ...target,
+    prescriptionVerified: true,
+    profileIncomplete: false,
+    status: target.status === 'Completed' ? target.status : 'Checked-In',
+  };
+  $bookings.set(bookings.map((booking) => (booking.code === code ? next : booking)));
+  void api.addBooking(next);
 };
 
 export const cancelBooking = (code: string): void => {

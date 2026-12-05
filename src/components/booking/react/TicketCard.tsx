@@ -258,11 +258,15 @@ export default function TicketCard() {
               </div>
             </div>
 
-            {booking.profileIncomplete && (
+            {booking.category === 'Resep' ? (
+              <p className="mt-3 border-t border-border pt-2.5 text-[10px] leading-relaxed text-warn-ink">
+                {booking.prescriptionVerified ? t('rx.ticketVerified') : t('rx.ticketBring')}
+              </p>
+            ) : booking.profileIncomplete ? (
               <p className="mt-3 border-t border-border pt-2.5 text-[10px] leading-relaxed text-warn-ink">
                 {t('booking.verifyFirst')}
               </p>
-            )}
+            ) : null}
           </div>
         </div>
 

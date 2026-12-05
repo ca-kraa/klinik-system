@@ -74,6 +74,7 @@ export default function ApotekerView() {
   const onlineRx = bookings.filter(
     (booking) =>
       booking.category === 'Resep' &&
+      booking.prescriptionVerified === true &&
       booking.status !== 'Completed' &&
       dateOfBooking(booking) === todayIso(),
   );
@@ -282,7 +283,7 @@ export default function ApotekerView() {
           </div>
           {onlineRx.length === 0 ? (
             <p className="px-3 py-3 text-center text-[10.5px] text-muted">
-              Belum ada booking tebus resep hari ini.
+              Belum ada resep terverifikasi dari front desk hari ini.
             </p>
           ) : (
             <ul className="scroll-slim max-h-[168px] divide-y divide-border overflow-y-auto">
@@ -308,9 +309,17 @@ export default function ApotekerView() {
                     {booking.prescription?.doctorName ? `${booking.prescription.doctorName} · ` : ''}
                     {booking.prescription?.note ?? booking.concern ?? 'Resep dokter'}
                   </p>
-                  <p className="mt-0.5 truncate text-[10px] text-muted">
-                    Foto: {booking.prescription?.photoName ?? 'belum ada'} · menunggu API upload
-                  </p>
+                  {booking.prescription?.photo ? (
+                    <img
+                      src={booking.prescription.photo}
+                      alt={`Foto resep ${booking.code}`}
+                      className="mt-1.5 max-h-[120px] w-full rounded-sm border border-border bg-surface-alt object-contain"
+                    />
+                  ) : (
+                    <p className="mt-0.5 truncate text-[10px] text-muted">
+                      Foto resep tidak tersedia
+                    </p>
+                  )}
                 </li>
               ))}
             </ul>

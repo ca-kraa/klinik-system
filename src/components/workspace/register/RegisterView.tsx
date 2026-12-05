@@ -6,6 +6,7 @@ import {
   DoorOpen,
   Eye,
   EyeOff,
+  FileImage,
   ListOrdered,
   ScanLine,
   Search,
@@ -39,6 +40,7 @@ import {
   searchPatients,
   updateBookingStatus,
   updatePatient,
+  verifyPrescription,
   type NewPatientInput,
 } from '../../../stores/clinic';
 import AccessDenied from '../AccessDenied';
@@ -155,6 +157,7 @@ export default function RegisterView() {
   const [completeForm, setCompleteForm] = useState(EMPTY_PATIENT_FORM);
   const [completeError, setCompleteError] = useState('');
   const [completeCheckIn, setCompleteCheckIn] = useState(false);
+  const [rxTarget, setRxTarget] = useState<Booking | null>(null);
 
   const [walkOpen, setWalkOpen] = useState(false);
   const [scanOpen, setScanOpen] = useState(false);
@@ -226,6 +229,10 @@ export default function RegisterView() {
   };
 
   const openCompleteProfile = (booking: Booking, options?: { checkIn?: boolean }) => {
+    if (booking.category === 'Resep') {
+      setRxTarget(booking);
+      return;
+    }
     const patient = booking.rm ? findPatientByRm(booking.rm) : undefined;
     setCompleteTarget(booking);
     setCompleteCheckIn(options?.checkIn ?? false);
@@ -758,7 +765,23 @@ export default function RegisterView() {
                       </>
                     )}
                     <div className="mt-1.5 flex flex-wrap items-center gap-2">
-                      {todayBooking?.profileIncomplete ? (
+                      {todayBooking?.category === 'Resep' ? (
+                        <>
+                          <span className="rounded-sm bg-warn-bg px-1.5 py-0.5 text-[10px] font-medium text-warn-ink">
+                            {todayBooking.prescriptionVerified
+                              ? 'Resep terverifikasi · di apotek'
+                              : 'Menunggu verifikasi resep'}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setRxTarget(todayBooking)}
+                            className="inline-flex h-7 items-center gap-1 rounded-sm border border-border bg-surface px-2 text-[11px] font-medium text-ink hover:bg-sand"
+                          >
+                            <FileImage size={12} strokeWidth={1.8} aria-hidden="true" />
+                            Lihat Resep
+                          </button>
+                        </>
+                      ) : todayBooking?.profileIncomplete ? (
                         <>
                           <span className="rounded-sm bg-warn-bg px-1.5 py-0.5 text-[10px] font-medium text-warn-ink">
                             Data belum lengkap
@@ -867,15 +890,45 @@ export default function RegisterView() {
                   <td className="px-4 py-3 font-mono text-[12px] tabular-nums text-ink">{booking.time}</td>
                   <td className="px-4 py-3">
                     <BookingStatusPill status={booking.status} />
-                    {booking.profileIncomplete && (
+                    {booking.profileIncomplete && booking.category !== 'Resep' && (
                       <span className="mt-1 block rounded-sm bg-warn-bg px-1.5 py-0.5 text-center text-[9px] font-medium uppercase tracking-[0.05em] text-warn-ink">
                         Belum verifikasi
+                      </span>
+                    )}
+                    {booking.category === 'Resep' && (
+                      <span
+                        className={`mt-1 block rounded-sm px-1.5 py-0.5 text-center text-[9px] font-medium uppercase tracking-[0.05em] ${
+                          booking.prescriptionVerified
+                            ? 'bg-ok-bg text-ok-ink'
+                            : 'bg-warn-bg text-warn-ink'
+                        }`}
+                      >
+                        {booking.prescriptionVerified ? 'Di apotek' : 'Cek resep'}
                       </span>
                     )}
                   </td>
                   <td className="px-4 py-3">
                     <div className="flex items-center justify-end gap-1.5">
-                      {booking.status === 'Booked' && (
+                      {booking.category === 'Resep' && (
+                        <button
+                          type="button"
+                          onClick={() => setRxTarget(booking)}
+                          className="inline-flex h-7 items-center gap-1 rounded-sm border border-border bg-surface px-2 text-[11px] font-medium text-ink hover:bg-sand"
+                        >
+                          <FileImage size={12} strokeWidth={1.8} aria-hidden="true" />
+                          Lihat Resep
+                        </button>
+                      )}
+                      {booking.status === 'Booked' && booking.category === 'Resep' && !booking.prescriptionVerified && (
+                        <button
+                          type="button"
+                          onClick={() => setRxTarget(booking)}
+                          className="h-7 rounded-sm border border-brand bg-brand px-2.5 text-[11px] font-medium text-white hover:bg-brand-hover"
+                        >
+                          Verifikasi Resep
+                        </button>
+                      )}
+                      {booking.status === 'Booked' && booking.category !== 'Resep' && (
                         <button
                           type="button"
                           onClick={() => {
@@ -957,9 +1010,20 @@ export default function RegisterView() {
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-mono text-[12px] tabular-nums text-ink">{booking.code}</span>
                   <div className="flex items-center gap-1.5">
-                    {booking.profileIncomplete && (
+                    {booking.profileIncomplete && booking.category !== 'Resep' && (
                       <span className="rounded-sm bg-warn-bg px-1.5 py-0.5 text-[9px] font-medium uppercase tracking-[0.05em] text-warn-ink">
                         Belum verifikasi
+                      </span>
+                    )}
+                    {booking.category === 'Resep' && (
+                      <span
+                        className={`rounded-sm px-1.5 py-0.5 text-[9px] font-medium uppercase tracking-[0.05em] ${
+                          booking.prescriptionVerified
+                            ? 'bg-ok-bg text-ok-ink'
+                            : 'bg-warn-bg text-warn-ink'
+                        }`}
+                      >
+                        {booking.prescriptionVerified ? 'Di apotek' : 'Cek resep'}
                       </span>
                     )}
                     <BookingStatusPill status={booking.status} />
@@ -990,7 +1054,26 @@ export default function RegisterView() {
                   <span className="font-mono tabular-nums">{booking.time}</span>
                 </p>
                 <div className="mt-2.5 flex flex-wrap items-center gap-1.5 border-t border-border pt-2.5">
-                  {booking.status === 'Booked' && (
+                  {booking.category === 'Resep' && (
+                    <button
+                      type="button"
+                      onClick={() => setRxTarget(booking)}
+                      className="inline-flex h-7 items-center gap-1 rounded-sm border border-border bg-surface px-2 text-[11px] font-medium text-ink hover:bg-sand"
+                    >
+                      <FileImage size={12} strokeWidth={1.8} aria-hidden="true" />
+                      Lihat Resep
+                    </button>
+                  )}
+                  {booking.status === 'Booked' && booking.category === 'Resep' && !booking.prescriptionVerified && (
+                    <button
+                      type="button"
+                      onClick={() => setRxTarget(booking)}
+                      className="h-7 rounded-sm border border-brand bg-brand px-2.5 text-[11px] font-medium text-white hover:bg-brand-hover"
+                    >
+                      Verifikasi Resep
+                    </button>
+                  )}
+                  {booking.status === 'Booked' && booking.category !== 'Resep' && (
                     <button
                       type="button"
                       onClick={() => {
@@ -1641,6 +1724,80 @@ export default function RegisterView() {
             {completeError && (
               <p className="rounded-sm bg-danger-bg px-3 py-2 text-[12px] text-danger-ink">{completeError}</p>
             )}
+          </div>
+        )}
+      </Drawer>
+
+      <Drawer
+        open={rxTarget !== null}
+        onClose={() => setRxTarget(null)}
+        eyebrow="Resep online"
+        title="Verifikasi Resep"
+        widthClass="sm:w-[560px]"
+        footer={
+          rxTarget ? (
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <button
+                type="button"
+                onClick={() => setRxTarget(null)}
+                className="h-10 w-full rounded-sm border border-border bg-surface px-4 text-sm font-medium text-ink hover:bg-sand"
+              >
+                Tutup
+              </button>
+              <button
+                type="button"
+                disabled={rxTarget.prescriptionVerified}
+                onClick={() => {
+                  verifyPrescription(rxTarget.code);
+                  pushToast(`${rxTarget.code} diverifikasi & dikirim ke apotek.`);
+                  setRxTarget(null);
+                }}
+                className="h-10 w-full rounded-sm border border-brand bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {rxTarget.prescriptionVerified ? 'Sudah dikirim ke apotek' : 'Verifikasi & Kirim ke Apotek'}
+              </button>
+            </div>
+          ) : null
+        }
+      >
+        {rxTarget && (
+          <div className="space-y-4">
+            <div className="rounded-sm border border-border bg-surface-alt p-3">
+              <p className="text-[10px] font-semibold uppercase tracking-[0.1em] text-muted">
+                {rxTarget.prescriptionVerified ? 'Resep terverifikasi' : 'Menunggu verifikasi resep'}
+              </p>
+              <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-ink">
+                <span className="font-mono tabular-nums">{rxTarget.code}</span>
+                <span aria-hidden="true">·</span>
+                <span>{rxTarget.name}</span>
+                <span aria-hidden="true">·</span>
+                <span className="font-mono tabular-nums">{rxTarget.phone}</span>
+                <span aria-hidden="true">·</span>
+                <span>{formatTime(rxTarget.time)} WIB</span>
+              </p>
+            </div>
+
+            {rxTarget.prescription?.photo ? (
+              <div className="overflow-hidden rounded-sm border border-border">
+                <img
+                  src={rxTarget.prescription.photo}
+                  alt={`Foto resep ${rxTarget.code}`}
+                  className="max-h-[420px] w-full bg-surface-alt object-contain"
+                />
+                <p className="border-t border-border px-2.5 py-2 text-[10px] text-muted">
+                  {rxTarget.prescription.photoName}
+                </p>
+              </div>
+            ) : (
+              <p className="rounded-sm border border-border bg-surface p-3 text-[12px] text-muted">
+                Foto resep tidak tersedia.
+              </p>
+            )}
+
+            <p className="text-[11px] leading-relaxed text-muted">
+              Cocokkan foto dengan resep asli yang dibawa pasien. Setelah diverifikasi, resep
+              langsung masuk antrean apoteker.
+            </p>
           </div>
         )}
       </Drawer>
