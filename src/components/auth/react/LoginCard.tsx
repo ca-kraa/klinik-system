@@ -3,7 +3,6 @@ import { ArrowRight, Eye, EyeOff, IdCard, Lock, ShieldCheck } from 'lucide-react
 import { adoptSession, type LoginErrorCode } from '../../../stores/clinic';
 import { ROLE_HOME, type StaffRole } from '../../../stores/seed';
 import { loginRemote } from '../../../lib/api';
-import LangSwitcher from '../../ui/react/LangSwitcher';
 import { useI18n, type TranslationKey } from '../../../lib/i18n';
 
 const inputClass =
@@ -50,15 +49,10 @@ export default function LoginCard() {
 
   return (
     <div className="anim-scale w-full max-w-[420px] rounded-md border border-border bg-surface p-8 shadow-hairline">
-      <div className="flex items-start justify-between gap-3">
-        <div className="flex h-9 w-9 items-center justify-center rounded-sm bg-sand text-sand-ink" aria-hidden="true">
-          <ShieldCheck size={18} strokeWidth={1.6} />
-        </div>
-        <LangSwitcher />
+      <div className="flex h-9 w-9 items-center justify-center rounded-sm bg-sand text-sand-ink" aria-hidden="true">
+        <ShieldCheck size={18} strokeWidth={1.6} />
       </div>
-      <p className="mt-5 text-[10px] font-semibold uppercase tracking-[0.16em] text-muted">{t('login.eyebrow')}</p>
-      <h1 className="mt-1.5 text-[22px] font-semibold leading-tight text-ink">{t('login.title')}</h1>
-      <p className="mt-2 text-[13px] leading-relaxed text-muted">{t('login.lead')}</p>
+      <h1 className="mt-5 text-[22px] font-semibold leading-tight text-ink">{t('login.title')}</h1>
 
       <form onSubmit={submit} className="mt-6 space-y-4">
         <label className="block">

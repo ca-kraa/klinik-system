@@ -1,6 +1,5 @@
 import { useStore } from '@nanostores/react';
 import { Pill } from 'lucide-react';
-import LangSwitcher from '../../ui/react/LangSwitcher';
 import { useI18n } from '../../../lib/i18n';
 import { CLINIC } from '../../../stores/seed';
 import { $settings } from '../../../stores/settings';
@@ -29,7 +28,6 @@ export default function SiteHeader() {
             <span className="live-dot h-1.5 w-1.5 rounded-full bg-current" aria-hidden="true" />
             {t('header.open', { open: settings.openTime, close: settings.closeTime })}
           </span>
-          <LangSwitcher />
         </div>
       </div>
     </header>

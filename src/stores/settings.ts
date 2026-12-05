@@ -64,22 +64,22 @@ export const HOUR_OPTIONS = Array.from({ length: 17 }, (_, index) => toTimeLabel
 
 export const SLOT_MINUTE_OPTIONS = [15, 30, 45, 60];
 
-export const WEEKDAYS: { value: number; id: string; en: string }[] = [
-  { value: 1, id: 'Senin', en: 'Monday' },
-  { value: 2, id: 'Selasa', en: 'Tuesday' },
-  { value: 3, id: 'Rabu', en: 'Wednesday' },
-  { value: 4, id: 'Kamis', en: 'Thursday' },
-  { value: 5, id: 'Jumat', en: 'Friday' },
-  { value: 6, id: 'Sabtu', en: 'Saturday' },
-  { value: 0, id: 'Minggu', en: 'Sunday' },
+export const WEEKDAYS: { value: number; id: string }[] = [
+  { value: 1, id: 'Senin' },
+  { value: 2, id: 'Selasa' },
+  { value: 3, id: 'Rabu' },
+  { value: 4, id: 'Kamis' },
+  { value: 5, id: 'Jumat' },
+  { value: 6, id: 'Sabtu' },
+  { value: 0, id: 'Minggu' },
 ];
 
 const weekdayDate = (day: number): Date => new Date(2026, 10, 30 + ((day + 6) % 7));
 
-export const openDaysLabel = (settings: ClinicSettings, lang: Lang): string => {
+export const openDaysLabel = (settings: ClinicSettings, _lang: Lang = 'id'): string => {
   const opened = WEEKDAYS.filter((day) => !settings.closedDays.includes(day.value));
-  if (opened.length === 0) return lang === 'id' ? 'Tidak ada hari buka' : 'No open days';
-  if (opened.length === 7) return lang === 'id' ? 'Setiap hari' : 'Every day';
-  const format = new Intl.DateTimeFormat(lang === 'id' ? 'id-ID' : 'en-GB', { weekday: 'long' });
+  if (opened.length === 0) return 'Tidak ada hari buka';
+  if (opened.length === 7) return 'Setiap hari';
+  const format = new Intl.DateTimeFormat('id-ID', { weekday: 'long' });
   return opened.map((day) => format.format(weekdayDate(day.value))).join(', ');
 };

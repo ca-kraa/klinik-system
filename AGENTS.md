@@ -53,14 +53,14 @@ Tidak ada peran kasir terpisah: seluruh pembayaran dilakukan di meja apotek (`Ph
 
 ## Bahasa (i18n)
 
-Teks UI publik tidak boleh hardcode. Tambahkan kunci baru di `src/lib/i18n.ts` (objek `id` dan `en`), lalu panggil lewat hook:
+Aplikasi hanya berbahasa Indonesia. Seluruh teks UI publik ada di `src/lib/locales/id.json` (bukan di dalam file TS), lalu dipanggil lewat hook:
 
 ```tsx
 const { lang, t } = useI18n();
 t('booking.title');
 ```
 
-Default bahasa `id` (`persistentAtom('dv_clinic:lang', 'id')`), tombol `LangSwitcher` ada di header publik dan kartu login. Tanggal memakai `Intl` lewat `src/lib/date.ts`/`src/lib/format.ts` sehingga ikut bahasa. Area workspace internal tetap berbahasa Indonesia.
+`src/lib/i18n.ts` hanya berisi pemuat kamus, `useI18n`, dan `localeOf` yang selalu mengembalikan `id-ID`; tidak ada tombol bahasa atau kamus `en`. Tambahkan kunci baru langsung di `id.json`. Tanggal memakai `Intl` lewat `src/lib/date.ts`/`src/lib/format.ts` dengan locale `id-ID`. Area workspace internal juga berbahasa Indonesia.
 
 ## Pasien & rekam medis
 
