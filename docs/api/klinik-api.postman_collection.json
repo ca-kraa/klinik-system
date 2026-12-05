@@ -1,0 +1,1013 @@
+{
+  "info": {
+    "_postman_id": "b6f1c2d4-6a5e-4f7b-9c1d-2e3f4a5b6c7d",
+    "name": "Klinik API (lokal)",
+    "description": "Collection untuk backend lokal klinik (astro dev / npm start). Jalankan request Login dulu; cookie sesi disimpan otomatis oleh Postman. Akun awal dari seeder server adalah SA-0001 dengan password aura2026 (env SEED_ADMIN_PASSWORD). Tanggal uji dihitung otomatis oleh pre-request collection (WIB, hari Minggu dilewati).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "const wib = new Date(Date.now() + 7 * 60 * 60 * 1000);",
+          "const iso = (value) => value.toISOString().slice(0, 10);",
+          "const addDays = (value, days) => new Date(value.getTime() + days * 86400000);",
+          "let open = addDays(wib, 1);",
+          "while (open.getUTCDay() === 0) open = addDays(open, 1);",
+          "pm.collectionVariables.set('today', iso(wib));",
+          "pm.collectionVariables.set('openDate', iso(open));"
+        ]
+      }
+    }
+  ],
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:4321" },
+    { "key": "staffId", "value": "SA-0001" },
+    { "key": "staffPassword", "value": "aura2026" },
+    { "key": "today", "value": "" },
+    { "key": "openDate", "value": "" },
+    { "key": "patientRm", "value": "" },
+    { "key": "memberNo", "value": "" },
+    { "key": "patientToken", "value": "" },
+    { "key": "bookingCode", "value": "" },
+    { "key": "queueCode", "value": "DV-901" },
+    { "key": "testRm", "value": "RM-041226-900" },
+    { "key": "prescriptionId", "value": "Rx-TST01" },
+    { "key": "invoiceId", "value": "in-tst01" },
+    { "key": "staffNewId", "value": "RG-TST01" },
+    { "key": "apiKey", "value": "" },
+    { "key": "keyId", "value": "" },
+    { "key": "displayCode", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "00 - Publik (tanpa login)",
+      "item": [
+        {
+          "name": "Ketersediaan slot publik",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/public/availability?date={{openDate}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "public", "availability"],
+              "query": [{ "key": "date", "value": "{{openDate}}" }]
+            },
+            "description": "Ketersediaan per jam. Bisa dipanggil tanpa sesi staf."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "const data = pm.response.json();",
+                  "pm.test('slots berupa array', () => pm.expect(data.slots).to.be.an('array'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Cari pasien lama (No. RM)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/public/patients/lookup?type=rm&q={{patientRm}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "public", "patients", "lookup"],
+              "query": [
+                { "key": "type", "value": "rm" },
+                { "key": "q", "value": "{{patientRm}}" }
+              ]
+            },
+            "description": "Mengembalikan identitas tersensor dan token 15 menit untuk booking atas nama pasien lama."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "const data = pm.response.json();",
+                  "if (data.found) {",
+                  "  pm.collectionVariables.set('patientRm', data.patient.rm);",
+                  "  pm.collectionVariables.set('memberNo', data.patient.memberNo ?? '');",
+                  "  pm.collectionVariables.set('patientToken', data.token);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Cari pasien lama (No. Member)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/public/patients/lookup?type=member&q={{memberNo}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "public", "patients", "lookup"],
+              "query": [
+                { "key": "type", "value": "member" },
+                { "key": "q", "value": "{{memberNo}}" }
+              ]
+            },
+            "description": "Pencarian lewat No. Member kecantikan (MB-DDMMYY-NNN)."
+          }
+        },
+        {
+          "name": "Booking pasien baru",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Pasien Uji\",\n  \"phone\": \"081200000001\",\n  \"category\": \"Estetika\",\n  \"concern\": \"Kontrol rutin\",\n  \"date\": \"{{openDate}}\",\n  \"time\": \"10:00\",\n  \"website\": \"\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/public/bookings",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "public", "bookings"]
+            },
+            "description": "Membuat pasien baru + booking. No. RM dan No. Member dibuat otomatis, lalu disimpan ke variabel."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201 Created', () => pm.response.to.have.status(201));",
+                  "const data = pm.response.json();",
+                  "pm.collectionVariables.set('patientRm', data.patient?.rm ?? '');",
+                  "pm.collectionVariables.set('memberNo', data.patient?.memberNo ?? '');",
+                  "pm.collectionVariables.set('bookingCode', data.booking?.code ?? '');"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Booking pasien lama (pakai token)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Pasien Uji\",\n  \"phone\": \"\",\n  \"rm\": \"{{patientRm}}\",\n  \"patientToken\": \"{{patientToken}}\",\n  \"category\": \"Kulit\",\n  \"concern\": \"Kontrol kedua\",\n  \"date\": \"{{openDate}}\",\n  \"time\": \"13:00\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/public/bookings",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "public", "bookings"]
+            },
+            "description": "Token dari endpoint lookup menggantikan verifikasi nomor HP saat pasien memesan lagi."
+          }
+        },
+        {
+          "name": "Buka layar antrean",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"{{displayCode}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/public/display/unlock",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "public", "display", "unlock"]
+            },
+            "description": "Kode layar harus diatur dulu lewat PUT /api/settings (displayCode)."
+          }
+        }
+      ]
+    },
+    {
+      "name": "01 - Auth",
+      "item": [
+        {
+          "name": "Login staf",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"staffId\": \"{{staffId}}\",\n  \"password\": \"{{staffPassword}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/login",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "auth", "login"]
+            },
+            "description": "Cookie sesi httpOnly disimpan otomatis oleh cookie jar Postman."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Login berhasil', () => pm.response.to.have.status(200));",
+                  "const data = pm.response.json();",
+                  "pm.test('role terisi', () => pm.expect(data.role).to.be.a('string'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Sesi aktif",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/me",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "auth", "me"]
+            }
+          }
+        },
+        {
+          "name": "Logout",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/logout",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "auth", "logout"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "02 - Pasien",
+      "item": [
+        {
+          "name": "Daftar / cari pasien",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/patients?q=",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "patients"],
+              "query": [{ "key": "q", "value": "" }]
+            }
+          }
+        },
+        {
+          "name": "Tambah / ubah pasien",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"patient\": {\n    \"rm\": \"{{testRm}}\",\n    \"name\": \"Pasien Uji Manual\",\n    \"phone\": \"081200000002\",\n    \"nik\": \"3273010101900001\",\n    \"birthPlace\": \"Jakarta\",\n    \"birthDate\": \"1990-01-01\",\n    \"sex\": \"P\",\n    \"address\": \"Jl. Uji No. 1\",\n    \"occupation\": \"Karyawan\",\n    \"maritalStatus\": \"Menikah\",\n    \"createdAt\": \"2026-12-04T00:00:00.000Z\"\n  }\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/patients",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "patients"]
+            },
+            "description": "Upsert berdasarkan rm. No. RM sebaiknya berasal dari sistem, bukan diketik manual di aplikasi."
+          }
+        },
+        {
+          "name": "Ubah data pasien",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"patch\": {\n    \"address\": \"Jl. Uji No. 2\",\n    \"occupation\": \"Wiraswasta\"\n  }\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/patients/{{testRm}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "patients", "{{testRm}}"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "03 - Booking & Slot",
+      "item": [
+        {
+          "name": "Daftar booking",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/bookings?date={{openDate}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "bookings"],
+              "query": [{ "key": "date", "value": "{{openDate}}" }]
+            }
+          }
+        },
+        {
+          "name": "Detail booking",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/bookings/{{bookingCode}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "bookings", "{{bookingCode}}"]
+            }
+          }
+        },
+        {
+          "name": "Tambah / ubah booking",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"booking\": {\n    \"code\": \"{{queueCode}}\",\n    \"rm\": \"{{patientRm}}\",\n    \"name\": \"Pasien Uji\",\n    \"phone\": \"081200000001\",\n    \"category\": \"Kulit\",\n    \"time\": \"13:00\",\n    \"status\": \"Booked\",\n    \"day\": \"week\",\n    \"date\": \"{{openDate}}\",\n    \"online\": false,\n    \"concern\": \"Kontrol\",\n    \"allergies\": []\n  }\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/bookings",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "bookings"]
+            }
+          }
+        },
+        {
+          "name": "Ubah status booking",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"patch\": {\n    \"status\": \"Checked-In\"\n  }\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/bookings/{{bookingCode}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "bookings", "{{bookingCode}}"]
+            }
+          }
+        },
+        {
+          "name": "Ubah alergi pasien",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"allergies\": [\"Hidroquinon\", \"Sulfa\"]\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/bookings/{{bookingCode}}/allergies",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "bookings", "{{bookingCode}}", "allergies"]
+            }
+          }
+        },
+        {
+          "name": "Hapus booking",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/bookings/{{bookingCode}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "bookings", "{{bookingCode}}"]
+            }
+          }
+        },
+        {
+          "name": "Ubah status slot",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"date\": \"{{openDate}}\",\n  \"time\": \"13:00\",\n  \"state\": \"booked\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/slots",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "slots"]
+            }
+          }
+        },
+        {
+          "name": "Ketersediaan (staf)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/availability?date={{openDate}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "availability"],
+              "query": [{ "key": "date", "value": "{{openDate}}" }]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "04 - Rekam Medis & SOAP",
+      "item": [
+        {
+          "name": "Ambil rekam medis",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/medical-records/{{bookingCode}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "medical-records", "{{bookingCode}}"]
+            }
+          }
+        },
+        {
+          "name": "Simpan rekam medis",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"record\": {\n    \"chiefComplaint\": \"Gatal di pipi\",\n    \"presentIllness\": \"Sejak 2 minggu\",\n    \"allergies\": \"Hidroquinon\",\n    \"primaryDiagnosis\": \"L30.9 Dermatitis\",\n    \"icd10\": \"L30.9\",\n    \"therapy\": \"Krim topikal\",\n    \"followUpDate\": \"{{openDate}}\"\n  }\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/medical-records/{{bookingCode}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "medical-records", "{{bookingCode}}"]
+            }
+          }
+        },
+        {
+          "name": "Simpan SOAP",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"soap\": {\n    \"s\": \"Gatal di pipi sejak 2 minggu\",\n    \"o\": \"Eritema di pipi kanan\",\n    \"a\": \"Dermatitis\",\n    \"p\": \"Krim topikal 2x sehari\"\n  }\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/soap/{{bookingCode}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "soap", "{{bookingCode}}"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "05 - Resep",
+      "item": [
+        {
+          "name": "Daftar resep",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/prescriptions?status=",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "prescriptions"],
+              "query": [{ "key": "status", "value": "" }]
+            }
+          }
+        },
+        {
+          "name": "Tambah / ubah resep",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"prescription\": {\n    \"id\": \"{{prescriptionId}}\",\n    \"code\": \"{{bookingCode}}\",\n    \"patient\": \"Pasien Uji\",\n    \"doctor\": \"dr. Nadine Kusuma, Sp.DVE\",\n    \"items\": [\n      {\n        \"name\": \"Cetirizine 10mg\",\n        \"route\": \"oral\",\n        \"dosage\": \"1 x malam\",\n        \"application\": \"Sesudah makan\",\n        \"qty\": 10\n      }\n    ],\n    \"status\": \"Pending\",\n    \"type\": \"Obat Oral\",\n    \"arrival\": \"10:00\"\n  }\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/prescriptions",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "prescriptions"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201 Created', () => pm.response.to.have.status(201));",
+                  "const data = pm.response.json();",
+                  "pm.collectionVariables.set('prescriptionId', data.prescription?.id ?? '');"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Ubah status resep",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"patch\": {\n    \"status\": \"Ready for Pickup\",\n    \"checked\": [\"Cetirizine 10mg\"]\n  }\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/prescriptions/{{prescriptionId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "prescriptions", "{{prescriptionId}}"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "06 - Tagihan & Pembayaran",
+      "item": [
+        {
+          "name": "Daftar tagihan",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/invoices?status=&stage=",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "invoices"],
+              "query": [
+                { "key": "status", "value": "" },
+                { "key": "stage", "value": "" }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Buat / ubah tagihan",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"invoice\": {\n    \"id\": \"{{invoiceId}}\",\n    \"invoiceNo\": \"INV-TST-001\",\n    \"code\": \"{{bookingCode}}\",\n    \"patient\": \"Pasien Uji\",\n    \"items\": [\n      { \"label\": \"Konsultasi Spesialis\", \"qty\": 1, \"unit\": 250000 },\n      { \"label\": \"Biaya Admin\", \"qty\": 1, \"unit\": 25000 }\n    ],\n    \"stage\": \"Ready\",\n    \"status\": \"Open\"\n  }\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/invoices",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "invoices"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201 Created', () => pm.response.to.have.status(201));",
+                  "const data = pm.response.json();",
+                  "pm.collectionVariables.set('invoiceId', data.invoice?.id ?? '');"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Ubah tagihan",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"patch\": {\n    \"stage\": \"Ready\",\n    \"items\": [\n      { \"label\": \"Konsultasi Spesialis\", \"qty\": 1, \"unit\": 250000 },\n      { \"label\": \"Laser Toning\", \"qty\": 1, \"unit\": 1200000 },\n      { \"label\": \"Biaya Admin\", \"qty\": 1, \"unit\": 25000 }\n    ]\n  }\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/invoices/{{invoiceId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "invoices", "{{invoiceId}}"]
+            }
+          }
+        },
+        {
+          "name": "Bayar di apotek",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"payment\": {\n    \"status\": \"Paid\",\n    \"method\": \"Cash (Tunai)\",\n    \"tendered\": 300000,\n    \"total\": 275000,\n    \"discountPercent\": 0\n  }\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/invoices/{{invoiceId}}/pay",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "invoices", "{{invoiceId}}", "pay"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "07 - Panggilan",
+      "item": [
+        {
+          "name": "Panggilan aktif & riwayat",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/calls/current",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "calls", "current"]
+            }
+          }
+        },
+        {
+          "name": "Panggil pasien",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"call\": {\n    \"code\": \"{{bookingCode}}\",\n    \"name\": \"Pasien Uji\",\n    \"point\": \"dokter\",\n    \"at\": \"10:00\",\n    \"calledAt\": 0\n  }\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/calls",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "calls"]
+            }
+          }
+        },
+        {
+          "name": "Selesaikan panggilan",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/calls",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "calls"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "08 - Pengaturan",
+      "item": [
+        {
+          "name": "Ambil pengaturan",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/settings",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "settings"]
+            }
+          }
+        },
+        {
+          "name": "Simpan pengaturan & kode layar",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"settings\": {\n    \"openTime\": \"09:00\",\n    \"closeTime\": \"21:00\",\n    \"slotMinutes\": 30,\n    \"closedDays\": [0]\n  },\n  \"displayCode\": \"{{displayCode}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/settings",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "settings"]
+            },
+            "description": "Hanya Super Admin. Isi displayCode sebelum memakai endpoint buka layar antrean."
+          }
+        }
+      ]
+    },
+    {
+      "name": "09 - Stok & Obat",
+      "item": [
+        {
+          "name": "Daftar stok",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/stock",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "stock"]
+            }
+          }
+        },
+        {
+          "name": "Tambah / ubah stok",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"item\": {\n    \"name\": \"Cetirizine 10mg\",\n    \"count\": 10,\n    \"unit\": \"tablet\"\n  }\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/stock",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "stock"]
+            }
+          }
+        },
+        {
+          "name": "Ubah data obat (stok + harga)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"originalName\": \"Cetirizine 10mg\",\n  \"drug\": {\n    \"name\": \"Cetirizine 10mg\",\n    \"route\": \"oral\",\n    \"dosage\": \"1 x malam\",\n    \"application\": \"Sesudah makan\",\n    \"price\": 35000\n  },\n  \"item\": {\n    \"name\": \"Cetirizine 10mg\",\n    \"count\": 12,\n    \"unit\": \"tablet\"\n  }\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/stock-entry",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "stock-entry"]
+            }
+          }
+        },
+        {
+          "name": "Daftar katalog obat",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/drugs",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "drugs"]
+            }
+          }
+        },
+        {
+          "name": "Tambah obat baru",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"drug\": {\n    \"name\": \"Loratadine 10mg\",\n    \"route\": \"oral\",\n    \"dosage\": \"1 x sehari\",\n    \"application\": \"Sesudah makan\",\n    \"price\": 30000\n  },\n  \"item\": {\n    \"name\": \"Loratadine 10mg\",\n    \"count\": 20,\n    \"unit\": \"tablet\"\n  }\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/drugs",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "drugs"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "10 - Staf",
+      "item": [
+        {
+          "name": "Daftar staf",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/staff",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "staff"]
+            }
+          }
+        },
+        {
+          "name": "Tambah staf",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"staff\": {\n    \"id\": \"{{staffNewId}}\",\n    \"name\": \"Staf Uji\",\n    \"role\": \"register\",\n    \"shift\": \"Pagi\",\n    \"password\": \"rahasia123\",\n    \"active\": true\n  }\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/staff",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "staff"]
+            },
+            "description": "Hanya Super Admin. Format Staff ID: prefix peran + tanda hubung + 3-8 karakter."
+          }
+        },
+        {
+          "name": "Aktifkan / nonaktifkan staf",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"patch\": {\n    \"active\": false\n  }\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/staff/{{staffNewId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "staff", "{{staffNewId}}"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "11 - API Key & Integrasi",
+      "item": [
+        {
+          "name": "Daftar API key",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/keys",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "keys"]
+            }
+          }
+        },
+        {
+          "name": "Buat API key",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Integrasi Uji\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/keys",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "keys"]
+            },
+            "description": "Nilai key hanya ditampilkan sekali; disimpan ke variabel apiKey."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201 Created', () => pm.response.to.have.status(201));",
+                  "const data = pm.response.json();",
+                  "pm.collectionVariables.set('apiKey', data.key ?? '');",
+                  "pm.collectionVariables.set('keyId', data.meta?.id ?? '');"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Cabut API key",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/keys/{{keyId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "keys", "{{keyId}}"]
+            }
+          }
+        },
+        {
+          "name": "Integrasi: daftar booking",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "X-API-Key", "value": "{{apiKey}}" }],
+            "url": {
+              "raw": "{{baseUrl}}/api/integration/bookings?date={{openDate}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "integration", "bookings"],
+              "query": [{ "key": "date", "value": "{{openDate}}" }]
+            }
+          }
+        },
+        {
+          "name": "Integrasi: ketersediaan",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "X-API-Key", "value": "{{apiKey}}" }],
+            "url": {
+              "raw": "{{baseUrl}}/api/integration/availability?date={{openDate}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "integration", "availability"],
+              "query": [{ "key": "date", "value": "{{openDate}}" }]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "12 - Audit & State",
+      "item": [
+        {
+          "name": "Log aktivitas",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/audit?limit=50",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "audit"],
+              "query": [{ "key": "limit", "value": "50" }]
+            }
+          }
+        },
+        {
+          "name": "Bootstrap state",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/bootstrap",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "bootstrap"]
+            }
+          }
+        },
+        {
+          "name": "State lengkap",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/state",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "state"]
+            }
+          }
+        },
+        {
+          "name": "⚠ Timpa seluruh state",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"state\": {\n    \"bookings\": [],\n    \"slots\": {},\n    \"patients\": [],\n    \"prescriptions\": [],\n    \"invoices\": [],\n    \"soap\": {},\n    \"medicalRecords\": {},\n    \"rxDrafts\": {},\n    \"staff\": [],\n    \"stock\": [],\n    \"catalog\": [],\n    \"activeCall\": null,\n    \"callHistory\": [],\n    \"calledCodes\": [],\n    \"settings\": null,\n    \"displayCode\": null\n  }\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/state",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "state"]
+            },
+            "description": "Hanya Super Admin. Menimpa seluruh state termasuk akun staf; jangan dijalankan pada data yang masih dipakai."
+          }
+        },
+        {
+          "name": "⚠ Reset data",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/reset",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "reset"]
+            },
+            "description": "Mengosongkan state dan log audit. Semua akun staf ikut terhapus."
+          }
+        }
+      ]
+    }
+  ]
+}
