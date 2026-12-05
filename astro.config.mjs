@@ -9,13 +9,13 @@ import { createStore } from './server/store.js';
 import { createApiRouter } from './server/api.js';
 import { createAuth } from './server/auth.js';
 import { createKeyStore } from './server/keys.js';
-import { createSeedState, migrateDemoState } from './server/seed.js';
+import { createSeedState, migrateState } from './server/seed.js';
 import { createAuditLog } from './server/audit.js';
 
 const stateFile =
   process.env.CLINIC_STATE_FILE || path.resolve(process.cwd(), '.data', 'clinic-state.json');
 const trustProxy = ['1', 'true', 'yes'].includes(String(process.env.TRUST_PROXY ?? '').toLowerCase());
-const store = createStore({ file: stateFile, seed: createSeedState, migrate: migrateDemoState });
+const store = createStore({ file: stateFile, seed: createSeedState, migrate: migrateState });
 const auth = createAuth({ trustProxy });
 const keys = createKeyStore({ file: path.join(path.dirname(stateFile), 'api-keys.json') });
 const audit = createAuditLog({ file: path.join(path.dirname(stateFile), 'audit-log.json') });

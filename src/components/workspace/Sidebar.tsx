@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { useStore } from '@nanostores/react';
 import {
   Banknote,
@@ -9,13 +8,12 @@ import {
   IdCard,
   LogOut,
   Megaphone,
-  RotateCcw,
   ScrollText,
   Settings2,
   Stethoscope,
   Users,
 } from 'lucide-react';
-import { $sessionId, $staff, logout, resetDemoData } from '../../stores/clinic';
+import { $sessionId, $staff, logout } from '../../stores/clinic';
 import { useMounted } from './WorkspaceGate';
 import { CLINIC, ROLE_LABEL, type StaffRole } from '../../stores/seed';
 
@@ -129,7 +127,6 @@ export default function Sidebar({ active }: { active: NavKey }) {
   const mounted = useMounted();
   const me = mounted ? staff.find((member) => member.id === sessionId) ?? null : null;
 
-  const [resetLabel, setResetLabel] = useState('Reset demo data');
   const items = me
     ? ITEMS.filter(
         (item) =>
@@ -139,12 +136,6 @@ export default function Sidebar({ active }: { active: NavKey }) {
     : [];
   const callItem = items.find((item) => item.key === 'panggilan') ?? null;
   const navItems = items.filter((item) => item.key !== 'panggilan');
-
-  const handleReset = () => {
-    resetDemoData();
-    setResetLabel('Demo direset');
-    window.setTimeout(() => setResetLabel('Reset demo data'), 1800);
-  };
 
   const handleLogout = () => {
     logout();
@@ -245,27 +236,15 @@ export default function Sidebar({ active }: { active: NavKey }) {
         </div>
 
         {me && (
-          <>
-            <button
-              type="button"
-              onClick={handleReset}
-              title="Reset demo data"
-              className="tap mt-3 flex h-8 w-full items-center justify-center gap-2 rounded-sm text-[11px] text-muted hover:bg-surface hover:text-ink focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface-alt"
-            >
-              <RotateCcw size={13} strokeWidth={1.7} className="shrink-0" aria-hidden="true" />
-              <span className="max-[899px]:hidden">{resetLabel}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={handleLogout}
-              title="Sign out"
-              className="tap mt-1 flex h-8 w-full items-center justify-center gap-1.5 rounded-sm text-[11px] text-muted hover:bg-surface hover:text-ink focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface-alt"
-            >
-              <LogOut size={13} strokeWidth={1.7} className="shrink-0" aria-hidden="true" />
-              <span className="max-[899px]:hidden">Sign out</span>
-            </button>
-          </>
+          <button
+            type="button"
+            onClick={handleLogout}
+            title="Sign out"
+            className="tap mt-3 flex h-8 w-full items-center justify-center gap-1.5 rounded-sm text-[11px] text-muted hover:bg-surface hover:text-ink focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface-alt"
+          >
+            <LogOut size={13} strokeWidth={1.7} className="shrink-0" aria-hidden="true" />
+            <span className="max-[899px]:hidden">Sign out</span>
+          </button>
         )}
 
         {mounted && !me && (

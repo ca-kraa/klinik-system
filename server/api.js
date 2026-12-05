@@ -169,7 +169,6 @@ const AUDIT_ACTIONS = {
   'POST /drugs': 'Tambah obat',
   'POST /keys': 'Buat API key',
   'DELETE /keys/:id': 'Cabut API key',
-  'POST /reset': 'Reset data demo',
 };
 
 const actorOf = (session) =>
@@ -646,9 +645,16 @@ export function createApiRouter({ store, auth, keys, audit }) {
       nextState.staff = (nextState.staff ?? []).map((member) => {
         const before = previous.get(member.id);
         const target = { ...before, ...member };
-        if (member.password) target.passwordHash = hashPassword(member.password);
-        else if (before?.password) target.passwordHash = hashPassword(before.password);
-        else if (before?.passwordHash) target.passwordHash = before.passwordHash;
+        if (before?.passwordHash) {
+          // Hash yang sudah tersimpan dipertahankan agar sinkronisasi state tidak
+          // dianggap perubahan password (yang akan mencabut sesi staf).
+          target.passwordHash = before.passwordHash;
+        } else if (member.password) {
+          target.passwordHash = hashPassword(member.password);
+        } else if (before?.password) {
+          target.passwordHash = hashPassword(before.password);
+        }
+        if (before) target.mustChangePassword = before.mustChangePassword;
         delete target.password;
         return target;
       });
@@ -721,7 +727,6 @@ export function createApiRouter({ store, auth, keys, audit }) {
 
   router.post('/auth/login', async (req, res, next) => {
     try {
-      if (limited(req, res, 'login', 10, 15 * 60 * 1000)) return;
       const { staffId = '', password = '' } = req.body ?? {};
       const state = await readState();
       const id = String(staffId).trim().toUpperCase();
@@ -751,7 +756,13 @@ export function createApiRouter({ store, auth, keys, audit }) {
       res.locals.auditActor = member;
       res.locals.auditDetail = `Staff ID ${member.id}`;
       res.setHeader('Set-Cookie', auth.cookie(token, req));
-      res.json({ ok: true, id: member.id, name: member.name, role: member.role });
+      res.json({
+        ok: true,
+        id: member.id,
+        name: member.name,
+        role: member.role,
+        mustChangePassword: member.mustChangePassword === true,
+      });
     } catch (error) {
       next(error);
     }
@@ -767,9 +778,48 @@ export function createApiRouter({ store, auth, keys, audit }) {
 
   router.use(authGate);
 
-  router.get('/auth/me', authGate, (req, res) => {
-    if (!req.staff) return forbidden(res);
-    res.json({ staff: { id: req.staff.staffId, name: req.staff.name, role: req.staff.role } });
+  router.get('/auth/me', authGate, async (req, res, next) => {
+    try {
+      if (!req.staff) return forbidden(res);
+      const member = (await readState()).staff.find((row) => row.id === req.staff.staffId);
+      res.json({
+        staff: {
+          id: req.staff.staffId,
+          name: req.staff.name,
+          role: req.staff.role,
+          mustChangePassword: member?.mustChangePassword === true,
+        },
+      });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  router.post('/auth/password', authGate, async (req, res, next) => {
+    try {
+      if (!req.staff) return forbidden(res);
+      const password = String(req.body?.password ?? '');
+      if (password.length < 6) {
+        bad(res, 'Password minimal 6 karakter.');
+        return;
+      }
+      const staffId = req.staff.staffId;
+      await apply((draft) => {
+        const target = draft.staff.find((row) => row.id === staffId);
+        if (!target) throw new Error('not_found');
+        target.passwordHash = hashPassword(password);
+        delete target.password;
+        delete target.mustChangePassword;
+      });
+      res.locals.auditDetail = `Staff ID ${staffId} · ganti password`;
+      res.json({ ok: true });
+    } catch (error) {
+      if (error.message === 'not_found') {
+        res.status(404).json({ error: { code: 'not_found' } });
+        return;
+      }
+      next(error);
+    }
   });
 
   router.get('/keys', allow('superadmin'), async (_req, res, next) => {
@@ -849,6 +899,7 @@ export function createApiRouter({ store, auth, keys, audit }) {
         if (incoming.password) member.passwordHash = hashPassword(incoming.password);
         else if (previous?.passwordHash) member.passwordHash = previous.passwordHash;
         else if (previous?.password) member.passwordHash = hashPassword(previous.password);
+        if (!previous) member.mustChangePassword = true;
         delete member.password;
         upsert(draft.staff, 'id', member);
       });
@@ -1452,18 +1503,6 @@ export function createApiRouter({ store, auth, keys, audit }) {
         bad(res, error.message);
         return;
       }
-      next(error);
-    }
-  });
-
-  router.post('/reset', allow('superadmin'), async (req, res, next) => {
-    try {
-      const next = req.body?.state;
-      if (next) await store.put(normalize(next));
-      else await store.put(emptyState());
-      if (audit) await audit.clear();
-      res.json({ ok: true });
-    } catch (error) {
       next(error);
     }
   });

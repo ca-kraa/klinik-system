@@ -2,6 +2,7 @@
 import '../styles/global.css';
 import { ClientRouter } from 'astro:transitions';
 import Sidebar from '../components/workspace/Sidebar';
+import CredentialGate from '../components/workspace/CredentialGate';
 import SessionTimeout from '../components/workspace/SessionTimeout';
 import Topbar from '../components/workspace/Topbar.astro';
 import RouteProgress from '../components/ui/react/RouteProgress';
@@ -50,6 +51,7 @@ const { title, active, subtitle } = Astro.props;
       </main>
     </div>
 
+    <CredentialGate client:load />
     <SessionTimeout client:load />
 
     <script>

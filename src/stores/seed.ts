@@ -129,64 +129,7 @@ export interface Drug {
   price: number;
 }
 
-export const DRUG_CATALOG: Drug[] = [
-  {
-    name: 'Doxycycline 100mg',
-    route: 'oral',
-    dosage: '2 × 1 kapsul',
-    application: 'Sesudah makan, pagi dan malam.',
-    price: 45000,
-  },
-  {
-    name: 'Ketoconazole 2% Cream',
-    route: 'topical',
-    dosage: '2 × sehari',
-    application: 'Oles tipis pada area lesi setelah kulit dibersihkan.',
-    price: 95000,
-  },
-  {
-    name: 'Tretinoin 0.05% Cream',
-    route: 'topical',
-    dosage: '1 × malam',
-    application: 'Oles tipis pada lesi, hindari area mata dan lipatan hidung.',
-    price: 150000,
-  },
-  {
-    name: 'Krim Malam Racikan',
-    route: 'compounded',
-    dosage: '1 × malam',
-    application: 'Racikan malam, oles merata pada wajah sebelum tidur.',
-    price: 180000,
-  },
-  {
-    name: 'Sunscreen SPF 50',
-    route: 'skincare',
-    dosage: '3 × sehari',
-    application: 'Aplikasi ulang setiap 3 jam pemaparan matahari.',
-    price: 220000,
-  },
-  {
-    name: 'Hydroquinone 4%',
-    route: 'topical',
-    dosage: '2 × sehari',
-    application: 'Oles tipis pada hiperpigmentasi, maksimal 8 minggu.',
-    price: 140000,
-  },
-  {
-    name: 'Cetirizine 10mg',
-    route: 'oral',
-    dosage: '1 × malam',
-    application: 'Diminum sebelum tidur bila gatal mengganggu.',
-    price: 35000,
-  },
-  {
-    name: 'Clindamycin 1% Gel',
-    route: 'topical',
-    dosage: '2 × sehari',
-    application: 'Oles pada lesi jerawat pagi dan malam.',
-    price: 120000,
-  },
-];
+export const DRUG_CATALOG: Drug[] = [];
 
 export const etiketOf = (route: DrugRoute): string =>
   route === 'oral' ? 'Etiket Putih (Obat Dalam)' : 'Etiket Biru (Obat Luar)';
@@ -197,14 +140,7 @@ export interface StockItem {
   unit: string;
 }
 
-export const STOCK_WATCHLIST: StockItem[] = [
-  { name: 'Doxycycline 100mg', count: 12, unit: 'kapsul' },
-  { name: 'Ketoconazole 2% Cream', count: 34, unit: 'tube' },
-  { name: 'Tretinoin 0.05% Cream', count: 8, unit: 'tube' },
-  { name: 'Krim Malam Racikan', count: 46, unit: 'pot' },
-  { name: 'Sunscreen SPF 50', count: 17, unit: 'botol' },
-  { name: 'Cetirizine 10mg', count: 62, unit: 'tablet' },
-];
+export const STOCK_WATCHLIST: StockItem[] = [];
 
 export const STOCK_THRESHOLD = 20;
 
@@ -295,6 +231,7 @@ export interface StaffMember {
   password?: string;
   shift: string;
   active: boolean;
+  mustChangePassword?: boolean;
 }
 
 export const ROLE_LABEL: Record<StaffRole, string> = {
@@ -323,38 +260,13 @@ export const ROLE_ACCESS: Record<StaffRole, string[]> = {
   ],
 };
 
-export const DEMO_PASSWORD = 'aura2026';
+export const SEED_ADMIN_ID = 'admin';
 
 export const SEED_STAFF: StaffMember[] = [
   {
-    id: 'NK-0142',
-    name: 'dr. Nadine Kusuma, Sp.DVE',
-    role: 'dokter',
-    password: DEMO_PASSWORD,
-    shift: 'Pagi · 08:00–16:00',
-    active: true,
-  },
-  {
-    id: 'RG-0021',
-    name: 'Rani Puspita',
-    role: 'register',
-    password: DEMO_PASSWORD,
-    shift: 'Pagi · 08:00–16:00',
-    active: true,
-  },
-  {
-    id: 'AP-0033',
-    name: 'Dewi Larasati',
-    role: 'apoteker',
-    password: DEMO_PASSWORD,
-    shift: 'Pagi · 08:00–16:00',
-    active: true,
-  },
-  {
-    id: 'SA-0001',
-    name: 'Super Admin Aura',
+    id: SEED_ADMIN_ID,
+    name: 'Super Admin',
     role: 'superadmin',
-    password: DEMO_PASSWORD,
     shift: 'Administratif · 08:00–17:00',
     active: true,
   },

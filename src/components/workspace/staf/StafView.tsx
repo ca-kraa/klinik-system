@@ -46,7 +46,6 @@ export default function StafView() {
   const [staffId, setStaffId] = useState('');
   const [name, setName] = useState('');
   const [role, setRole] = useState<StaffRole | null>(null);
-  const [password, setPassword] = useState('');
   const [error, setError] = useState('');
 
   const [apiKeys, setApiKeys] = useState<ApiKeyMeta[]>([]);
@@ -74,17 +73,16 @@ export default function StafView() {
       setError('Pilih peran staf terlebih dahulu.');
       return;
     }
-    const result = addStaff({ id: staffId || undefined, name, role, password });
+    const result = addStaff({ id: staffId || undefined, name, role });
     if (!result.ok) {
       setError(result.message ?? 'Gagal menambah staf.');
       return;
     }
-    pushToast(`Staf ${result.id ?? staffId} ditambahkan.`);
+    pushToast(`Staf ${result.id} ditambahkan. Password awal: ${result.id}`);
     setOpen(false);
     setStaffId('');
     setName('');
     setRole(null);
-    setPassword('');
     setError('');
   };
 
@@ -402,25 +400,12 @@ export default function StafView() {
             />
           </div>
 
-          <label className="block">
-            <span className="mb-1.5 block text-[13px] font-medium text-ink">Kata sandi</span>
-            <input
-              value={password}
-              onChange={(event) => {
-                setPassword(event.target.value);
-                setError('');
-              }}
-              type="text"
-              placeholder="Minimal 6 karakter"
-              className={inputClass}
-            />
-          </label>
-
           {error && <p className="rounded-sm bg-danger-bg px-3 py-2 text-[12px] text-danger-ink">{error}</p>}
 
           <p className="text-[11px] leading-relaxed text-muted">
-            Staf langsung aktif dan dapat login dengan Staff ID serta kata sandi ini. Tidak ada email yang
-            digunakan. Sesi staf otomatis berakhir setelah 30 menit tanpa aktivitas.
+            Staf langsung aktif. Password awal adalah Staff ID di atas (contoh: {staffId || 'RG-K7M2Q'}),
+            dan staf wajib menggantinya saat login pertama. Tidak ada email yang digunakan. Sesi staf
+            otomatis berakhir setelah 30 menit tanpa aktivitas.
           </p>
         </div>
       </Drawer>

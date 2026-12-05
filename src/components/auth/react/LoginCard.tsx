@@ -1,8 +1,7 @@
 import { useState } from 'react';
-import { useStore } from '@nanostores/react';
 import { ArrowRight, Eye, EyeOff, IdCard, Lock, ShieldCheck } from 'lucide-react';
-import { $staff, adoptSession, login, type LoginErrorCode } from '../../../stores/clinic';
-import { DEMO_PASSWORD, ROLE_HOME, ROLE_LABEL, type StaffRole } from '../../../stores/seed';
+import { adoptSession, type LoginErrorCode } from '../../../stores/clinic';
+import { ROLE_HOME, type StaffRole } from '../../../stores/seed';
 import { loginRemote } from '../../../lib/api';
 import LangSwitcher from '../../ui/react/LangSwitcher';
 import { useI18n, type TranslationKey } from '../../../lib/i18n';
@@ -16,9 +15,10 @@ const ERROR_KEYS: Record<LoginErrorCode, TranslationKey> = {
   password: 'login.errPassword',
 };
 
+const CHANGE_PASSWORD_HREF = '/staff-portal/ganti-password';
+
 export default function LoginCard() {
   const { t } = useI18n();
-  const staff = useStore($staff);
   const [staffId, setStaffId] = useState('');
   const [password, setPassword] = useState('');
   const [visible, setVisible] = useState(false);
@@ -28,29 +28,24 @@ export default function LoginCard() {
     event.preventDefault();
     const remote = await loginRemote(staffId, password);
     if (remote?.ok && remote.id && remote.name && remote.role) {
-      adoptSession({ id: remote.id, name: remote.name, role: remote.role });
+      adoptSession({
+        id: remote.id,
+        name: remote.name,
+        role: remote.role,
+        mustChangePassword: remote.mustChangePassword,
+      });
       setError('');
-      window.location.href = ROLE_HOME[remote.role as StaffRole] ?? '/workspace/register';
+      window.location.href = remote.mustChangePassword
+        ? CHANGE_PASSWORD_HREF
+        : (ROLE_HOME[remote.role as StaffRole] ?? '/workspace/register');
       return;
     }
-    if (remote !== null) {
-      const code = remote.ok === false ? remote.code : undefined;
-      setError(code ? t(ERROR_KEYS[code]) : t('login.errPassword'));
+    if (remote === null) {
+      setError(t('login.errServer'));
       return;
     }
-    const result = login(staffId, password);
-    if (!result.ok) {
-      setError(result.code ? t(ERROR_KEYS[result.code]) : (result.message ?? t('login.errPassword')));
-      return;
-    }
-    setError('');
-    window.location.href = result.home ?? '/workspace/register';
-  };
-
-  const fillDemo = (id: string) => {
-    setStaffId(id);
-    setPassword(DEMO_PASSWORD);
-    setError('');
+    const code = remote.ok === false ? remote.code : undefined;
+    setError(code ? t(ERROR_KEYS[code]) : t('login.errPassword'));
   };
 
   return (
@@ -133,35 +128,6 @@ export default function LoginCard() {
           <ArrowRight size={15} strokeWidth={1.8} aria-hidden="true" />
         </button>
       </form>
-
-      <div className="mt-6 border-t border-border pt-5">
-        <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted">{t('login.demoTitle')}</p>
-        <p className="mt-1 text-[11px] text-muted">
-          {t('login.demoHint').replace('aura2026', '')}
-          <span className="font-mono tabular-nums text-ink">{DEMO_PASSWORD}</span>
-        </p>
-        <ul className="mt-2 space-y-1">
-          {staff.map((member) => (
-            <li key={member.id}>
-              <button
-                type="button"
-                onClick={() => fillDemo(member.id)}
-                className="tap flex w-full items-center justify-between gap-2 rounded-sm border border-border px-2 py-1.5 text-left hover:border-brand hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
-              >
-                <span className="min-w-0">
-                  <span className="block font-mono text-[11px] tabular-nums text-ink">{member.id}</span>
-                  <span className="block truncate text-[10px] text-muted">
-                    {ROLE_LABEL[member.role]}
-                    {!member.active && ' · nonaktif'}
-                  </span>
-                </span>
-                <span className="shrink-0 text-[10px] font-medium text-brand">→</span>
-              </button>
-            </li>
-          ))}
-        </ul>
-        <p className="mt-3 text-[10px] leading-relaxed text-muted">{t('login.noRegister')}</p>
-      </div>
     </div>
   );
 }

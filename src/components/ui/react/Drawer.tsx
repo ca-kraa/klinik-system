@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 
 interface DrawerProps {
   open: boolean;
@@ -23,6 +23,20 @@ export default function Drawer({
   bodyClass,
   closeLabel = 'Tutup',
 }: DrawerProps) {
+  const [mounted, setMounted] = useState(open);
+  const [visible, setVisible] = useState(open);
+
+  useEffect(() => {
+    if (open) {
+      setMounted(true);
+      const frame = requestAnimationFrame(() => setVisible(true));
+      return () => cancelAnimationFrame(frame);
+    }
+    setVisible(false);
+    const timer = window.setTimeout(() => setMounted(false), 220);
+    return () => window.clearTimeout(timer);
+  }, [open]);
+
   useEffect(() => {
     if (!open) return;
     const onKey = (event: KeyboardEvent) => {
@@ -37,16 +51,24 @@ export default function Drawer({
     };
   }, [open, onClose]);
 
-  if (!open) return null;
+  if (!mounted) return null;
 
   return (
     <div className="fixed inset-0 z-50">
-      <div className="anim-fade absolute inset-0 bg-ink/25" onClick={onClose} aria-hidden="true" />
+      <div
+        className={`absolute inset-0 bg-ink/25 transition-opacity duration-200 ease-out ${
+          visible ? 'opacity-100' : 'opacity-0'
+        }`}
+        onClick={onClose}
+        aria-hidden="true"
+      />
       <aside
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className={`anim-slide-right absolute right-0 top-0 flex h-full w-full flex-col border-l border-border bg-surface shadow-hairline ${widthClass}`}
+        className={`absolute right-0 top-0 flex h-full w-full flex-col border-l border-border bg-surface shadow-hairline transition-transform duration-300 ease-out ${
+          visible ? 'translate-x-0' : 'translate-x-full'
+        } ${widthClass}`}
       >
         <div className="flex items-start justify-between gap-4 border-b border-border px-6 py-4">
           <div>

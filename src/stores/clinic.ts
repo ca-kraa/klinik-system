@@ -59,7 +59,7 @@ export const $stock = persistentAtom<StockItem[]>('dv_clinic:stock', STOCK_WATCH
 export const $catalog = persistentAtom<Drug[]>('dv_clinic:drug-catalog', DRUG_CATALOG, codec);
 export const $sessionId = persistentAtom<string | null>('dv_clinic:session', null, codec);
 
-const DATA_REVISION = '2';
+const DATA_REVISION = '3';
 const DATA_REVISION_KEY = 'dv_clinic:data-revision';
 
 const purgeLegacyDeviceData = (): void => {
@@ -73,6 +73,9 @@ const purgeLegacyDeviceData = (): void => {
     $soap.set({});
     $medicalRecords.set({});
     $rxDrafts.set({});
+    $staff.set([]);
+    $stock.set([]);
+    $catalog.set([]);
     window.localStorage.removeItem('dv_clinic:active-call');
     window.localStorage.removeItem('dv_clinic:call-history');
     window.localStorage.removeItem('dv_clinic:called-codes');
@@ -82,14 +85,24 @@ const purgeLegacyDeviceData = (): void => {
   }
 };
 
+const restoreSeedStaff = (staff: StaffMember[]): StaffMember[] => {
+  const restored = [...staff];
+  for (const seed of SEED_STAFF) {
+    if (restored.some((member) => member.id.toLowerCase() === seed.id.toLowerCase())) continue;
+    restored.push({ ...seed });
+  }
+  return restored;
+};
+
 if (typeof window !== 'undefined') {
   purgeLegacyDeviceData();
   const validRoles = new Set<string>(Object.keys(ROLE_LABEL));
   const staff = $staff.get();
   const cleaned = staff.filter((member) => validRoles.has(member.role));
-  if (cleaned.length !== staff.length) $staff.set(cleaned);
+  const restored = restoreSeedStaff(cleaned);
+  if (JSON.stringify(restored) !== JSON.stringify(staff)) $staff.set(restored);
   const session = $sessionId.get();
-  if (session && !cleaned.some((member) => member.id === session)) $sessionId.set(null);
+  if (session && !restored.some((member) => member.id === session)) $sessionId.set(null);
   try {
     window.localStorage.removeItem('dv_clinic:call-requests');
   } catch {
@@ -940,37 +953,63 @@ export interface LoginResult {
   code?: LoginErrorCode;
   home?: string;
   id?: string;
+  mustChangePassword?: boolean;
 }
-
-export const login = (staffId: string, password: string): LoginResult => {
-  const staff = $staff.get().find((member) => member.id.toLowerCase() === staffId.trim().toLowerCase());
-  if (!staff) return { ok: false, code: 'invalid-id', message: 'Staff ID tidak terdaftar.' };
-  if (!staff.active) return { ok: false, code: 'inactive', message: 'Akun staf nonaktif. Hubungi Super Admin.' };
-  if ((staff.password ?? '') !== password) return { ok: false, code: 'password', message: 'Password salah.' };
-  $sessionId.set(staff.id);
-  return { ok: true, home: ROLE_HOME[staff.role] };
-};
 
 export const adoptSession = (remote: {
   id: string;
   name: string;
   role: StaffRole;
+  mustChangePassword?: boolean;
 }): void => {
   const staff = $staff.get();
   const existing = staff.find((member) => member.id === remote.id);
+  const mustChangePassword = remote.mustChangePassword === true;
   if (!existing) {
     $staff.set([
       ...staff,
-      { id: remote.id, name: remote.name, role: remote.role, shift: '—', active: true },
+      {
+        id: remote.id,
+        name: remote.name,
+        role: remote.role,
+        shift: '—',
+        active: true,
+        mustChangePassword,
+      },
     ]);
-  } else if (existing.name !== remote.name || existing.role !== remote.role) {
+  } else if (
+    existing.name !== remote.name ||
+    existing.role !== remote.role ||
+    existing.mustChangePassword !== mustChangePassword
+  ) {
     $staff.set(
       staff.map((member) =>
-        member.id === remote.id ? { ...member, name: remote.name, role: remote.role } : member,
+        member.id === remote.id
+          ? { ...member, name: remote.name, role: remote.role, mustChangePassword }
+          : member,
       ),
     );
   }
   $sessionId.set(remote.id);
+};
+
+export const changePassword = async (password: string): Promise<LoginResult> => {
+  const id = $sessionId.get();
+  if (!id) return { ok: false, message: 'Sesi berakhir. Silakan login kembali.' };
+  if (password.length < 6) return { ok: false, message: 'Password minimal 6 karakter.' };
+  const staff = $staff.get();
+  const member = staff.find((row) => row.id === id);
+  if (!member) return { ok: false, message: 'Akun staf tidak ditemukan.' };
+
+  const saved = await api.changePassword(password);
+  if (saved !== true) return { ok: false, message: 'Password gagal disimpan. Coba lagi.' };
+
+  $staff.set(
+    $staff.get().map((row) =>
+      row.id === id ? { ...row, mustChangePassword: false } : row,
+    ),
+  );
+  return { ok: true, home: ROLE_HOME[member.role] };
 };
 
 export const logout = (): void => {
@@ -992,7 +1031,6 @@ export interface NewStaffInput {
   name: string;
   role: StaffRole;
   shift?: string;
-  password: string;
 }
 
 const STAFF_PREFIX: Record<StaffRole, string> = {
@@ -1036,21 +1074,16 @@ export const addStaff = (input: NewStaffInput): LoginResult => {
   if (input.name.trim().length < 3) {
     return { ok: false, message: 'Nama staf minimal 3 karakter.' };
   }
-  if (input.password.length < 6) {
-    return { ok: false, message: 'Password minimal 6 karakter.' };
-  }
   const member: StaffMember = {
     id,
     name: input.name.trim(),
     role: input.role,
-    password: input.password,
+    mustChangePassword: true,
     shift: input.shift?.trim() || '—',
     active: true,
   };
-  const localMember = { ...member };
-  delete localMember.password;
-  $staff.set([...staff, localMember]);
-  void api.addStaff(member);
+  $staff.set([...staff, member]);
+  void api.addStaff({ ...member, password: id });
   return { ok: true, id };
 };
 
@@ -1164,25 +1197,3 @@ export const addDrugEntry = (input: DrugEntryInput): { ok: boolean; error?: stri
   return { ok: true };
 };
 
-export const resetDemoData = (): void => {
-  $bookings.set(SEED_BOOKINGS);
-  $patients.set(SEED_PATIENTS);
-  $slots.set(SEED_SLOTS);
-  $prescriptions.set(SEED_PRESCRIPTIONS);
-  $invoices.set(SEED_INVOICES);
-  $soap.set({});
-  $medicalRecords.set({});
-  $activeCall.set(null);
-  $callHistory.set([]);
-  $calledCodes.set([]);
-  $rxDrafts.set({});
-  $staff.set(SEED_STAFF);
-  $stock.set(STOCK_WATCHLIST);
-  $catalog.set(DRUG_CATALOG);
-  const activeId = $sessionId.get();
-  if (activeId && !SEED_STAFF.some((member) => member.id === activeId)) {
-    $sessionId.set(null);
-  }
-  $slotDraft.set(null);
-  $activePatient.set(null);
-};

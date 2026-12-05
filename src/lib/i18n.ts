@@ -269,12 +269,10 @@ const id = {
   'login.submit': 'Masuk',
   'login.hidePassword': 'Sembunyikan kata sandi',
   'login.showPassword': 'Tampilkan kata sandi',
-  'login.demoTitle': 'Akun demo',
-  'login.demoHint': 'Kata sandi semua akun demo: aura2026',
-  'login.noRegister': 'Tidak ada pendaftaran mandiri. Akun dibuat oleh Super Admin.',
   'login.errId': 'Staff ID tidak terdaftar.',
   'login.errInactive': 'Akun staf nonaktif. Hubungi Super Admin.',
   'login.errPassword': 'Password salah.',
+  'login.errServer': 'Server tidak terjangkau. Pastikan layanan klinik berjalan, lalu coba lagi.',
 } as const;
 
 export type TranslationKey = keyof typeof id;
@@ -539,12 +537,10 @@ const en: Dictionary = {
   'login.submit': 'Sign in',
   'login.hidePassword': 'Hide password',
   'login.showPassword': 'Show password',
-  'login.demoTitle': 'Demo accounts',
-  'login.demoHint': 'Password for every demo account: aura2026',
-  'login.noRegister': 'No self-registration. Accounts are created by a Super Admin.',
   'login.errId': 'Staff ID is not registered.',
   'login.errInactive': 'This staff account is inactive. Contact your Super Admin.',
   'login.errPassword': 'Incorrect password.',
+  'login.errServer': 'The server is unreachable. Make sure the clinic service is running, then try again.',
 };
 
 export const dictionaries: Record<Lang, Dictionary> = { id, en };

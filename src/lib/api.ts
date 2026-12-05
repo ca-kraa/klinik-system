@@ -15,12 +15,9 @@ type JsonObject = Record<string, unknown>;
 const ENDPOINT = '/api';
 const timers = new Map<string, number>();
 
-let reachable: boolean | null = null;
-
 const segment = (value: string): string => encodeURIComponent(value);
 
 const send = async (method: string, path: string, body?: JsonObject): Promise<unknown | null> => {
-  if (reachable === false) return null;
   try {
     const response = await fetch(`${ENDPOINT}${path}`, {
       method,
@@ -29,11 +26,9 @@ const send = async (method: string, path: string, body?: JsonObject): Promise<un
       cache: 'no-store',
       credentials: 'same-origin',
     });
-    reachable = true;
     if (!response.ok) return null;
     return (await response.json().catch(() => ({}))) as unknown;
   } catch {
-    reachable = false;
     return null;
   }
 };
@@ -59,13 +54,13 @@ export interface RemoteLogin {
   id?: string;
   name?: string;
   role?: StaffRole;
+  mustChangePassword?: boolean;
 }
 
 export const loginRemote = async (
   staffId: string,
   password: string,
 ): Promise<RemoteLogin | null> => {
-  if (reachable === false) return null;
   try {
     const response = await fetch(`${ENDPOINT}/auth/login`, {
       method: 'POST',
@@ -74,10 +69,8 @@ export const loginRemote = async (
       cache: 'no-store',
       credentials: 'same-origin',
     });
-    reachable = true;
     return (await response.json()) as RemoteLogin;
   } catch {
-    reachable = false;
     return null;
   }
 };
@@ -122,6 +115,21 @@ export const api = {
   addDrug: (drug: Drug, item: StockItem) => void send('POST', '/drugs', { drug, item }),
 
   logout: () => void send('POST', '/auth/logout'),
+
+  changePassword: async (password: string): Promise<boolean | null> => {
+    try {
+      const response = await fetch(`${ENDPOINT}/auth/password`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ password }),
+        cache: 'no-store',
+        credentials: 'same-origin',
+      });
+      return response.ok;
+    } catch {
+      return null;
+    }
+  },
 
   unlockDisplay: async (code: string): Promise<DisplayUnlock | null> => {
     try {

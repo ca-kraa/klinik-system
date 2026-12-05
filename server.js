@@ -4,7 +4,7 @@ import { createStore } from './server/store.js';
 import { createApiRouter } from './server/api.js';
 import { createAuth } from './server/auth.js';
 import { createKeyStore } from './server/keys.js';
-import { createSeedState, migrateDemoState } from './server/seed.js';
+import { createSeedState, migrateState } from './server/seed.js';
 import { createAuditLog } from './server/audit.js';
 
 const ROOT = process.cwd();
@@ -17,7 +17,7 @@ const TRUST_PROXY = ['1', 'true', 'yes'].includes(String(process.env.TRUST_PROXY
 
 const app = express();
 app.set('trust proxy', TRUST_PROXY ? 1 : false);
-const store = createStore({ file: STATE_FILE, seed: createSeedState, migrate: migrateDemoState });
+const store = createStore({ file: STATE_FILE, seed: createSeedState, migrate: migrateState });
 const auth = createAuth({ trustProxy: TRUST_PROXY });
 const keys = createKeyStore({ file: path.join(path.dirname(STATE_FILE), 'api-keys.json') });
 const audit = createAuditLog({ file: path.join(path.dirname(STATE_FILE), 'audit-log.json') });
