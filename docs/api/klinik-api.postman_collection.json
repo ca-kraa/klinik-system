@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "b6f1c2d4-6a5e-4f7b-9c1d-2e3f4a5b6c7d",
     "name": "Klinik API (lokal)",
-    "description": "Collection untuk backend lokal klinik (astro dev / npm start). Jalankan request Login dulu; cookie sesi disimpan otomatis oleh Postman. Akun awal dari seeder server adalah SA-0001 dengan password aura2026 (env SEED_ADMIN_PASSWORD). Tanggal uji dihitung otomatis oleh pre-request collection (WIB, hari Minggu dilewati).",
+    "description": "Collection untuk backend lokal klinik (astro dev / npm start). Jalankan request Login dulu; cookie sesi disimpan otomatis oleh Postman. Akun demo dari seeder server: RG-0021 (register), NK-0142 (dokter), AP-0033 (apoteker), SA-0001 (superadmin) dengan password aura2026 (env SEED_ADMIN_PASSWORD / SEED_DEMO_PASSWORD). Tanggal uji dihitung otomatis oleh pre-request collection (WIB, hari Minggu dilewati).",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "event": [

@@ -74,13 +74,25 @@ export function startSync(): void {
     return $staff.get().find((member) => member.id === id)?.role === 'superadmin';
   };
 
+  const mergeStaffPasswords = (remote: unknown): unknown => {
+    if (!Array.isArray(remote)) return remote;
+    const local = $staff.get();
+    return remote.map((entry) => {
+      if (!entry || typeof entry !== 'object') return entry;
+      const member = entry as Record<string, unknown>;
+      const password = local.find((row) => row.id === member.id)?.password;
+      return password && !member.password ? { ...member, password } : member;
+    });
+  };
+
   const applyRemote = (state: Record<string, unknown>) => {
     applying = true;
     try {
       for (const key of KEYS) {
         if (!(key in state)) continue;
-        if (same(ATOMS[key].get(), state[key])) continue;
-        ATOMS[key].set(state[key] as never);
+        const value = key === 'staff' ? mergeStaffPasswords(state[key]) : state[key];
+        if (same(ATOMS[key].get(), value)) continue;
+        ATOMS[key].set(value as never);
       }
     } finally {
       applying = false;
