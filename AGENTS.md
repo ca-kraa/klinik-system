@@ -51,6 +51,13 @@ Login memakai **Staff ID** (bukan email) di `/staff-portal`; tidak ada pendaftar
 
 Tidak ada peran kasir terpisah: seluruh pembayaran dilakukan di meja apotek (`PharmacyPayment`, drawer **Serah obat & pembayaran** di halaman apoteker), karena obat diserahkan dan dilunasi di tempat yang sama. Akun Super Admin tidak bisa dibuat dari UI; role yang bisa ditambah hanya register, dokter, dan apoteker. Sesi workspace otomatis logout setelah 30 menit tanpa aktivitas, dengan hitung mundur pada 60 detik terakhir (`src/components/workspace/SessionTimeout.tsx`). Seeder hanya berisi satu akun Super Admin: Staff ID `admin` dengan password `admin` (env `SEED_ADMIN_PASSWORD` untuk server). Tidak ada data pasien, booking, stok, atau katalog obat dummy di seeder. Data staf ada di `$staff`, sesi aktif di `$sessionId` (keduanya persistent). Staf baru hanya bisa dibuat Super Admin lewat `addStaff()`, dan **password awalnya adalah Staff ID itu sendiri**; staf dipaksa mengganti password saat login pertama lewat `/staff-portal/ganti-password` (`mustChangePassword` + `CredentialGate`). Staff ID dibuat otomatis oleh `generateStaffId(role)`: prefix peran (`RG`, `DK`, `AP`, `SA`) + tanda hubung + 5 karakter acak tanpa `0/O/1/I`, contoh `RG-K7M2Q`. Tidak ada input ID manual di UI; tombol "Acak" memanggil generator ulang.
 
+## Keamanan
+
+- `GET /api/state` dan `GET /api/bootstrap` menyaring state per peran (`STATE_KEYS_BY_ROLE` di `server/api.js`): sesi register tidak menerima `medicalRecords`/`soap`, apoteker tidak menerima rekam medis, hanya superadmin yang menerima semuanya. Jangan menambah field sensitif ke daftar peran yang tidak membutuhkannya.
+- Login dibatasi per Staff ID (8 kegagalan / 15 menit) plus batas per IP (40 / 15 menit); hanya percobaan gagal yang dihitung agar staf sah tidak terkunci. Pesan 429 menyertakan `Retry-After`.
+- Akun admin bawaan wajib mengganti password: seed menandai `mustChangePassword`, dan `migrateState` menandainya juga bila hash yang tersimpan masih cocok dengan password bawaan `admin`. Staf diarahkan ke `/staff-portal/ganti-password`.
+- `server.js` mengirim header keamanan (`CSP`, `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy: no-referrer`, `Permissions-Policy`, `COOP`) dan `Strict-Transport-Security` hanya saat `TRUST_PROXY` aktif (tunnel/HTTPS).
+
 ## Bahasa (i18n)
 
 Aplikasi hanya berbahasa Indonesia. Seluruh teks UI publik ada di `src/lib/locales/id.json` (bukan di dalam file TS), lalu dipanggil lewat hook:
@@ -77,6 +84,8 @@ No. RM dibuat otomatis oleh `nextRm()`: `RM-DDMMYY-NNN` (tanggal registrasi + ur
 ## Performa & loading
 
 - Build produksi sudah meminify HTML, CSS, dan JS (`compressHTML` + minifier bawaan Vite). Jangan set `vite.build.minify: 'esbuild'`: paket `esbuild` tidak tersedia di stack ini dan build akan gagal.
+- `server.js` mengompres respons teks (HTML/CSS/JS/JSON/SVG) dengan brotli atau gzip memakai `node:zlib`, tanpa dependency tambahan; CSS ~44 KB turun ke ~8 KB, HTML ~31 KB ke ~6,5 KB.
+- Dokumen non-UI dikecualikan dari pemindaian Tailwind lewat `@source not` di `src/styles/global.css` (`PRD.md`, `AGENTS.md`, `docs/`, `prisma/`) supaya contoh kelas di dokumentasi tidak ikut ter-generate ke CSS.
 - `prefetch` Astro aktif (`prefetchAll`, strategi `hover`) sehingga halaman tujuan di-prefetch saat link disentuh.
 - Island publik di bawah lipatan memakai `client:idle`; header dan hero tetap `client:load`. Halaman booking tetap `client:load` karena membaca `?date`/`?time`.
 - Loading state memakai skeleton (`src/components/ui/react/Skeleton.tsx`, kelas `.skeleton` di `global.css`), bukan spinner teks.
@@ -91,7 +100,7 @@ npm start        # server lokal: dist + API state (.data/clinic-state.json)
 npm run check    # astro check (TypeScript)
 ```
 
-Untuk membuka aplikasi dari perangkat lain atau lewat tunnel publik, jangan arahkan tunnel ke `npm run dev`. Dev server menyajikan source mentah (`/src/...` termasuk kamus JSON, `/node_modules/vite/dist/client/env.mjs`, CSS hasil Tailwind inline) dan—tanpa guard—file proyek lain seperti `.data/`. Pakai build produksi: `npm run build && npm start`, lalu arahkan tunnel ke port 4321. Di sana kamus bahasa ikut ter-bundle ke JS, tidak ada `env.mjs`, dan CSS berupa satu file `/_astro/*.css`. Guard `blockInternalPaths` di `astro.config.mjs` tetap menolak `.data/`, `server/`, `prisma/`, `docs/`, dotfile, dan `/@fs/` di luar `src/`/`public/`/`node_modules` saat mode dev/preview.
+Untuk membuka aplikasi dari perangkat lain atau lewat tunnel publik, jangan arahkan tunnel ke `npm run dev`. Dev server menyajikan source mentah (`/src/...` termasuk kamus JSON, `/node_modules/vite/dist/client/env.mjs`, CSS hasil Tailwind inline) dan—tanpa guard—file proyek lain seperti `.data/`. Pakai build produksi: `npm run build && npm start`, lalu arahkan tunnel ke port 4321. Di sana kamus bahasa ikut ter-bundle ke JS, tidak ada `env.mjs`, dan CSS berupa satu file `/dv/*.css` (`build.assets: 'dv'`, bukan `_astro`). Guard `blockInternalPaths` di `astro.config.mjs` tetap menolak `.data/`, `server/`, `prisma/`, `docs/`, dotfile, dan `/@fs/` di luar `src/`/`public/`/`node_modules` saat mode dev/preview.
 
 Backend lokal (Express) ada di `server.js`, `server/api.js`, `server/store.js`; sinkronisasi klien di `src/lib/sync.ts` memakai polling 1,5 detik agar panggilan pasien sampai ke layar antrean di perangkat lain. Tanpa API, aplikasi tetap berjalan dengan `localStorage`. Struktur ini sementara; target produksi tetap Cloudflare Pages + D1 (`docs/BACKEND.md`).
 

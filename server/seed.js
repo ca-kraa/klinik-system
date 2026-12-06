@@ -1,4 +1,4 @@
-import { hashPassword } from './auth.js';
+import { hashPassword, verifyPassword } from './auth.js';
 
 export const SEED_ADMIN_ID = 'admin';
 export const SEED_ADMIN_PASSWORD = process.env.SEED_ADMIN_PASSWORD || 'admin';
@@ -13,6 +13,8 @@ const seedStaff = () => [
     shift: 'Administratif · 08:00–17:00',
     active: true,
     passwordHash: hashPassword(SEED_ADMIN_PASSWORD),
+    // Password awal "admin" tidak boleh dipakai permanen di server produksi.
+    mustChangePassword: true,
   },
 ];
 
@@ -36,11 +38,29 @@ export const createSeedState = () => ({
   displayCode: null,
 });
 
+// Akun admin bawaan memakai password "admin". Bila hash yang tersimpan masih
+// cocok dengan password itu, paksa ganti password saat login berikutnya.
+const DEFAULT_ADMIN_PASSWORD = 'admin';
+
+const flagDefaultAdminPassword = (state) => {
+  if (!Array.isArray(state.staff)) return state;
+  const admin = state.staff.find((member) => member.id === SEED_ADMIN_ID);
+  if (!admin || admin.mustChangePassword === true) return state;
+  if (!verifyPassword(DEFAULT_ADMIN_PASSWORD, admin).ok) return state;
+  return {
+    ...state,
+    staff: state.staff.map((member) =>
+      member.id === SEED_ADMIN_ID ? { ...member, mustChangePassword: true } : member,
+    ),
+  };
+};
+
 export const migrateState = (state) => {
   if (!state || typeof state !== 'object' || Array.isArray(state)) return state;
   const revision = Number(state.dataRevision ?? 0);
-  if (revision >= DATA_REVISION) return state;
-
-  // Revisi 5 membersihkan data lama: mulai dari state bersih berisi satu akun admin.
-  return createSeedState();
+  if (revision < DATA_REVISION) {
+    // Revisi 5 membersihkan data lama: mulai dari state bersih berisi satu akun admin.
+    return createSeedState();
+  }
+  return flagDefaultAdminPassword(state);
 };

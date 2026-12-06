@@ -260,17 +260,115 @@ export function createApiRouter({ store, auth, keys, audit }) {
     });
   }
 
+  // Kunci pada state lengkap hanya untuk peran yang memang membutuhkannya.
+  // Tanpa ini, sesi register/apoteker bisa membaca medicalRecords dan NIK pasien.
+  const STATE_KEYS_BY_ROLE = {
+    register: [
+      'bookings',
+      'slots',
+      'patients',
+      'prescriptions',
+      'staff',
+      'activeCall',
+      'callHistory',
+      'calledCodes',
+      'settings',
+      'displayCode',
+    ],
+    dokter: [
+      'bookings',
+      'slots',
+      'patients',
+      'prescriptions',
+      'invoices',
+      'soap',
+      'medicalRecords',
+      'rxDrafts',
+      'catalog',
+      'staff',
+      'activeCall',
+      'callHistory',
+      'calledCodes',
+      'settings',
+      'displayCode',
+    ],
+    apoteker: [
+      'bookings',
+      'patients',
+      'prescriptions',
+      'invoices',
+      'stock',
+      'catalog',
+      'staff',
+      'activeCall',
+      'callHistory',
+      'calledCodes',
+      'settings',
+      'displayCode',
+    ],
+  };
+
+  const stateForRole = (state, role) => {
+    const safe = sanitizeState(state);
+    const keys = STATE_KEYS_BY_ROLE[role];
+    if (!keys) return safe;
+    return keys.reduce((acc, key) => {
+      if (key in safe) acc[key] = safe[key];
+      return acc;
+    }, {});
+  };
+
   const buckets = new Map();
-  const limited = (req, res, key, limit, windowMs) => {
+  const LIMITED_BUCKET_LIMIT = 5000;
+  const bucketId = (req, key) => `${key}:${req.ip ?? req.socket?.remoteAddress ?? 'unknown'}`;
+  const hitsWithin = (id, windowMs, now = Date.now()) =>
+    (buckets.get(id) ?? []).filter((time) => now - time < windowMs);
+
+  const pruneBuckets = (windowMs) => {
+    if (buckets.size <= LIMITED_BUCKET_LIMIT) return;
     const now = Date.now();
-    const id = `${key}:${req.ip ?? req.socket?.remoteAddress ?? 'unknown'}`;
-    const hits = (buckets.get(id) ?? []).filter((time) => now - time < windowMs);
-    hits.push(now);
-    buckets.set(id, hits);
-    if (hits.length <= limit) return false;
+    for (const [id, times] of buckets) {
+      if (!times.some((time) => now - time < windowMs)) buckets.delete(id);
+    }
+  };
+
+  const rateLimited = (res, windowMs) => {
     res.setHeader('Retry-After', String(Math.ceil(windowMs / 1000)));
     res.status(429).json({ error: { code: 'rate_limited', message: 'Terlalu banyak permintaan. Coba lagi nanti.' } });
     return true;
+  };
+
+  const limited = (req, res, key, limit, windowMs) => {
+    const now = Date.now();
+    pruneBuckets(windowMs);
+    const id = bucketId(req, key);
+    const hits = hitsWithin(id, windowMs, now);
+    hits.push(now);
+    buckets.set(id, hits);
+    if (hits.length <= limit) return false;
+    return rateLimited(res, windowMs);
+  };
+
+  // Login dihitung hanya saat gagal, agar staf sah tidak ikut terkunci.
+  const LOGIN_LIMIT = 8;
+  const LOGIN_IP_LIMIT = 40;
+  const LOGIN_WINDOW_MS = 15 * 60 * 1000;
+  const loginKey = (staffId) => `auth-login:${String(staffId ?? '').trim().toUpperCase() || '-'}`;
+
+  const loginBlocked = (req, res, staffId) => {
+    pruneBuckets(LOGIN_WINDOW_MS);
+    const byId = hitsWithin(bucketId(req, loginKey(staffId)), LOGIN_WINDOW_MS).length >= LOGIN_LIMIT;
+    const byIp = hitsWithin(bucketId(req, 'auth-login-ip'), LOGIN_WINDOW_MS).length >= LOGIN_IP_LIMIT;
+    return byId || byIp ? rateLimited(res, LOGIN_WINDOW_MS) : false;
+  };
+
+  const noteLoginFailure = (req, staffId) => {
+    for (const key of [loginKey(staffId), 'auth-login-ip']) {
+      const id = bucketId(req, key);
+      const hits = hitsWithin(id, LOGIN_WINDOW_MS);
+      hits.push(Date.now());
+      buckets.set(id, hits);
+    }
   };
 
   const unauth = (res) => res.status(401).json({ error: { code: 'unauthorized' } });
@@ -620,16 +718,16 @@ export function createApiRouter({ store, auth, keys, audit }) {
         res.json({ version: data.version, state: displayStateOf(normalize(data.state)) });
         return;
       }
-      res.json({ ...data, state: sanitizeState(normalize(data.state)) });
+      res.json({ ...data, state: stateForRole(normalize(data.state), req.staff.role) });
     } catch (error) {
       next(error);
     }
   });
 
-  router.get('/bootstrap', authGate, allow('register', 'dokter', 'apoteker', 'superadmin'), async (_req, res, next) => {
+  router.get('/bootstrap', authGate, allow('register', 'dokter', 'apoteker', 'superadmin'), async (req, res, next) => {
     try {
       const data = await store.get();
-      res.json({ version: data.version, state: sanitizeState(normalize(data.state)) });
+      res.json({ version: data.version, state: stateForRole(normalize(data.state), req.staff.role) });
     } catch (error) {
       next(error);
     }
@@ -730,10 +828,12 @@ export function createApiRouter({ store, auth, keys, audit }) {
   router.post('/auth/login', async (req, res, next) => {
     try {
       const { staffId = '', password = '' } = req.body ?? {};
-      const state = await readState();
       const id = String(staffId).trim().toUpperCase();
+      if (loginBlocked(req, res, id)) return;
+      const state = await readState();
       const member = state.staff.find((row) => String(row.id).toUpperCase() === id);
       if (!member) {
+        noteLoginFailure(req, id);
         res.status(401).json({ ok: false, code: 'invalid-id' });
         return;
       }
@@ -743,6 +843,7 @@ export function createApiRouter({ store, auth, keys, audit }) {
       }
       const check = verifyPassword(password, member);
       if (!check.ok) {
+        noteLoginFailure(req, id);
         res.status(401).json({ ok: false, code: 'password' });
         return;
       }

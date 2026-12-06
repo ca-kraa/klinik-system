@@ -1,5 +1,12 @@
 @import "tailwindcss";
 
+/* Dokumen non-UI tidak dipindai: contoh kelas di PRD/AGENTS/docs ikut ter-generate
+   ke CSS produksi (mis. .bg-blue-500) dan hanya menambah ukuran bundle. */
+@source not "../../PRD.md";
+@source not "../../AGENTS.md";
+@source not "../../docs";
+@source not "../../prisma";
+
 @theme {
   --color-bg: #F8F7F4;
   --color-surface: #FFFFFF;

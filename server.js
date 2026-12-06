@@ -1,5 +1,6 @@
 import express from 'express';
 import path from 'node:path';
+import { brotliCompressSync, gzipSync, constants } from 'node:zlib';
 import { createStore } from './server/store.js';
 import { createApiRouter } from './server/api.js';
 import { createAuth } from './server/auth.js';
@@ -16,6 +17,7 @@ const STATE_FILE = process.env.CLINIC_STATE_FILE || path.join(ROOT, '.data', 'cl
 const TRUST_PROXY = ['1', 'true', 'yes'].includes(String(process.env.TRUST_PROXY ?? '').toLowerCase());
 
 const app = express();
+app.disable('x-powered-by');
 app.set('trust proxy', TRUST_PROXY ? 1 : false);
 const store = createStore({ file: STATE_FILE, seed: createSeedState, migrate: migrateState });
 const auth = createAuth({ trustProxy: TRUST_PROXY });
@@ -23,6 +25,114 @@ const keys = createKeyStore({ file: path.join(path.dirname(STATE_FILE), 'api-key
 const audit = createAuditLog({ file: path.join(path.dirname(STATE_FILE), 'audit-log.json') });
 
 app.use('/api', createApiRouter({ store, auth, keys, audit }));
+
+// Kompresi response statis tanpa dependency tambahan. Tanpa ini CSS/HTML/JS
+// dikirim apa adanya (CSS ~48 KB, HTML ~31 KB), yang terasa lambat lewat tunnel.
+const COMPRESSIBLE = /^(text\/|application\/(javascript|json|xml|manifest)|image\/svg)/i;
+const MIN_COMPRESS_BYTES = 1024;
+
+const compression = (req, res, next) => {
+  const accept = String(req.headers['accept-encoding'] ?? '');
+  const encoding = /\bbr\b/.test(accept) ? 'br' : /\bgzip\b/.test(accept) ? 'gzip' : '';
+  if (!encoding || req.method === 'HEAD' || res.getHeader('Content-Encoding')) {
+    next();
+    return;
+  }
+
+  const chunks = [];
+  let total = 0;
+  let passthrough = false;
+  const write = res.write.bind(res);
+  const end = res.end.bind(res);
+
+  const flushUncompressed = () => {
+    if (chunks.length === 0) return;
+    write(Buffer.concat(chunks));
+    chunks.length = 0;
+  };
+
+  const collect = (chunk, encodingName) => {
+    if (!chunk || chunk.length === 0) return;
+    const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk, encodingName || 'utf8');
+    total += buffer.length;
+    chunks.push(buffer);
+  };
+
+  res.write = (chunk, encodingName, callback) => {
+    if (passthrough) return write(chunk, encodingName, callback);
+    collect(chunk, encodingName);
+    if (total > 1024 * 1024) {
+      passthrough = true;
+      flushUncompressed();
+    }
+    if (typeof callback === 'function') callback();
+    return true;
+  };
+
+  res.end = (chunk, encodingName, callback) => {
+    if (typeof chunk === 'function') {
+      callback = chunk;
+      chunk = undefined;
+    } else if (typeof encodingName === 'function') {
+      callback = encodingName;
+      encodingName = undefined;
+    }
+    if (passthrough) return end(chunk, encodingName, callback);
+    collect(chunk, encodingName);
+
+    const type = String(res.getHeader('Content-Type') ?? '');
+    const status = res.statusCode;
+    if (total < MIN_COMPRESS_BYTES || status === 204 || status === 304 || !COMPRESSIBLE.test(type)) {
+      flushUncompressed();
+      return end(callback);
+    }
+
+    const body = Buffer.concat(chunks);
+    chunks.length = 0;
+    // Kualitas 11 paling kecil tapi mahal; pakai hanya untuk payload kecil.
+    const quality = body.length > 64 * 1024 ? 6 : 11;
+    const compressed =
+      encoding === 'br'
+        ? brotliCompressSync(body, { params: { [constants.BROTLI_PARAM_QUALITY]: quality } })
+        : gzipSync(body, { level: quality === 11 ? 9 : 6 });
+    res.setHeader('Content-Encoding', encoding);
+    res.setHeader('Vary', 'Accept-Encoding');
+    res.setHeader('Content-Length', String(compressed.length));
+    return end(compressed, callback);
+  };
+
+  next();
+};
+
+app.use(compression);
+
+const securityHeaders = (_req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'no-referrer');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Permissions-Policy', 'camera=(self), microphone=(self), geolocation=()');
+  res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
+  res.setHeader(
+    'Content-Security-Policy',
+    [
+      "default-src 'self'",
+      "script-src 'self' 'unsafe-inline'",
+      "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+      "img-src 'self' data: blob:",
+      "font-src 'self' data: https://fonts.gstatic.com",
+      "connect-src 'self'",
+      "frame-src https://maps.google.com https://www.google.com",
+      "object-src 'none'",
+      "base-uri 'self'",
+      "form-action 'self'",
+      "frame-ancestors 'none'",
+    ].join('; '),
+  );
+  if (TRUST_PROXY) res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  next();
+};
+
+app.use(securityHeaders);
 
 app.get('/booking/tiket/:token', (_req, res) => {
   res.sendFile(path.join(DIST, 'booking', 'tiket', 'index.html'));
@@ -33,9 +143,6 @@ app.use(
     index: 'index.html',
     extensions: ['html'],
     setHeaders: (res, filePath) => {
-      res.setHeader('X-Content-Type-Options', 'nosniff');
-      res.setHeader('Referrer-Policy', 'no-referrer');
-      res.setHeader('X-Frame-Options', 'DENY');
       if (path.basename(filePath) === 'index.html') {
         res.setHeader('Cache-Control', 'no-cache');
       } else {

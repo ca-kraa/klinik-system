@@ -135,7 +135,7 @@ export default defineConfig({
   integrations: [react(), stripHtmlComments],
   compressHTML: true,
   prefetch: { prefetchAll: true, defaultStrategy: 'hover' },
-  build: { inlineStylesheets: 'auto' },
+  build: { assets: 'dv', inlineStylesheets: 'auto' },
   vite: {
     plugins: [tailwindcss(), localApiPlugin],
     build: { sourcemap: false, reportCompressedSize: false },
