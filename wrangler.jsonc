@@ -1,0 +1,20 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "klinik-system",
+  "pages_build_output_dir": "./dist",
+  "compatibility_date": "2026-12-06",
+
+  // Binding D1 belum aktif karena runtime aplikasi masih memakai API Express
+  // (server/), bukan Pages Functions. Setelah Functions dibuat, buat database
+  // dengan `npx wrangler d1 create klinik-db`, lalu buka blok berikut dan isi
+  // database_id dari output perintah tersebut.
+  //
+  // "d1_databases": [
+  //   {
+  //     "binding": "DB",
+  //     "database_name": "klinik-db",
+  //     "database_id": "GANTI_DENGAN_DATABASE_ID",
+  //     "migrations_dir": "prisma/d1"
+  //   }
+  // ]
+}

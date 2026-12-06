@@ -5,7 +5,6 @@ import SiteHeader from '../components/public/react/SiteHeader';
 import SiteFooter from '../components/public/react/SiteFooter';
 import RouteProgress from '../components/ui/react/RouteProgress';
 import { CLINIC } from '../stores/seed';
-import bootLangScript from '../scripts/boot-lang.js?raw';
 
 interface Props {
   title?: string;
@@ -31,7 +30,9 @@ const {
       href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap"
       rel="stylesheet"
     />
-    <script is:inline set:html={bootLangScript}></script>
+    <script>
+      import '../scripts/boot-lang.js';
+    </script>
     <ClientRouter />
   </head>
   <body class="min-h-screen bg-bg">

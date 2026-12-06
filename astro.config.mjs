@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { readdir, readFile, writeFile } from 'node:fs/promises';
+import { readdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
 import { defineConfig } from 'astro/config';
@@ -41,25 +41,63 @@ const handleTicketPath = (req, _res, next) => {
   next();
 };
 
-const stripHtmlComments = {
-  name: 'strip-html-comments',
+const listFiles = async (folder) => {
+  const files = [];
+  const walk = async (current) => {
+    const entries = await readdir(current, { withFileTypes: true });
+    for (const entry of entries) {
+      const target = path.join(current, entry.name);
+      if (entry.isDirectory()) await walk(target);
+      else files.push(target);
+    }
+  };
+  await walk(folder);
+  return files;
+};
+
+// Nama chunk bawaan Astro memuat nama framework (mis. ClientRouter.astro_astro_...).
+// Setelah build selesai, ganti nama file seperti itu dan perbarui semua referensinya
+// di HTML/JS/CSS agar aset produksi tidak membocorkan detail framework.
+const sanitizeAssetName = (name) =>
+  name.replace(/\.astro(?:_[^.]*)*(?=\.)/gi, '').replace(/astro/gi, 'client');
+
+const cleanBuildOutput = {
+  name: 'clean-build-output',
   hooks: {
     'astro:build:done': async ({ dir, logger }) => {
       const root = fileURLToPath(dir);
-      const walk = async (folder) => {
-        const entries = await readdir(folder, { withFileTypes: true });
-        for (const entry of entries) {
-          const target = path.join(folder, entry.name);
-          if (entry.isDirectory()) {
-            await walk(target);
-          } else if (entry.name.endsWith('.html')) {
-            const source = await readFile(target, 'utf8');
-            const cleaned = source.replace(/<!--(?!\[if)[\s\S]*?-->/g, '');
-            if (cleaned !== source) await writeFile(target, cleaned, 'utf8');
-          }
+      const renames = new Map();
+      for (const file of await listFiles(root)) {
+        const base = path.basename(file);
+        if (!/\.(js|css)$/i.test(base) || !/astro/i.test(base)) continue;
+        const next = sanitizeAssetName(base);
+        if (!next || next === base) continue;
+        let candidate = next;
+        for (let index = 2; renames.has(candidate) || candidate === base; index += 1) {
+          candidate = next.replace(/(\.(?:js|css))$/i, `-${index}$1`);
         }
-      };
-      await walk(root);
+        renames.set(base, candidate);
+      }
+      for (const [from, to] of renames) {
+        const files = await listFiles(root);
+        const source = files.find((file) => path.basename(file) === from);
+        if (source) await rename(source, path.join(path.dirname(source), to));
+      }
+
+      const textFiles = /^(js|mjs|cjs|html|css|json|xml|txt|webmanifest|svg)$/i;
+      for (const file of await listFiles(root)) {
+        if (!textFiles.test(path.extname(file).slice(1))) continue;
+        const original = await readFile(file, 'utf8');
+        let cleaned = file.endsWith('.html')
+          ? original.replace(/<!--(?!\[if)[\s\S]*?-->/g, '')
+          : original;
+        for (const [from, to] of renames) cleaned = cleaned.split(from).join(to);
+        if (cleaned !== original) await writeFile(file, cleaned, 'utf8');
+      }
+
+      if (renames.size > 0) {
+        logger.info(`Nama aset dibersihkan: ${[...renames.keys()].join(', ')}`);
+      }
       logger.info('Komentar HTML dihapus dari output produksi.');
     },
   },
@@ -132,12 +170,18 @@ const localApiPlugin = {
 };
 
 export default defineConfig({
-  integrations: [react(), stripHtmlComments],
+  integrations: [react(), cleanBuildOutput],
   compressHTML: true,
   prefetch: { prefetchAll: true, defaultStrategy: 'hover' },
   build: { assets: 'dv', inlineStylesheets: 'auto' },
   vite: {
     plugins: [tailwindcss(), localApiPlugin],
-    build: { sourcemap: false, reportCompressedSize: false },
+    build: {
+      sourcemap: false,
+      reportCompressedSize: false,
+      // Astro meng-inline script kecil ke HTML. Matikan agar kode seperti
+      // boot-lang tidak lagi muncul saat melihat source halaman.
+      assetsInlineLimit: 0,
+    },
   },
 });

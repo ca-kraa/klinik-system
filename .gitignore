@@ -27,5 +27,9 @@ Thumbs.db
 # state backend lokal
 .data/
 
+# cloudflare (wrangler & variabel rahasia lokal)
+.wrangler/
+.dev.vars*
+
 # artefak tooling agent
 .freebuff/

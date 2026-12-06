@@ -1,1 +1,1 @@
-/booking/tiket/* /booking/tiket 200
+/booking/tiket/:token /booking/tiket/ 200

@@ -7,7 +7,9 @@
     "dev": "astro dev",
     "build": "astro build",
     "start": "node server.js",
-    "preview": "astro preview",
+    "preview": "node server.js",
+    "cf:dev": "wrangler pages dev dist",
+    "cf:deploy": "wrangler pages deploy dist",
     "check": "astro check"
   },
   "dependencies": {
@@ -32,6 +34,7 @@
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "prisma": "^6.19.3",
-    "typescript": "^6.0.3"
+    "typescript": "^6.0.3",
+    "wrangler": "^4.171.0"
   }
 }
