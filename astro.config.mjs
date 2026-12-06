@@ -65,13 +65,67 @@ const stripHtmlComments = {
   },
 };
 
+// Astro/Vite dev menyajikan file apa pun di bawah root proyek. Tanpa guard ini,
+// siapa pun yang membuka dev server (termasuk lewat tunnel publik) bisa mengunduh
+// `.data/clinic-state.json`, `.data/api-keys.json`, dan source server.
+const ALLOWED_FS_SEGMENTS = ['/src/', '/public/', '/node_modules/'];
+const INTERNAL_FILES = new Set([
+  '/package.json',
+  '/package-lock.json',
+  '/tsconfig.json',
+  '/astro.config.mjs',
+  '/server.js',
+  '/agents.md',
+  '/prd.md',
+]);
+const INTERNAL_PREFIXES = ['/server/', '/prisma/', '/docs/'];
+
+const pathOf = (url) => {
+  try {
+    return new URL(url ?? '/', 'http://localhost').pathname.toLowerCase();
+  } catch {
+    return '';
+  }
+};
+
+const isBlockedRequest = (url) => {
+  const pathname = pathOf(url);
+  if (!pathname) return false;
+
+  if (pathname.startsWith('/@fs/')) {
+    let target = pathname.slice('/@fs/'.length);
+    try {
+      target = decodeURIComponent(target).replace(/\\/g, '/');
+    } catch {
+      return true;
+    }
+    return !ALLOWED_FS_SEGMENTS.some((segment) => target.includes(segment));
+  }
+
+  if (pathname.startsWith('/.')) return true;
+  if (INTERNAL_FILES.has(pathname)) return true;
+  return INTERNAL_PREFIXES.some((prefix) => pathname.startsWith(prefix));
+};
+
+const blockInternalPaths = (req, res, next) => {
+  if (!isBlockedRequest(req.url)) {
+    next();
+    return;
+  }
+  res.statusCode = 404;
+  res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+  res.end('Not found');
+};
+
 const localApiPlugin = {
   name: 'clinic-local-api',
   configureServer(server) {
+    server.middlewares.use(blockInternalPaths);
     server.middlewares.use(handleTicketPath);
     server.middlewares.use(handleApi);
   },
   configurePreviewServer(server) {
+    server.middlewares.use(blockInternalPaths);
     server.middlewares.use(handleTicketPath);
     server.middlewares.use(handleApi);
   },
