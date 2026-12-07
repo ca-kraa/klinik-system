@@ -16,7 +16,7 @@ import Select from '../../ui/react/Select';
 import ToastHost, { pushToast } from '../../ui/react/Toast';
 import MedicalRecordDrawer from './MedicalRecordDrawer';
 import AllergyEditor from '../AllergyEditor';
-import { viewDocument } from '../../../lib/print';
+import { openBodyPdf } from '../../../lib/htmlPdf';
 import { buildVisitRecordBody } from '../../../lib/medicalRecordDoc';
 import {
   $activePatient,
@@ -301,12 +301,22 @@ export default function DokterView() {
 
   const needsRx = active?.needsPrescription !== false;
 
-  const openRecordTab = (visit: PastVisit) => {
+  const openRecordTab = async (visit: PastVisit) => {
     if (!active) return;
     const record = visit.code ? medicalRecords[visit.code] : undefined;
-    viewDocument(
+    pushToast('Menyiapkan PDF rekam medis…', 'info');
+    const result = await openBodyPdf(
       `${active.name} - Rekam Medis`,
       buildVisitRecordBody(active, visit, record),
+      `${active.name}-Rekam-Medis-${active.rm ?? active.code}`,
+    );
+    pushToast(
+      result === 'opened'
+        ? 'PDF rekam medis dibuka di tab baru (read-only).'
+        : result === 'downloaded'
+          ? 'Pop-up diblokir. PDF rekam medis diunduh.'
+          : 'PDF rekam medis gagal dibuat. Coba lagi.',
+      result === 'failed' ? 'error' : result === 'downloaded' ? 'warning' : 'info',
     );
   };
 

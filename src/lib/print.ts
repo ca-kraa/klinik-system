@@ -137,6 +137,14 @@ export const viewHtmlTab = (html: string): boolean => {
   return true;
 };
 
+/** Dokumen HTML lengkap (head + body) dari potongan body dokumen. */
+export const buildDocumentHtml = (
+  title: string,
+  bodyHtml: string,
+  extraStyles = '',
+): string =>
+  `<!doctype html><html lang="id"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" /><title>${escapeHtml(title)}</title><style>${baseStyles}${extraStyles}</style></head><body><div class="doc">${bodyHtml}</div></body></html>`;
+
 export const viewDocument = (
   title: string,
   bodyHtml: string,
@@ -144,8 +152,7 @@ export const viewDocument = (
 ): boolean => {
   // Blob + window.open tanpa fitur membuka tab browser biasa (bukan popup
   // berukuran tetap). Halaman statis ini read-only: tidak ada input/form.
-  const html = `<!doctype html><html lang="id"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" /><title>${escapeHtml(title)}</title><style>${baseStyles}${extraStyles}</style></head><body><div class="doc">${bodyHtml}</div></body></html>`;
-  return viewHtmlTab(html);
+  return viewHtmlTab(buildDocumentHtml(title, bodyHtml, extraStyles));
 };
 
 export const printDocument = (

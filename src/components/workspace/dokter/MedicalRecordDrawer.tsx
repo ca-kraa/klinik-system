@@ -8,7 +8,8 @@ import BodyMap, { describeBodyMap, BodyFigure } from './BodyMap';
 import { $bookings, $catalog, $medicalRecords } from '../../../stores/clinic';
 import type { CurrentMedication, MedicalRecord, TherapyItem } from '../../../stores/clinic';
 import { CLINIC, DOCTOR, type Booking, type PastVisit } from '../../../stores/seed';
-import { escapeHtml, printHtmlWindow, viewDocument, viewHtmlTab } from '../../../lib/print';
+import { escapeHtml, printHtmlWindow } from '../../../lib/print';
+import { openBodyPdf, openHtmlPdf } from '../../../lib/htmlPdf';
 import AllergyEditor from '../AllergyEditor';
 import { pushToast } from '../../ui/react/Toast';
 import { buildVisitRecordBody } from '../../../lib/medicalRecordDoc';
@@ -707,16 +708,20 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
     );
   };
 
-  // Lihat: tab baru berisi dokumen read-only (bukan popup cetak).
-  const viewRecord = () => {
+  // Lihat: template HTML yang sama dengan cetak dikonversi menjadi PDF lalu
+  // dibuka di tab baru. Isi dokumen tidak diubah, hanya format tampilannya.
+  const viewRecord = async () => {
     const html = buildRecordHtml();
     if (!html) return;
-    const ok = viewHtmlTab(html);
+    pushToast('Menyiapkan PDF rekam medis…', 'info');
+    const result = await openHtmlPdf(html, `${booking.name}-Rekam-Medis-${booking.rm ?? booking.code}`);
     pushToast(
-      ok
-        ? 'Rekam medis dibuka di tab baru (read-only).'
-        : 'Izinkan pop-up di browser ini untuk membuka rekam medis.',
-      ok ? 'info' : 'warning',
+      result === 'opened'
+        ? 'PDF rekam medis dibuka di tab baru (read-only).'
+        : result === 'downloaded'
+          ? 'Pop-up diblokir. PDF rekam medis diunduh.'
+          : 'PDF rekam medis gagal dibuat. Coba lagi.',
+      result === 'failed' ? 'error' : result === 'downloaded' ? 'warning' : 'info',
     );
   };
 
@@ -1566,12 +1571,28 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
                           </div>
                           <button
                             type="button"
-                            onClick={() =>
-                              viewDocument(
-                                `${booking.name} - Rekam Medis`,
-                                buildVisitRecordBody(booking, visit, saved),
-                              )
-                            }
+                            onClick={() => {
+                              void (async () => {
+                                pushToast('Menyiapkan PDF rekam medis…', 'info');
+                                const result = await openBodyPdf(
+                                  `${booking.name} - Rekam Medis`,
+                                  buildVisitRecordBody(booking, visit, saved),
+                                  `${booking.name}-Rekam-Medis-${booking.rm ?? booking.code}`,
+                                );
+                                pushToast(
+                                  result === 'opened'
+                                    ? 'PDF rekam medis dibuka di tab baru (read-only).'
+                                    : result === 'downloaded'
+                                      ? 'Pop-up diblokir. PDF rekam medis diunduh.'
+                                      : 'PDF rekam medis gagal dibuat. Coba lagi.',
+                                  result === 'failed'
+                                    ? 'error'
+                                    : result === 'downloaded'
+                                      ? 'warning'
+                                      : 'info',
+                                );
+                              })();
+                            }}
                             className="inline-flex h-7 shrink-0 items-center gap-1 rounded-sm border border-border bg-surface px-2 text-[10px] font-medium text-ink hover:bg-sand"
                           >
                             <Eye size={11} strokeWidth={1.8} aria-hidden="true" /> Lihat

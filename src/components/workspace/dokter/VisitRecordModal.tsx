@@ -1,6 +1,7 @@
 import { Fragment, useEffect } from 'react';
 import { Eye, Printer, X } from 'lucide-react';
-import { printDocument, viewDocument } from '../../../lib/print';
+import { printDocument } from '../../../lib/print';
+import { openBodyPdf } from '../../../lib/htmlPdf';
 import { pushToast } from '../../ui/react/Toast';
 import {
   buildVisitRecordBody,
@@ -78,13 +79,20 @@ export default function VisitRecordModal({ open, onClose, booking, visit, record
     );
   };
 
-  const view = () => {
-    const ok = viewDocument(`${booking.name} - Rekam Medis`, buildBody());
+  const view = async () => {
+    pushToast('Menyiapkan PDF rekam medis…', 'info');
+    const result = await openBodyPdf(
+      `${booking.name} - Rekam Medis`,
+      buildBody(),
+      `${booking.name}-Rekam-Medis-${booking.rm ?? booking.code}`,
+    );
     pushToast(
-      ok
-        ? 'Rekam medis dibuka di tab baru (read-only).'
-        : 'Izinkan pop-up di browser ini untuk membuka rekam medis.',
-      ok ? 'info' : 'warning',
+      result === 'opened'
+        ? 'PDF rekam medis dibuka di tab baru (read-only).'
+        : result === 'downloaded'
+          ? 'Pop-up diblokir. PDF rekam medis diunduh.'
+          : 'PDF rekam medis gagal dibuat. Coba lagi.',
+      result === 'failed' ? 'error' : result === 'downloaded' ? 'warning' : 'info',
     );
   };
 

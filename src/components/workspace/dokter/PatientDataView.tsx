@@ -5,8 +5,9 @@ import Drawer from '../../ui/react/Drawer';
 import RefreshButton from '../../ui/react/RefreshButton';
 import TablePagination from '../../ui/react/TablePagination';
 import { usePagination } from '../../../lib/usePagination';
-import { viewDocument } from '../../../lib/print';
+import { openBodyPdf } from '../../../lib/htmlPdf';
 import { buildVisitRecordBody } from '../../../lib/medicalRecordDoc';
+import ToastHost, { pushToast } from '../../ui/react/Toast';
 import {
   $bookings,
   $medicalRecords,
@@ -79,6 +80,19 @@ export default function PatientDataView() {
   const patientPage = usePagination(results.length);
   const visiblePatients = results.slice(patientPage.start, patientPage.end);
 
+  const showRecordPdf = async (title: string, body: string, filename: string) => {
+    pushToast('Menyiapkan PDF rekam medis…', 'info');
+    const result = await openBodyPdf(title, body, filename);
+    pushToast(
+      result === 'opened'
+        ? 'PDF rekam medis dibuka di tab baru (read-only).'
+        : result === 'downloaded'
+          ? 'Pop-up diblokir. PDF rekam medis diunduh.'
+          : 'PDF rekam medis gagal dibuat. Coba lagi.',
+      result === 'failed' ? 'error' : result === 'downloaded' ? 'warning' : 'info',
+    );
+  };
+
   const openRecord = (patient: Patient, code?: string) => {
     const latest = code
       ? bookings.find((booking) => booking.code === code)
@@ -90,9 +104,10 @@ export default function PatientDataView() {
         note: medicalRecords[latest.code]?.therapy || '',
         code: latest.code,
       };
-      viewDocument(
+      void showRecordPdf(
         `${latest.name} - Rekam Medis`,
         buildVisitRecordBody(latest, visit, medicalRecords[latest.code]),
+        `${latest.name}-Rekam-Medis-${latest.rm ?? latest.code}`,
       );
       return;
     }
@@ -109,13 +124,14 @@ export default function PatientDataView() {
       date,
       online: false,
     };
-    viewDocument(
+    void showRecordPdf(
       `${patient.name} - Rekam Medis`,
       buildVisitRecordBody(fallback, {
         date: date ? formatDateLong(date, 'id') : 'Belum ada kunjungan',
         diagnosis: 'Belum ada rekam medis',
         note: '',
       }, undefined),
+      `${patient.name}-Rekam-Medis-${patient.rm}`,
     );
   };
 
@@ -427,6 +443,7 @@ export default function PatientDataView() {
         )}
       </Drawer>
 
+      <ToastHost />
     </div>
   );
 }

@@ -1,0 +1,209 @@
+import { buildDocumentHtml } from './print';
+
+export type PdfResult = 'opened' | 'downloaded' | 'failed';
+
+const A4_RATIO = 297 / 210;
+const RENDER_WIDTH_PX = 794; // 210 mm pada 96 dpi
+const PDF_WIDTH_MM = 210;
+
+const safeName = (value: string): string =>
+  value.replace(/[^\w\s-]/g, '').trim().replace(/\s+/g, '-').slice(0, 80) || 'dokumen';
+
+const download = (url: string, filename: string): void => {
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  link.rel = 'noopener';
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+};
+
+const waitForImages = async (doc: Document): Promise<void> => {
+  await Promise.all(
+    Array.from(doc.images).map(
+      (image) =>
+        new Promise<void>((resolve) => {
+          if (image.complete) {
+            resolve();
+            return;
+          }
+          image.addEventListener('load', () => resolve(), { once: true });
+          image.addEventListener('error', () => resolve(), { once: true });
+        }),
+    ),
+  );
+};
+
+/**
+ * Konversi dokumen HTML (template print yang sudah ada) menjadi PDF A4.
+ * HTML dirender di iframe tersembunyi agar CSS-nya terisolasi dari aplikasi,
+ * lalu html2canvas memotret hasil render tersebut. Tidak ada layout baru:
+ * yang terlihat di HTML itulah yang menjadi PDF.
+ */
+export const htmlToPdfBlob = async (html: string): Promise<Blob | null> => {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return null;
+
+  const frame = document.createElement('iframe');
+  frame.setAttribute('aria-hidden', 'true');
+  frame.style.cssText = [
+    'position:fixed',
+    'top:0',
+    'left:-10000px',
+    `width:${RENDER_WIDTH_PX}px`,
+    'height:1123px',
+    'border:0',
+    'opacity:0',
+    'pointer-events:none',
+  ].join(';');
+  frame.srcdoc = html;
+
+  const loaded = new Promise<void>((resolve) => {
+    frame.addEventListener('load', () => resolve(), { once: true });
+  });
+  document.body.appendChild(frame);
+
+  try {
+    await loaded;
+    const win = frame.contentWindow;
+    const doc = frame.contentDocument;
+    if (!win || !doc?.body) return null;
+
+    try {
+      await win.document.fonts?.ready;
+    } catch {
+    }
+    await waitForImages(doc);
+    // Beri waktu satu frame agar font/layout selesai sebelum dipotret.
+    await new Promise((resolve) => window.setTimeout(resolve, 120));
+
+    const [{ default: html2canvas }, { jsPDF }] = await Promise.all([
+      import('html2canvas'),
+      import('jspdf'),
+    ]);
+
+    const body = doc.body;
+    const width = Math.max(1, body.scrollWidth);
+    const height = Math.max(1, body.scrollHeight);
+
+    const canvas = await html2canvas(body, {
+      scale: 2,
+      useCORS: true,
+      backgroundColor: '#ffffff',
+      logging: false,
+      width,
+      height,
+      windowWidth: RENDER_WIDTH_PX,
+      scrollX: 0,
+      scrollY: 0,
+    });
+
+    // Titik potong yang aman: jangan memotong baris tabel atau blok signature.
+    const breakPoints = Array.from(
+      doc.querySelectorAll('tr, .avoid-break, .section-title, .head, .sign, .foot'),
+    )
+      .map((element) => {
+        const rect = element.getBoundingClientRect();
+        return rect.top + win.scrollY;
+      })
+      .filter((top) => Number.isFinite(top) && top > 0)
+      .sort((a, b) => a - b);
+
+    const pdf = new jsPDF({ unit: 'mm', format: 'a4', compress: true });
+    const scale = canvas.width / width;
+    const pageHeightPx = width * A4_RATIO;
+    let start = 0;
+    let page = 0;
+
+    while (start < height) {
+      let end = Math.min(height, start + pageHeightPx);
+      if (end < height) {
+        let safeBreak = 0;
+        for (const point of breakPoints) {
+          if (point > start + 120 && point <= end - 8) safeBreak = Math.max(safeBreak, point);
+        }
+        // Hindari halaman yang terlalu pendek; kalau tidak ada titik aman,
+        // potong pada batas halaman.
+        if (safeBreak > start + 120) end = safeBreak;
+      }
+      const sliceHeight = Math.max(1, end - start);
+      const slice = document.createElement('canvas');
+      slice.width = canvas.width;
+      slice.height = Math.max(1, Math.round(sliceHeight * scale));
+      const context = slice.getContext('2d');
+      if (!context) return null;
+      context.fillStyle = '#ffffff';
+      context.fillRect(0, 0, slice.width, slice.height);
+      context.drawImage(
+        canvas,
+        0,
+        Math.round(start * scale),
+        canvas.width,
+        slice.height,
+        0,
+        0,
+        canvas.width,
+        slice.height,
+      );
+
+      if (page > 0) pdf.addPage();
+      pdf.addImage(
+        slice,
+        'JPEG',
+        0,
+        0,
+        PDF_WIDTH_MM,
+        (sliceHeight / width) * PDF_WIDTH_MM,
+        undefined,
+        'FAST',
+      );
+      page += 1;
+      start = end;
+    }
+
+    return pdf.output('blob');
+  } catch {
+    return null;
+  } finally {
+    frame.remove();
+  }
+};
+
+/** Konversi HTML utuh (body + style) menjadi PDF. */
+export const htmlDocumentToPdfBlob = (html: string): Promise<Blob | null> => htmlToPdfBlob(html);
+
+/** Konversi body HTML memakai stylesheet dokumen standar. */
+export const bodyToPdfBlob = (title: string, bodyHtml: string): Promise<Blob | null> =>
+  htmlToPdfBlob(buildDocumentHtml(title, bodyHtml));
+
+const openBlob = (blob: Blob, filename: string): PdfResult => {
+  const url = URL.createObjectURL(blob);
+  const win = window.open(url, '_blank');
+  if (!win) {
+    download(url, filename);
+    window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    return 'downloaded';
+  }
+  win.opener = null;
+  win.focus();
+  window.setTimeout(() => URL.revokeObjectURL(url), 120_000);
+  return 'opened';
+};
+
+/** Buka PDF hasil konversi di tab baru; unduh bila pop-up diblokir. */
+export const openHtmlPdf = async (html: string, filename: string): Promise<PdfResult> => {
+  const blob = await htmlToPdfBlob(html);
+  if (!blob) return 'failed';
+  return openBlob(blob, `${safeName(filename)}.pdf`);
+};
+
+/** Buka PDF dari body dokumen standar di tab baru. */
+export const openBodyPdf = async (
+  title: string,
+  bodyHtml: string,
+  filename: string,
+): Promise<PdfResult> => {
+  const blob = await bodyToPdfBlob(title, bodyHtml);
+  if (!blob) return 'failed';
+  return openBlob(blob, `${safeName(filename)}.pdf`);
+};
