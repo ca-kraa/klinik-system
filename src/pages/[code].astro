@@ -1,0 +1,21 @@
+---
+import PublicLayout from '../layouts/PublicLayout.astro';
+import ErrorPage from '../components/ui/ErrorPage.astro';
+import id from '../lib/locales/id.json';
+
+export function getStaticPaths() {
+  // 404 ditangani `404.astro` karena Astro/Cloudflare memakai nama file khusus
+  // `404.html`. Konstanta harus berada di dalam fungsi ini agar ikut ter-serialize
+  // saat Astro membangun static paths.
+  const codes = [400, 401, 403, 405, 408, 409, 413, 415, 422, 429, 500, 501, 502, 503, 504];
+  return codes.map((code) => ({ params: { code: String(code) } }));
+}
+
+const code = Number(Astro.params.code);
+const title = id[`error.${code}.title` as keyof typeof id];
+const lead = id[`error.${code}.lead` as keyof typeof id];
+---
+
+<PublicLayout title={`${code} — ${title}`}>
+  <ErrorPage code={code} title={title} lead={lead} />
+</PublicLayout>

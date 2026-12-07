@@ -1,0 +1,12 @@
+---
+import PublicLayout from '../layouts/PublicLayout.astro';
+import ErrorPage from '../components/ui/ErrorPage.astro';
+import id from '../lib/locales/id.json';
+
+const title = id['error.404.title'];
+const lead = id['error.404.lead'];
+---
+
+<PublicLayout title={`404 — ${title}`}>
+  <ErrorPage code={404} title={title} lead={lead} />
+</PublicLayout>

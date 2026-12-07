@@ -1,7 +1,11 @@
 import { Fragment, useEffect } from 'react';
 import { Eye, Printer, X } from 'lucide-react';
-import { formatDateLong } from '../../../lib/date';
-import { documentHead, escapeHtml, printDocument, viewDocument } from '../../../lib/print';
+import { printDocument, viewDocument } from '../../../lib/print';
+import {
+  buildVisitRecordBody,
+  visitSections,
+  type RecordSection,
+} from '../../../lib/medicalRecordDoc';
 import type { MedicalRecord } from '../../../stores/clinic';
 import { DOCTOR, type Booking, type PastVisit } from '../../../stores/seed';
 
@@ -13,116 +17,7 @@ interface VisitRecordModalProps {
   record?: MedicalRecord;
 }
 
-type Row = [label: string, value: string];
-
-interface Section {
-  title: string;
-  rows: Row[];
-}
-
-const filled = (value?: string): boolean => !!value && value.trim().length > 0;
-
-const recordSections = (record: MedicalRecord): Section[] => {
-  const sections: Section[] = [
-    {
-      title: 'Anamnesis',
-      rows: [
-        ['Keluhan utama', record.chiefComplaint],
-        ['Riwayat penyakit sekarang', record.presentIllness],
-        ['Riwayat penyakit dahulu', record.pastHistory],
-        ['Riwayat keluarga', record.familyHistory],
-        ['Alergi', record.allergies],
-        ['Obat saat ini', record.currentMeds],
-      ],
-    },
-    {
-      title: 'Pemeriksaan fisik umum',
-      rows: [
-        ['Keadaan umum', record.generalCondition],
-        ['Kesadaran', [record.consciousness, record.consciousnessNote].filter(filled).join(' — ')],
-        ['Tekanan darah', record.bloodPressure],
-        ['Nadi', record.pulse],
-        ['Suhu', record.temperature],
-        ['Laju napas', record.respiratoryRate],
-        ['Berat / tinggi badan', [record.weight, record.height].filter(filled).join(' kg / ')],
-        ['Catatan umum', record.generalNotes],
-      ],
-    },
-    {
-      title: 'Pemeriksaan dermatologi',
-      rows: [
-        ['Lokasi lesi', record.lesionLocation],
-        ['Distribusi', record.lesionDistribution],
-        ['Morfologi', record.lesionMorphology],
-        ['Karakter lesi', record.lesionCharacter],
-        ['Deskripsi kulit', record.skinDescription],
-        ['Adneksa', record.adnexa.join(', ')],
-        ['Penunjang dermatologi', record.dermSupport.join(', ')],
-        ['Body map', record.bodyMap.join(', ')],
-      ],
-    },
-    {
-      title: 'Pemeriksaan venereologi',
-      rows: [
-        ['Riwayat', record.veneralHistory],
-        ['Gejala', record.veneralSymptoms.join(', ')],
-        ['Pemeriksaan genital', record.genitalExam],
-        ['Penunjang', record.veneralSupport.join(', ')],
-        ['Hasil', record.veneralResult],
-      ],
-    },
-    {
-      title: 'Estetika',
-      rows: [
-        ['Tujuan pasien', record.aestheticGoals],
-        ['Jenis kulit', record.skinType],
-        ['Temuan', record.aestheticFindings.join(', ')],
-        ['Fitzpatrick', record.fitzpatrick ? `Fitzpatrick ${record.fitzpatrick}` : ''],
-        ['Skor estetika', record.aestheticScore],
-        ['Riwayat estetika', record.aestheticHistory],
-        ['Foto klinis', record.clinicalPhoto],
-        ['Asesmen', record.aestheticAssessment],
-        ['Rencana', record.aestheticPlan],
-      ],
-    },
-    {
-      title: 'Diagnosis',
-      rows: [
-        ['Diagnosis utama', record.primaryDiagnosis],
-        ['Diagnosis sekunder', record.secondaryDiagnosis],
-        ['Kode ICD-10', record.icd10],
-        ['Jenis diagnosis', record.diagnosisType],
-      ],
-    },
-    {
-      title: 'Pemeriksaan penunjang',
-      rows: [['Jenis dan hasil', record.supportExamResults]],
-    },
-    {
-      title: 'Terapi & tatalaksana',
-      rows: [
-        ['Obat / tindakan', record.therapy],
-        ['Edukasi', record.education],
-      ],
-    },
-    {
-      title: 'Rencana kontrol',
-      rows: [
-        ['Tanggal kontrol', record.followUpDate],
-        ['Evaluasi', record.followUpPlan],
-      ],
-    },
-  ];
-
-  return sections
-    .map((section) => ({
-      title: section.title,
-      rows: section.rows.filter(([, value]) => filled(value)) as Row[],
-    }))
-    .filter((section) => section.rows.length > 0);
-};
-
-function RecordsTable({ sections }: { sections: Section[] }) {
+function RecordsTable({ sections }: { sections: RecordSection[] }) {
   return (
     <table className="w-full border-collapse text-left text-[12px]">
       <tbody>
@@ -168,74 +63,16 @@ export default function VisitRecordModal({ open, onClose, booking, visit, record
 
   if (!open) return null;
 
-  const sections: Section[] = record
-    ? recordSections(record)
-    : [
-        {
-          title: 'Ringkasan kunjungan',
-          rows: [
-            ['Diagnosis', visit.diagnosis],
-            ['Catatan', visit.note],
-          ] as Row[],
-        },
-      ];
+  const sections: RecordSection[] = visitSections(record, visit);
 
-  const buildBody = () => `
-      ${documentHead('Rekam Medis Rawat Jalan', visit.code ?? booking.code, formatDateLong(booking.date ?? '', 'id'))}
-      <div class="section">
-        <table class="sheet">
-          <thead>
-            <tr><th colspan="2">Identitas pasien</th></tr>
-          </thead>
-          <tbody>
-            <tr><th class="label">Nama pasien</th><td>${escapeHtml(booking.name)}</td></tr>
-            <tr><th class="label">No. RM</th><td class="mono">${escapeHtml(booking.rm ?? '—')}</td></tr>
-            <tr><th class="label">No. HP</th><td class="mono">${escapeHtml(booking.phone)}</td></tr>
-            <tr><th class="label">Tanggal kunjungan</th><td>${escapeHtml(visit.date)}</td></tr>
-            <tr><th class="label">Dokter</th><td>${escapeHtml(DOCTOR.name)}</td></tr>
-          </tbody>
-        </table>
-      </div>
-      <div class="section">
-        ${sections
-          .map(
-            (section) => `
-              <p class="section-title">${escapeHtml(section.title)}</p>
-              <table class="sheet">
-                <tbody>
-                  ${section.rows
-                    .map(
-                      ([label, value]) =>
-                        `<tr><th class="label">${escapeHtml(label)}</th><td>${escapeHtml(value)}</td></tr>`,
-                    )
-                    .join('')}
-                </tbody>
-              </table>`,
-          )
-          .join('<div style="height:3mm"></div>')}
-      </div>
-      <div class="sign">
-        <div class="box">
-          <p>Pasien / Keluarga</p>
-          <p class="line">${escapeHtml(booking.name)}</p>
-        </div>
-        <div class="box">
-          <p>Dokter Pemeriksa</p>
-          <p class="line">${escapeHtml(DOCTOR.name)}</p>
-        </div>
-      </div>
-      <p class="foot">
-        Dokumen ini dihasilkan dari rekam medis elektronik ${escapeHtml(booking.code)} dan bersifat rahasia.
-        Simpan sebagai bukti kunjungan.
-      </p>
-    `;
+  const buildBody = () => buildVisitRecordBody(booking, visit, record);
 
   const print = () => {
-    printDocument(`Rekam Medis — ${booking.name}`, buildBody(), '', onClose);
+    printDocument(`${booking.name} - Rekam Medis`, buildBody(), '', onClose);
   };
 
   const view = () => {
-    viewDocument(`Rekam Medis — ${booking.name}`, buildBody());
+    viewDocument(`${booking.name} - Rekam Medis`, buildBody());
   };
 
   return (

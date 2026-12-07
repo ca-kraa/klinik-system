@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useStore } from '@nanostores/react';
-import { AlertTriangle, Check, Eye, Plus, Printer, Trash2, Upload, X } from 'lucide-react';
+import { AlertTriangle, Check, Eye, History, Plus, Printer, Trash2, Upload, X } from 'lucide-react';
 import DateField from '../../ui/react/DateField';
 import Drawer from '../../ui/react/Drawer';
 import BodyMap, { describeBodyMap, BodyFigure } from './BodyMap';
-import { $catalog } from '../../../stores/clinic';
+import { $bookings, $catalog, $medicalRecords } from '../../../stores/clinic';
 import type { CurrentMedication, MedicalRecord, TherapyItem } from '../../../stores/clinic';
-import { CLINIC, DOCTOR, type Booking } from '../../../stores/seed';
+import { CLINIC, DOCTOR, type Booking, type PastVisit } from '../../../stores/seed';
+import { viewDocument } from '../../../lib/print';
+import { buildVisitRecordBody } from '../../../lib/medicalRecordDoc';
 
 const inputClass =
   'h-10 w-full rounded-sm border border-border bg-surface px-3 text-sm text-ink placeholder:text-muted/70 focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg';
@@ -451,8 +453,11 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
   const [aestheticOpen, setAestheticOpen] = useState(false);
   const [activeTab, setActiveTab] = useState(TABS[0].id);
   const [photos, setPhotos] = useState<{ name: string; url?: string }[]>([]);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const printRef = useRef<HTMLDivElement>(null);
   const catalog = useStore($catalog);
+  const bookings = useStore($bookings);
+  const medicalRecords = useStore($medicalRecords);
 
   useEffect(() => {
     if (!open) return;
@@ -460,8 +465,19 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
     setVenerealOpen(false);
     setAestheticOpen(false);
     setActiveTab(TABS[0].id);
+    setHistoryOpen(false);
     setPhotos((record.clinicalPhotos ?? []).map((name) => ({ name })));
   }, [open, booking.code]);
+
+  const visitHistory: PastVisit[] = Array.from(
+    new Map(
+      bookings
+        .filter((item) => item.rm && item.rm === booking.rm)
+        .flatMap((item) => item.history ?? [])
+        .filter((visit) => visit.code !== booking.code)
+        .map((visit) => [visit.code ?? `${visit.date}-${visit.diagnosis}`, visit] as const),
+    ).values(),
+  );
 
   const set = <K extends keyof MedicalRecord>(key: K, value: MedicalRecord[K]) =>
     setDraft((current) => ({ ...current, [key]: value }));
@@ -558,11 +574,6 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
       window.print();
       return;
     }
-    const win = window.open('', '_blank', 'width=900,height=800');
-    if (!win) {
-      window.print();
-      return;
-    }
     const styles = Array.from(document.querySelectorAll('link[rel="stylesheet"], style'))
       .map((element) => {
         if (element.tagName === 'LINK') {
@@ -624,11 +635,17 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
         color: #4a453b;
       }
     `;
-    win.document.title = `Rekam Medis — ${booking.name}`;
-    win.document.head.innerHTML = `<meta charset="utf-8" />${styles}<style>${printStyles}</style>`;
-    win.document.body.innerHTML = node.outerHTML;
-    win.document.close();
+    const html = `<!doctype html><html lang="id"><head><meta charset="utf-8" /><title>${booking.name} - Rekam Medis</title>${styles}<style>${printStyles}</style></head><body>${node.outerHTML}</body></html>`;
+    const url = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
+    const win = window.open(url, '_blank');
+    if (!win) {
+      URL.revokeObjectURL(url);
+      window.print();
+      return;
+    }
+    win.opener = null;
     win.focus();
+    window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
     if (!shouldPrint) return;
     window.setTimeout(() => win.print(), 350);
     const timer = window.setInterval(() => {
@@ -678,8 +695,16 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
       }
     >
       <div className="space-y-3">
+        <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted">
+          <span>Rekam Medis</span>
+          <span aria-hidden="true">/</span>
+          <span className="font-medium text-ink">{booking.name}</span>
+          <span aria-hidden="true">·</span>
+          <span className="font-mono tabular-nums">{booking.code}</span>
+        </nav>
         <div className="sticky -top-5 z-20 -mx-6 -mt-5 border-b border-border bg-bg px-6 py-2">
-          <div className="scroll-slim flex gap-1 overflow-x-auto" role="tablist" aria-label="Bagian rekam medis">
+          <div className="flex items-center gap-2">
+          <div className="scroll-slim flex min-w-0 flex-1 gap-1 overflow-x-auto" role="tablist" aria-label="Bagian rekam medis">
             {TABS.map((tab) => (
               <button
                 key={tab.id}
@@ -696,6 +721,14 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
                 {tab.label}
               </button>
             ))}
+          </div>
+          <button
+            type="button"
+            onClick={() => setHistoryOpen(true)}
+            className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-sm border border-border bg-surface px-2.5 text-[11px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand"
+          >
+            <History size={12} strokeWidth={1.8} aria-hidden="true" /> Riwayat
+          </button>
           </div>
         </div>
 
@@ -1417,6 +1450,79 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
           </div>
         </div>
       </div>
+
+      {historyOpen && (
+        <div className="fixed inset-0 z-[70] flex items-center justify-center p-4">
+          <div
+            className="anim-fade absolute inset-0 bg-ink/30"
+            onClick={() => setHistoryOpen(false)}
+            aria-hidden="true"
+          />
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Riwayat rekam medis pasien"
+            className="anim-scale relative flex max-h-[80vh] w-full max-w-[560px] flex-col rounded-md border border-border bg-surface shadow-hairline"
+          >
+            <div className="flex items-start justify-between gap-3 border-b border-border px-4 py-3">
+              <div>
+                <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">
+                  Riwayat rekam medis
+                </p>
+                <p className="mt-0.5 text-[14px] font-semibold text-ink">{booking.name}</p>
+                <p className="font-mono text-[11px] tabular-nums text-muted">{booking.rm ?? '—'}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setHistoryOpen(false)}
+                aria-label="Tutup riwayat"
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-sm border border-border text-muted hover:bg-surface-alt hover:text-ink"
+              >
+                <X size={14} strokeWidth={1.7} aria-hidden="true" />
+              </button>
+            </div>
+            <div className="scroll-slim flex-1 overflow-y-auto p-4">
+              {visitHistory.length === 0 ? (
+                <p className="rounded-sm border border-dashed border-border px-4 py-8 text-center text-[12px] text-muted">
+                  Belum ada rekam medis kunjungan sebelumnya.
+                </p>
+              ) : (
+                <ol className="space-y-2">
+                  {visitHistory.map((visit) => {
+                    const saved = visit.code ? medicalRecords[visit.code] : undefined;
+                    return (
+                      <li key={visit.code ?? `${visit.date}-${visit.diagnosis}`} className="rounded-sm border border-border p-3">
+                        <div className="flex flex-wrap items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <p className="font-mono text-[11px] tabular-nums text-muted">{visit.date}</p>
+                            <p className="mt-0.5 text-[12px] font-medium text-ink">{visit.diagnosis}</p>
+                            <p className="mt-0.5 text-[11px] leading-relaxed text-muted">{visit.note}</p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              viewDocument(
+                                `${booking.name} - Rekam Medis`,
+                                buildVisitRecordBody(booking, visit, saved),
+                              )
+                            }
+                            className="inline-flex h-7 shrink-0 items-center gap-1 rounded-sm border border-border bg-surface px-2 text-[10px] font-medium text-ink hover:bg-sand"
+                          >
+                            <Eye size={11} strokeWidth={1.8} aria-hidden="true" /> Lihat
+                          </button>
+                        </div>
+                        <p className="mt-1.5 text-[10px] text-muted">
+                          {saved ? 'Rekam medis tersimpan · read-only' : 'Ringkasan kunjungan · read-only'}
+                        </p>
+                      </li>
+                    );
+                  })}
+                </ol>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </Drawer>
   );
 }

@@ -171,6 +171,72 @@ const AUDIT_ACTIONS = {
   'DELETE /keys/:id': 'Cabut API key',
 };
 
+// Detail ringkas untuk log aktivitas; dipakai bila endpoint tidak mengisi sendiri.
+const auditDetailFor = (key, req) => {
+  const body = req.body ?? {};
+  const query = req.query ?? {};
+  if (key === 'POST /staff') {
+    const staff = body.staff ?? {};
+    return `Staff ID ${staff.id ?? '-'} · ${staff.role ?? '-'}`;
+  }
+  if (key === 'PATCH /staff/:id') {
+    const patch = body.patch ?? body;
+    const action = patch?.password
+      ? ' · reset password'
+      : patch?.active === false
+        ? ' · nonaktif'
+        : patch?.active === true
+          ? ' · aktif'
+          : ' · ubah data';
+    return `Staff ID ${req.params?.id ?? '-'}${action}`;
+  }
+  if (key === 'POST /patients') {
+    const patient = body.patient ?? {};
+    return [patient.rm, patient.name].filter(Boolean).join(' · ') || null;
+  }
+  if (key === 'POST /bookings' || key === 'PATCH /bookings/:code') {
+    const booking = body.booking ?? body.patch ?? {};
+    return [booking.code ?? req.params?.code, booking.name, booking.status]
+      .filter(Boolean)
+      .join(' · ') || null;
+  }
+  if (key === 'PUT /medical-records/:code') {
+    const record = body.record ?? {};
+    return [req.params?.code, record.primaryDiagnosis, record.icd10].filter(Boolean).join(' · ') || null;
+  }
+  if (key === 'PUT /soap/:code') return req.params?.code ? `Antrean ${req.params.code}` : null;
+  if (key === 'POST /prescriptions') {
+    const rx = body.prescription ?? {};
+    return [rx.id, rx.patient, rx.doctor].filter(Boolean).join(' · ') || null;
+  }
+  if (key === 'POST /calls') {
+    const call = body.call ?? {};
+    return [call.code, call.name, call.point].filter(Boolean).join(' · ') || null;
+  }
+  if (key === 'POST /stock' || key === 'POST /drugs' || key === 'POST /stock-entry') {
+    const item = body.item ?? body.drug ?? {};
+    return [item.name, item.count != null ? `stok ${item.count}` : null].filter(Boolean).join(' · ') || null;
+  }
+  if (key === 'PUT /settings') {
+    if (Array.isArray(body.settings?.holidays)) {
+      return `Tanggal libur: ${body.settings.holidays.length} hari`;
+    }
+    return body.displayCode ? 'Kode display antrean' : 'Pengaturan klinik';
+  }
+  if (key === 'POST /invoices/:id/pay') {
+    const payment = body.payment ?? {};
+    return [payment.id, payment.code, payment.total != null ? `Rp${Number(payment.total).toLocaleString('id-ID')}` : null]
+      .filter(Boolean)
+      .join(' · ') || null;
+  }
+  if (key === 'POST /public/bookings') {
+    const booking = body.booking ?? {};
+    return [booking.code, booking.name, booking.date, booking.time].filter(Boolean).join(' · ') || null;
+  }
+  if (key === 'GET /audit') return `limit ${query.limit ?? 200}`;
+  return null;
+};
+
 const actorOf = (session) =>
   session
     ? { id: session.staffId ?? session.id, name: session.name, role: session.role }
@@ -245,7 +311,7 @@ export function createApiRouter({ store, auth, keys, audit }) {
         const params = Object.entries(req.params ?? {})
           .map(([name, value]) => `${name.toUpperCase()}: ${value}`)
           .join(' · ');
-        const detail = res.locals.auditDetail ?? params;
+        const detail = res.locals.auditDetail ?? auditDetailFor(key, req) ?? params;
         void audit
           .add({
             actor: actorOf(res.locals.auditActor ?? req.staff),
@@ -1011,6 +1077,14 @@ export function createApiRouter({ store, auth, keys, audit }) {
         bad(res, 'staff.id wajib diisi');
         return;
       }
+      if (!['register', 'dokter', 'apoteker'].includes(incoming.role)) {
+        bad(res, 'Peran staf harus register, dokter, atau apoteker.');
+        return;
+      }
+      if (String(incoming.name ?? '').trim().length < 3) {
+        bad(res, 'Nama staf minimal 3 karakter.');
+        return;
+      }
       const state = await apply((draft) => {
         const previous = draft.staff.find((row) => row.id === incoming.id);
         const member = { ...previous, ...incoming, id: incoming.id };
@@ -1255,10 +1329,14 @@ export function createApiRouter({ store, auth, keys, audit }) {
         closeTime: '21:00',
         slotMinutes: 30,
         closedDays: [0],
+        holidays: [],
         ...(state.settings ?? {}),
       };
       const day = new Date(`${date}T00:00:00Z`).getUTCDay();
-      if (Array.isArray(settings.closedDays) && settings.closedDays.includes(day)) {
+      if (
+        (Array.isArray(settings.closedDays) && settings.closedDays.includes(day)) ||
+        (Array.isArray(settings.holidays) && settings.holidays.includes(date))
+      ) {
         res.json({ date, closed: true, capacity: SLOT_CAPACITY, slots: [] });
         return;
       }
@@ -1524,7 +1602,10 @@ export function createApiRouter({ store, auth, keys, audit }) {
     }
   });
 
-  router.put('/settings', allow('superadmin'), async (req, res, next) => {
+  router.put(
+    '/settings',
+    allow('register', 'dokter', 'superadmin'),
+    async (req, res, next) => {
     try {
       const { settings, displayCode } = req.body ?? {};
       await apply((state) => {

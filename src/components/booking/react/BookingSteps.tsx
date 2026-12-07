@@ -7,13 +7,13 @@ export default function BookingSteps({ current }: { current: 1 | 2 | 3 }) {
   const { t } = useI18n();
 
   return (
-    <ol className="flex items-center gap-2">
+    <ol className="flex items-center gap-1.5 sm:gap-2">
       {STEPS.map((key, index) => {
         const number = index + 1;
         const active = current === number;
         const done = current > number;
         return (
-          <li key={key} className="flex flex-1 items-center gap-2">
+          <li key={key} className="flex min-w-0 flex-1 items-center gap-1.5 sm:gap-2">
             <span
               className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-sm border font-mono text-[11px] tabular-nums ${
                 active
@@ -26,7 +26,7 @@ export default function BookingSteps({ current }: { current: 1 | 2 | 3 }) {
               {done ? <Check size={12} strokeWidth={2.2} aria-hidden="true" /> : number}
             </span>
             <span
-              className={`text-[11px] font-medium uppercase tracking-[0.08em] ${active ? 'text-ink' : 'text-muted'}`}
+              className={`truncate text-[10px] font-medium uppercase tracking-[0.08em] sm:text-[11px] ${active ? 'text-ink' : 'text-muted'}`}
             >
               {t(key)}
             </span>

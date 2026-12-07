@@ -171,7 +171,7 @@ export default function PrescriptionBooking() {
                 <img src={photoUrl} alt={t('rx.photo')} className="max-h-[260px] w-full object-contain bg-surface-alt" />
                 <div className="flex items-center justify-between gap-2 border-t border-border px-2.5 py-2">
                   <span className="min-w-0 truncate text-[11px] text-muted">{photoName}</span>
-                  <label className="shrink-0 cursor-pointer text-[11px] font-medium text-brand hover:text-brand-hover">
+                  <label className="inline-flex min-h-9 shrink-0 cursor-pointer items-center px-1 text-[11px] font-medium text-brand hover:text-brand-hover">
                     {t('rx.photo')}
                     <input type="file" accept="image/*" capture="environment" onChange={pickPhoto} className="hidden" />
                   </label>

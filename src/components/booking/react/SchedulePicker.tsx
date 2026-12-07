@@ -64,7 +64,7 @@ export default function SchedulePicker() {
     const params = new URLSearchParams(window.location.search);
     const paramDate = params.get('date');
     const paramTime = params.get('time');
-    if (!paramDate || !isBookable(paramDate, settings.closedDays)) return;
+    if (!paramDate || !isBookable(paramDate, settings.closedDays, settings.holidays)) return;
     if (!isWithinBookingWindow(paramDate)) return;
     setDate(paramDate);
     setMonth(monthOfIso(paramDate));
@@ -108,13 +108,23 @@ export default function SchedulePicker() {
         </p>
         <h1 className="mt-2 text-[28px] font-semibold leading-tight text-ink sm:text-[34px]">{t('booking.title')}</h1>
         <p className="mt-2 max-w-[560px] text-[14px] leading-relaxed text-muted">{t('booking.pickLead')}</p>
-        <a
-          href="/booking/resep"
-          className="mt-3 inline-flex items-center gap-1.5 text-[12px] font-medium text-brand hover:text-brand-hover"
-        >
-          <Pill size={13} strokeWidth={1.9} aria-hidden="true" />
-          {t('rx.entry')}
-        </a>
+        <div className="mt-4 flex flex-col gap-3 rounded-md border border-border bg-surface p-3 shadow-hairline sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex min-w-0 items-start gap-2.5">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-sm bg-sand text-sand-ink">
+              <Pill size={15} strokeWidth={1.9} aria-hidden="true" />
+            </span>
+            <div className="min-w-0">
+              <p className="text-[13px] font-medium text-ink">{t('rx.entryQuestion')}</p>
+              <p className="mt-0.5 text-[11px] leading-relaxed text-muted">{t('rx.entryBody')}</p>
+            </div>
+          </div>
+          <a
+            href="/booking/resep"
+            className="tap inline-flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-sm border border-brand bg-brand px-4 text-[12px] font-medium text-white hover:bg-brand-hover sm:h-9"
+          >
+            {t('rx.entryCta')}
+          </a>
+        </div>
         <div className="mt-5 max-w-[520px]">
           <BookingSteps current={1} />
         </div>
@@ -129,6 +139,7 @@ export default function SchedulePicker() {
             onSelect={pickDate}
             markers={markers}
             closedDays={settings.closedDays}
+            holidays={settings.holidays}
             maxDate={maxDate}
           />
         </div>
@@ -167,7 +178,7 @@ export default function SchedulePicker() {
                       setTime(slot);
                       $slotDraft.set({ date, time: slot });
                     }}
-                    className={`anim-fade-up tap flex items-center justify-between gap-2 rounded-sm border px-3 py-2.5 text-left focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface ${
+                    className={`anim-fade-up tap flex min-h-11 items-center justify-between gap-2 rounded-sm border px-3 py-3 text-left focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface ${
                       disabled
                         ? 'cursor-not-allowed border-border bg-surface-alt text-muted'
                         : selected
@@ -224,7 +235,7 @@ export default function SchedulePicker() {
               </span>
             </div>
 
-            <dl className="mt-4 grid grid-cols-2 gap-3">
+            <dl className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
                 <dt className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">{t('booking.date')}</dt>
                 <dd className="mt-0.5 font-mono text-[12px] tabular-nums text-ink">{formatDateLong(date, lang)}</dd>

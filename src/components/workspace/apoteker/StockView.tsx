@@ -54,10 +54,7 @@ export default function StockView() {
 
   const { mounted, me, allowed } = useWorkspaceAccess(['apoteker', 'superadmin']);
 
-  if (!mounted) return <SessionCheck />;
-  if (!me) return <AccessDenied signedIn={false} />;
-  if (!allowed) return <AccessDenied signedIn role={me.role} />;
-
+  // Hook pagination harus dipanggil sebelum early return agar urutan hook stabil.
   const clean = query.trim().toLowerCase();
   const visible = clean
     ? stock.filter((item) => {
@@ -70,6 +67,10 @@ export default function StockView() {
     : stock;
   const page = usePagination(visible.length);
   const visibleRows = visible.slice(page.start, page.end);
+
+  if (!mounted) return <SessionCheck />;
+  if (!me) return <AccessDenied signedIn={false} />;
+  if (!allowed) return <AccessDenied signedIn role={me.role} />;
   const lowCount = stock.filter((item) => item.count < STOCK_THRESHOLD).length;
   const totalUnits = stock.reduce((sum, item) => sum + item.count, 0);
 

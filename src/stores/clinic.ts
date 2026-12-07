@@ -187,6 +187,7 @@ export interface MedicalRecord {
   clinicalPhotos?: string[];
   followUpDate: string;
   followUpPlan: string;
+  prescriptionGiven?: boolean;
   signature?: string;
   updatedAt?: string;
 }
@@ -376,7 +377,7 @@ export const availableSlotsOn = (
   settings: ClinicSettings = $settings.get(),
 ): string[] => {
   const config = settings ?? DEFAULT_SETTINGS;
-  if (!isBookable(iso, config.closedDays)) return [];
+  if (!isBookable(iso, config.closedDays, config.holidays)) return [];
   return timeSlotsOf(config).filter(
     (time) => !isSlotPast(iso, time) && seatsLeft(slots, bookings, iso, time) > 0,
   );
@@ -388,7 +389,7 @@ export const nextOpenDate = (
   days = 14,
   settings: ClinicSettings = $settings.get(),
 ): string | null =>
-  upcomingOpenDates(days, settings.closedDays).find(
+  upcomingOpenDates(days, settings.closedDays, undefined, settings.holidays).find(
     (iso) => availableSlotsOn(slots, bookings, iso, settings).length > 0,
   ) ?? null;
 
@@ -667,6 +668,7 @@ const archiveVisit = (code: string): void => {
     draft.chiefComplaint = soap?.s || booking.concern || '';
     draft.primaryDiagnosis = soap?.a || '';
     draft.therapy = soap?.p || '';
+    draft.prescriptionGiven = booking.needsPrescription !== false;
     $medicalRecords.set({
       ...$medicalRecords.get(),
       [code]: { ...draft, updatedAt: new Date().toISOString() },
@@ -723,6 +725,57 @@ export const verifyPrescription = (code: string): void => {
   void api.addBooking(next);
 };
 
+export interface RescheduleResult {
+  ok: boolean;
+  message?: string;
+}
+
+/** Pindahkan booking ke tanggal/jam lain, melepas kursi lama bila perlu. */
+export const rescheduleBooking = (
+  code: string,
+  date: string,
+  time: string,
+  settings: ClinicSettings = $settings.get(),
+): RescheduleResult => {
+  const config = settings ?? DEFAULT_SETTINGS;
+  const bookings = $bookings.get();
+  const target = bookings.find((booking) => booking.code === code);
+  if (!target) return { ok: false, message: 'Booking tidak ditemukan.' };
+  if (target.status !== 'Booked') {
+    return { ok: false, message: 'Jadwal hanya bisa diubah selama status masih Booked.' };
+  }
+  if (!isBookable(date, config.closedDays, config.holidays)) {
+    return { ok: false, message: 'Tanggal yang dipilih tutup atau sudah lewat.' };
+  }
+  if (isSlotPast(date, time)) {
+    return { ok: false, message: 'Jam tersebut sudah lewat.' };
+  }
+  if (seatsLeft($slots.get(), bookings, date, time) === 0) {
+    return { ok: false, message: 'Slot tersebut sudah penuh.' };
+  }
+  const oldDate = dateOfBooking(target);
+  const oldTime = target.time;
+  if (oldDate === date && oldTime === time) return { ok: true };
+
+  const next: Booking = {
+    ...target,
+    date,
+    day: dayKeyOfIso(date) ?? target.day,
+    time,
+  };
+  const nextBookings = bookings.map((booking) => (booking.code === code ? next : booking));
+  $bookings.set(nextBookings);
+  void api.addBooking(next);
+
+  if (bookingsAt(nextBookings, oldDate, oldTime).length === 0) {
+    setSlotState(oldDate, oldTime, 'available');
+  }
+  if (bookingsAt(nextBookings, date, time).length >= SLOT_CAPACITY) {
+    setSlotState(date, time, 'booked');
+  }
+  return { ok: true };
+};
+
 export const cancelBooking = (code: string): void => {
   const booking = $bookings.get().find((item) => item.code === code);
   if (!booking) return;
@@ -759,20 +812,35 @@ export const setRxDraft = (code: string, items: RxItem[]): void => {
   $rxDrafts.set({ ...$rxDrafts.get(), [code]: items });
 };
 
+export const setNeedsPrescription = (code: string, needed: boolean): void => {
+  $bookings.set(
+    $bookings.get().map((booking) =>
+      booking.code === code ? { ...booking, needsPrescription: needed } : booking,
+    ),
+  );
+  const updated = $bookings.get().find((booking) => booking.code === code);
+  if (updated) {
+    void api.addBooking(updated);
+    const record = $medicalRecords.get()[code];
+    if (record) saveMedicalRecord(code, { ...record, prescriptionGiven: needed });
+  }
+};
+
 export const completeConsultation = (code: string, items: RxItem[]): Prescription | null => {
-  updateBookingStatus(code, 'Completed');
   const booking = $bookings.get().find((item) => item.code === code);
+  const rxItems = booking?.needsPrescription === false ? [] : items;
+  updateBookingStatus(code, 'Completed');
   setRxDraft(code, []);
-  if (!booking || items.length === 0) return null;
+  if (!booking || rxItems.length === 0) return null;
 
   const prescription: Prescription = {
     id: `Rx-${String($prescriptions.get().length + 1).padStart(2, '0')}`,
     code: booking.code,
     patient: booking.name,
     doctor: DOCTOR.name,
-    items,
+    items: rxItems,
     status: 'Pending',
-    type: items.some((item) => item.route === 'oral') ? 'Obat Oral' : 'Topikal / Krim Racikan',
+    type: rxItems.some((item) => item.route === 'oral') ? 'Obat Oral' : 'Topikal / Krim Racikan',
     arrival: formatClock(new Date()),
   };
   $prescriptions.set([prescription, ...$prescriptions.get()]);
@@ -1063,7 +1131,7 @@ export const generateStaffId = (role: StaffRole): string => {
   return `${prefix}-${randomBlock(8)}`;
 };
 
-export const addStaff = (input: NewStaffInput): LoginResult => {
+export const addStaff = async (input: NewStaffInput): Promise<LoginResult> => {
   const staff = $staff.get();
   const id = input.id?.trim().toUpperCase() || generateStaffId(input.role);
   if (!/^[A-Z]{2,4}-[A-Z0-9]{3,8}$/.test(id)) {
@@ -1075,6 +1143,9 @@ export const addStaff = (input: NewStaffInput): LoginResult => {
   if (input.name.trim().length < 3) {
     return { ok: false, message: 'Nama staf minimal 3 karakter.' };
   }
+  if (input.role === 'superadmin') {
+    return { ok: false, message: 'Akun Super Admin tidak bisa dibuat dari UI.' };
+  }
   const member: StaffMember = {
     id,
     name: input.name.trim(),
@@ -1082,8 +1153,17 @@ export const addStaff = (input: NewStaffInput): LoginResult => {
     mustChangePassword: true,
     active: true,
   };
-  $staff.set([...staff, member]);
-  void api.addStaff({ ...member, password: id });
+  // Pastikan akun benar-benar tersimpan di server sebelum ditampilkan. Bila API
+  // tidak tersedia (mode localStorage murni), staf tetap bisa login dengan
+  // password awal = Staff ID lewat fallback lokal.
+  const remote = await api.createStaff({ ...member, password: id });
+  if (remote === 'unauthorized') {
+    return { ok: false, message: 'Sesi Super Admin berakhir. Login ulang lalu coba lagi.' };
+  }
+  if (remote === 'error') {
+    return { ok: false, message: 'Staf gagal disimpan di server. Coba lagi.' };
+  }
+  $staff.set([...$staff.get(), member]);
   return { ok: true, id };
 };
 
@@ -1110,16 +1190,22 @@ export interface ResetPasswordResult {
 }
 
 /** Super Admin mereset password staf: password dibuat otomatis dan wajib diganti saat login. */
-export const resetStaffPassword = (id: string): ResetPasswordResult => {
+export const resetStaffPassword = async (id: string): Promise<ResetPasswordResult> => {
   const member = $staff.get().find((row) => row.id === id);
   if (!member) return { ok: false, message: 'Akun staf tidak ditemukan.' };
   const password = randomPassword();
+  const remote = await api.resetStaffPassword(id, password);
+  if (remote === 'unauthorized') {
+    return { ok: false, message: 'Sesi Super Admin berakhir. Login ulang lalu coba lagi.' };
+  }
+  if (remote === 'error') {
+    return { ok: false, message: 'Password gagal direset di server. Coba lagi.' };
+  }
   $staff.set(
     $staff.get().map((row) =>
       row.id === id ? { ...row, mustChangePassword: true } : row,
     ),
   );
-  void api.updateStaff(id, { password, mustChangePassword: true });
   return { ok: true, password };
 };
 

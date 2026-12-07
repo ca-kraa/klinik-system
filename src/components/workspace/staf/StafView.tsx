@@ -23,7 +23,7 @@ import {
   type ApiKeyMeta,
 } from '../../../lib/api';
 
-const ROLES: StaffRole[] = ['register', 'dokter', 'apoteker', 'superadmin'];
+const ROLES: StaffRole[] = ['register', 'dokter', 'apoteker'];
 
 const ACCESS_MATRIX: { role: StaffRole; menus: string }[] = [
   { role: 'register', menus: 'Register, Panggilan' },
@@ -55,8 +55,9 @@ export default function StafView() {
   const [role, setRole] = useState<StaffRole | null>(null);
   const [error, setError] = useState('');
 
-  const [resetTarget, setResetTarget] = useState<StaffMember | null>(null);
-  const [resetPassword, setResetPassword] = useState('');
+  const [credentials, setCredentials] = useState<{ id: string; password: string; title: string } | null>(
+    null,
+  );
 
   const [apiKeys, setApiKeys] = useState<ApiKeyMeta[]>([]);
   const [keyOpen, setKeyOpen] = useState(false);
@@ -78,17 +79,22 @@ export default function StafView() {
 
   const activeCount = staff.filter((member) => member.active).length;
 
-  const submit = () => {
+  const submit = async () => {
     if (!role) {
       setError('Pilih peran staf terlebih dahulu.');
       return;
     }
-    const result = addStaff({ id: staffId || undefined, name, role });
-    if (!result.ok) {
+    if (name.trim().length < 3) {
+      setError('Nama staf minimal 3 karakter.');
+      return;
+    }
+    const result = await addStaff({ id: staffId || undefined, name, role });
+    if (!result.ok || !result.id) {
       setError(result.message ?? 'Gagal menambah staf.');
       return;
     }
-    pushToast(`Staf ${result.id} ditambahkan. Password awal adalah Staff ID tersebut.`);
+    pushToast(`Staf ${result.id} ditambahkan.`);
+    setCredentials({ id: result.id, password: result.id, title: 'Akun staf dibuat' });
     setOpen(false);
     setStaffId('');
     setName('');
@@ -136,24 +142,28 @@ export default function StafView() {
     }
   };
 
-  const openReset = (member: StaffMember) => {
-    const result = resetStaffPassword(member.id);
+  const openReset = async (member: StaffMember) => {
+    const result = await resetStaffPassword(member.id);
     if (!result.ok || !result.password) {
       pushToast(result.message ?? 'Password gagal direset.');
       return;
     }
-    setResetTarget(member);
-    setResetPassword(result.password);
+    setCredentials({ id: member.id, password: result.password, title: 'Password berhasil direset' });
     pushToast(`Password ${member.id} berhasil direset.`);
   };
 
-  const copyResetPassword = async () => {
+  const copyText = async (value: string, label: string) => {
     try {
-      await navigator.clipboard.writeText(resetPassword);
-      pushToast('Password baru disalin.');
+      await navigator.clipboard.writeText(value);
+      pushToast(`${label} disalin.`);
     } catch {
-      pushToast('Clipboard diblokir. Salin password secara manual.');
+      pushToast('Clipboard diblokir. Salin secara manual.');
     }
+  };
+
+  const copyCredentials = () => {
+    if (!credentials) return;
+    void copyText(`Staff ID: ${credentials.id}\nPassword: ${credentials.password}`, 'Staff ID & password');
   };
 
   return (
@@ -242,7 +252,7 @@ export default function StafView() {
                 <button
                   type="button"
                   disabled={member.id === sessionId}
-                  onClick={() => openReset(member)}
+                  onClick={() => void openReset(member)}
                   className="tap h-7 rounded-sm border border-border bg-surface px-2 text-[10px] font-medium text-ink hover:bg-sand disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   Reset Password
@@ -374,7 +384,7 @@ export default function StafView() {
         footer={
           <button
             type="button"
-            onClick={submit}
+            onClick={() => void submit()}
             className="tap h-10 w-full rounded-sm border border-brand bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
           >
             Simpan Staf
@@ -492,28 +502,22 @@ export default function StafView() {
       </Drawer>
 
       <Drawer
-        open={resetTarget !== null}
-        onClose={() => {
-          setResetTarget(null);
-          setResetPassword('');
-        }}
+        open={credentials !== null}
+        onClose={() => setCredentials(null)}
         eyebrow="Super Admin"
-        title="Password Baru Staf"
+        title={credentials?.title ?? 'Kredensial Staf'}
         footer={
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <button
               type="button"
-              onClick={() => void copyResetPassword()}
-              className="tap h-10 flex-1 rounded-sm border border-brand bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover"
+              onClick={copyCredentials}
+              className="tap inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-sm border border-brand bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover"
             >
-              Salin Password
+              <Copy size={14} strokeWidth={1.8} aria-hidden="true" /> Salin ID & Password
             </button>
             <button
               type="button"
-              onClick={() => {
-                setResetTarget(null);
-                setResetPassword('');
-              }}
+              onClick={() => setCredentials(null)}
               className="tap h-10 rounded-sm border border-border bg-surface px-4 text-sm font-medium text-ink hover:bg-sand"
             >
               Tutup
@@ -523,19 +527,33 @@ export default function StafView() {
       >
         <div className="space-y-4">
           <p className="text-[13px] leading-relaxed text-muted">
-            Password untuk <span className="font-mono text-ink">{resetTarget?.id}</span> sudah
-            direset. Sampaikan password sementara ini; staf wajib menggantinya saat login berikutnya.
+            Bagikan kredensial berikut ke staf. Saat login pertama, staf wajib mengganti password.
           </p>
-          <div className="rounded-sm border border-border bg-surface-alt px-4 py-3">
-            <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">
-              Password sementara
-            </p>
-            <code className="mt-1 block select-all break-all font-mono text-[18px] font-semibold tracking-[0.06em] text-ink">
-              {resetPassword}
-            </code>
-          </div>
+          {[
+            { label: 'Staff ID', value: credentials?.id ?? '' },
+            { label: 'Password', value: credentials?.password ?? '' },
+          ].map((row) => (
+            <div key={row.label} className="rounded-sm border border-border bg-surface-alt px-4 py-3">
+              <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">
+                {row.label}
+              </p>
+              <div className="mt-1 flex items-center gap-2">
+                <code className="min-w-0 flex-1 select-all break-all font-mono text-[18px] font-semibold tracking-[0.06em] text-ink">
+                  {row.value}
+                </code>
+                <button
+                  type="button"
+                  onClick={() => void copyText(row.value, row.label)}
+                  aria-label={`Salin ${row.label}`}
+                  className="tap inline-flex h-8 shrink-0 items-center gap-1.5 rounded-sm border border-border bg-surface px-2.5 text-[11px] font-medium text-ink hover:bg-sand"
+                >
+                  <Copy size={12} strokeWidth={1.8} aria-hidden="true" /> Salin
+                </button>
+              </div>
+            </div>
+          ))}
           <p className="rounded-sm bg-warn-bg px-3 py-2 text-[11px] leading-relaxed text-warn-ink">
-            Password hanya ditampilkan sekali. Setelah ditutup, lakukan reset ulang bila lupa.
+            Kredensial hanya ditampilkan sekali. Setelah ditutup, lakukan reset ulang bila lupa.
           </p>
         </div>
       </Drawer>

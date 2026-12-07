@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { ArrowRight, Eye, EyeOff, IdCard, Lock, ShieldCheck } from 'lucide-react';
-import { adoptSession, type LoginErrorCode } from '../../../stores/clinic';
+import { $staff, adoptSession, type LoginErrorCode } from '../../../stores/clinic';
 import { ROLE_HOME, type StaffRole } from '../../../stores/seed';
 import { loginRemote } from '../../../lib/api';
 import { useI18n, type TranslationKey } from '../../../lib/i18n';
@@ -47,7 +47,22 @@ export default function LoginCard() {
       return;
     }
     if (remote === null) {
-      setError(t('login.errServer'));
+      // Mode tanpa backend: verifikasi terhadap data staf di localStorage.
+      const id = staffId.trim().toUpperCase();
+      const member = $staff.get().find((row) => row.id.toUpperCase() === id);
+      const expected = member?.password ?? member?.id;
+      if (member && member.active && password === expected) {
+        adoptSession(member);
+        setError('');
+        const next = nextHref();
+        window.location.href = member.mustChangePassword
+          ? `${CHANGE_PASSWORD_HREF}${next ? `?next=${encodeURIComponent(next)}` : ''}`
+          : (next ?? ROLE_HOME[member.role]);
+        return;
+      }
+      setError(
+        member && member.active ? t('login.errPassword') : t('login.errId'),
+      );
       return;
     }
     const code = remote.ok === false ? remote.code : undefined;

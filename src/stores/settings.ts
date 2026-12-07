@@ -8,6 +8,8 @@ export interface ClinicSettings {
   closeTime: string;
   slotMinutes: number;
   closedDays: number[];
+  /** Tanggal libur khusus (ISO), di luar hari tutup rutin. */
+  holidays: string[];
 }
 
 export const DEFAULT_SETTINGS: ClinicSettings = {
@@ -15,15 +17,21 @@ export const DEFAULT_SETTINGS: ClinicSettings = {
   closeTime: '21:00',
   slotMinutes: 30,
   closedDays: [0],
+  holidays: [],
 };
 
 export const $settings = persistentAtom<ClinicSettings>('dv_clinic:settings', DEFAULT_SETTINGS, {
   encode: JSON.stringify,
   // State server lama bisa berisi `settings: null`; selalu lengkapi dengan default.
-  decode: (value) => ({
-    ...DEFAULT_SETTINGS,
-    ...((JSON.parse(value) as Partial<ClinicSettings> | null) ?? {}),
-  }),
+  decode: (value) => {
+    const parsed = (JSON.parse(value) as Partial<ClinicSettings> | null) ?? {};
+    return {
+      ...DEFAULT_SETTINGS,
+      ...parsed,
+      closedDays: Array.isArray(parsed.closedDays) ? parsed.closedDays : DEFAULT_SETTINGS.closedDays,
+      holidays: Array.isArray(parsed.holidays) ? parsed.holidays : [],
+    };
+  },
 });
 
 export const saveSettings = (next: ClinicSettings): void => {
@@ -62,7 +70,8 @@ export const timeSlotsOf = (settings: ClinicSettings): string[] => {
 };
 
 export const isClosedOn = (settings: ClinicSettings, iso: string): boolean =>
-  settings.closedDays.includes(parseIso(iso).getDay());
+  settings.closedDays.includes(parseIso(iso).getDay()) ||
+  (settings.holidays ?? []).includes(iso);
 
 export const HOUR_OPTIONS = Array.from({ length: 17 }, (_, index) => toTimeLabel((7 + index) * 60));
 

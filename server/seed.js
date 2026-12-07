@@ -38,6 +38,7 @@ export const createSeedState = () => ({
     closeTime: '21:00',
     slotMinutes: 30,
     closedDays: [0],
+    holidays: [],
   },
   displayCode: '123456',
 });

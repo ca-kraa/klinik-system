@@ -5,7 +5,8 @@ import Drawer from '../../ui/react/Drawer';
 import RefreshButton from '../../ui/react/RefreshButton';
 import TablePagination from '../../ui/react/TablePagination';
 import { usePagination } from '../../../lib/usePagination';
-import VisitRecordModal from './VisitRecordModal';
+import { viewDocument } from '../../../lib/print';
+import { buildVisitRecordBody } from '../../../lib/medicalRecordDoc';
 import {
   $bookings,
   $medicalRecords,
@@ -13,7 +14,7 @@ import {
 } from '../../../stores/clinic';
 import AccessDenied from '../AccessDenied';
 import { SessionCheck, useWorkspaceAccess } from '../WorkspaceGate';
-import { dateOfBooking, type Booking, type Patient, type PastVisit } from '../../../stores/seed';
+import { dateOfBooking, type Booking, type Patient } from '../../../stores/seed';
 import { ageDetail } from '../../../lib/format';
 import { formatDateLong } from '../../../lib/date';
 
@@ -57,7 +58,6 @@ export default function PatientDataView() {
   const medicalRecords = useStore($medicalRecords);
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState<Patient | null>(null);
-  const [recordView, setRecordView] = useState<{ booking: Booking; visit: PastVisit } | null>(null);
 
   const q = query.trim().toLowerCase();
   const results = useMemo(() => {
@@ -82,37 +82,39 @@ export default function PatientDataView() {
   const openRecord = (patient: Patient) => {
     const latest = visitsOf(bookings, patient.rm)[0];
     if (latest) {
-      setRecordView({
-        booking: latest,
-        visit: {
-          date: formatDateLong(dateOfBooking(latest), 'id'),
-          diagnosis: medicalRecords[latest.code]?.primaryDiagnosis || latest.concern || '—',
-          note: medicalRecords[latest.code]?.therapy || '',
-          code: latest.code,
-        },
-      });
+      const visit = {
+        date: formatDateLong(dateOfBooking(latest), 'id'),
+        diagnosis: medicalRecords[latest.code]?.primaryDiagnosis || latest.concern || '—',
+        note: medicalRecords[latest.code]?.therapy || '',
+        code: latest.code,
+      };
+      viewDocument(
+        `${latest.name} - Rekam Medis`,
+        buildVisitRecordBody(latest, visit, medicalRecords[latest.code]),
+      );
       return;
     }
     const date = patient.createdAt ? patient.createdAt.slice(0, 10) : '';
-    setRecordView({
-      booking: {
-        code: patient.rm,
-        rm: patient.rm,
-        name: patient.name,
-        phone: patient.phone,
-        category: 'Kulit',
-        time: '—',
-        status: 'Completed',
-        day: 'today',
-        date,
-        online: false,
-      },
-      visit: {
+    const fallback: Booking = {
+      code: patient.rm,
+      rm: patient.rm,
+      name: patient.name,
+      phone: patient.phone,
+      category: 'Kulit',
+      time: '—',
+      status: 'Completed',
+      day: 'today',
+      date,
+      online: false,
+    };
+    viewDocument(
+      `${patient.name} - Rekam Medis`,
+      buildVisitRecordBody(fallback, {
         date: date ? formatDateLong(date, 'id') : 'Belum ada kunjungan',
         diagnosis: 'Belum ada rekam medis',
         note: '',
-      },
-    });
+      }, undefined),
+    );
   };
 
   const { mounted, me, allowed } = useWorkspaceAccess(['dokter', 'superadmin']);
@@ -378,15 +380,6 @@ export default function PatientDataView() {
         )}
       </Drawer>
 
-      {recordView && (
-        <VisitRecordModal
-          open
-          onClose={() => setRecordView(null)}
-          booking={recordView.booking}
-          visit={recordView.visit}
-          record={medicalRecords[recordView.booking.code]}
-        />
-      )}
     </div>
   );
 }

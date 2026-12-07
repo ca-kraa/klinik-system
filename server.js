@@ -158,10 +158,16 @@ app.use((_req, res) => {
   });
 });
 
-app.use((error, _req, res, _next) => {
+app.use((error, req, res, _next) => {
   console.error('[server]', error);
   if (res.headersSent) return;
-  res.status(500).json({ error: { code: 'server_error' } });
+  if (req.path.startsWith('/api/')) {
+    res.status(500).json({ error: { code: 'server_error' } });
+    return;
+  }
+  res.status(500).sendFile(path.join(DIST, '500.html'), (sendError) => {
+    if (sendError && !res.headersSent) res.status(500).type('text/plain').send('Terjadi gangguan pada layanan.');
+  });
 });
 
 app.listen(PORT, HOST, () => {

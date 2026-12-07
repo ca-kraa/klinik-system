@@ -108,12 +108,17 @@ export const viewDocument = (
   bodyHtml: string,
   extraStyles = '',
 ): boolean => {
-  const win = window.open('', '_blank', 'width=900,height=820');
-  if (!win) return false;
-  win.document.title = title;
-  win.document.head.innerHTML = `<meta charset="utf-8" /><style>${baseStyles}${extraStyles}</style>`;
-  win.document.body.innerHTML = `<div class="doc">${bodyHtml}</div>`;
-  win.document.close();
+  // Blob + window.open tanpa fitur membuka tab browser biasa (bukan popup
+  // berukuran tetap). Halaman statis ini read-only: tidak ada input/form.
+  const html = `<!doctype html><html lang="id"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" /><title>${escapeHtml(title)}</title><style>${baseStyles}${extraStyles}</style></head><body><div class="doc">${bodyHtml}</div></body></html>`;
+  const url = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
+  const win = window.open(url, '_blank');
+  if (!win) {
+    URL.revokeObjectURL(url);
+    return false;
+  }
+  win.opener = null;
+  window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
   win.focus();
   return true;
 };

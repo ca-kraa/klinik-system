@@ -1,0 +1,312 @@
+import { useEffect, useMemo, useState } from 'react';
+import { useStore } from '@nanostores/react';
+import { ArrowLeft, ArrowRight, CalendarClock, CheckCircle2, Clock, Search, ShieldCheck } from 'lucide-react';
+import Calendar from '../../ui/react/Calendar';
+import { $bookings, $slots, availableSlotsOn, rescheduleBooking } from '../../../stores/clinic';
+import { dateOfBooking, DOCTOR, type Booking } from '../../../stores/seed';
+import { $settings } from '../../../stores/settings';
+import { bookingWindowMax, formatDateLong, isSlotPast, monthOfIso, todayIso } from '../../../lib/date';
+import { formatTime } from '../../../lib/format';
+import { useI18n } from '../../../lib/i18n';
+
+const primary =
+  'tap inline-flex h-11 w-full items-center justify-center gap-2 rounded-sm border border-brand bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg disabled:cursor-not-allowed disabled:opacity-50';
+
+const inputClass =
+  'h-11 w-full rounded-sm border border-border bg-surface px-3 font-mono text-sm uppercase tabular-nums text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg';
+
+const findBooking = (bookings: Booking[], value: string): Booking | undefined => {
+  const query = value.trim().toUpperCase();
+  if (!query) return undefined;
+  return (
+    bookings.find((booking) => (booking.publicId ?? '').toUpperCase() === query) ??
+    bookings.find((booking) => booking.code.toUpperCase() === query)
+  );
+};
+
+export default function RescheduleBooking() {
+  const { lang } = useI18n();
+  const bookings = useStore($bookings);
+  const slots = useStore($slots);
+  const settings = useStore($settings);
+
+  const [ticket, setTicket] = useState('');
+  const [booking, setBooking] = useState<Booking | null>(null);
+  const [date, setDate] = useState(todayIso());
+  const [month, setMonth] = useState(() => monthOfIso(todayIso()));
+  const [time, setTime] = useState<string | null>(null);
+  const [error, setError] = useState('');
+  const [done, setDone] = useState<Booking | null>(null);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const value = params.get('ticket') ?? params.get('code') ?? '';
+    if (!value) return;
+    setTicket(value);
+    const found = findBooking($bookings.get(), value);
+    if (!found) {
+      setError('ID tiket tidak ditemukan. Periksa kembali tiket Anda.');
+      return;
+    }
+    setBooking(found);
+    const current = dateOfBooking(found);
+    setDate(current);
+    setMonth(monthOfIso(current));
+    setTime(found.time);
+  }, []);
+
+  const maxDate = bookingWindowMax();
+  const available = useMemo(
+    () => availableSlotsOn(slots, bookings, date, settings),
+    [slots, bookings, date, settings],
+  );
+
+  const lookup = () => {
+    setError('');
+    setDone(null);
+    const found = findBooking(bookings, ticket);
+    if (!found) {
+      setBooking(null);
+      setError('ID tiket tidak ditemukan. Gunakan ID tiket acak dari PDF/tiket Anda.');
+      return;
+    }
+    setBooking(found);
+    const current = dateOfBooking(found);
+    setDate(current < todayIso() ? todayIso() : current);
+    setMonth(monthOfIso(current < todayIso() ? todayIso() : current));
+    setTime(found.time);
+  };
+
+  const pickDate = (iso: string) => {
+    setDate(iso);
+    setTime(null);
+    setError('');
+  };
+
+  const submit = () => {
+    if (!booking) return;
+    if (!time) {
+      setError('Pilih jam baru terlebih dahulu.');
+      return;
+    }
+    const result = rescheduleBooking(booking.code, date, time, settings);
+    if (!result.ok) {
+      setError(result.message ?? 'Jadwal gagal diubah.');
+      return;
+    }
+    const updated: Booking = { ...booking, date, day: booking.day, time };
+    setBooking(updated);
+    setDone(updated);
+    setError('');
+  };
+
+  const canReschedule = booking?.status === 'Booked';
+
+  return (
+    <div className="space-y-6">
+      <header className="anim-fade-up">
+        <p className="flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-muted">
+          <span className="h-1.5 w-1.5 rounded-full bg-brand" aria-hidden="true" />
+          Ubah jadwal kunjungan
+        </p>
+        <h1 className="mt-2 text-[28px] font-semibold leading-tight text-ink sm:text-[34px]">
+          Reschedule booking
+        </h1>
+        <p className="mt-2 max-w-[560px] text-[14px] leading-relaxed text-muted">
+          Masukkan ID tiket acak yang tertulis di tiket atau PDF Anda, lalu pilih tanggal dan jam
+          pengganti.
+        </p>
+        <a
+          href="/booking"
+          className="mt-3 inline-flex min-h-9 items-center gap-1.5 py-1 text-[12px] font-medium text-brand hover:text-brand-hover"
+        >
+          <ArrowLeft size={13} strokeWidth={1.9} aria-hidden="true" />
+          Kembali ke booking
+        </a>
+      </header>
+
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          lookup();
+        }}
+        className="anim-fade-up anim-delay-1 rounded-md border border-border bg-surface p-4 shadow-hairline"
+      >
+        <label className="block">
+          <span className="text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
+            ID Tiket
+          </span>
+          <div className="mt-2 flex flex-col gap-2 sm:flex-row">
+            <div className="relative flex-1">
+              <Search
+                size={15}
+                strokeWidth={1.6}
+                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted"
+                aria-hidden="true"
+              />
+              <input
+                value={ticket}
+                onChange={(event) => setTicket(event.target.value)}
+                placeholder="Contoh: 550e8400-e29b-41d4-a716-446655440000"
+                aria-label="ID tiket"
+                className={`${inputClass} pl-9`}
+              />
+            </div>
+            <button type="submit" className={`${primary} sm:w-auto sm:px-5`}>
+              Cari Tiket
+            </button>
+          </div>
+        </label>
+        {error && (
+          <p role="alert" className="mt-2 rounded-sm bg-danger-bg px-3 py-2 text-[12px] text-danger-ink">
+            {error}
+          </p>
+        )}
+      </form>
+
+      {booking && (
+        <div className="grid gap-4 lg:grid-cols-[300px_minmax(0,1fr)]">
+          <div className="anim-fade-up anim-delay-1">
+            <Calendar
+              month={month}
+              onMonthChange={setMonth}
+              selected={date}
+              onSelect={pickDate}
+              markers={{}}
+              closedDays={settings.closedDays}
+              holidays={settings.holidays}
+              maxDate={maxDate}
+            />
+          </div>
+
+          <div className="space-y-4">
+            <section className="anim-fade-up anim-delay-2 rounded-md border border-border bg-surface p-4 shadow-hairline">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">
+                    Tiket ditemukan
+                  </p>
+                  <p className="mt-1 text-[14px] font-medium text-ink">{booking.name}</p>
+                  <p className="font-mono text-[11px] tabular-nums text-muted">
+                    {booking.code} · {booking.rm ?? 'Tanpa No. RM'}
+                  </p>
+                </div>
+                <span className="rounded-sm border border-border bg-surface-alt px-2.5 py-1 text-[11px] text-muted">
+                  {booking.status}
+                </span>
+              </div>
+
+              <dl className="mt-3 grid grid-cols-1 gap-3 border-t border-border pt-3 sm:grid-cols-2">
+                <div>
+                  <dt className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">
+                    Jadwal saat ini
+                  </dt>
+                  <dd className="mt-0.5 text-[12px] text-ink">
+                    {formatDateLong(dateOfBooking(booking), lang)} · {formatTime(booking.time, lang)} WIB
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">
+                    Dokter
+                  </dt>
+                  <dd className="mt-0.5 text-[12px] text-ink">{DOCTOR.name}</dd>
+                </div>
+              </dl>
+
+              {!canReschedule && (
+                <p className="mt-3 rounded-sm bg-warn-bg px-3 py-2 text-[11px] leading-relaxed text-warn-ink">
+                  Jadwal hanya bisa diubah selama status tiket masih Booked. Hubungi front desk untuk
+                  perubahan setelah check-in.
+                </p>
+              )}
+            </section>
+
+            {canReschedule && (
+              <section className="anim-fade-up anim-delay-3 rounded-md border border-border bg-surface p-4 shadow-hairline">
+                <div className="flex flex-wrap items-end justify-between gap-2">
+                  <div>
+                    <p className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">
+                      <CalendarClock size={11} strokeWidth={1.9} aria-hidden="true" />
+                      Pilih jadwal baru
+                    </p>
+                    <p className="mt-1 text-[14px] font-medium capitalize text-ink">
+                      {formatDateLong(date, lang)}
+                    </p>
+                  </div>
+                  <span className="font-mono text-[11px] tabular-nums text-muted">
+                    {available.length} slot tersedia
+                  </span>
+                </div>
+
+                <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
+                  {available.map((slot) => {
+                    const selected = slot === time;
+                    return (
+                      <button
+                        key={slot}
+                        type="button"
+                        aria-pressed={selected}
+                        onClick={() => {
+                          setTime(slot);
+                          setError('');
+                        }}
+                        className={`tap flex min-h-11 items-center justify-center gap-1.5 rounded-sm border font-mono text-[13px] tabular-nums focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface ${
+                          selected
+                            ? 'border-brand bg-brand text-white'
+                            : isSlotPast(date, slot)
+                              ? 'cursor-not-allowed border-border bg-surface-alt text-muted'
+                              : 'border-border bg-surface text-ink hover:bg-sand'
+                        }`}
+                      >
+                        <Clock size={12} strokeWidth={1.9} aria-hidden="true" />
+                        {formatTime(slot, lang)}
+                      </button>
+                    );
+                  })}
+                </div>
+                {available.length === 0 && (
+                  <p className="mt-3 text-[12px] text-muted">
+                    Tidak ada slot tersisa pada tanggal ini. Pilih tanggal lain.
+                  </p>
+                )}
+
+                <button
+                  type="button"
+                  onClick={submit}
+                  disabled={!time || (date === dateOfBooking(booking) && time === booking.time)}
+                  className={`${primary} mt-4`}
+                >
+                  Simpan Jadwal Baru
+                  <ArrowRight size={15} strokeWidth={1.9} aria-hidden="true" />
+                </button>
+                <p className="mt-2 flex items-start gap-1.5 text-[11px] leading-relaxed text-muted">
+                  <ShieldCheck size={12} strokeWidth={1.8} className="mt-0.5 shrink-0 text-ok-ink" aria-hidden="true" />
+                  Kursi pada jadwal lama otomatis dilepas setelah jadwal baru tersimpan.
+                </p>
+              </section>
+            )}
+
+            {done && (
+              <section className="anim-fade-up rounded-md border border-border bg-surface-alt p-4">
+                <p className="flex items-center gap-1.5 text-[12px] font-semibold text-ok-ink">
+                  <CheckCircle2 size={15} strokeWidth={1.9} aria-hidden="true" />
+                  Jadwal berhasil diubah
+                </p>
+                <p className="mt-1 text-[12px] text-ink">
+                  {formatDateLong(dateOfBooking(done), lang)} · {formatTime(done.time, lang)} WIB
+                </p>
+                <a
+                  href={`/booking/tiket/${encodeURIComponent(done.publicId ?? done.code)}`}
+                  className="tap mt-3 inline-flex h-11 items-center gap-1.5 rounded-sm border border-brand bg-brand px-4 text-[13px] font-medium text-white hover:bg-brand-hover"
+                >
+                  Lihat Tiket Baru
+                  <ArrowRight size={14} strokeWidth={1.9} aria-hidden="true" />
+                </a>
+              </section>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

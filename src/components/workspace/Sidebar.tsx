@@ -107,7 +107,7 @@ const ITEMS: NavItem[] = [
     key: 'pengaturan',
     label: 'Pengaturan',
     href: '/workspace/pengaturan',
-    roles: ['dokter', 'superadmin'],
+    roles: ['register', 'dokter', 'superadmin'],
     icon: Settings2,
   },
 ];
@@ -131,7 +131,10 @@ export default function Sidebar({ active }: { active: NavKey }) {
     ? ITEMS.filter(
         (item) =>
           item.roles.includes(me.role) &&
-          (me.role !== 'dokter' || item.key === 'dokter' || item.key === 'pasien'),
+          (me.role !== 'dokter' ||
+            item.key === 'dokter' ||
+            item.key === 'pasien' ||
+            item.key === 'pengaturan'),
       )
     : [];
   const callItem = items.find((item) => item.key === 'panggilan') ?? null;

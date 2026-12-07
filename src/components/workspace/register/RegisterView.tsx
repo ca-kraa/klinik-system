@@ -8,12 +8,14 @@ import {
   EyeOff,
   FileImage,
   ListOrdered,
+  Mars,
   ScanLine,
   Search,
   ShieldCheck,
   Stethoscope,
   UserPlus,
   Users,
+  Venus,
 } from 'lucide-react';
 import DateField from '../../ui/react/DateField';
 import Drawer from '../../ui/react/Drawer';
@@ -116,6 +118,65 @@ function RequiredMark() {
   );
 }
 
+function SexField({
+  value,
+  onChange,
+  error,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  error?: string;
+}) {
+  return (
+    <div className="sm:col-span-2">
+      <span className="mb-1.5 flex items-center justify-between gap-2 text-[13px] font-medium text-ink">
+        <span>
+          Jenis Kelamin <RequiredMark />
+        </span>
+        {value === 'L' || value === 'P' ? null : (
+          <span className="rounded-sm bg-warn-bg px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-[0.06em] text-warn-ink">
+            Wajib dipilih
+          </span>
+        )}
+      </span>
+      <div role="radiogroup" aria-label="Jenis kelamin" className="grid grid-cols-2 gap-2">
+        {SEX_OPTIONS.map((option) => {
+          const selected = value === option.value;
+          const Icon = option.value === 'P' ? Venus : Mars;
+          return (
+            <button
+              key={option.value}
+              type="button"
+              role="radio"
+              aria-checked={selected}
+              onClick={() => onChange(option.value)}
+              className={`tap flex h-12 items-center justify-center gap-2 rounded-sm border text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg ${
+                selected
+                  ? 'border-brand bg-brand text-white'
+                  : error
+                    ? 'border-danger-ink bg-danger-bg text-danger-ink'
+                    : 'border-border bg-surface text-ink hover:bg-sand'
+              }`}
+            >
+              <Icon size={16} strokeWidth={1.9} aria-hidden="true" />
+              {option.label}
+            </button>
+          );
+        })}
+      </div>
+      {error ? (
+        <p role="alert" className="mt-1.5 text-[11px] font-medium text-danger-ink">
+          {error}
+        </p>
+      ) : (
+        <p className="mt-1.5 text-[11px] text-muted">
+          Pilih salah satu sebelum menyimpan data pasien.
+        </p>
+      )}
+    </div>
+  );
+}
+
 function Kpi({
   label,
   value,
@@ -179,6 +240,7 @@ export default function RegisterView() {
   const [completeTarget, setCompleteTarget] = useState<Booking | null>(null);
   const [completeForm, setCompleteForm] = useState(EMPTY_PATIENT_FORM);
   const [completeError, setCompleteError] = useState('');
+  const [completeSexError, setCompleteSexError] = useState('');
   const [completeCheckIn, setCompleteCheckIn] = useState(false);
   const [rxTarget, setRxTarget] = useState<Booking | null>(null);
 
@@ -196,6 +258,7 @@ export default function RegisterView() {
   const [walkCategory, setWalkCategory] = useState<VisitCategory | ''>('');
   const [walkConcern, setWalkConcern] = useState('');
   const [walkError, setWalkError] = useState('');
+  const [walkSexError, setWalkSexError] = useState('');
   const patientResults = patientQuery.trim().length >= 2 ? searchPatients(patientQuery).slice(0, 5) : [];
   const activePatient = selectedPatient ?? savedPatient;
 
@@ -205,7 +268,21 @@ export default function RegisterView() {
   const slotsLeft = availableTimes.length;
   const autoSlot = availableTimes[0];
 
-  const runVerify = (raw: string) => {
+  const applyBookingToResult = (code: string) => {
+    const fresh = $bookings.get().find((row) => row.code === code);
+    setVerifyResult((current) => {
+      if (!current) return current;
+      const isTarget = (row: Booking) => row.code === code;
+      return {
+        ...current,
+        booking:
+          current.booking && isTarget(current.booking) ? (fresh ?? current.booking) : current.booking,
+        bookings: current.bookings?.map((row) => (isTarget(row) ? (fresh ?? row) : row)),
+      };
+    });
+  };
+
+  const runVerify = (raw: string, fromScan = false) => {
     const clean = parseQrPayload(raw).trim();
     const upper = clean.toUpperCase();
     if (!clean) return;
@@ -220,6 +297,17 @@ export default function RegisterView() {
       setHighlight(match.code);
       setVerifyResult({ tone: 'ok', message: '', booking: match, patient, bookings: related });
       setVerifyMasked(true);
+      if (fromScan) {
+        // Satu QR, dua metode: data belum lengkap → wajib lengkapi dulu lalu check-in;
+        // booking online yang sudah lengkap → langsung check-in otomatis.
+        window.setTimeout(() => {
+          if (match.profileIncomplete && match.category !== 'Resep') {
+            openCompleteProfile(match, { checkIn: true });
+            return;
+          }
+          if (match.status === 'Booked') checkInBooking(match);
+        }, 320);
+      }
       return;
     }
 
@@ -236,6 +324,15 @@ export default function RegisterView() {
         bookings: related,
       });
       setVerifyMasked(true);
+      if (fromScan && todayBooking) {
+        window.setTimeout(() => {
+          if (todayBooking.profileIncomplete && todayBooking.category !== 'Resep') {
+            openCompleteProfile(todayBooking, { checkIn: true });
+            return;
+          }
+          if (todayBooking.status === 'Booked') checkInBooking(todayBooking);
+        }, 320);
+      }
       return;
     }
 
@@ -273,13 +370,29 @@ export default function RegisterView() {
       maritalStatus: patient?.maritalStatus ?? '',
     });
     setCompleteError('');
+    setCompleteSexError('');
   };
 
-  const setCompleteField = (key: keyof typeof completeForm, value: string) =>
+  const checkInBooking = (booking: Booking) => {
+    if (booking.profileIncomplete && booking.category !== 'Resep') {
+      openCompleteProfile(booking, { checkIn: true });
+      return;
+    }
+    if (booking.status !== 'Booked') return;
+    updateBookingStatus(booking.code, 'Checked-In');
+    pushToast(`${booking.code} check-in.`);
+    setHighlight(booking.code);
+    applyBookingToResult(booking.code);
+  };
+
+  const setCompleteField = (key: keyof typeof completeForm, value: string) => {
     setCompleteForm((current) => ({ ...current, [key]: value }));
+    if (key === 'sex') setCompleteSexError('');
+  };
 
   const saveCompleteProfile = () => {
     if (!completeTarget) return;
+    setCompleteSexError('');
     if (completeForm.name.trim().length < 3) {
       setCompleteError('Nama pasien minimal 3 karakter.');
       return;
@@ -313,7 +426,8 @@ export default function RegisterView() {
       return;
     }
     if (completeForm.sex !== 'L' && completeForm.sex !== 'P') {
-      setCompleteError('Jenis kelamin wajib dipilih untuk verifikasi.');
+      setCompleteError('');
+      setCompleteSexError('Jenis kelamin wajib dipilih agar data pasien valid.');
       return;
     }
     if (!completeForm.address.trim()) {
@@ -362,32 +476,16 @@ export default function RegisterView() {
     setCompleteTarget(null);
     setCompleteCheckIn(false);
     setCompleteError('');
-    if (completeCheckIn) {
-      setVerifyResult(null);
-      setVerify('');
-      setHighlight(null);
-    } else {
-      setVerifyResult((current) =>
-        current?.booking?.code === completeTarget.code
-          ? {
-              ...current,
-              booking: {
-                ...current.booking,
-                name: patient.name,
-                phone: patient.phone,
-                rm: patient.rm,
-                dob: completeForm.birthDate || current.booking.dob,
-                nik: completeForm.nik || current.booking.nik,
-                profileIncomplete: false,
-              },
-            }
-          : current,
-      );
-    }
+    setCompleteSexError('');
+    // Hasil verifikasi tetap tampil (tidak dihapus setelah check-in) dan
+    // memakai booking terbaru dari store agar statusnya ikut ter-update.
+    applyBookingToResult(completeTarget.code);
   };
 
-  const setField = (key: keyof typeof form, value: string) =>
+  const setField = (key: keyof typeof form, value: string) => {
     setForm((current) => ({ ...current, [key]: value }));
+    if (key === 'sex') setWalkSexError('');
+  };
 
   const resetPatientDraft = () => {
     setSelectedPatient(null);
@@ -405,6 +503,7 @@ export default function RegisterView() {
     resetPatientDraft();
     if (mode === 'member') setPreviewMemberNo(nextMemberNumber());
     setWalkError('');
+    setWalkSexError('');
   };
 
   const selectPatient = (patient: Patient) => {
@@ -431,6 +530,7 @@ export default function RegisterView() {
     setWalkConcern('');
     setWalkCategory('');
     setWalkError('');
+    setWalkSexError('');
   };
 
   const readForm = (): NewPatientInput => ({
@@ -446,6 +546,7 @@ export default function RegisterView() {
   });
 
   const validatePatient = (): boolean => {
+    setWalkSexError('');
     if (form.name.trim().length < 3) {
       setWalkError('Nama pasien minimal 3 karakter.');
       return false;
@@ -459,7 +560,8 @@ export default function RegisterView() {
       return false;
     }
     if (form.sex !== 'L' && form.sex !== 'P') {
-      setWalkError('Jenis kelamin wajib dipilih.');
+      setWalkError('');
+      setWalkSexError('Jenis kelamin wajib dipilih agar data pasien valid.');
       return false;
     }
     if (!/^\d{16}$/.test(form.nik.trim())) {
@@ -652,7 +754,7 @@ export default function RegisterView() {
         />
       </div>
 
-      <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+      <div className="grid items-start gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         <div className="flex flex-col justify-between gap-3 rounded-md border border-border bg-surface p-4 shadow-hairline sm:flex-row sm:items-center">
           <div>
             <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">Quick action</p>
@@ -663,7 +765,7 @@ export default function RegisterView() {
           <button
             type="button"
             onClick={openWalkIn}
-            className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-sm border border-brand bg-brand px-4 text-[13px] font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
+            className="inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-sm border border-brand bg-brand px-4 text-[13px] font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg sm:h-10"
           >
             <UserPlus size={15} strokeWidth={1.7} aria-hidden="true" />
             Daftarkan Pasien
@@ -675,7 +777,7 @@ export default function RegisterView() {
             <span className="text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
               Cari Booking / No. RM
             </span>
-            <div className="mt-2 flex gap-2">
+            <div className="mt-2 flex flex-col gap-2 sm:flex-row">
               <div className="relative flex-1">
                 <Search
                   size={15}
@@ -687,23 +789,25 @@ export default function RegisterView() {
                   value={verify}
                   onChange={(event) => setVerify(event.target.value.toUpperCase())}
                   placeholder="DV-001 atau 26-00-01"
-                  className={`${inputClass} pl-9 font-mono tabular-nums`}
+                  className={`${inputClass} h-11 pl-9 font-mono tabular-nums sm:h-10`}
                 />
               </div>
-              <button
-                type="button"
-                onClick={() => setScanOpen(true)}
-                className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-sm border border-brand bg-brand px-3 text-[13px] font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
-              >
-                <ScanLine size={15} strokeWidth={1.8} aria-hidden="true" />
-                Scan QR
-              </button>
-              <button
-                type="submit"
-                className="h-10 shrink-0 rounded-sm border border-border bg-surface px-4 text-[13px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
-              >
-                Verifikasi
-              </button>
+              <div className="grid grid-cols-2 gap-2 sm:flex">
+                <button
+                  type="button"
+                  onClick={() => setScanOpen(true)}
+                  className="inline-flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-sm border border-brand bg-brand px-3 text-[13px] font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg sm:h-10"
+                >
+                  <ScanLine size={15} strokeWidth={1.8} aria-hidden="true" />
+                  Scan QR
+                </button>
+                <button
+                  type="submit"
+                  className="h-11 shrink-0 rounded-sm border border-border bg-surface px-4 text-[13px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg sm:h-10"
+                >
+                  Verifikasi
+                </button>
+              </div>
             </div>
             <span className="mt-1.5 block text-[10px] leading-relaxed text-muted">
               Pindai QR tiket untuk check-in, atau ketik kode antrean, No. RM, atau No. HP.
@@ -711,18 +815,26 @@ export default function RegisterView() {
           </label>
 
           {verifyResult?.tone === 'ok' && (
-            <div className="mt-2 rounded-sm border border-border bg-surface-alt p-2.5">
+            <div className="mt-3 rounded-md border border-border bg-surface-alt p-3">
               <div className="flex items-start justify-between gap-2">
-                <p className="flex items-center gap-1.5 text-[11px] font-semibold text-ok-ink">
-                  <CheckCircle2 size={13} strokeWidth={1.8} aria-hidden="true" /> Data ditemukan
-                </p>
+                <div className="flex min-w-0 items-center gap-2">
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-ok-bg text-ok-ink">
+                    <CheckCircle2 size={16} strokeWidth={1.9} aria-hidden="true" />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-[12px] font-semibold text-ok-ink">Data pasien ditemukan</p>
+                    <p className="text-[10px] leading-snug text-muted">
+                      Cocokkan identitas, lalu check-in atau lengkapi data.
+                    </p>
+                  </div>
+                </div>
                 <button
                   type="button"
                   onClick={() => setVerifyMasked((current) => !current)}
                   aria-label={verifyMasked ? 'Tampilkan data pasien' : 'Sembunyikan data pasien'}
-                  className="flex h-6 w-6 items-center justify-center rounded-sm text-muted hover:bg-surface hover:text-ink focus-visible:ring-2 focus-visible:ring-brand"
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-sm border border-border bg-surface text-muted hover:bg-sand hover:text-ink focus-visible:ring-2 focus-visible:ring-brand"
                 >
-                  {verifyMasked ? <EyeOff size={13} strokeWidth={1.7} /> : <Eye size={13} strokeWidth={1.7} />}
+                  {verifyMasked ? <EyeOff size={14} strokeWidth={1.7} /> : <Eye size={14} strokeWidth={1.7} />}
                 </button>
               </div>
 
@@ -833,7 +945,7 @@ export default function RegisterView() {
                           <button
                             type="button"
                             onClick={() => setRxTarget(todayBooking)}
-                            className="inline-flex h-7 items-center gap-1 rounded-sm border border-border bg-surface px-2 text-[11px] font-medium text-ink hover:bg-sand"
+                            className="inline-flex h-9 items-center gap-1 rounded-sm border border-border bg-surface px-2.5 text-[11px] font-medium text-ink hover:bg-sand"
                           >
                             <FileImage size={12} strokeWidth={1.8} aria-hidden="true" />
                             Lihat Resep
@@ -846,13 +958,45 @@ export default function RegisterView() {
                           </span>
                           <button
                             type="button"
-                            onClick={() => openCompleteProfile(todayBooking)}
-                            className="h-7 rounded-sm border border-brand bg-brand px-2 text-[11px] font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand"
+                            onClick={() => openCompleteProfile(todayBooking, { checkIn: true })}
+                            className="h-9 rounded-sm border border-brand bg-brand px-2.5 text-[11px] font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand"
                           >
-                            Lengkapi data
+                            Lengkapi &amp; Check In
                           </button>
                         </>
+                      ) : todayBooking?.status === 'Booked' ? (
+                        <button
+                          type="button"
+                          onClick={() => checkInBooking(todayBooking)}
+                          className="inline-flex h-9 items-center gap-1 rounded-sm border border-brand bg-brand px-2.5 text-[11px] font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand"
+                        >
+                          <CheckCircle2 size={13} strokeWidth={1.9} aria-hidden="true" />
+                          Check In Sekarang
+                        </button>
+                      ) : todayBooking &&
+                        (todayBooking.status === 'Checked-In' || todayBooking.status === 'In Room') ? (
+                        <span className="inline-flex items-center gap-1 rounded-sm bg-ok-bg px-2 py-1 text-[10px] font-medium text-ok-ink">
+                          <CheckCircle2 size={12} strokeWidth={2} aria-hidden="true" />
+                          Sudah check-in · siap dipanggil
+                        </span>
+                      ) : todayBooking?.status === 'Completed' ? (
+                        <span className="rounded-sm bg-surface-alt px-2 py-1 text-[10px] font-medium text-muted">
+                          Kunjungan sudah selesai
+                        </span>
                       ) : null}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setVerifyResult(null);
+                          setVerify('');
+                          setHighlight(null);
+                          setScanOpen(true);
+                        }}
+                        className="inline-flex h-9 items-center gap-1 rounded-sm border border-border bg-surface px-2.5 text-[11px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand"
+                      >
+                        <ScanLine size={13} strokeWidth={1.9} aria-hidden="true" />
+                        Scan Pasien Lain
+                      </button>
                       {!todayBooking && (
                         <>
                           <span className="text-[11px] text-muted">Belum ada antrean hari ini.</span>
@@ -864,7 +1008,7 @@ export default function RegisterView() {
                                 setPatientMode('existing');
                                 setWalkOpen(true);
                               }}
-                              className="h-7 rounded-sm border border-border bg-surface px-2 text-[11px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand"
+                              className="h-9 rounded-sm border border-border bg-surface px-2.5 text-[11px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand"
                             >
                               Buat antrean
                             </button>
@@ -1005,7 +1149,7 @@ export default function RegisterView() {
                         <button
                           type="button"
                           onClick={() => setRxTarget(booking)}
-                          className="inline-flex h-7 items-center gap-1 rounded-sm border border-border bg-surface px-2 text-[11px] font-medium text-ink hover:bg-sand"
+                          className="inline-flex h-9 items-center gap-1 rounded-sm border border-border bg-surface px-2.5 text-[11px] font-medium text-ink hover:bg-sand"
                         >
                           <FileImage size={12} strokeWidth={1.8} aria-hidden="true" />
                           Lihat Resep
@@ -1015,7 +1159,7 @@ export default function RegisterView() {
                         <button
                           type="button"
                           onClick={() => setRxTarget(booking)}
-                          className="h-7 rounded-sm border border-brand bg-brand px-2.5 text-[11px] font-medium text-white hover:bg-brand-hover"
+                          className="h-9 rounded-sm border border-brand bg-brand px-2.5 text-[11px] font-medium text-white hover:bg-brand-hover"
                         >
                           Verifikasi Resep
                         </button>
@@ -1023,18 +1167,8 @@ export default function RegisterView() {
                       {booking.status === 'Booked' && booking.category !== 'Resep' && (
                         <button
                           type="button"
-                          onClick={() => {
-                            if (booking.profileIncomplete) {
-                              openCompleteProfile(booking, { checkIn: true });
-                              return;
-                            }
-                            updateBookingStatus(booking.code, 'Checked-In');
-                            pushToast(`${booking.code} check-in.`);
-                            setVerifyResult(null);
-                            setVerify('');
-                            setHighlight(null);
-                          }}
-                          className={`h-7 rounded-sm border px-2.5 text-[11px] font-medium focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface ${
+                          onClick={() => checkInBooking(booking)}
+                          className={`h-8 rounded-sm border px-2.5 text-[11px] font-medium focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface ${
                             booking.profileIncomplete
                               ? 'border-brand bg-brand text-white hover:bg-brand-hover'
                               : 'border-border bg-surface text-ink hover:bg-sand'
@@ -1059,7 +1193,7 @@ export default function RegisterView() {
                                 setConfirmCode(null);
                                 pushToast(`${booking.code} dibatalkan.`);
                               }}
-                              className="h-7 rounded-sm bg-danger-bg px-2 text-[11px] font-medium text-danger-ink hover:opacity-80"
+                              className="h-9 rounded-sm bg-danger-bg px-2.5 text-[11px] font-medium text-danger-ink hover:opacity-80"
                             >
                               Ya
                             </button>
@@ -1150,7 +1284,7 @@ export default function RegisterView() {
                     <button
                       type="button"
                       onClick={() => setRxTarget(booking)}
-                      className="inline-flex h-7 items-center gap-1 rounded-sm border border-border bg-surface px-2 text-[11px] font-medium text-ink hover:bg-sand"
+                      className="inline-flex h-9 items-center gap-1 rounded-sm border border-border bg-surface px-2.5 text-[11px] font-medium text-ink hover:bg-sand"
                     >
                       <FileImage size={12} strokeWidth={1.8} aria-hidden="true" />
                       Lihat Resep
@@ -1160,7 +1294,7 @@ export default function RegisterView() {
                     <button
                       type="button"
                       onClick={() => setRxTarget(booking)}
-                      className="h-7 rounded-sm border border-brand bg-brand px-2.5 text-[11px] font-medium text-white hover:bg-brand-hover"
+                      className="h-9 rounded-sm border border-brand bg-brand px-2.5 text-[11px] font-medium text-white hover:bg-brand-hover"
                     >
                       Verifikasi Resep
                     </button>
@@ -1168,18 +1302,8 @@ export default function RegisterView() {
                   {booking.status === 'Booked' && booking.category !== 'Resep' && (
                     <button
                       type="button"
-                      onClick={() => {
-                        if (booking.profileIncomplete) {
-                          openCompleteProfile(booking, { checkIn: true });
-                          return;
-                        }
-                        updateBookingStatus(booking.code, 'Checked-In');
-                        pushToast(`${booking.code} check-in.`);
-                        setVerifyResult(null);
-                        setVerify('');
-                        setHighlight(null);
-                      }}
-                      className={`h-7 rounded-sm border px-2.5 text-[11px] font-medium ${
+                      onClick={() => checkInBooking(booking)}
+                      className={`h-9 rounded-sm border px-2.5 text-[11px] font-medium ${
                         booking.profileIncomplete
                           ? 'border-brand bg-brand text-white hover:bg-brand-hover'
                           : 'border-border bg-surface text-ink hover:bg-sand'
@@ -1202,7 +1326,7 @@ export default function RegisterView() {
                             setConfirmCode(null);
                             pushToast(`${booking.code} dibatalkan.`);
                           }}
-                          className="h-7 rounded-sm bg-danger-bg px-2 text-[11px] font-medium text-danger-ink"
+                          className="h-9 rounded-sm bg-danger-bg px-2.5 text-[11px] font-medium text-danger-ink"
                         >
                           Ya
                         </button>
@@ -1515,18 +1639,11 @@ export default function RegisterView() {
               </div>
             </div>
 
-            <div className="sm:col-span-2">
-              <span className="mb-1.5 block text-[13px] font-medium text-ink">
-                Jenis Kelamin <RequiredMark />
-              </span>
-              <Segmented
-                ariaLabel="Jenis kelamin"
-                value={form.sex}
-                onChange={(value) => setField('sex', value)}
-                options={SEX_OPTIONS}
-                className="w-full"
-              />
-            </div>
+            <SexField
+              value={form.sex}
+              onChange={(value) => setField('sex', value)}
+              error={walkSexError}
+            />
 
             <label className="block sm:col-span-2">
               <span className="mb-1.5 block text-[13px] font-medium text-ink">
@@ -1639,6 +1756,7 @@ export default function RegisterView() {
           setCompleteTarget(null);
           setCompleteCheckIn(false);
           setCompleteError('');
+          setCompleteSexError('');
         }}
         eyebrow={completeCheckIn ? 'Verifikasi pasien daftar mandiri' : 'Data pasien'}
         title="Verifikasi & Lengkapi Data"
@@ -1651,15 +1769,16 @@ export default function RegisterView() {
                 setCompleteTarget(null);
                 setCompleteCheckIn(false);
                 setCompleteError('');
+                setCompleteSexError('');
               }}
-              className="h-10 w-full rounded-sm border border-border bg-surface px-4 text-sm font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
+              className="h-11 w-full rounded-sm border border-border bg-surface px-4 text-sm font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg sm:h-10"
             >
               Batal
             </button>
             <button
               type="button"
               onClick={saveCompleteProfile}
-              className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-sm border border-brand bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
+              className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-sm border border-brand bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg sm:h-10"
             >
               <ShieldCheck size={15} strokeWidth={1.8} aria-hidden="true" />
               {completeCheckIn ? 'Verifikasi & Check In' : 'Simpan Data'}
@@ -1686,9 +1805,15 @@ export default function RegisterView() {
                 Cocokkan dengan KTP pasien. Setelah diverifikasi, pasien masuk antrean dokter dan
                 bisa dipanggil.
               </p>
+              <p className="mt-1.5 rounded-sm bg-surface px-2 py-1 text-[10px] leading-relaxed text-muted">
+                Semua kolom bertanda <span className="text-danger-ink">*</span> wajib diisi.
+              </p>
             </div>
 
             <div className="grid gap-3 sm:grid-cols-2">
+              <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted sm:col-span-2">
+                Identitas pasien
+              </p>
               <label className="block sm:col-span-2">
                 <span className="mb-1.5 block text-[13px] font-medium text-ink">
                   Nama Lengkap <RequiredMark />
@@ -1698,6 +1823,7 @@ export default function RegisterView() {
                   onChange={(event) => setCompleteField('name', event.target.value)}
                   className={inputClass}
                   placeholder="Nama sesuai identitas"
+                  autoFocus
                 />
               </label>
 
@@ -1712,20 +1838,6 @@ export default function RegisterView() {
                   maxLength={16}
                   className={`${inputClass} font-mono tabular-nums`}
                   placeholder="16 digit NIK"
-                />
-              </label>
-
-              <label className="block">
-                <span className="mb-1.5 block text-[13px] font-medium text-ink">
-                  No. HP <RequiredMark />
-                </span>
-                <input
-                  value={completeForm.phone}
-                  onChange={(event) => setCompleteField('phone', digitsOnly(event.target.value))}
-                  inputMode="tel"
-                  maxLength={13}
-                  className={`${inputClass} font-mono tabular-nums`}
-                  placeholder="0812xxxxxxx"
                 />
               </label>
 
@@ -1761,18 +1873,28 @@ export default function RegisterView() {
                 </div>
               </div>
 
-              <div className="sm:col-span-2">
+              <SexField
+                value={completeForm.sex}
+                onChange={(value) => setCompleteField('sex', value)}
+                error={completeSexError}
+              />
+
+              <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted sm:col-span-2">
+                Kontak & domisili
+              </p>
+              <label className="block sm:col-span-2">
                 <span className="mb-1.5 block text-[13px] font-medium text-ink">
-                  Jenis Kelamin <RequiredMark />
+                  No. HP <RequiredMark />
                 </span>
-                <Segmented
-                  ariaLabel="Jenis kelamin"
-                  value={completeForm.sex}
-                  onChange={(value) => setCompleteField('sex', value)}
-                  options={SEX_OPTIONS}
-                  className="w-full"
+                <input
+                  value={completeForm.phone}
+                  onChange={(event) => setCompleteField('phone', digitsOnly(event.target.value))}
+                  inputMode="tel"
+                  maxLength={13}
+                  className={`${inputClass} font-mono tabular-nums`}
+                  placeholder="0812xxxxxxx"
                 />
-              </div>
+              </label>
 
               <label className="block sm:col-span-2">
                 <span className="mb-1.5 block text-[13px] font-medium text-ink">
@@ -1898,7 +2020,7 @@ export default function RegisterView() {
         open={scanOpen}
         onClose={() => setScanOpen(false)}
         onDetected={(raw) => {
-          runVerify(raw);
+          runVerify(raw, true);
           setScanOpen(false);
         }}
       />

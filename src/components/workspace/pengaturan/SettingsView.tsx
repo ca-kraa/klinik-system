@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useStore } from '@nanostores/react';
-import { Clock3, KeyRound, Megaphone, RotateCcw, Save, Settings2, ShieldCheck } from 'lucide-react';
+import { CalendarDays, Clock3, KeyRound, Megaphone, RotateCcw, Save, Settings2, ShieldCheck, Trash2 } from 'lucide-react';
+import DateField from '../../ui/react/DateField';
 import Select from '../../ui/react/Select';
 import ToastHost, { pushToast } from '../../ui/react/Toast';
 import AccessDenied from '../AccessDenied';
@@ -18,6 +19,7 @@ import {
   type CallLanguage,
   type CallPreferences,
 } from '../../../lib/announce';
+import { formatDateLong, todayIso } from '../../../lib/date';
 import {
   $displayCode,
   $settings,
@@ -49,13 +51,16 @@ const sameSettings = (a: ClinicSettings, b: ClinicSettings): boolean =>
   a.closeTime === b.closeTime &&
   a.slotMinutes === b.slotMinutes &&
   a.closedDays.length === b.closedDays.length &&
-  [...a.closedDays].sort().every((day, index) => day === [...b.closedDays].sort()[index]);
+  [...a.closedDays].sort().every((day, index) => day === [...b.closedDays].sort()[index]) &&
+  a.holidays.length === b.holidays.length &&
+  [...a.holidays].sort().every((iso, index) => iso === [...b.holidays].sort()[index]);
 
 export default function SettingsView() {
   const settings = useStore($settings);
-  const { mounted, me, allowed } = useWorkspaceAccess(['dokter', 'superadmin']);
+  const { mounted, me, allowed } = useWorkspaceAccess(['register', 'dokter', 'superadmin']);
 
   const [draft, setDraft] = useState<ClinicSettings>(settings);
+  const [holidayDraft, setHolidayDraft] = useState<string | null>(null);
   const [error, setError] = useState('');
   const [callPrefs, setCallPrefs] = useState<CallPreferences>(() => readCallPreferences());
   const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
@@ -154,6 +159,24 @@ export default function SettingsView() {
         ? draft.closedDays.filter((value) => value !== day)
         : [...draft.closedDays, day],
     });
+  };
+
+  const addHoliday = () => {
+    if (!holidayDraft) return;
+    if (holidayDraft < todayIso()) {
+      setError('Tanggal libur tidak boleh di masa lalu.');
+      return;
+    }
+    if (draft.holidays.includes(holidayDraft)) {
+      setError('Tanggal tersebut sudah terdaftar sebagai hari libur.');
+      return;
+    }
+    update({ holidays: [...draft.holidays, holidayDraft].sort() });
+    setHolidayDraft(null);
+  };
+
+  const removeHoliday = (iso: string) => {
+    update({ holidays: draft.holidays.filter((value) => value !== iso) });
   };
 
   const submit = () => {
@@ -262,6 +285,73 @@ export default function SettingsView() {
         <p className="mt-2 font-mono text-[11px] tabular-nums text-muted">
           Buka: {openDaysLabel(draft, 'id')}
         </p>
+      </section>
+
+      <section className="anim-fade-up anim-delay-2 rounded-md border border-border bg-surface p-4 shadow-hairline">
+        <div className="flex items-start gap-3">
+          <span
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-sm bg-sand text-sand-ink"
+            aria-hidden="true"
+          >
+            <CalendarDays size={16} strokeWidth={1.7} />
+          </span>
+          <div>
+            <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
+              Tanggal libur / cuti dokter
+            </p>
+            <p className="mt-1 text-[12px] leading-relaxed text-muted">
+              Tanggal ini ditutup khusus dan tidak muncul di kalender booking, meski bukan hari
+              tutup rutin.
+            </p>
+          </div>
+        </div>
+
+        <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:items-end">
+          <div className="w-full max-w-[240px]">
+            <span className="mb-1.5 block text-[13px] font-medium text-ink">Tambah tanggal</span>
+            <DateField
+              value={holidayDraft}
+              onChange={(iso) => setHolidayDraft(iso ?? null)}
+              min={todayIso()}
+              placeholder="Pilih tanggal libur"
+              ariaLabel="Tanggal libur klinik"
+            />
+          </div>
+          <button
+            type="button"
+            onClick={addHoliday}
+            disabled={!holidayDraft}
+            className="tap inline-flex h-10 items-center justify-center gap-1.5 rounded-sm border border-border bg-surface px-3 text-[12px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            <CalendarDays size={13} strokeWidth={1.8} aria-hidden="true" />
+            Tambah
+          </button>
+        </div>
+
+        {draft.holidays.length === 0 ? (
+          <p className="mt-3 rounded-sm border border-dashed border-border px-3 py-2 text-[11px] text-muted">
+            Belum ada tanggal libur khusus.
+          </p>
+        ) : (
+          <ul className="mt-3 flex flex-wrap gap-2">
+            {[...draft.holidays].sort().map((iso) => (
+              <li
+                key={iso}
+                className="inline-flex items-center gap-2 rounded-sm border border-border bg-surface-alt px-2.5 py-1.5 text-[11px] text-ink"
+              >
+                <span className="font-mono tabular-nums">{formatDateLong(iso, 'id')}</span>
+                <button
+                  type="button"
+                  onClick={() => removeHoliday(iso)}
+                  aria-label={`Hapus libur ${formatDateLong(iso, 'id')}`}
+                  className="tap flex h-6 w-6 items-center justify-center rounded-sm text-muted hover:bg-danger-bg hover:text-danger-ink"
+                >
+                  <Trash2 size={12} strokeWidth={1.8} aria-hidden="true" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
       </section>
 
       <section className="anim-fade-up anim-delay-2 rounded-md border border-border bg-surface p-4 shadow-hairline">

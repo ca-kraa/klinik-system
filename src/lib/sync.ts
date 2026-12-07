@@ -15,7 +15,7 @@ import {
   $staff,
   $stock,
 } from '../stores/clinic';
-import { $displayCode, $settings } from '../stores/settings';
+import { $displayCode, $settings, DEFAULT_SETTINGS } from '../stores/settings';
 
 type SyncAtom = {
   get: () => unknown;
@@ -59,10 +59,28 @@ const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.str
 // (mis. `settings: null` pada state seed lama). `activeCall` justru sah bernilai null.
 const NULLABLE_KEYS = new Set(['activeCall']);
 
+const normalize = (key: string, value: unknown): unknown => {
+  if (key === 'settings' && value && typeof value === 'object' && !Array.isArray(value)) {
+    const settings = value as Record<string, unknown>;
+    return {
+      ...DEFAULT_SETTINGS,
+      ...settings,
+      holidays: Array.isArray(settings.holidays) ? settings.holidays : [],
+    };
+  }
+  return value;
+};
+
+const expireSession = (): void => {
+  // Cookie sesi server bisa hilang (server restart) atau kedaluwarsa. Bersihkan
+  // sesi lokal agar guard workspace mengarahkan ke halaman login, bukan 401 diam-diam.
+  if ($sessionId.get()) $sessionId.set(null);
+};
+
 const applySnapshot = (state: Record<string, unknown>): void => {
   for (const key of KEYS) {
     if (!(key in state)) continue;
-    const value = state[key];
+    const value = normalize(key, state[key]);
     if (value === null && !NULLABLE_KEYS.has(key)) continue;
     if (same(ATOMS[key].get(), value)) continue;
     ATOMS[key].set(value as never);
@@ -74,6 +92,10 @@ export async function refreshFromServer(): Promise<boolean> {
   if (typeof window === 'undefined') return false;
   try {
     const response = await fetch(ENDPOINT, { cache: 'no-store', credentials: 'same-origin' });
+    if (response.status === 401) {
+      expireSession();
+      return false;
+    }
     if (!response.ok) return false;
     const data = (await response.json()) as { state?: Record<string, unknown> | null };
     if (!data.state) return false;
@@ -123,6 +145,10 @@ export function startSync(): void {
         cache: 'no-store',
         credentials: 'same-origin',
       });
+      if (response.status === 401) {
+        expireSession();
+        return;
+      }
       if (!response.ok) return;
       const data = (await response.json()) as { version?: number };
       if (typeof data.version === 'number') lastVersion = data.version;
@@ -141,6 +167,10 @@ export function startSync(): void {
   const poll = async () => {
     try {
       const response = await fetch(ENDPOINT, { cache: 'no-store', credentials: 'same-origin' });
+      if (response.status === 401) {
+        expireSession();
+        return;
+      }
       if (!response.ok) return;
       const data = (await response.json()) as {
         version?: number;
@@ -161,7 +191,10 @@ export function startSync(): void {
   const boot = async () => {
     try {
       const response = await fetch(ENDPOINT, { cache: 'no-store', credentials: 'same-origin' });
-      if (response.status === 401) return;
+      if (response.status === 401) {
+        expireSession();
+        return;
+      }
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const data = (await response.json()) as {
         version?: number;

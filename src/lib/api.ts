@@ -106,8 +106,43 @@ export const api = {
   clearCall: () => void send('DELETE', '/calls'),
 
   addStaff: (staff: StaffMember) => void send('POST', '/staff', { staff }),
+  createStaff: async (staff: StaffMember): Promise<'ok' | 'network' | 'unauthorized' | 'error'> => {
+    try {
+      const response = await fetch(`${ENDPOINT}/staff`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ staff }),
+        cache: 'no-store',
+        credentials: 'same-origin',
+      });
+      if (response.ok) return 'ok';
+      if (response.status === 401) return 'unauthorized';
+      return 'error';
+    } catch {
+      return 'network';
+    }
+  },
   updateStaff: (id: string, patch: Partial<StaffMember>) =>
     void send('PATCH', `/staff/${segment(id)}`, { patch }),
+  resetStaffPassword: async (
+    id: string,
+    password: string,
+  ): Promise<'ok' | 'network' | 'unauthorized' | 'error'> => {
+    try {
+      const response = await fetch(`${ENDPOINT}/staff/${segment(id)}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ patch: { password, mustChangePassword: true } }),
+        cache: 'no-store',
+        credentials: 'same-origin',
+      });
+      if (response.ok) return 'ok';
+      if (response.status === 401) return 'unauthorized';
+      return 'error';
+    } catch {
+      return 'network';
+    }
+  },
 
   addStock: (item: StockItem) => void send('POST', '/stock', { item }),
   saveStockEntry: (originalName: string, drug: Drug | undefined, item: StockItem | undefined) =>

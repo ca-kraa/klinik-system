@@ -84,14 +84,14 @@ export default function PatientForm() {
       date &&
       time &&
       slotTimes.includes(time) &&
-      isBookable(date, settings.closedDays) &&
+      isBookable(date, settings.closedDays, settings.holidays) &&
       isWithinBookingWindow(date)
         ? { date, time }
         : null;
     setSlot(
       fromUrl ??
         (draft &&
-        isBookable(draft.date, settings.closedDays) &&
+        isBookable(draft.date, settings.closedDays, settings.holidays) &&
         slotTimes.includes(draft.time) &&
         isWithinBookingWindow(draft.date)
           ? draft
@@ -255,7 +255,7 @@ export default function PatientForm() {
         <p className="mt-2 max-w-[440px] text-[13px] leading-relaxed text-muted">{t('booking.missingBody')}</p>
         <a
           href="/booking"
-          className="tap mt-5 inline-flex h-10 items-center gap-2 rounded-sm border border-brand bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover"
+          className="tap mt-5 inline-flex h-11 items-center gap-2 rounded-sm border border-brand bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover"
         >
           {t('booking.startOver')}
           <ArrowRight size={15} strokeWidth={1.9} aria-hidden="true" />
@@ -451,7 +451,7 @@ export default function PatientForm() {
           <div className="flex flex-col gap-2 border-t border-border pt-4 sm:flex-row">
             <a
               href={`/booking?date=${slot.date}`}
-              className="tap inline-flex h-10 items-center justify-center gap-1.5 rounded-sm border border-border bg-surface px-4 text-sm font-medium text-ink hover:bg-sand"
+              className="tap inline-flex h-11 items-center justify-center gap-1.5 rounded-sm border border-border bg-surface px-4 text-sm font-medium text-ink hover:bg-sand sm:h-10"
             >
               <ArrowLeft size={14} strokeWidth={1.9} aria-hidden="true" />
               {t('common.back')}
@@ -459,7 +459,7 @@ export default function PatientForm() {
             <button
               type="submit"
               disabled={submitting}
-              className="tap inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-sm border border-brand bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover disabled:opacity-60"
+              className="tap inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-sm border border-brand bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover disabled:opacity-60 sm:h-10"
             >
               {t('booking.submit')}
               <ArrowRight size={15} strokeWidth={1.9} aria-hidden="true" />

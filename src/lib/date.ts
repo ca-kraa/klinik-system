@@ -33,13 +33,21 @@ export const todayIso = (): string => {
   return isoOf(now.getFullYear(), now.getMonth(), now.getDate());
 };
 
-export const isClosed = (iso: string, closedDays: number[] = [0]): boolean =>
-  closedDays.includes(parseIso(iso).getDay());
+export const isHoliday = (iso: string, holidays: string[] = []): boolean => holidays.includes(iso);
+
+export const isClosed = (
+  iso: string,
+  closedDays: number[] = [0],
+  holidays: string[] = [],
+): boolean => closedDays.includes(parseIso(iso).getDay()) || isHoliday(iso, holidays);
 
 export const isPast = (iso: string): boolean => iso < todayIso();
 
-export const isBookable = (iso: string, closedDays: number[] = [0]): boolean =>
-  !isClosed(iso, closedDays) && !isPast(iso);
+export const isBookable = (
+  iso: string,
+  closedDays: number[] = [0],
+  holidays: string[] = [],
+): boolean => !isClosed(iso, closedDays, holidays) && !isPast(iso);
 
 export const slotStart = (iso: string, time: string): Date => {
   const date = parseIso(iso);
@@ -109,12 +117,13 @@ export const upcomingOpenDates = (
   count: number,
   closedDays: number[] = [0],
   from: string = todayIso(),
+  holidays: string[] = [],
 ): string[] => {
   const dates: string[] = [];
   const cursor = parseIso(from);
   for (let guard = 0; dates.length < count && guard < 90; guard += 1) {
     const iso = isoOf(cursor.getFullYear(), cursor.getMonth(), cursor.getDate());
-    if (isBookable(iso, closedDays)) dates.push(iso);
+    if (isBookable(iso, closedDays, holidays)) dates.push(iso);
     cursor.setDate(cursor.getDate() + 1);
   }
   return dates;

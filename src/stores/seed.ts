@@ -89,6 +89,7 @@ export interface Booking {
   concern?: string;
   history?: PastVisit[];
   profileIncomplete?: boolean;
+  needsPrescription?: boolean;
   prescriptionVerified?: boolean;
   prescription?: {
     doctorName?: string;
@@ -248,7 +249,7 @@ export const ROLE_HOME: Record<StaffRole, string> = {
 };
 
 export const ROLE_ACCESS: Record<StaffRole, string[]> = {
-  register: ['/workspace/register'],
+  register: ['/workspace/register', '/workspace/pengaturan'],
   dokter: ['/workspace/register', '/workspace/dokter', '/workspace/apoteker'],
   apoteker: ['/workspace/apoteker'],
   superadmin: [

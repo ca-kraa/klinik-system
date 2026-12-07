@@ -13,7 +13,7 @@ export default function LangSwitcher() {
     <div
       role="group"
       aria-label="Pilih bahasa / Choose language"
-      className="inline-flex h-7 items-center gap-0.5 rounded-sm border border-border bg-surface p-0.5"
+      className="inline-flex h-9 items-center gap-0.5 rounded-sm border border-border bg-surface p-0.5 sm:h-7"
     >
       {OPTIONS.map((option) => (
         <button
@@ -21,7 +21,7 @@ export default function LangSwitcher() {
           type="button"
           onClick={() => setLang(option.value)}
           aria-pressed={lang === option.value}
-          className={`h-6 rounded-[2px] px-1.5 font-mono text-[10px] font-semibold uppercase tracking-[0.06em] transition-colors focus-visible:ring-2 focus-visible:ring-brand ${
+          className={`h-8 rounded-[2px] px-2 font-mono text-[11px] font-semibold uppercase tracking-[0.06em] transition-colors focus-visible:ring-2 focus-visible:ring-brand sm:h-6 sm:px-1.5 sm:text-[10px] ${
             lang === option.value
               ? 'bg-brand text-white'
               : 'text-muted hover:bg-sand hover:text-ink'

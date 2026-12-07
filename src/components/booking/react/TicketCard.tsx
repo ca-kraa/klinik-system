@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useStore } from '@nanostores/react';
-import { ArrowRight, Download, Printer } from 'lucide-react';
+import { ArrowRight, CalendarClock, Download, Printer } from 'lucide-react';
 import { jsPDF } from 'jspdf';
 import QRCode from 'qrcode';
 import BookingSteps from './BookingSteps';
@@ -81,7 +81,7 @@ export default function TicketCard() {
         <p className="mt-2 max-w-[440px] text-[13px] leading-relaxed text-muted">{t('booking.missingBody')}</p>
         <a
           href="/booking"
-          className="tap mt-5 inline-flex h-10 items-center gap-2 rounded-sm border border-brand bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover"
+          className="tap mt-5 inline-flex h-11 items-center gap-2 rounded-sm border border-brand bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover"
         >
           {t('booking.startOver')}
           <ArrowRight size={15} strokeWidth={1.9} aria-hidden="true" />
@@ -107,7 +107,19 @@ export default function TicketCard() {
     setDownloading(true);
     setPdfError('');
     try {
-      const doc = new jsPDF({ unit: 'mm', format: 'a5' });
+      // Kompresi wajib: tanpa ini QR PNG membuat file >500 KB dan viewer
+      // lambat merender teks saat di-zoom. Izin hanya cetak: dokumen tidak bisa
+      // diubah, dianotasi, atau ditambahi teks.
+      const doc = new jsPDF({
+        unit: 'mm',
+        format: 'a5',
+        compress: true,
+        encryption: {
+          userPassword: '',
+          ownerPassword: `owner-${booking.code}-${Date.now()}`,
+          userPermissions: ['print'],
+        },
+      });
       const width = doc.internal.pageSize.getWidth();
       const margin = 14;
       let y = 18;
@@ -181,6 +193,13 @@ export default function TicketCard() {
         maxWidth: width - margin * 2 - 42,
       });
 
+      const rescheduleUrl = `${window.location.origin}/booking/reschedule?ticket=${encodeURIComponent(
+        booking.publicId ?? booking.code,
+      )}`;
+      doc.setFontSize(7.5);
+      doc.setTextColor('#6E6A63');
+      doc.text(doc.splitTextToSize(`Ubah jadwal: ${rescheduleUrl}`, width - margin * 2), margin, y + 42);
+
       doc.save(`Derma_VE - Tiket ${booking.code}.pdf`);
       setDownloadDone(true);
     } catch {
@@ -211,6 +230,9 @@ export default function TicketCard() {
             <div>
               <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted">{t('booking.ticketEyebrow')}</p>
               <p className="mt-1 font-mono text-[26px] font-semibold tabular-nums leading-none text-ink">{booking.code}</p>
+              <p className="mt-1 break-all font-mono text-[10px] text-muted">
+                ID tiket: {booking.publicId ?? booking.code}
+              </p>
             </div>
             <span className="rounded-sm bg-ok-bg px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.1em] text-ok-ink">
               {t('booking.confirmed')}
@@ -288,6 +310,13 @@ export default function TicketCard() {
             <Printer size={15} strokeWidth={1.8} aria-hidden="true" />
             {t('booking.print')}
           </button>
+          <a
+            href={`/booking/reschedule?ticket=${encodeURIComponent(booking.publicId ?? booking.code)}`}
+            className="tap flex h-11 w-full items-center justify-center gap-2 rounded-sm border border-border bg-surface text-sm font-medium text-ink hover:bg-sand"
+          >
+            <CalendarClock size={15} strokeWidth={1.8} aria-hidden="true" />
+            Ubah Jadwal
+          </a>
           <button
             type="button"
             onClick={() => {
@@ -315,7 +344,7 @@ export default function TicketCard() {
             role="dialog"
             aria-modal="true"
             aria-labelledby="finish-title"
-            className="anim-scale relative w-full max-w-[420px] rounded-md border border-border bg-surface p-5 shadow-hairline"
+            className="anim-scale relative max-h-[calc(100dvh-2rem)] w-full max-w-[420px] overflow-y-auto rounded-md border border-border bg-surface p-5 shadow-hairline"
           >
             <h2 id="finish-title" className="text-[17px] font-semibold text-ink">
               {t('booking.finishTitle')}
@@ -345,7 +374,7 @@ export default function TicketCard() {
               <button
                 type="button"
                 onClick={() => setFinishOpen(false)}
-                className="tap h-10 flex-1 rounded-sm border border-border bg-surface px-3 text-sm font-medium text-ink hover:bg-sand"
+                className="tap h-11 flex-1 rounded-sm border border-border bg-surface px-3 text-sm font-medium text-ink hover:bg-sand"
               >
                 {t('booking.cancel')}
               </button>
@@ -353,7 +382,7 @@ export default function TicketCard() {
                 type="button"
                 onClick={downloadPdf}
                 disabled={downloading}
-                className="tap h-10 flex-1 rounded-sm border border-border bg-surface px-3 text-sm font-medium text-ink hover:bg-sand disabled:opacity-60"
+                className="tap h-11 flex-1 rounded-sm border border-border bg-surface px-3 text-sm font-medium text-ink hover:bg-sand disabled:opacity-60"
               >
                 {downloading ? t('booking.pdfBusy') : t('booking.downloadPdf')}
               </button>
@@ -363,7 +392,7 @@ export default function TicketCard() {
                 onClick={() => {
                   window.location.href = '/';
                 }}
-                className="tap h-10 flex-1 rounded-sm border border-brand bg-brand px-3 text-sm font-medium text-white hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-50"
+                className="tap h-11 flex-1 rounded-sm border border-brand bg-brand px-3 text-sm font-medium text-white hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {t('booking.finishConfirm')}
               </button>

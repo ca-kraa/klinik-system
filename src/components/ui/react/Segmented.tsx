@@ -26,7 +26,7 @@ export default function Segmented({ options, value, onChange, ariaLabel, classNa
             type="button"
             aria-pressed={active}
             onClick={() => onChange(option.value)}
-            className={`h-8 rounded-sm px-3 text-[13px] font-medium transition-colors focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg ${
+            className={`h-10 rounded-sm px-3 text-[13px] font-medium transition-colors focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg sm:h-8 ${
               active ? 'bg-brand text-white' : 'text-muted hover:bg-surface hover:text-ink'
             }`}
           >

@@ -5,7 +5,6 @@ import {
   CheckCircle2,
   ChevronDown,
   ClipboardList,
-  ExternalLink,
   Megaphone,
   Pill,
   Plus,
@@ -16,7 +15,8 @@ import Drawer from '../../ui/react/Drawer';
 import Select from '../../ui/react/Select';
 import ToastHost, { pushToast } from '../../ui/react/Toast';
 import MedicalRecordDrawer from './MedicalRecordDrawer';
-import VisitRecordModal from './VisitRecordModal';
+import { viewDocument } from '../../../lib/print';
+import { buildVisitRecordBody } from '../../../lib/medicalRecordDoc';
 import {
   $activePatient,
   $bookings,
@@ -32,6 +32,7 @@ import {
   saveMedicalRecord,
   saveSoap,
   setBookingAllergies,
+  setNeedsPrescription,
   setRxDraft,
   syncTherapyToInvoice,
   updateBookingStatus,
@@ -145,7 +146,6 @@ export default function DokterView() {
   const [allergyDraft, setAllergyDraft] = useState('');
   const [allergyList, setAllergyList] = useState<string[]>([]);
   const [drugSearch, setDrugSearch] = useState('');
-  const [recordView, setRecordView] = useState<PastVisit | null>(null);
 
   const todayQueue = queueOf(bookings, 'today');
   const waiting = todayQueue.filter(
@@ -280,8 +280,8 @@ export default function DokterView() {
 
   const complete = () => {
     if (!active) return;
-    if (items.length === 0) {
-      pushToast('Tambahkan minimal satu obat sebelum menyelesaikan konsultasi.');
+    if (needsRx && items.length === 0) {
+      pushToast('Tambahkan minimal satu obat atau tandai pasien tidak perlu resep.');
       return;
     }
     const prescription = completeConsultation(active.code, items);
@@ -306,10 +306,21 @@ export default function DokterView() {
       bookings
         .filter((booking) => active && booking.rm === active.rm)
         .flatMap((booking) => booking.history ?? [])
-        .map((visit) => [visit.date, visit] as const),
+        .map((visit) => [visit.code ?? `${visit.date}-${visit.diagnosis}`, visit] as const),
     ).values(),
   );
   const visits = history.length > 0 ? history : (active?.history ?? DEFAULT_HISTORY);
+
+  const needsRx = active?.needsPrescription !== false;
+
+  const openRecordTab = (visit: PastVisit) => {
+    if (!active) return;
+    const record = visit.code ? medicalRecords[visit.code] : undefined;
+    viewDocument(
+      `${active.name} - Rekam Medis`,
+      buildVisitRecordBody(active, visit, record),
+    );
+  };
 
   const query = drugSearch.trim().toLowerCase();
   const drugs = query
@@ -545,16 +556,6 @@ export default function DokterView() {
                   <Megaphone size={13} strokeWidth={1.8} aria-hidden="true" />
                   Panggil Pasien
                 </button>
-                <a
-                  href="/workspace/panggilan"
-                  target="_blank"
-                  rel="noopener"
-                  title="Buka layar antrean di tab baru"
-                  className="inline-flex h-8 items-center gap-1.5 rounded-sm border border-border bg-surface px-2.5 text-[11px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
-                >
-                  <ExternalLink size={13} strokeWidth={1.8} aria-hidden="true" />
-                  Layar Antrean
-                </a>
                 <button
                   type="button"
                   onClick={() => setRecordOpen(true)}
@@ -637,18 +638,43 @@ export default function DokterView() {
           open={panels.farmasi ?? false}
           onToggle={() => setPanels((current) => ({ ...current, farmasi: !current.farmasi }))}
           aside={
-            <button
-              type="button"
-              onClick={() => setPickerOpen(true)}
-              className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-sm border border-border bg-surface px-3 text-[12px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
-            >
-              <Plus size={13} strokeWidth={1.9} aria-hidden="true" />
-              Tambah Obat
-            </button>
+            needsRx ? (
+              <button
+                type="button"
+                onClick={() => setPickerOpen(true)}
+                className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-sm border border-border bg-surface px-3 text-[12px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
+              >
+                <Plus size={13} strokeWidth={1.9} aria-hidden="true" />
+                Tambah Obat
+              </button>
+            ) : null
           }
         >
-          <div className="p-4 sm:p-5">
-            {items.length === 0 ? (
+          <div className="space-y-3 p-4 sm:p-5">
+            <label className="flex cursor-pointer items-start gap-2.5 rounded-sm border border-border bg-bg px-3 py-2.5">
+              <input
+                type="checkbox"
+                checked={needsRx}
+                onChange={(event) => {
+                  setNeedsPrescription(active.code, event.target.checked);
+                  if (!event.target.checked) setRxDraft(active.code, []);
+                }}
+                className="mt-0.5 h-4 w-4 accent-brand"
+              />
+              <span className="min-w-0">
+                <span className="block text-[12px] font-medium text-ink">
+                  Pasien memerlukan obat (resep elektronik)
+                </span>
+                <span className="mt-0.5 block text-[11px] leading-relaxed text-muted">
+                  Hilangkan centang bila pasien tidak perlu obat; resep tidak dikirim ke apoteker.
+                </span>
+              </span>
+            </label>
+            {!needsRx ? (
+              <p className="rounded-sm border border-dashed border-border px-4 py-6 text-center text-[12px] text-muted">
+                Tidak ada resep untuk kunjungan ini.
+              </p>
+            ) : items.length === 0 ? (
               <p className="rounded-sm border border-dashed border-border px-4 py-6 text-center text-[12px] text-muted">
                 Belum ada obat diresepkan. Gunakan “Tambah Obat” untuk memilih dari katalog.
               </p>
@@ -752,15 +778,17 @@ export default function DokterView() {
           <button
             type="button"
             onClick={complete}
-            disabled={items.length === 0}
+            disabled={needsRx && items.length === 0}
             className="h-11 w-full rounded-sm border border-brand bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg disabled:cursor-not-allowed disabled:opacity-50"
           >
             Selesaikan Konsultasi
           </button>
           <p className="text-[11px] text-muted">
-            {items.length === 0
-              ? 'Tambahkan minimal satu obat untuk menyelesaikan konsultasi.'
-              : `${items.length} item resep akan dikirim ke apoteker dan pasien ditandai selesai.`}
+            {!needsRx
+              ? 'Pasien ditandai tidak memerlukan resep. Konsultasi tetap bisa diselesaikan.'
+              : items.length === 0
+                ? 'Tambahkan minimal satu obat atau tandai pasien tidak perlu resep.'
+                : `${items.length} item resep akan dikirim ke apoteker dan pasien ditandai selesai.`}
           </p>
         </div>
 
@@ -845,7 +873,7 @@ export default function DokterView() {
                   </div>
                   <button
                     type="button"
-                    onClick={() => setRecordView(visit)}
+                    onClick={() => openRecordTab(visit)}
                     className="mt-2 inline-flex h-8 items-center gap-1.5 rounded-sm border border-brand bg-brand px-2.5 text-[11px] font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
                   >
                     Lihat rekam medis
@@ -916,16 +944,6 @@ export default function DokterView() {
           </p>
         )}
       </Drawer>
-
-      {recordView && (
-        <VisitRecordModal
-          open
-          onClose={() => setRecordView(null)}
-          booking={active}
-          visit={recordView}
-          record={recordView.code ? medicalRecords[recordView.code] : undefined}
-        />
-      )}
 
       {prescriptions.length === 0 && null}
     </div>
