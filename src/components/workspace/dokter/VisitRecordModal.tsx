@@ -1,6 +1,7 @@
 import { Fragment, useEffect } from 'react';
 import { Eye, Printer, X } from 'lucide-react';
-import { printDocument, viewDocument } from '../../../lib/print';
+import { printDocument } from '../../../lib/print';
+import { openRecordPdf } from '../../../lib/recordPdf';
 import { pushToast } from '../../ui/react/Toast';
 import {
   buildVisitRecordBody,
@@ -79,12 +80,10 @@ export default function VisitRecordModal({ open, onClose, booking, visit, record
   };
 
   const view = () => {
-    const ok = viewDocument(`${booking.name} - Rekam Medis`, buildBody());
+    const opened = openRecordPdf(booking, visit, record);
     pushToast(
-      ok
-        ? 'Rekam medis dibuka di tab baru (read-only).'
-        : 'Izinkan pop-up di browser ini untuk membuka rekam medis.',
-      ok ? 'info' : 'warning',
+      opened ? 'PDF rekam medis dibuka di tab baru.' : 'PDF rekam medis diunduh.',
+      'info',
     );
   };
 

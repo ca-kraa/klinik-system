@@ -8,10 +8,10 @@ import BodyMap, { describeBodyMap, BodyFigure } from './BodyMap';
 import { $bookings, $catalog, $medicalRecords } from '../../../stores/clinic';
 import type { CurrentMedication, MedicalRecord, TherapyItem } from '../../../stores/clinic';
 import { CLINIC, DOCTOR, type Booking, type PastVisit } from '../../../stores/seed';
-import { escapeHtml, printHtmlWindow, viewDocument, viewHtmlTab } from '../../../lib/print';
+import { escapeHtml, printHtmlWindow } from '../../../lib/print';
+import { openRecordPdf } from '../../../lib/recordPdf';
 import AllergyEditor from '../AllergyEditor';
 import { pushToast } from '../../ui/react/Toast';
-import { buildVisitRecordBody } from '../../../lib/medicalRecordDoc';
 
 const inputClass =
   'h-10 w-full rounded-sm border border-border bg-surface px-3 text-sm text-ink placeholder:text-muted/70 focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg';
@@ -707,16 +707,21 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
     );
   };
 
-  // Lihat: tab baru berisi dokumen read-only (bukan popup cetak).
+  // Lihat: dokumen PDF read-only di tab baru (bukan popup cetak/HTML).
   const viewRecord = () => {
-    const html = buildRecordHtml();
-    if (!html) return;
-    const ok = viewHtmlTab(html);
+    const opened = openRecordPdf(
+      booking,
+      {
+        date: recordDate,
+        diagnosis: draft.primaryDiagnosis || 'Belum ada diagnosis',
+        note: draft.therapy || '',
+        code: booking.code,
+      },
+      draft,
+    );
     pushToast(
-      ok
-        ? 'Rekam medis dibuka di tab baru (read-only).'
-        : 'Izinkan pop-up di browser ini untuk membuka rekam medis.',
-      ok ? 'info' : 'warning',
+      opened ? 'PDF rekam medis dibuka di tab baru.' : 'PDF rekam medis diunduh.',
+      'info',
     );
   };
 
@@ -1566,12 +1571,13 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
                           </div>
                           <button
                             type="button"
-                            onClick={() =>
-                              viewDocument(
-                                `${booking.name} - Rekam Medis`,
-                                buildVisitRecordBody(booking, visit, saved),
-                              )
-                            }
+                            onClick={() => {
+                              const opened = openRecordPdf(booking, visit, saved);
+                              pushToast(
+                                opened ? 'PDF rekam medis dibuka di tab baru.' : 'PDF rekam medis diunduh.',
+                                'info',
+                              );
+                            }}
                             className="inline-flex h-7 shrink-0 items-center gap-1 rounded-sm border border-border bg-surface px-2 text-[10px] font-medium text-ink hover:bg-sand"
                           >
                             <Eye size={11} strokeWidth={1.8} aria-hidden="true" /> Lihat
