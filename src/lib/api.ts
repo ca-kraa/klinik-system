@@ -102,7 +102,8 @@ export const api = {
   setBookingAllergies: (code: string, allergies: string[]) =>
     void send('PUT', `/bookings/${segment(code)}/allergies`, { allergies }),
 
-  postCall: (call: ActiveCall) => void send('POST', '/calls', { call }),
+  postCall: async (call: ActiveCall): Promise<boolean> =>
+    (await send('POST', '/calls', { call })) !== null,
   clearCall: () => void send('DELETE', '/calls'),
 
   addStaff: (staff: StaffMember) => void send('POST', '/staff', { staff }),

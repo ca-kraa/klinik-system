@@ -211,7 +211,7 @@ const auditDetailFor = (key, req) => {
   }
   if (key === 'POST /calls') {
     const call = body.call ?? {};
-    return [call.code, call.name, call.point].filter(Boolean).join(' · ') || null;
+    return [call.code, call.name, call.point, call.device].filter(Boolean).join(' · ') || null;
   }
   if (key === 'POST /stock' || key === 'POST /drugs' || key === 'POST /stock-entry') {
     const item = body.item ?? body.drug ?? {};
@@ -466,11 +466,32 @@ export function createApiRouter({ store, auth, keys, audit }) {
 
   const readState = async () => normalize((await store.get()).state);
 
+  // ── Real-time (SSE) ────────────────────────────────────────────────────────
+  // Klien workspace dan layar antrean berlangganan /api/events. Event hanya
+  // membawa nomor versi; klien mengambil state yang sudah difilter per peran
+  // lewat /api/state, sehingga data sensitif tidak ikut tersiar ke layar publik.
+  const sseClients = new Set();
+  const sendEvent = (res, payload) => {
+    try {
+      res.write(`event: change\ndata: ${JSON.stringify(payload)}\n\n`);
+    } catch {
+    }
+  };
+  const broadcast = (payload) => {
+    for (const client of sseClients) sendEvent(client.res, payload);
+  };
+
   const apply = async (mutate) => {
     const state = await readState();
-    await mutate(state);
-    await store.put(state);
+    const result = await mutate(state);
+    const data = await store.put(state);
+    broadcast({ version: data.version, kind: result === 'call' ? 'call' : 'state' });
     return state;
+  };
+
+  const deviceOf = (req) => {
+    const agent = String(req.headers['user-agent'] ?? '').trim();
+    return agent ? agent.slice(0, 140) : 'Perangkat tidak dikenal';
   };
 
   const settingsOf = (state) => ({
@@ -790,6 +811,41 @@ export function createApiRouter({ store, auth, keys, audit }) {
     }
   });
 
+  // Server-Sent Events: didukung staf (cookie sesi) maupun layar antrean
+  // (cookie display). Proxy tunnel harus meneruskan stream tanpa buffering;
+  // header X-Accel-Buffering mematikan buffer pada nginx. Bila SSE terputus,
+  // klien tetap menyinkronkan state lewat polling sebagai cadangan.
+  router.get('/events', authGate, async (req, res, next) => {
+    try {
+      res.writeHead(200, {
+        'Content-Type': 'text/event-stream; charset=utf-8',
+        'Cache-Control': 'no-cache, no-transform',
+        Connection: 'keep-alive',
+        'X-Accel-Buffering': 'no',
+      });
+      res.write('retry: 2000\n\n');
+      const client = { res, display: !!req.display };
+      sseClients.add(client);
+
+      const data = await store.get();
+      res.write(`event: hello\ndata: ${JSON.stringify({ version: data.version })}\n\n`);
+
+      const heartbeat = setInterval(() => {
+        try {
+          res.write(': ping\n\n');
+        } catch {
+        }
+      }, 25_000);
+
+      req.on('close', () => {
+        clearInterval(heartbeat);
+        sseClients.delete(client);
+      });
+    } catch (error) {
+      next(error);
+    }
+  });
+
   router.get('/bootstrap', authGate, allow('register', 'dokter', 'apoteker', 'superadmin'), async (req, res, next) => {
     try {
       const data = await store.get();
@@ -832,6 +888,7 @@ export function createApiRouter({ store, auth, keys, audit }) {
         }
       }
       const data = await store.put(nextState);
+      broadcast({ version: data.version, kind: 'state' });
       res.json({ version: data.version });
     } catch (error) {
       if (error instanceof TypeError) {
@@ -1570,12 +1627,35 @@ export function createApiRouter({ store, auth, keys, audit }) {
         bad(res, 'call.code dan call.point wajib diisi');
         return;
       }
+      const stored = {
+        ...call,
+        device: call.device || deviceOf(req),
+        calledAt: Number(call.calledAt) || Date.now(),
+      };
+      // Idempoten: klik ganda / retry jaringan dalam 2 detik tidak menambah
+      // panggilan baru atau memutar ulang pengumuman.
+      const current = await readState();
+      const last = (current.callHistory ?? [])[0];
+      if (
+        last &&
+        last.code === stored.code &&
+        last.point === stored.point &&
+        Date.now() - Number(last.calledAt ?? 0) < 2000
+      ) {
+        res.status(200).json({ call: last, duplicate: true });
+        return;
+      }
       const state = await apply((draft) => {
-        draft.activeCall = call;
-        draft.callHistory = [call, ...(draft.callHistory ?? [])].slice(0, 20);
-        const codes = call.codes?.length ? call.codes : [call.code];
+        draft.activeCall = stored;
+        draft.callHistory = [stored, ...(draft.callHistory ?? [])].slice(0, 20);
+        const codes = stored.codes?.length ? stored.codes : [stored.code];
         draft.calledCodes = [...new Set([...codes, ...(draft.calledCodes ?? [])])].slice(0, 200);
+        return 'call';
       });
+      // Log aktivitas: siapa (actor audit), pasien, titik panggil, perangkat.
+      res.locals.auditDetail = [stored.code, stored.name, stored.point, stored.device]
+        .filter(Boolean)
+        .join(' · ');
       res.status(201).json({ call: state.activeCall });
     } catch (error) {
       next(error);

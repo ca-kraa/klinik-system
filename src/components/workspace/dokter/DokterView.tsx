@@ -381,8 +381,18 @@ export default function DokterView() {
                   <button
                     type="button"
                     onClick={() => {
-                      requestCall({ code: booking.code, name: booking.name, point: 'dokter' });
-                      pushToast(`${booking.code} dipanggil ke ruang konsultasi.`);
+                      void requestCall({
+                        code: booking.code,
+                        name: booking.name,
+                        point: 'dokter',
+                      }).then((ok) =>
+                        pushToast(
+                          ok
+                            ? `${booking.code} dipanggil ke ruang konsultasi.`
+                            : 'Panggilan gagal terkirim ke layar. Periksa koneksi lalu coba lagi.',
+                          ok ? 'success' : 'error',
+                        ),
+                      );
                     }}
                     aria-label={`Panggil ${booking.code} ke ruang konsultasi`}
                     title="Panggil ke ruang konsultasi"
@@ -481,8 +491,18 @@ export default function DokterView() {
                 <button
                   type="button"
                   onClick={() => {
-                    requestCall({ code: active.code, name: active.name, point: 'dokter' });
-                    pushToast(`${active.code} dipanggil ke ruang konsultasi.`);
+                    void requestCall({
+                      code: active.code,
+                      name: active.name,
+                      point: 'dokter',
+                    }).then((ok) =>
+                      pushToast(
+                        ok
+                          ? `${active.code} dipanggil ke ruang konsultasi.`
+                          : 'Panggilan gagal terkirim ke layar. Periksa koneksi lalu coba lagi.',
+                        ok ? 'success' : 'error',
+                      ),
+                    );
                   }}
                   title="Panggil pasien ini ke ruang konsultasi"
                   className="inline-flex h-8 items-center gap-1.5 rounded-sm border border-brand bg-brand px-2.5 text-[11px] font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface"

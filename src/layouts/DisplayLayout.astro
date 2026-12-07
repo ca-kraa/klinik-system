@@ -30,5 +30,13 @@ const { title } = Astro.props;
     <main class="min-h-screen">
       <slot />
     </main>
+
+    <script>
+      // Layar antrean sebelumnya tidak pernah menyinkronkan state, sehingga
+      // panggilan dari perangkat lain tidak pernah sampai ke layar ini.
+      import { startSync } from '../lib/sync';
+
+      startSync();
+    </script>
   </body>
 </html>

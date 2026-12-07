@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useStore } from '@nanostores/react';
-import { History, Lock, Megaphone, Volume2, VolumeX } from 'lucide-react';
+import { History, Lock, Megaphone, RefreshCw, Volume2, VolumeX, Wifi, WifiOff } from 'lucide-react';
 import {
   $activeCall,
   $bookings,
@@ -15,6 +15,8 @@ import { maskName } from '../../../lib/format';
 import { queueOf } from '../../../lib/queue';
 import { CLINIC } from '../../../stores/seed';
 import { $displayCode, DISPLAY_UNLOCK_KEY } from '../../../stores/settings';
+import { $syncStatus } from '../../../lib/sync';
+import { useI18n } from '../../../lib/i18n';
 
 const pad = (value: number) => String(value).padStart(2, '0');
 
@@ -25,6 +27,8 @@ export default function PanggilanView() {
   const callHistory = useStore($callHistory);
   const calledCodes = useStore($calledCodes);
   const displayCode = useStore($displayCode);
+  const syncStatus = useStore($syncStatus);
+  const { t } = useI18n();
   const historyRef = useRef<HTMLUListElement | null>(null);
   const [now, setNow] = useState(() => new Date());
   const lastSpoken = useRef<number | null>(null);
@@ -231,6 +235,30 @@ export default function PanggilanView() {
               <VolumeX size={12} strokeWidth={1.9} aria-hidden="true" />
             )}
             {speechAvailable ? 'Suara siap' : 'Browser tidak mendukung suara'}
+          </p>
+          <p
+            aria-live="polite"
+            title="Status sinkronisasi layar dengan server"
+            className={`mt-1 inline-flex items-center gap-1.5 text-[11px] font-medium ${
+              syncStatus === 'online'
+                ? 'text-ok-ink'
+                : syncStatus === 'reconnecting'
+                  ? 'text-warn-ink'
+                  : 'text-danger-ink'
+            }`}
+          >
+            {syncStatus === 'online' ? (
+              <Wifi size={12} strokeWidth={1.9} aria-hidden="true" />
+            ) : syncStatus === 'reconnecting' ? (
+              <RefreshCw size={12} strokeWidth={1.9} aria-hidden="true" />
+            ) : (
+              <WifiOff size={12} strokeWidth={1.9} aria-hidden="true" />
+            )}
+            {syncStatus === 'online'
+              ? t('common.connected')
+              : syncStatus === 'reconnecting'
+                ? t('common.reconnecting')
+                : t('common.disconnected')}
           </p>
         </div>
       </header>

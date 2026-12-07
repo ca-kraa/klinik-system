@@ -28,9 +28,37 @@ Untuk demo lokal, repo ini punya backend sederhana tanpa database eksternal:
   `toggleRxCheck`, `payInvoice`, `postCall`, dan seterusnya).
 - `server/store.js` — menyimpan satu dokumen state ke `.data/clinic-state.json`
   (gitignored, ditulis atomik).
-- `src/lib/sync.ts` — klien: hidrasi dari API, dorong perubahan store, polling
-  1,5 detik untuk perubahan dari perangkat lain. Bila API tidak tersedia,
-  aplikasi tetap memakai `localStorage` seperti semula.
+- `src/lib/sync.ts` — klien: hidrasi dari API, dorong perubahan store, dan
+  sinkronisasi perubahan dari perangkat lain. Bila API tidak tersedia, aplikasi
+  tetap memakai `localStorage` seperti semula.
+  - **SSE** `GET /api/events` (cookie sesi staf atau cookie layar) menyiarkan
+    `hello` + `change { version, kind }` setiap state berubah. Event hanya berisi
+    nomor versi; klien menarik `GET /api/state` yang sudah difilter per peran,
+    jadi nama pasien tidak ikut tersiar ke layar publik.
+  - **Polling 1,5 detik** tetap berjalan sebagai cadangan bila SSE terputus atau
+    tidak didukung. Saat koneksi pulih, versi dari event `hello`/`change`
+    memicu tarik ulang state, sehingga panggilan yang terlewat tidak hilang.
+  - `POST /api/calls` idempoten untuk klik ganda/retry dalam 2 detik dan mencatat
+    `device` (dari klien atau User-Agent) di entri panggilan dan log aktivitas.
+  - Status koneksi tampil di layar antrean: tersambung, menyambung ulang, terputus
+    (memakai polling).
+
+### Remote / internet
+
+SSE dan polling memakai origin yang sama, jadi tunnel harus meneruskan cookie dan
+streaming tanpa buffering. Jalankan build produksi, bukan dev server:
+
+```bash
+npm run build && npm start
+cloudflared tunnel --url http://localhost:4321   # atau reverse proxy HTTPS lain
+export TRUST_PROXY=1                            # agar cookie Secure + HSTS aktif
+```
+
+Set `TRUST_PROXY=1` hanya jika ada reverse proxy yang menangani HTTPS. Endpoint
+`/api/events` mengirim `X-Accel-Buffering: no`; bila memakai nginx, matikan juga
+`proxy_buffering` untuk lokasi `/api/events`. Tidak ada port WebSocket terpisah —
+klien remote terhubung ke origin yang sama dengan halaman, sehingga NAT/firewall
+cukup membuka HTTPS di tunnel/proxy.
 
 ```bash
 npm run build
@@ -38,12 +66,13 @@ npm start          # http://localhost:4321, bisa dibuka dari perangkat lain di L
 npm run dev        # API yang sama juga aktif di dev server Astro
 ```
 
-Yang **belum** aman untuk produksi: login dan otorisasi masih di klien, state
-(termasuk data pasien dan password demo) masih ikut di bundle seed, dan API lokal
-belum punya sesi. Saat deploy ke Cloudflare Pages + D1, pindahkan endpoint ini ke
-Pages Functions, hash password staf, dan jangan kirim data sensitif ke klien
-selain yang dibutuhkan halaman. Bagian §1–§15 di bawah tetap menjadi acuan
-backend produksi.
+API lokal sudah memakai sesi cookie HttpOnly, hash password staf, otorisasi per
+peran, dan penyaringan state (`STATE_KEYS_BY_ROLE`). Yang **belum** siap produksi:
+state masih satu file JSON (bukan database transaksional), data seed masih ikut
+bundle klien, dan sesi disimpan di memori proses sehingga hilang saat restart.
+Saat deploy ke Cloudflare Pages + D1, pindahkan endpoint ini ke Pages Functions dan
+jangan kirim data sensitif ke klien selain yang dibutuhkan halaman. Bagian §1–§15
+di bawah tetap menjadi acuan backend produksi.
 
 This document lists everything that must be built to move the clinic prototype from
 browser `localStorage` state to a real backend: architecture, authentication and

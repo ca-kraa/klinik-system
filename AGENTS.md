@@ -103,7 +103,9 @@ npm run check    # astro check (TypeScript)
 
 Untuk membuka aplikasi dari perangkat lain atau lewat tunnel publik, jangan arahkan tunnel ke `npm run dev`. Dev server menyajikan source mentah (`/src/...` termasuk kamus JSON, `/node_modules/vite/dist/client/env.mjs`, CSS hasil Tailwind inline) dan—tanpa guard—file proyek lain seperti `.data/`. Pakai build produksi: `npm run build && npm start`, lalu arahkan tunnel ke port 4321. Di sana kamus bahasa ikut ter-bundle ke JS, tidak ada `env.mjs`, dan CSS berupa satu file `/dv/*.css` (`build.assets: 'dv'`, bukan `_astro`). Guard `blockInternalPaths` di `astro.config.mjs` tetap menolak `.data/`, `server/`, `prisma/`, `docs/`, dotfile, dan `/@fs/` di luar `src/`/`public/`/`node_modules` saat mode dev/preview.
 
-Backend lokal (Express) ada di `server.js`, `server/api.js`, `server/store.js`; sinkronisasi klien di `src/lib/sync.ts` memakai polling 1,5 detik agar panggilan pasien sampai ke layar antrean di perangkat lain. Tanpa API, aplikasi tetap berjalan dengan `localStorage`. Struktur ini sementara; target produksi tetap Cloudflare Pages + D1 (`docs/BACKEND.md`).
+Backend lokal (Express) ada di `server.js`, `server/api.js`, `server/store.js`. Sinkronisasi klien di `src/lib/sync.ts` memakai **SSE** `GET /api/events` untuk perubahan real-time (panggilan pasien, antrean, status) dan **polling 1,5 detik** sebagai cadangan; layar antrean (`DisplayLayout`) wajib memanggil `startSync()` — tanpa itu panggilan dari perangkat lain tidak akan pernah tampil. Event SSE hanya membawa versi, klien menarik state terfilter lewat `/api/state`, dan indikator koneksi (`$syncStatus`) tampil di layar panggilan. Tanpa API, aplikasi tetap berjalan dengan `localStorage`. Struktur ini sementara; target produksi tetap Cloudflare Pages + D1 (`docs/BACKEND.md`).
+
+Dokumen rekam medis memakai satu generator PDF (`src/lib/recordPdf.ts`) untuk tombol **Lihat** dan **Cetak**, dari data `visitSections()` yang sama. Jangan menambah template HTML/print terpisah untuk rekam medis agar tampilan PDF dan hasil cetak tidak menyimpang.
 
 ## Konvensi commit
 

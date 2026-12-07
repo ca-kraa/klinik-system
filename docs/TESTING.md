@@ -99,7 +99,7 @@ Pasien tebus resep
 | Island | React 19 | Form dan tabel interaktif di-hydrate `client:load` atau `client:idle` |
 | State | nanostores + persistent atom | Prefix `localStorage` `dv_clinic:` |
 | API | Express lokal (`server/`) | Aktif saat `npm run dev` atau `npm start`; tanpa API aplikasi tetap jalan lokal |
-| Sinkronisasi | Polling 1,5 detik | Butuh login; perubahan antar perangkat muncul ≤ 2 detik |
+| Sinkronisasi | SSE + polling 1,5 detik | Butuh login/cookie layar; perubahan antar perangkat muncul seketika, polling menjadi cadangan |
 | Backend target | Cloudflare Pages + D1 | Belum dipakai runtime |
 
 **Kunci data penting di `localStorage`**
@@ -775,7 +775,7 @@ Catatan     : ...
 2. **Sinkronisasi** antar perangkat membutuhkan API lokal. Tanpa API, data hanya ada di
    browser masing-masing.
 3. **Upload** hanya menyimpan nama file dan data URL; tidak ada endpoint upload terpisah.
-4. **Realtime** memakai polling 1,5 detik, bukan WebSocket.
+4. **Realtime** memakai Server-Sent Events (`/api/events`) dengan polling 1,5 detik sebagai cadangan, bukan WebSocket.
 5. **Prisma/D1** belum dipakai runtime; target produksi ada di `docs/BACKEND.md`.
 6. **Kamera QR** membutuhkan `localhost` atau `https`; jika ditolak, gunakan input manual.
 7. **Zona waktu** dihitung WIB; perangkat dengan zona lain bisa melihat selisih pada

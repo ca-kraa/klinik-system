@@ -1,3 +1,4 @@
+import { atom } from 'nanostores';
 import {
   $activeCall,
   $bookings,
@@ -44,8 +45,13 @@ const ATOMS: Record<string, SyncAtom> = {
 
 const KEYS = Object.keys(ATOMS);
 const ENDPOINT = '/api/state';
+const EVENTS_ENDPOINT = '/api/events';
 const PUSH_DELAY_MS = 220;
 const POLL_INTERVAL_MS = 1500;
+
+/** Status koneksi real-time untuk indikator di layar antrean. */
+export type SyncStatus = 'online' | 'reconnecting' | 'offline';
+export const $syncStatus = atom<SyncStatus>('reconnecting');
 
 const snapshot = (): Record<string, unknown> =>
   KEYS.reduce<Record<string, unknown>>((acc, key) => {
@@ -118,6 +124,8 @@ export function startSync(): void {
   let pushTimer = window.setTimeout(() => undefined, 0);
   let active = false;
   let unsubscribers: (() => void)[] = [];
+  let events: EventSource | null = null;
+  let offlineTimer = 0;
 
   const canPush = () => {
     const id = $sessionId.get();
@@ -164,28 +172,66 @@ export function startSync(): void {
     pushTimer = window.setTimeout(() => void push(), PUSH_DELAY_MS);
   };
 
-  const poll = async () => {
+  const pull = async (): Promise<boolean> => {
     try {
       const response = await fetch(ENDPOINT, { cache: 'no-store', credentials: 'same-origin' });
       if (response.status === 401) {
         expireSession();
-        return;
+        return false;
       }
-      if (!response.ok) return;
+      if (!response.ok) return false;
       const data = (await response.json()) as {
         version?: number;
         state?: Record<string, unknown> | null;
       };
-      if (!data.state || typeof data.version !== 'number') return;
-      if (data.version <= lastVersion) return;
+      if (!data.state || typeof data.version !== 'number') return false;
+      if (data.version <= lastVersion) return true;
       if (dirty) {
         void push();
-        return;
+        return true;
       }
       applyRemote(data.state);
       lastVersion = data.version;
+      return true;
     } catch {
+      return false;
     }
+  };
+
+  const poll = () => void pull();
+
+  const connectEvents = () => {
+    if (typeof EventSource === 'undefined') {
+      $syncStatus.set('offline');
+      return;
+    }
+    if (events) return;
+    events = new EventSource(EVENTS_ENDPOINT, { withCredentials: true });
+
+    events.addEventListener('open', () => {
+      window.clearTimeout(offlineTimer);
+      $syncStatus.set('online');
+    });
+
+    const onVersion = (event: MessageEvent<string>) => {
+      try {
+        const payload = JSON.parse(event.data) as { version?: number };
+        if (typeof payload.version === 'number' && payload.version > lastVersion) void pull();
+      } catch {
+      }
+    };
+    events.addEventListener('hello', onVersion as EventListener);
+    events.addEventListener('change', onVersion as EventListener);
+
+    events.addEventListener('error', () => {
+      // EventSource otomatis menyambung ulang; tampilkan status jujur dan
+      // tandai offline bila 20 detik tidak pulih. Polling tetap berjalan.
+      $syncStatus.set('reconnecting');
+      window.clearTimeout(offlineTimer);
+      offlineTimer = window.setTimeout(() => {
+        if (events?.readyState !== EventSource.OPEN) $syncStatus.set('offline');
+      }, 20_000);
+    });
   };
 
   const boot = async () => {
@@ -212,7 +258,9 @@ export function startSync(): void {
     if (canPush()) {
       unsubscribers = KEYS.map((key) => ATOMS[key].subscribe(() => schedulePush()));
     }
-    window.setInterval(() => void poll(), POLL_INTERVAL_MS);
+    // Polling tetap menjadi cadangan bila SSE tidak didukung/terputus.
+    window.setInterval(poll, POLL_INTERVAL_MS);
+    connectEvents();
   };
 
   void boot();
@@ -221,5 +269,8 @@ export function startSync(): void {
     if (!active) return;
     unsubscribers.forEach((unsubscribe) => unsubscribe());
     window.clearTimeout(pushTimer);
+    window.clearTimeout(offlineTimer);
+    events?.close();
+    events = null;
   });
 }

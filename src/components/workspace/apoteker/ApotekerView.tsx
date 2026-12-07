@@ -299,8 +299,18 @@ export default function ApotekerView() {
                     <button
                       type="button"
                       onClick={() => {
-                        requestCall({ code: booking.code, name: booking.name, point: 'apoteker' });
-                        pushToast(`${booking.code} dipanggil ke apotek.`);
+                        void requestCall({
+                          code: booking.code,
+                          name: booking.name,
+                          point: 'apoteker',
+                        }).then((ok) =>
+                          pushToast(
+                            ok
+                              ? `${booking.code} dipanggil ke apotek.`
+                              : 'Panggilan gagal terkirim ke layar. Periksa koneksi lalu coba lagi.',
+                            ok ? 'success' : 'error',
+                          ),
+                        );
                       }}
                       className="inline-flex items-center gap-1 rounded-sm border border-border bg-surface px-1.5 py-0.5 text-[10px] font-medium text-ink hover:bg-sand"
                     >
@@ -530,13 +540,21 @@ export default function ApotekerView() {
                     <button
                       type="button"
                       onClick={() => {
-                        requestCall({
+                        void requestCall({
                           code: selected.code,
                           name: selected.patient,
                           point: 'apoteker',
+                        }).then((ok) => {
+                          if (!ok) {
+                            pushToast(
+                              'Panggilan gagal terkirim ke layar. Periksa koneksi lalu coba lagi.',
+                              'error',
+                            );
+                            return;
+                          }
+                          updatePrescription(selected.id, { calledAt: formatClock(new Date()) });
+                          pushToast(`${selected.code} dipanggil ke apotek.`);
                         });
-                        updatePrescription(selected.id, { calledAt: formatClock(new Date()) });
-                        pushToast(`${selected.code} dipanggil ke apotek.`);
                       }}
                       className="inline-flex h-8 items-center gap-1.5 rounded-sm border border-border bg-surface px-3 text-[11.5px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
                     >

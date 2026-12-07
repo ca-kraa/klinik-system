@@ -256,17 +256,64 @@ export interface ActiveCall {
   point: CallDestination;
   at: string;
   calledAt: number;
+  /** Label perangkat pemanggil, dipakai di log aktivitas. */
+  device?: string;
 }
+
+const deviceLabel = (): string => {
+  if (typeof navigator === 'undefined') return 'Server';
+  const ua = navigator.userAgent;
+  const browser = /Edg\//.test(ua)
+    ? 'Edge'
+    : /Chrome\//.test(ua)
+      ? 'Chrome'
+      : /Firefox\//.test(ua)
+        ? 'Firefox'
+        : /Safari\//.test(ua)
+          ? 'Safari'
+          : 'Browser';
+  const os = /Android/.test(ua)
+    ? 'Android'
+    : /iPhone|iPad|iPod/.test(ua)
+      ? 'iOS'
+      : /Windows/.test(ua)
+        ? 'Windows'
+        : /Mac OS X/.test(ua)
+          ? 'macOS'
+          : /Linux/.test(ua)
+            ? 'Linux'
+            : 'Perangkat tidak dikenal';
+  return `${browser} · ${os}`;
+};
 
 export const $activeCall = persistentAtom<ActiveCall | null>('dv_clinic:active-call', null, codec);
 export const $callHistory = persistentAtom<ActiveCall[]>('dv_clinic:call-history', [], codec);
 export const $calledCodes = persistentAtom<string[]>('dv_clinic:called-codes', [], codec);
 
-export const requestCall = (call: {
+let lastCallDelivered = true;
+
+export const requestCall = async (call: {
   code: string;
   name: string;
   point: CallDestination;
-}): ActiveCall => setActiveCall({ code: call.code, name: call.name, point: call.point });
+}): Promise<boolean> => {
+  const current = $activeCall.get();
+  // Klik ganda dalam 1,5 detik bukan panggilan baru — kecuali kiriman
+  // sebelumnya gagal, agar pengguna bisa mencoba lagi.
+  if (
+    lastCallDelivered &&
+    current &&
+    current.code === call.code &&
+    current.point === call.point &&
+    Date.now() - current.calledAt < 1500
+  ) {
+    return true;
+  }
+  const entry = setActiveCall({ ...call, device: deviceLabel() });
+  const delivered = await api.postCall(entry);
+  lastCallDelivered = delivered;
+  return delivered;
+};
 
 export const setActiveCall = (call: {
   code: string;
@@ -274,6 +321,7 @@ export const setActiveCall = (call: {
   patients?: { code: string; name: string }[];
   name: string;
   point: CallDestination;
+  device?: string;
 }): ActiveCall => {
   const entry: ActiveCall = {
     ...call,
@@ -284,7 +332,6 @@ export const setActiveCall = (call: {
   $callHistory.set([entry, ...$callHistory.get()].slice(0, 20));
   const codes = entry.codes?.length ? entry.codes : [entry.code];
   $calledCodes.set([...new Set([...codes, ...$calledCodes.get()])].slice(0, 200));
-  void api.postCall(entry);
   return entry;
 };
 
