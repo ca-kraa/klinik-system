@@ -5,6 +5,11 @@ export type PdfResult = 'opened' | 'downloaded' | 'failed';
 const A4_RATIO = 297 / 210;
 const RENDER_WIDTH_PX = 794; // 210 mm pada 96 dpi
 const PDF_WIDTH_MM = 210;
+// 1,5x ≈ 144 dpi: teks tetap tajam untuk A4, tapi ukuran file jauh lebih
+// kecil daripada render 2x. JPEG 0,8 menghindari file membengkak tanpa
+// membuat teks kecil pecah.
+const RENDER_SCALE = 1.5;
+const JPEG_QUALITY = 0.8;
 
 const safeName = (value: string): string =>
   value.replace(/[^\w\s-]/g, '').trim().replace(/\s+/g, '-').slice(0, 80) || 'dokumen';
@@ -87,7 +92,7 @@ export const htmlToPdfBlob = async (html: string): Promise<Blob | null> => {
     const height = Math.max(1, body.scrollHeight);
 
     const canvas = await html2canvas(body, {
-      scale: 2,
+      scale: RENDER_SCALE,
       useCORS: true,
       backgroundColor: '#ffffff',
       logging: false,
@@ -147,15 +152,15 @@ export const htmlToPdfBlob = async (html: string): Promise<Blob | null> => {
       );
 
       if (page > 0) pdf.addPage();
+      // Encode sendiri dengan quality terkontrol; bila canvas diberikan langsung,
+      // jsPDF memakai JPEG kualitas 1.0 dan file menjadi besar.
       pdf.addImage(
-        slice,
+        slice.toDataURL('image/jpeg', JPEG_QUALITY),
         'JPEG',
         0,
         0,
         PDF_WIDTH_MM,
         (sliceHeight / width) * PDF_WIDTH_MM,
-        undefined,
-        'FAST',
       );
       page += 1;
       start = end;
