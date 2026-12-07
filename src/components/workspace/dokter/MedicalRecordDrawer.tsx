@@ -4,13 +4,14 @@ import { useStore } from '@nanostores/react';
 import { AlertTriangle, Check, Eye, History, Plus, Printer, Trash2, Upload, X } from 'lucide-react';
 import DateField from '../../ui/react/DateField';
 import Drawer from '../../ui/react/Drawer';
-import BodyMap, { describeBodyMap } from './BodyMap';
+import BodyMap, { describeBodyMap, BodyFigure } from './BodyMap';
 import { $bookings, $catalog, $medicalRecords } from '../../../stores/clinic';
 import type { CurrentMedication, MedicalRecord, TherapyItem } from '../../../stores/clinic';
-import type { Booking, PastVisit } from '../../../stores/seed';
-import { openRecordPdf, printRecordPdf } from '../../../lib/recordPdf';
+import { CLINIC, DOCTOR, type Booking, type PastVisit } from '../../../stores/seed';
+import { escapeHtml, printHtmlWindow, viewDocument, viewHtmlTab } from '../../../lib/print';
 import AllergyEditor from '../AllergyEditor';
 import { pushToast } from '../../ui/react/Toast';
+import { buildVisitRecordBody } from '../../../lib/medicalRecordDoc';
 
 const inputClass =
   'h-10 w-full rounded-sm border border-border bg-surface px-3 text-sm text-ink placeholder:text-muted/70 focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg';
@@ -451,6 +452,47 @@ function SignaturePad({ value, onChange }: { value?: string; onChange: (value: s
   );
 }
 
+function printRows(rows: Array<[string, string | undefined]>): Array<[string, string]> {
+  return rows
+    .map(([label, value]) => [label, (value ?? '').trim()] as [string, string])
+    .filter(([, value]) => value.length > 0);
+}
+
+function PrintTable({
+  title,
+  rows,
+  children,
+}: {
+  title: string;
+  rows?: Array<[string, string | undefined]>;
+  children?: ReactNode;
+}) {
+  const visible = printRows(rows ?? []);
+  if (visible.length === 0 && !children) return null;
+  return (
+    <table className="print-table mt-3 w-full border-collapse text-left text-[10px]">
+      <thead>
+        <tr>
+          <th colSpan={2} className="border border-border px-2 py-1 text-[9px] font-semibold uppercase tracking-[0.1em]">
+            {title}
+          </th>
+        </tr>
+      </thead>
+      <tbody className="align-top">
+        {visible.map(([label, value]) => (
+          <tr key={label}>
+            <th scope="row" className="print-label w-[38mm] border border-border px-2 py-1 font-medium">
+              {label}
+            </th>
+            <td className="whitespace-pre-wrap border border-border px-2 py-1">{value}</td>
+          </tr>
+        ))}
+        {children}
+      </tbody>
+    </table>
+  );
+}
+
 interface Props {
   open: boolean;
   onClose: () => void;
@@ -466,6 +508,7 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
   const [activeTab, setActiveTab] = useState(TABS[0].id);
   const [photos, setPhotos] = useState<{ name: string; url?: string }[]>([]);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const printRef = useRef<HTMLDivElement>(null);
   const catalog = useStore($catalog);
   const bookings = useStore($bookings);
   const medicalRecords = useStore($medicalRecords);
@@ -579,40 +622,101 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
     }, 40);
   };
 
-  const documentVisit: PastVisit = {
-    date: recordDate,
-    diagnosis: draft.primaryDiagnosis || 'Belum ada diagnosis',
-    note: draft.therapy || '',
-    code: booking.code,
+  const buildRecordHtml = (): string | null => {
+    const node = printRef.current;
+    if (!node) return null;
+    const styles = Array.from(document.querySelectorAll('link[rel="stylesheet"], style'))
+      .map((element) => {
+        if (element.tagName === 'LINK') {
+          const href = (element as HTMLLinkElement).href;
+          return href ? `<link rel="stylesheet" href="${href}" />` : '';
+        }
+        return element.outerHTML;
+      })
+      .join('');
+    const printStyles = `
+      @page { size: A4; margin: 13mm 14mm 15mm; }
+      html, body { margin: 0; padding: 0; background: #fff !important; color: #111; }
+      body {
+        font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+      }
+      .print-area {
+        display: block !important;
+        position: static !important;
+        inset: auto !important;
+        width: auto !important;
+        max-width: none !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        border: 0 !important;
+        border-radius: 0 !important;
+        box-shadow: none !important;
+        background: #fff !important;
+      }
+      .print-area table { width: 100%; border-collapse: collapse; }
+      .print-area tr, .print-area .avoid-break { break-inside: avoid; page-break-inside: avoid; }
+      .print-area thead { display: table-header-group; }
+      .print-area .print-table { margin-top: 3mm; }
+      .print-area .print-table th,
+      .print-area .print-table td,
+      .print-area .print-identity th,
+      .print-area .print-identity td {
+        border: 0.2mm solid #b3ac9e !important;
+        padding: 1.1mm 1.8mm !important;
+        vertical-align: top;
+        text-align: left;
+      }
+      .print-area .print-table thead th {
+        background: #f1eee6 !important;
+        font-size: 8pt;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+      }
+      .print-area .print-table th.print-label {
+        width: 36mm;
+        font-weight: 600;
+        color: #4a453b;
+      }
+      .print-area .print-identity th {
+        width: 27mm;
+        background: #f7f5ef !important;
+        font-weight: 600;
+        color: #4a453b;
+      }
+    `;
+    return `<!doctype html><html lang="id"><head><meta charset="utf-8" /><title>${escapeHtml(booking.name)} - Rekam Medis</title>${styles}<style>${printStyles}</style></head><body>${node.outerHTML}</body></html>`;
   };
 
-  // Formulir dan dokumen memakai data yang sama, termasuk baris obat dan terapi
-  // yang disusun dari item, agar PDF Lihat = PDF Cetak.
-  const documentRecord: MedicalRecord = {
-    ...draft,
-    currentMeds: medsText,
-    therapy: therapyText || draft.therapy,
-    bodyMap: bodyMapText ? [bodyMapText] : draft.bodyMap,
-  };
-
-  // Cetak dan Lihat memakai generator PDF yang sama; tidak ada template HTML
-  // terpisah yang bisa menyimpang dari PDF.
+  // Cetak: jendela popup baru, menutup sendiri setelah dialog cetak selesai.
   const printRecord = () => {
-    const result = printRecordPdf(booking, documentVisit, documentRecord);
+    const html = buildRecordHtml();
+    if (!html) return;
+    const ok = printHtmlWindow(
+      `${booking.name} - Rekam Medis`,
+      html,
+      'width=900,height=820',
+      onClose,
+    );
     pushToast(
-      result === 'opened'
-        ? 'PDF rekam medis dibuka. Dialog cetak muncul otomatis; bila tidak, tekan Ctrl+P di tab PDF.'
-        : 'Pop-up diblokir. PDF rekam medis diunduh dan siap dicetak.',
-      result === 'opened' ? 'success' : 'warning',
+      ok
+        ? 'Rekam medis dikirim ke dialog cetak. Jendela cetak menutup otomatis setelah selesai.'
+        : 'Izinkan pop-up di browser ini untuk mencetak rekam medis.',
+      ok ? 'success' : 'warning',
     );
   };
 
-  // Lihat: dokumen PDF read-only di tab baru, identik dengan hasil cetak.
+  // Lihat: tab baru berisi dokumen read-only (bukan popup cetak).
   const viewRecord = () => {
-    const opened = openRecordPdf(booking, documentVisit, documentRecord);
+    const html = buildRecordHtml();
+    if (!html) return;
+    const ok = viewHtmlTab(html);
     pushToast(
-      opened ? 'PDF rekam medis dibuka di tab baru.' : 'PDF rekam medis diunduh.',
-      'info',
+      ok
+        ? 'Rekam medis dibuka di tab baru (read-only).'
+        : 'Izinkan pop-up di browser ini untuk membuka rekam medis.',
+      ok ? 'info' : 'warning',
     );
   };
 
@@ -1247,7 +1351,170 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
           )}
         </Section>
 
-              </div>
+        <div ref={printRef} className="print-area print-only">
+          <div className="border-b border-border pb-2">
+            <p className="text-[12px] font-semibold uppercase tracking-[0.14em] text-ink">{CLINIC.name}</p>
+            <p className="mt-0.5 text-[10px] text-muted">{CLINIC.address}</p>
+            <p className="mt-1 text-[11px] font-semibold tracking-[0.1em] text-ink">REKAM MEDIS RAWAT JALAN</p>
+          </div>
+
+          <div className="mt-2 grid grid-cols-2 gap-x-6 text-[11px]">
+            <div>
+              <p className="text-muted">No. RM</p>
+              <p className="font-mono text-ink">{booking.rm ?? '—'}</p>
+            </div>
+            <div>
+              <p className="text-muted">Kode kunjungan</p>
+              <p className="font-mono text-ink">{booking.code}</p>
+            </div>
+            <div>
+              <p className="text-muted">Nama pasien</p>
+              <p className="text-ink">{booking.name}</p>
+            </div>
+            <div>
+              <p className="text-muted">Tanggal / jam</p>
+              <p className="font-mono text-ink">
+                {recordDate} · {booking.time}
+              </p>
+            </div>
+          </div>
+
+          <PrintTable
+            title="B. Anamnesis"
+            rows={[
+              ['Keluhan utama', draft.chiefComplaint],
+              ['Riwayat sekarang', draft.presentIllness],
+              ['Riwayat dahulu', draft.pastHistory],
+              ['Riwayat keluarga', draft.familyHistory],
+              ['Alergi', draft.allergies],
+              ['Obat digunakan', medsText],
+            ]}
+          />
+
+          <PrintTable
+            title="C. Pemeriksaan fisik umum"
+            rows={[
+              ['Keadaan umum', draft.generalCondition],
+              [
+                'Kesadaran',
+                draft.consciousness === 'Lainnya'
+                  ? `Lainnya — ${draft.consciousnessNote}`
+                  : draft.consciousness,
+              ],
+              [
+                'Vital signs',
+                `TD ${draft.bloodPressure || '—'} mmHg · Nadi ${draft.pulse || '—'} x/menit · Suhu ${draft.temperature || '—'} °C · RR ${draft.respiratoryRate || '—'} x/menit · BB ${draft.weight || '—'} kg · TB ${draft.height || '—'} cm`,
+              ],
+              ['Catatan', draft.generalNotes],
+            ]}
+          />
+
+          <PrintTable
+            title="D. Pemeriksaan dermatologi — kulit dan adneksa"
+            rows={[
+              ['Lokasi lesi', draft.lesionLocation],
+              ['Jumlah/distribusi', draft.lesionDistribution],
+              ['Morfologi', draft.lesionMorphology],
+              ['Ukuran/warna/karakter', draft.lesionCharacter],
+              ['Deskripsi klinis', draft.skinDescription],
+              ['Adneksa', draft.adnexa.join(', ')],
+              ['Penunjang', draft.dermSupport.join(', ')],
+              ['Peta lokasi lesi', bodyMapText],
+            ]}
+          />
+          <div className="avoid-break mt-2 grid grid-cols-2 gap-3 rounded-sm border border-border p-2">
+            <div>
+              <p className="text-center text-[9px] uppercase tracking-[0.08em] text-muted">Tampak depan</p>
+              <BodyFigure view="depan" value={draft.bodyMap} className="mx-auto h-[200px] w-auto" />
+            </div>
+            <div>
+              <p className="text-center text-[9px] uppercase tracking-[0.08em] text-muted">Tampak belakang</p>
+              <BodyFigure view="belakang" value={draft.bodyMap} className="mx-auto h-[200px] w-auto" />
+            </div>
+          </div>
+
+          <PrintTable
+            title="E. Pemeriksaan venereologi"
+            rows={[
+              ['Riwayat/keluhan', draft.veneralHistory],
+              ['Gejala', draft.veneralSymptoms.join(', ')],
+              ['Pemeriksaan', draft.genitalExam],
+              ['Penunjang', draft.veneralSupport.join(', ')],
+              ['Hasil/konseling', draft.veneralResult],
+            ]}
+          />
+
+          <PrintTable
+            title="F. Pemeriksaan estetika"
+            rows={[
+              ['Tujuan/ekspektasi', draft.aestheticGoals],
+              ['Jenis kulit', draft.skinType],
+              ['Temuan', draft.aestheticFindings.join(', ')],
+              ['Fitzpatrick', draft.fitzpatrick],
+              ['Skor/derajat', draft.aestheticScore],
+              ['Riwayat tindakan', draft.aestheticHistory],
+              ['Foto klinis', draft.clinicalPhoto === 'Ada' ? (draft.clinicalPhotos ?? []).join(', ') || 'Ada' : draft.clinicalPhoto],
+              ['Penilaian/area', draft.aestheticAssessment],
+              ['Rencana tindakan', draft.aestheticPlan],
+            ]}
+          />
+
+          <PrintTable
+            title="G. Diagnosis"
+            rows={[
+              ['Diagnosis utama', draft.primaryDiagnosis],
+              ['Tambahan/banding', draft.secondaryDiagnosis],
+              ['Kode ICD-10', draft.icd10],
+              ['Jenis diagnosis', draft.diagnosisType],
+            ]}
+          />
+
+          <PrintTable
+            title="H. Pemeriksaan penunjang"
+            rows={[['Jenis/hasil', draft.supportExamResults]]}
+          />
+
+          <PrintTable
+            title="I. Terapi dan tatalaksana"
+            rows={[
+              ['Obat/tindakan', therapyText || draft.therapy],
+              ['Edukasi', draft.education],
+            ]}
+          />
+
+          <PrintTable
+            title="J. Rencana kontrol dan pengesahan"
+            rows={[
+              [
+                'Tanggal kontrol',
+                draft.followUpDate
+                  ? new Date(`${draft.followUpDate}T00:00:00`).toLocaleDateString('id-ID', {
+                      dateStyle: 'long',
+                    })
+                  : '',
+              ],
+              ['Evaluasi', draft.followUpPlan],
+            ]}
+          />
+
+          <div className="mt-6 flex items-end justify-between text-[11px]">
+            <p className="text-muted">Dokumen rahasia medis — jaga kerahasiaan dan akses sesuai ketentuan.</p>
+            <div className="text-center">
+              <p className="text-muted">Pemeriksa</p>
+              {draft.signature ? (
+                <img
+                  src={draft.signature}
+                  alt="Tanda tangan dokter"
+                  className="mx-auto mt-1 h-14 w-auto"
+                />
+              ) : (
+                <div className="mt-8" />
+              )}
+              <div className="mt-1 border-t border-border pt-1 text-ink">{DOCTOR.name}</div>
+            </div>
+          </div>
+        </div>
+      </div>
 
       {historyOpen &&
         createPortal(
@@ -1299,13 +1566,12 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
                           </div>
                           <button
                             type="button"
-                            onClick={() => {
-                              const opened = openRecordPdf(booking, visit, saved);
-                              pushToast(
-                                opened ? 'PDF rekam medis dibuka di tab baru.' : 'PDF rekam medis diunduh.',
-                                'info',
-                              );
-                            }}
+                            onClick={() =>
+                              viewDocument(
+                                `${booking.name} - Rekam Medis`,
+                                buildVisitRecordBody(booking, visit, saved),
+                              )
+                            }
                             className="inline-flex h-7 shrink-0 items-center gap-1 rounded-sm border border-border bg-surface px-2 text-[10px] font-medium text-ink hover:bg-sand"
                           >
                             <Eye size={11} strokeWidth={1.8} aria-hidden="true" /> Lihat

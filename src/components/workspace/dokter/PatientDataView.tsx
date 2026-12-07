@@ -5,8 +5,8 @@ import Drawer from '../../ui/react/Drawer';
 import RefreshButton from '../../ui/react/RefreshButton';
 import TablePagination from '../../ui/react/TablePagination';
 import { usePagination } from '../../../lib/usePagination';
-import { openRecordPdf } from '../../../lib/recordPdf';
-import ToastHost, { pushToast } from '../../ui/react/Toast';
+import { viewDocument } from '../../../lib/print';
+import { buildVisitRecordBody } from '../../../lib/medicalRecordDoc';
 import {
   $bookings,
   $medicalRecords,
@@ -90,10 +90,9 @@ export default function PatientDataView() {
         note: medicalRecords[latest.code]?.therapy || '',
         code: latest.code,
       };
-      const opened = openRecordPdf(latest, visit, medicalRecords[latest.code]);
-      pushToast(
-        opened ? 'PDF rekam medis dibuka di tab baru.' : 'PDF rekam medis diunduh.',
-        'info',
+      viewDocument(
+        `${latest.name} - Rekam Medis`,
+        buildVisitRecordBody(latest, visit, medicalRecords[latest.code]),
       );
       return;
     }
@@ -110,18 +109,13 @@ export default function PatientDataView() {
       date,
       online: false,
     };
-    const opened = openRecordPdf(
-      fallback,
-      {
+    viewDocument(
+      `${patient.name} - Rekam Medis`,
+      buildVisitRecordBody(fallback, {
         date: date ? formatDateLong(date, 'id') : 'Belum ada kunjungan',
         diagnosis: 'Belum ada rekam medis',
         note: '',
-      },
-      undefined,
-    );
-    pushToast(
-      opened ? 'PDF rekam medis dibuka di tab baru.' : 'PDF rekam medis diunduh.',
-      'info',
+      }, undefined),
     );
   };
 
@@ -433,7 +427,6 @@ export default function PatientDataView() {
         )}
       </Drawer>
 
-      <ToastHost />
     </div>
   );
 }

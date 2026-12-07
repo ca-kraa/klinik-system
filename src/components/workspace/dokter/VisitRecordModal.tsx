@@ -1,8 +1,12 @@
 import { Fragment, useEffect } from 'react';
 import { Eye, Printer, X } from 'lucide-react';
-import { openRecordPdf, printRecordPdf } from '../../../lib/recordPdf';
+import { printDocument, viewDocument } from '../../../lib/print';
 import { pushToast } from '../../ui/react/Toast';
-import { visitSections, type RecordSection } from '../../../lib/medicalRecordDoc';
+import {
+  buildVisitRecordBody,
+  visitSections,
+  type RecordSection,
+} from '../../../lib/medicalRecordDoc';
 import type { MedicalRecord } from '../../../stores/clinic';
 import { DOCTOR, type Booking, type PastVisit } from '../../../stores/seed';
 
@@ -62,21 +66,25 @@ export default function VisitRecordModal({ open, onClose, booking, visit, record
 
   const sections: RecordSection[] = visitSections(record, visit);
 
+  const buildBody = () => buildVisitRecordBody(booking, visit, record);
+
   const print = () => {
-    const result = printRecordPdf(booking, visit, record);
+    const ok = printDocument(`${booking.name} - Rekam Medis`, buildBody(), '', onClose);
     pushToast(
-      result === 'opened'
-        ? 'PDF rekam medis dibuka. Dialog cetak muncul otomatis; bila tidak, tekan Ctrl+P di tab PDF.'
-        : 'Pop-up diblokir. PDF rekam medis diunduh dan siap dicetak.',
-      result === 'opened' ? 'success' : 'warning',
+      ok
+        ? 'Rekam medis dikirim ke dialog cetak. Jendela cetak menutup otomatis setelah selesai.'
+        : 'Izinkan pop-up di browser ini untuk mencetak rekam medis.',
+      ok ? 'success' : 'warning',
     );
   };
 
   const view = () => {
-    const opened = openRecordPdf(booking, visit, record);
+    const ok = viewDocument(`${booking.name} - Rekam Medis`, buildBody());
     pushToast(
-      opened ? 'PDF rekam medis dibuka di tab baru.' : 'PDF rekam medis diunduh.',
-      'info',
+      ok
+        ? 'Rekam medis dibuka di tab baru (read-only).'
+        : 'Izinkan pop-up di browser ini untuk membuka rekam medis.',
+      ok ? 'info' : 'warning',
     );
   };
 

@@ -105,7 +105,7 @@ Untuk membuka aplikasi dari perangkat lain atau lewat tunnel publik, jangan arah
 
 Backend lokal (Express) ada di `server.js`, `server/api.js`, `server/store.js`. Sinkronisasi klien di `src/lib/sync.ts` memakai **SSE** `GET /api/events` untuk perubahan real-time (panggilan pasien, antrean, status) dan **polling 1,5 detik** sebagai cadangan; layar antrean (`DisplayLayout`) wajib memanggil `startSync()` — tanpa itu panggilan dari perangkat lain tidak akan pernah tampil. Event SSE hanya membawa versi, klien menarik state terfilter lewat `/api/state`, dan indikator koneksi (`$syncStatus`) tampil di layar panggilan. Tanpa API, aplikasi tetap berjalan dengan `localStorage`. Struktur ini sementara; target produksi tetap Cloudflare Pages + D1 (`docs/BACKEND.md`).
 
-Dokumen rekam medis memakai satu generator PDF (`src/lib/recordPdf.ts`) untuk tombol **Lihat** dan **Cetak**, dari data `visitSections()` yang sama. Jangan menambah template HTML/print terpisah untuk rekam medis agar tampilan PDF dan hasil cetak tidak menyimpang.
+Dokumen rekam medis di formulir memakai template HTML `.print-area` yang sama: **Cetak** membuka jendela popup baru yang menutup sendiri setelah dialog cetak, **Lihat** membuka tab baru read-only. Riwayat memakai `buildVisitRecordBody()` read-only. Jangan mengurangi field dokumen (termasuk obat/terapi yang tersimpan sebagai item) atau mengganti layout saat mengubah perilaku tombol.
 
 ## Konvensi commit
 

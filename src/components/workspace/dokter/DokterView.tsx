@@ -16,7 +16,8 @@ import Select from '../../ui/react/Select';
 import ToastHost, { pushToast } from '../../ui/react/Toast';
 import MedicalRecordDrawer from './MedicalRecordDrawer';
 import AllergyEditor from '../AllergyEditor';
-import { openRecordPdf } from '../../../lib/recordPdf';
+import { viewDocument } from '../../../lib/print';
+import { buildVisitRecordBody } from '../../../lib/medicalRecordDoc';
 import {
   $activePatient,
   $bookings,
@@ -303,10 +304,9 @@ export default function DokterView() {
   const openRecordTab = (visit: PastVisit) => {
     if (!active) return;
     const record = visit.code ? medicalRecords[visit.code] : undefined;
-    const opened = openRecordPdf(active, visit, record);
-    pushToast(
-      opened ? 'PDF rekam medis dibuka di tab baru.' : 'PDF rekam medis diunduh.',
-      'info',
+    viewDocument(
+      `${active.name} - Rekam Medis`,
+      buildVisitRecordBody(active, visit, record),
     );
   };
 
