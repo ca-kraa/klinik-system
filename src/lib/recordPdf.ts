@@ -16,16 +16,29 @@ const safeFile = (value: string): string =>
     .replace(/\s+/g, '-')
     .slice(0, 60) || 'rekam-medis';
 
+const fileOf = (booking: Booking, visit: PastVisit): string =>
+  `Rekam-Medis-${safeFile(booking.rm || booking.code)}-${safeFile(
+    String(visit.code ?? booking.code),
+  )}.pdf`;
+
 /**
- * Membuat PDF rekam medis A4 dan membukanya di tab baru (viewer PDF bawaan
- * browser). Bila pop-up diblokir, file diunduh sebagai gantinya.
+ * Satu-satunya sumber tampilan rekam medis: dipakai untuk "Lihat" (PDF di tab
+ * baru) dan "Cetak" (PDF yang sama, lalu dialog cetak). Dengan begitu hasil
+ * cetak tidak mungkin berbeda dari PDF yang dilihat.
  */
-export const openRecordPdf = (
+export const buildRecordPdf = (
   booking: Booking,
   visit: PastVisit,
   record: MedicalRecord | undefined,
-): boolean => {
+): jsPDF => {
   const doc = new jsPDF({ unit: 'mm', format: 'a4', compress: true });
+  doc.setProperties({
+    title: `Rekam Medis ${booking.name} — ${visit.code ?? booking.code}`,
+    subject: 'Rekam medis rawat jalan',
+    author: CLINIC.name,
+    creator: CLINIC.name,
+  });
+
   const pageWidth = doc.internal.pageSize.getWidth();
   const pageHeight = doc.internal.pageSize.getHeight();
   const margin = 15;
@@ -88,7 +101,14 @@ export const openRecordPdf = (
     ['Nama pasien', booking.name || '—'],
     ['No. RM', booking.rm || '—'],
     ['No. HP', booking.phone || '—'],
-    ['Kode kunjungan', booking.code || '—'],
+    ['Kode kunjungan', String(visit.code ?? booking.code) || '—'],
+    // Jam hanya milik kunjungan yang sedang dibuka; riwayat kunjungan lain
+    // tidak boleh memakai jam booking hari ini.
+    [
+      'Tanggal / jam',
+      [visit.date, visit.code === booking.code ? booking.time : ''].filter(Boolean).join(' · ') ||
+        '—',
+    ],
     ['Dokter pemeriksa', DOCTOR.name],
   ];
   identity.forEach(([label, value]) => {
@@ -141,30 +161,38 @@ export const openRecordPdf = (
     y += 3.5;
   });
 
-  // ── Tanda tangan ───────────────────────────────────────────
-  const signature = record?.signature;
-  ensure(signature ? 42 : 26);
-  const signX = pageWidth - margin - 58;
+  // ── Tanda tangan pasien & dokter ───────────────────────────
+  ensure(42);
+  const signWidth = 55;
+  const leftX = margin + 3;
+  const rightX = pageWidth - margin - signWidth - 3;
+
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(8);
   doc.setTextColor(MUTED);
-  doc.text('Dokter pemeriksa', signX + 29, y + 4, { align: 'center' });
+  doc.text('Pasien / Keluarga', leftX + signWidth / 2, y + 4, { align: 'center' });
+  doc.text('Dokter Pemeriksa', rightX + signWidth / 2, y + 4, { align: 'center' });
+
+  const signature = record?.signature;
   if (signature && signature.startsWith('data:image')) {
     try {
-      doc.addImage(signature, 'PNG', signX + 9, y + 6, 40, 15);
+      doc.addImage(signature, 'PNG', rightX + (signWidth - 40) / 2, y + 6, 40, 15);
     } catch {
     }
-    y += 23;
-  } else {
-    y += 13;
   }
+
+  const lineY = y + (signature ? 23 : 19);
   doc.setDrawColor(INK);
   doc.setLineWidth(0.25);
-  doc.line(signX + 3, y, signX + 55, y);
+  doc.line(leftX, lineY, leftX + signWidth, lineY);
+  doc.line(rightX, lineY, rightX + signWidth, lineY);
+
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(8.5);
   doc.setTextColor(INK);
-  doc.text(DOCTOR.name, signX + 29, y + 4, { align: 'center' });
+  doc.text(booking.name || '—', leftX + signWidth / 2, lineY + 4, { align: 'center' });
+  doc.text(DOCTOR.name, rightX + signWidth / 2, lineY + 4, { align: 'center' });
+  y = lineY + 4;
 
   // ── Footer di setiap halaman ───────────────────────────────
   const total = doc.getNumberOfPages();
@@ -173,7 +201,11 @@ export const openRecordPdf = (
   for (let page = 1; page <= total; page += 1) {
     doc.setPage(page);
     doc.setTextColor(MUTED);
-    doc.text('Dokumen rahasia medis — jaga kerahasiaan dan akses sesuai ketentuan.', margin, footerTop + 6);
+    doc.text(
+      `Dokumen rahasia medis · ${visit.code ?? booking.code} · read-only`,
+      margin,
+      footerTop + 6,
+    );
     doc.text(`Halaman ${page} dari ${total}`, pageWidth - margin, footerTop + 6, {
       align: 'right',
     });
@@ -182,10 +214,16 @@ export const openRecordPdf = (
     doc.line(margin, footerTop + 2, pageWidth - margin, footerTop + 2);
   }
 
-  const filename = `Rekam-Medis-${safeFile(booking.rm || booking.code)}-${safeFile(
-    String(visit.code ?? booking.code),
-  )}.pdf`;
+  return doc;
+};
 
+/** Buka PDF rekam medis read-only di tab baru. */
+export const openRecordPdf = (
+  booking: Booking,
+  visit: PastVisit,
+  record: MedicalRecord | undefined,
+): boolean => {
+  const doc = buildRecordPdf(booking, visit, record);
   try {
     const url = String(doc.output('bloburl'));
     const win = window.open(url, '_blank');
@@ -197,6 +235,44 @@ export const openRecordPdf = (
     }
   } catch {
   }
-  doc.save(filename);
+  doc.save(fileOf(booking, visit));
   return false;
+};
+
+/**
+ * Cetak memakai PDF yang sama dengan mode Lihat. Dialog cetak dibuka dari
+ * viewer PDF; bila pop-up diblokir, file diunduh dan bisa dicetak manual.
+ */
+export const printRecordPdf = (
+  booking: Booking,
+  visit: PastVisit,
+  record: MedicalRecord | undefined,
+): 'opened' | 'downloaded' => {
+  const doc = buildRecordPdf(booking, visit, record);
+  try {
+    const url = String(doc.output('bloburl'));
+    const win = window.open(url, '_blank');
+    if (win) {
+      win.opener = null;
+      let triggered = false;
+      const trigger = () => {
+        if (triggered) return;
+        triggered = true;
+        try {
+          win.focus();
+          win.print();
+        } catch {
+        }
+      };
+      // Viewer PDF memuat dokumen secara asinkron; tunggu load lalu beri jeda.
+      // Timeout kedua menjadi jaring pengaman bila event load tidak tersedia.
+      win.addEventListener('load', () => window.setTimeout(trigger, 350));
+      window.setTimeout(trigger, 1500);
+      window.setTimeout(() => URL.revokeObjectURL(url), 120_000);
+      return 'opened';
+    }
+  } catch {
+  }
+  doc.save(fileOf(booking, visit));
+  return 'downloaded';
 };
