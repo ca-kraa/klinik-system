@@ -180,7 +180,7 @@ Pasien tebus resep
 
 **Aturan sesi**
 
-- Sesi login disimpan sampai logout atau 30 menit tanpa aktivitas.
+- Sesi login disimpan sampai logout atau 2 jam tanpa aktivitas.
 - Pada 60 detik terakhir muncul hitung mundur; setelah habis otomatis logout.
 - Menu disaring berdasarkan role; membuka URL terlarang menampilkan `AccessDenied`.
 
@@ -286,7 +286,7 @@ Tab: Pasien Lama, Pasien Baru, Member Baru.
 
 **5.2.5 Sesi**
 
-- Auto logout 30 menit tanpa aktivitas.
+- Auto logout 2 jam tanpa aktivitas.
 - Hitung mundur 60 detik terakhir.
 
 ### 5.3 Dokter
@@ -384,7 +384,7 @@ Tab: Pasien Lama, Pasien Baru, Member Baru.
 | BR-13 | Resep harus diverifikasi front desk sebelum masuk apoteker | Obat disiapkan tanpa validasi |
 | BR-14 | Resep tidak masuk antrean dokter | Antrean dokter tercampur |
 | BR-15 | Pembayaran hanya di meja apotek | Tidak ada kasir terpisah |
-| BR-16 | Sesi workspace habis setelah 30 menit idle | Akses tidak aman |
+| BR-16 | Sesi workspace habis setelah 2 jam idle | Akses tidak aman |
 | BR-17 | Role hanya membuka menu kewenangannya | Akses tidak sah |
 | BR-18 | Staff ID dibuat sistem, bukan input manual | ID bentrok |
 | BR-19 | Kunjungan privasi disamarkan di layar publik | Privasi bocor |
@@ -615,7 +615,7 @@ Kolom `Status` diisi tester. ID tidak boleh diubah agar mudah dirujuk di sheet B
 | REG-32 | Refresh | Halaman register | Klik Refresh | Data terbaru dimuat ulang | P2 | |
 | REG-33 | Batalkan booking | Ada booking aktif | Cancel lalu Ya | Booking hilang; slot kembali tersedia | P2 | |
 | REG-34 | Masking tabel | Ada booking Kelamin | Klik ikon mata di baris | Nama tersamarkan/terlihat | P2 | |
-| REG-35 | Auto logout | Login register | Diamkan 30 menit | Hitung mundur 60 detik lalu logout | P2 | |
+| REG-35 | Auto logout | Login register | Diamkan 2 jam | Hitung mundur 60 detik lalu logout | P2 | |
 
 ### 9.4 Sheet Dokter
 

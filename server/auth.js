@@ -2,7 +2,7 @@ import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 
 export const SESSION_COOKIE = 'dv_session';
 export const DISPLAY_COOKIE = 'dv_display';
-export const SESSION_TTL_MS = 30 * 60 * 1000;
+export const SESSION_TTL_MS = 2 * 60 * 60 * 1000;
 export const DISPLAY_TTL_MS = 12 * 60 * 60 * 1000;
 
 export const hashPassword = (password) => {

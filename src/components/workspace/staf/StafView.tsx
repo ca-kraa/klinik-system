@@ -453,7 +453,7 @@ export default function StafView() {
           <p className="text-[11px] leading-relaxed text-muted">
             Staf langsung aktif. Password awal adalah Staff ID di atas (contoh: {staffId || 'RG-K7M2Q'}),
             dan staf wajib menggantinya saat login pertama. Tidak ada email yang digunakan. Sesi staf
-            otomatis berakhir setelah 30 menit tanpa aktivitas.
+            otomatis berakhir setelah 2 jam tanpa aktivitas.
           </p>
         </div>
       </Drawer>

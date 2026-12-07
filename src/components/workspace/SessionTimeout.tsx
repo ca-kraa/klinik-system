@@ -3,7 +3,7 @@ import { useStore } from '@nanostores/react';
 import { TimerReset } from 'lucide-react';
 import { $sessionId, logout } from '../../stores/clinic';
 
-const IDLE_MS = 30 * 60 * 1000;
+const IDLE_MS = 2 * 60 * 60 * 1000;
 const WARN_MS = 60 * 1000;
 const ACTIVITY_EVENTS = ['mousemove', 'mousedown', 'keydown', 'scroll', 'wheel', 'touchstart'] as const;
 
@@ -52,7 +52,7 @@ export default function SessionTimeout() {
   return (
     <div
       role="alert"
-      className="no-print fixed bottom-20 right-4 z-40 w-[268px] rounded-md border border-border bg-warn-bg p-3 shadow-hairline"
+      className="no-print fixed bottom-20 right-4 z-[75] w-[268px] max-w-[calc(100vw-2rem)] rounded-md border border-border bg-warn-bg p-3 shadow-hairline"
     >
       <p className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.1em] text-warn-ink">
         <TimerReset size={12} strokeWidth={1.9} aria-hidden="true" />
@@ -62,7 +62,7 @@ export default function SessionTimeout() {
         {minutes}:{seconds}
       </p>
       <p className="mt-1 text-[11px] leading-relaxed text-muted">
-        Tidak ada aktivitas selama 30 menit. Anda akan keluar otomatis.
+        Tidak ada aktivitas selama 2 jam. Anda akan keluar otomatis.
       </p>
       <button
         type="button"

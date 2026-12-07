@@ -589,7 +589,7 @@ audit event, and OpenAPI documentation.
 - [ ] Login/logout/me, session table, sliding expiry, rate limits.
 - [ ] RBAC middleware and role matrix tests.
 - [ ] Staff list/create/deactivate (Super Admin only), server-generated Staff IDs.
-- [ ] 30-minute idle session behavior verified with the existing client countdown.
+- [ ] 2-hour idle session behavior verified with the existing client countdown.
 
 ### Phase 3 — Patients, bookings, availability
 
