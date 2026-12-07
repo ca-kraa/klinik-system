@@ -23,7 +23,7 @@ import {
   type ApiKeyMeta,
 } from '../../../lib/api';
 
-const ROLES: StaffRole[] = ['register', 'dokter', 'apoteker'];
+const ROLES: StaffRole[] = ['register', 'dokter', 'apoteker', 'superadmin'];
 
 const ACCESS_MATRIX: { role: StaffRole; menus: string }[] = [
   { role: 'register', menus: 'Register, Panggilan' },
@@ -126,7 +126,7 @@ export default function StafView() {
     if (!window.confirm(`Cabut API key “${item.name}”? Integrasi yang memakainya langsung ditolak.`)) return;
     const ok = await revokeApiKey(item.id);
     if (!ok) {
-      pushToast('Gagal mencabut API key.');
+      pushToast('Gagal mencabut API key.', 'error');
       return;
     }
     setApiKeys(await listApiKeys());
@@ -138,14 +138,14 @@ export default function StafView() {
       await navigator.clipboard.writeText(freshKey);
       pushToast('API key disalin.');
     } catch {
-      pushToast('Clipboard diblokir. Salin key secara manual.');
+      pushToast('Clipboard diblokir. Salin key secara manual.', 'warning');
     }
   };
 
   const openReset = async (member: StaffMember) => {
     const result = await resetStaffPassword(member.id);
     if (!result.ok || !result.password) {
-      pushToast(result.message ?? 'Password gagal direset.');
+      pushToast(result.message ?? 'Password gagal direset.', 'error');
       return;
     }
     setCredentials({ id: member.id, password: result.password, title: 'Password berhasil direset' });
@@ -157,7 +157,7 @@ export default function StafView() {
       await navigator.clipboard.writeText(value);
       pushToast(`${label} disalin.`);
     } catch {
-      pushToast('Clipboard diblokir. Salin secara manual.');
+      pushToast('Clipboard diblokir. Salin secara manual.', 'warning');
     }
   };
 

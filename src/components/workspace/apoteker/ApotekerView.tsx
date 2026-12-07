@@ -89,7 +89,7 @@ export default function ApotekerView() {
     if (!selected) return;
     const win = window.open('', '_blank', 'width=520,height=680');
     if (!win) {
-      pushToast('Izinkan pop-up di browser ini untuk mencetak sticker obat.');
+      pushToast('Izinkan pop-up di browser ini untuk mencetak sticker obat.', 'error');
       return;
     }
     const printDate = new Date().toLocaleDateString('id-ID', {
@@ -136,6 +136,7 @@ export default function ApotekerView() {
     win.focus();
     win.onafterprint = () => win.close();
     win.setTimeout(() => win.print(), 300);
+    pushToast('Sticker obat dikirim ke dialog cetak.');
   };
 
   const toggleItem = (itemName: string) => {
@@ -201,8 +202,10 @@ export default function ApotekerView() {
       <p class="foot">Simpan struk ini sebagai bukti persetujuan · ${escapeHtml(CLINIC.name)}</p>
     `;
     if (!printReceipt(`Persetujuan Obat — ${selected.patient}`, body)) {
-      pushToast('Izinkan pop-up di browser ini untuk mencetak surat persetujuan.');
+      pushToast('Izinkan pop-up di browser ini untuk mencetak surat persetujuan.', 'error');
+      return;
     }
+    pushToast('Surat persetujuan dikirim ke dialog cetak.');
   };
 
   const progress = Math.round((checkedCount / Math.max(1, selected?.items.length ?? 1)) * 100);

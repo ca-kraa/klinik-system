@@ -1,6 +1,7 @@
 import { Fragment, useEffect } from 'react';
 import { Eye, Printer, X } from 'lucide-react';
 import { printDocument, viewDocument } from '../../../lib/print';
+import { pushToast } from '../../ui/react/Toast';
 import {
   buildVisitRecordBody,
   visitSections,
@@ -68,11 +69,23 @@ export default function VisitRecordModal({ open, onClose, booking, visit, record
   const buildBody = () => buildVisitRecordBody(booking, visit, record);
 
   const print = () => {
-    printDocument(`${booking.name} - Rekam Medis`, buildBody(), '', onClose);
+    const ok = printDocument(`${booking.name} - Rekam Medis`, buildBody(), '', onClose);
+    pushToast(
+      ok
+        ? 'Rekam medis dikirim ke dialog cetak. Jendela cetak menutup otomatis setelah selesai.'
+        : 'Izinkan pop-up di browser ini untuk mencetak rekam medis.',
+      ok ? 'success' : 'warning',
+    );
   };
 
   const view = () => {
-    viewDocument(`${booking.name} - Rekam Medis`, buildBody());
+    const ok = viewDocument(`${booking.name} - Rekam Medis`, buildBody());
+    pushToast(
+      ok
+        ? 'Rekam medis dibuka di tab baru (read-only).'
+        : 'Izinkan pop-up di browser ini untuk membuka rekam medis.',
+      ok ? 'info' : 'warning',
+    );
   };
 
   return (

@@ -63,6 +63,15 @@ import {
 import { queueOf } from '../../../lib/queue';
 import { formatDateLong, todayIso } from '../../../lib/date';
 
+const scanStatusLabel = (status: Booking['status']): string =>
+  status === 'Booked'
+    ? 'belum check-in'
+    : status === 'Checked-In'
+      ? 'sudah check-in'
+      : status === 'In Room'
+        ? 'sedang di ruang konsultasi'
+        : 'sudah selesai';
+
 const VISIT_OPTIONS = [
   { value: 'Kulit', label: 'Kulit' },
   { value: 'Kelamin', label: 'Kelamin' },
@@ -298,6 +307,7 @@ export default function RegisterView() {
       setVerifyResult({ tone: 'ok', message: '', booking: match, patient, bookings: related });
       setVerifyMasked(true);
       if (fromScan) {
+        pushToast(`Data ${match.code} ditemukan · ${match.name}.`, 'success');
         // Satu QR, dua metode: data belum lengkap → wajib lengkapi dulu lalu check-in;
         // booking online yang sudah lengkap → langsung check-in otomatis.
         window.setTimeout(() => {
@@ -305,7 +315,14 @@ export default function RegisterView() {
             openCompleteProfile(match, { checkIn: true });
             return;
           }
-          if (match.status === 'Booked') checkInBooking(match);
+          if (match.status === 'Booked') {
+            checkInBooking(match);
+            return;
+          }
+          pushToast(
+            `${match.code} · ${match.name} sudah pernah dipindai (${scanStatusLabel(match.status)}).`,
+            'warning',
+          );
         }, 320);
       }
       return;
@@ -324,14 +341,24 @@ export default function RegisterView() {
         bookings: related,
       });
       setVerifyMasked(true);
-      if (fromScan && todayBooking) {
-        window.setTimeout(() => {
-          if (todayBooking.profileIncomplete && todayBooking.category !== 'Resep') {
-            openCompleteProfile(todayBooking, { checkIn: true });
-            return;
-          }
-          if (todayBooking.status === 'Booked') checkInBooking(todayBooking);
-        }, 320);
+      if (fromScan) {
+        pushToast(`Data ${patient.rm} ditemukan · ${patient.name}.`, 'success');
+        if (todayBooking) {
+          window.setTimeout(() => {
+            if (todayBooking.profileIncomplete && todayBooking.category !== 'Resep') {
+              openCompleteProfile(todayBooking, { checkIn: true });
+              return;
+            }
+            if (todayBooking.status === 'Booked') {
+              checkInBooking(todayBooking);
+              return;
+            }
+            pushToast(
+              `${todayBooking.code} · ${patient.name} sudah pernah dipindai (${scanStatusLabel(todayBooking.status)}).`,
+              'warning',
+            );
+          }, 320);
+        }
       }
       return;
     }

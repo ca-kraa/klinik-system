@@ -33,7 +33,9 @@ export default function Drawer({
       return () => cancelAnimationFrame(frame);
     }
     setVisible(false);
-    const timer = window.setTimeout(() => setMounted(false), 220);
+    // Samakan dengan durasi transisi panel (300ms) agar slide-out selesai
+    // sebelum drawer dilepas dari DOM.
+    const timer = window.setTimeout(() => setMounted(false), 320);
     return () => window.clearTimeout(timer);
   }, [open]);
 
@@ -56,7 +58,7 @@ export default function Drawer({
   return (
     <div className="fixed inset-0 z-50">
       <div
-        className={`absolute inset-0 bg-ink/25 transition-opacity duration-200 ease-out ${
+        className={`absolute inset-0 bg-ink/25 transition-opacity duration-300 ease-out ${
           visible ? 'opacity-100' : 'opacity-0'
         }`}
         onClick={onClose}

@@ -1077,8 +1077,8 @@ export function createApiRouter({ store, auth, keys, audit }) {
         bad(res, 'staff.id wajib diisi');
         return;
       }
-      if (!['register', 'dokter', 'apoteker'].includes(incoming.role)) {
-        bad(res, 'Peran staf harus register, dokter, atau apoteker.');
+      if (!['register', 'dokter', 'apoteker', 'superadmin'].includes(incoming.role)) {
+        bad(res, 'Peran staf harus register, dokter, apoteker, atau superadmin.');
         return;
       }
       if (String(incoming.name ?? '').trim().length < 3) {

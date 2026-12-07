@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { CalendarDays, ChevronLeft, ChevronRight, X } from 'lucide-react';
 import {
   formatMonthYear,
@@ -45,23 +46,39 @@ export default function DateField({
   const floor = min ?? (max ? '1900-01-01' : todayIso());
   const [open, setOpen] = useState(false);
   const [month, setMonth] = useState(() => monthOfIso(value ?? max ?? floor));
+  const [menu, setMenu] = useState<{ top: number; left: number; above: boolean } | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
+  const popRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!open) return;
 
     const onPointerDown = (event: MouseEvent) => {
-      if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
+      const target = event.target as Node;
+      if (rootRef.current?.contains(target) || popRef.current?.contains(target)) return;
+      setOpen(false);
     };
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') setOpen(false);
     };
+    // Popup memakai posisi fixed agar tidak terpotong container ber-overflow
+    // (mis. body drawer rekam medis); tutup saat halaman di-scroll.
+    const onScroll = (event: Event) => {
+      const target = event.target as Node | null;
+      if (target && popRef.current?.contains(target)) return;
+      setOpen(false);
+    };
+    const onResize = () => setOpen(false);
 
     document.addEventListener('mousedown', onPointerDown);
     document.addEventListener('keydown', onKeyDown);
+    window.addEventListener('scroll', onScroll, true);
+    window.addEventListener('resize', onResize);
     return () => {
       document.removeEventListener('mousedown', onPointerDown);
       document.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('scroll', onScroll, true);
+      window.removeEventListener('resize', onResize);
     };
   }, [open]);
 
@@ -83,7 +100,22 @@ export default function DateField({
     : [];
 
   const toggle = () => {
-    if (!open) setMonth(monthOfIso(value ?? max ?? floor));
+    if (!open) {
+      setMonth(monthOfIso(value ?? max ?? floor));
+      // Bila ruang di bawah field tidak cukup (mis. di dalam drawer yang
+      // bisa di-scroll), buka kalender ke atas agar tidak terpotong.
+      const rect = rootRef.current?.getBoundingClientRect();
+      if (rect) {
+        const width = Math.min(252, window.innerWidth - 16);
+        const spaceBelow = window.innerHeight - rect.bottom - 8;
+        const above = spaceBelow < 330 && rect.top > 330;
+        setMenu({
+          top: above ? rect.top - 4 : rect.bottom + 4,
+          left: Math.max(8, Math.min(rect.left, window.innerWidth - width - 8)),
+          above,
+        });
+      }
+    }
     setOpen((current) => !current);
   };
 
@@ -112,11 +144,22 @@ export default function DateField({
         <CalendarDays size={13} strokeWidth={1.7} className="shrink-0 text-muted" aria-hidden="true" />
       </button>
 
-      {open && (
+      {open &&
+        menu &&
+        typeof document !== 'undefined' &&
+        createPortal(
         <div
+          ref={popRef}
           role="dialog"
           aria-label={ariaLabel ?? placeholder}
-          className="absolute left-0 top-full z-50 mt-1 w-[252px] rounded-sm border border-border bg-surface p-3 shadow-hairline"
+          style={{
+            position: 'fixed',
+            top: menu.top,
+            left: menu.left,
+            width: 252,
+            transform: menu.above ? 'translateY(-100%)' : undefined,
+          }}
+          className="z-[60] max-w-[calc(100vw-2rem)] rounded-sm border border-border bg-surface p-3 shadow-hairline"
         >
           <div className="flex items-center justify-between gap-2">
             <button
@@ -224,7 +267,8 @@ export default function DateField({
               </button>
             )}
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
     </div>
   );

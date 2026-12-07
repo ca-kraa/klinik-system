@@ -16,6 +16,7 @@ import Drawer from '../../ui/react/Drawer';
 import { pushToast } from '../../ui/react/Toast';
 import {
   $invoices,
+  $prescriptions,
   invoiceSubtotal,
   payInvoice,
   updateBookingStatus,
@@ -60,6 +61,7 @@ export default function PharmacyPayment({
   embedded?: boolean;
 }) {
   const invoices = useStore($invoices);
+  const prescriptions = useStore($prescriptions);
   const openInvoices = invoices.filter((invoice) => invoice.status === 'Open');
   const open = focusCode
     ? [
@@ -224,7 +226,11 @@ export default function PharmacyPayment({
         Data kunjungan dan rekam medis bersifat rahasia.
       </p>
     `;
-    printDocument(`Struk — ${receipt.invoiceNo}`, body, '.watermark { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; transform: rotate(-18deg); font-size: 110pt; font-weight: 700; letter-spacing: 0.14em; color: rgba(63,98,77,0.10); pointer-events: none; z-index: 0; } .doc { position: relative; z-index: 1; }', closeReceipt);
+    const opened = printDocument(`Struk — ${receipt.invoiceNo}`, body, '.watermark { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; transform: rotate(-18deg); font-size: 110pt; font-weight: 700; letter-spacing: 0.14em; color: rgba(63,98,77,0.10); pointer-events: none; z-index: 0; } .doc { position: relative; z-index: 1; }', closeReceipt);
+    pushToast(
+      opened ? 'Struk dikirim ke dialog cetak.' : 'Izinkan pop-up di browser ini untuk mencetak struk.',
+      opened ? 'success' : 'warning',
+    );
   };
 
   const emailReceipt = () => {
@@ -350,6 +356,31 @@ export default function PharmacyPayment({
                 <ReceiptLine key={item.label} label={item.label} qty={item.qty} unit={item.unit} />
               ))}
             </div>
+
+            {(() => {
+              const rx = prescriptions.filter((item) => item.code === invoice.code);
+              if (rx.length === 0) return null;
+              return (
+                <div className="mt-3 rounded-sm border border-border bg-bg p-3">
+                  <p className="text-[10px] font-semibold uppercase tracking-[0.1em] text-muted">
+                    Aturan pakai dari dokter (read-only)
+                  </p>
+                  <ul className="mt-1.5 space-y-1.5">
+                    {rx.flatMap((prescription) =>
+                      prescription.items.map((item) => (
+                        <li key={`${prescription.id}-${item.name}`} className="text-[11px] leading-relaxed">
+                          <span className="font-medium text-ink">{item.name}</span>
+                          <span className="text-muted"> · {item.dosage}</span>
+                          {item.application && (
+                            <span className="mt-0.5 block text-[10px] text-muted">{item.application}</span>
+                          )}
+                        </li>
+                      )),
+                    )}
+                  </ul>
+                </div>
+              );
+            })()}
 
             <div className="mt-3 space-y-1.5 border-t border-border pt-3">
               <div className="flex items-center justify-between text-[12px]">

@@ -165,11 +165,17 @@ html {
   50% { opacity: 0.5; transform: scale(0.85); }
 }
 
-.anim-fade-up { animation: clinic-fade-up 0.42s cubic-bezier(0.22, 0.68, 0.24, 1) both; }
-.anim-fade { animation: clinic-fade 0.32s ease both; }
-.anim-scale { animation: clinic-scale 0.28s cubic-bezier(0.22, 0.68, 0.24, 1) both; }
-.anim-slide-right { animation: clinic-slide-right 0.32s cubic-bezier(0.22, 0.68, 0.24, 1) both; }
-.anim-sheet { animation: clinic-sheet 0.3s cubic-bezier(0.22, 0.68, 0.24, 1) both; }
+/*
+ * fill-mode `backwards` (bukan `both`) supaya transform tidak tertinggal di
+ * elemen setelah animasi selesai. Transform yang tersisa membuat stacking
+ * context permanen, sehingga dropdown/tanggal di dalam kartu bisa tertutup
+ * kartu berikutnya.
+ */
+.anim-fade-up { animation: clinic-fade-up 0.42s cubic-bezier(0.22, 0.68, 0.24, 1) backwards; }
+.anim-fade { animation: clinic-fade 0.32s ease backwards; }
+.anim-scale { animation: clinic-scale 0.28s cubic-bezier(0.22, 0.68, 0.24, 1) backwards; }
+.anim-slide-right { animation: clinic-slide-right 0.32s cubic-bezier(0.22, 0.68, 0.24, 1) backwards; }
+.anim-sheet { animation: clinic-sheet 0.3s cubic-bezier(0.22, 0.68, 0.24, 1) backwards; }
 
 .anim-delay-1 { animation-delay: 60ms; }
 .anim-delay-2 { animation-delay: 120ms; }
@@ -247,8 +253,8 @@ html {
   to { opacity: 1; transform: translateX(0); }
 }
 
-.anim-rise { animation: clinic-rise 0.5s cubic-bezier(0.22, 0.68, 0.24, 1) both; }
-.anim-slide-left { animation: clinic-slide-left 0.32s cubic-bezier(0.22, 0.68, 0.24, 1) both; }
+.anim-rise { animation: clinic-rise 0.5s cubic-bezier(0.22, 0.68, 0.24, 1) backwards; }
+.anim-slide-left { animation: clinic-slide-left 0.32s cubic-bezier(0.22, 0.68, 0.24, 1) backwards; }
 
 .link-underline {
   position: relative;

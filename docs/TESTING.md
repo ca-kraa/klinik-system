@@ -669,7 +669,7 @@ Kolom `Status` diisi tester. ID tidak boleh diubah agar mudah dirujuk di sheet B
 | --- | --- | --- | --- | --- | --- | --- |
 | SA-01 | Login | Akun super admin | `SA-0001`, `aura2026` | Masuk workspace; semua menu tampil | P1 | |
 | SA-02 | Tambah staf | Login super admin | Isi nama, role, password, Simpan | Staf baru dengan Staff ID otomatis | P1 | |
-| SA-03 | Role terbatas | Drawer tambah staf | Lihat pilihan role | Hanya register/dokter/apoteker | P1 | |
+| SA-03 | Pilihan role | Drawer tambah staf | Lihat pilihan role | register, dokter, apoteker, dan superadmin | P1 | |
 | SA-04 | Nonaktifkan | Ada staf aktif | Toggle aktif | Staf tidak bisa login | P1 | |
 | SA-05 | Staff ID acak | Drawer tambah staf | Klik Acak | ID berubah format prefix + 5 karakter tanpa 0/O/1/I | P2 | |
 | SA-06 | Jam praktik | Pengaturan terbuka | Ubah jam buka/tutup, simpan | Slot booking publik berubah | P1 | |

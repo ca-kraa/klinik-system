@@ -83,7 +83,7 @@ export const documentHead = (title: string, docNo: string, subtitle?: string): s
   </div>
 `;
 
-const closeAfterPrint = (win: Window): void => {
+export const closeAfterPrint = (win: Window): void => {
   const close = () => {
     try {
       win.close();
@@ -103,14 +103,28 @@ const watchPrintWindow = (win: Window, onClosed?: () => void): void => {
   }, 400);
 };
 
-export const viewDocument = (
+/** Cetak dokumen HTML utuh di jendela popup; jendela menutup sendiri setelah dialog cetak selesai. */
+export const printHtmlWindow = (
   title: string,
-  bodyHtml: string,
-  extraStyles = '',
+  html: string,
+  features = 'width=900,height=820',
+  onClosed?: () => void,
 ): boolean => {
-  // Blob + window.open tanpa fitur membuka tab browser biasa (bukan popup
-  // berukuran tetap). Halaman statis ini read-only: tidak ada input/form.
-  const html = `<!doctype html><html lang="id"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" /><title>${escapeHtml(title)}</title><style>${baseStyles}${extraStyles}</style></head><body><div class="doc">${bodyHtml}</div></body></html>`;
+  const win = window.open('', '_blank', features);
+  if (!win) return false;
+  win.document.title = title;
+  win.document.open();
+  win.document.write(html);
+  win.document.close();
+  win.focus();
+  closeAfterPrint(win);
+  watchPrintWindow(win, onClosed);
+  win.setTimeout(() => win.print(), 300);
+  return true;
+};
+
+/** Buka dokumen HTML read-only di tab baru (bukan popup berukuran tetap). */
+export const viewHtmlTab = (html: string): boolean => {
   const url = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
   const win = window.open(url, '_blank');
   if (!win) {
@@ -121,6 +135,17 @@ export const viewDocument = (
   window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
   win.focus();
   return true;
+};
+
+export const viewDocument = (
+  title: string,
+  bodyHtml: string,
+  extraStyles = '',
+): boolean => {
+  // Blob + window.open tanpa fitur membuka tab browser biasa (bukan popup
+  // berukuran tetap). Halaman statis ini read-only: tidak ada input/form.
+  const html = `<!doctype html><html lang="id"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" /><title>${escapeHtml(title)}</title><style>${baseStyles}${extraStyles}</style></head><body><div class="doc">${bodyHtml}</div></body></html>`;
+  return viewHtmlTab(html);
 };
 
 export const printDocument = (

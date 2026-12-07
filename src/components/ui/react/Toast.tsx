@@ -1,26 +1,61 @@
 import { useEffect, useState } from 'react';
 import { useStore } from '@nanostores/react';
 import { atom } from 'nanostores';
+import { AlertCircle, CheckCircle2, Info, TriangleAlert, X } from 'lucide-react';
+
+export type ToastTone = 'success' | 'error' | 'warning' | 'info';
+
+export interface ToastOptions {
+  tone?: ToastTone;
+  /** Lama tampil dalam milidetik. Default 6 detik (5–10 detik). */
+  duration?: number;
+  /** Bila true, toast bertahan sampai ditutup manual (mis. error yang harus diakui). */
+  persistent?: boolean;
+}
 
 interface ToastMessage {
   id: number;
   message: string;
+  tone: ToastTone;
 }
 
 export const $toasts = atom<ToastMessage[]>([]);
 
 let counter = 0;
 
-export function pushToast(message: string): void {
+const DEFAULT_DURATION: Record<ToastTone, number> = {
+  success: 6000,
+  info: 6000,
+  warning: 7000,
+  error: 9000,
+};
+
+const dismissToast = (id: number): void => {
+  $toasts.set($toasts.get().filter((toast) => toast.id !== id));
+};
+
+export function pushToast(
+  message: string,
+  toneOrOptions: ToastTone | ToastOptions = 'success',
+): void {
+  const options: ToastOptions =
+    typeof toneOrOptions === 'string' ? { tone: toneOrOptions } : toneOrOptions;
   counter += 1;
   const id = counter;
-  $toasts.set([...$toasts.get(), { id, message }]);
-  if (typeof window !== 'undefined') {
-    window.setTimeout(() => {
-      $toasts.set($toasts.get().filter((toast) => toast.id !== id));
-    }, 3200);
+  const tone = options.tone ?? 'success';
+  $toasts.set([...$toasts.get(), { id, message, tone }]);
+  if (typeof window !== 'undefined' && !options.persistent) {
+    const duration = options.duration ?? DEFAULT_DURATION[tone];
+    window.setTimeout(() => dismissToast(id), duration);
   }
 }
+
+const TONE_STYLE: Record<ToastTone, { icon: typeof Info; iconText: string }> = {
+  success: { icon: CheckCircle2, iconText: 'text-ok-ink' },
+  error: { icon: AlertCircle, iconText: 'text-danger-ink' },
+  warning: { icon: TriangleAlert, iconText: 'text-warn-ink' },
+  info: { icon: Info, iconText: 'text-brand' },
+};
 
 export default function ToastHost() {
   const toasts = useStore($toasts);
@@ -45,20 +80,38 @@ export default function ToastHost() {
 
   return (
     <div
-      className={`fixed right-4 z-[60] flex w-[min(92vw,340px)] flex-col gap-2 sm:right-6 ${
+      aria-live="polite"
+      className={`pointer-events-none fixed right-4 z-[80] flex w-[min(92vw,360px)] flex-col gap-2 sm:right-6 ${
         modalOpen ? 'top-20' : 'top-4 sm:top-6'
       }`}
     >
-      {toasts.map((toast) => (
-        <div
-          key={toast.id}
-          role="status"
-          className="anim-fade-up flex items-start gap-2 rounded-sm border border-border bg-surface px-4 py-3 text-[13px] text-ink shadow-hairline"
-        >
-          <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-ok-ink" aria-hidden="true" />
-          <span>{toast.message}</span>
-        </div>
-      ))}
+      {toasts.map((toast) => {
+        const tone = TONE_STYLE[toast.tone];
+        const Icon = tone.icon;
+        return (
+          <div
+            key={toast.id}
+            role="status"
+            className="anim-fade-up pointer-events-auto flex items-start gap-2.5 rounded-sm border border-border bg-surface px-3.5 py-3 text-[13px] text-ink shadow-hairline"
+          >
+            <Icon
+              size={15}
+              strokeWidth={1.9}
+              className={`mt-0.5 shrink-0 ${tone.iconText}`}
+              aria-hidden="true"
+            />
+            <span className="min-w-0 flex-1 leading-relaxed">{toast.message}</span>
+            <button
+              type="button"
+              onClick={() => dismissToast(toast.id)}
+              aria-label="Tutup notifikasi"
+              className="-mr-1 flex h-5 w-5 shrink-0 items-center justify-center rounded-sm text-muted hover:bg-surface-alt hover:text-ink focus-visible:ring-2 focus-visible:ring-brand"
+            >
+              <X size={12} strokeWidth={2} aria-hidden="true" />
+            </button>
+          </div>
+        );
+      })}
     </div>
   );
 }

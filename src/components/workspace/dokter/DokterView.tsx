@@ -15,6 +15,7 @@ import Drawer from '../../ui/react/Drawer';
 import Select from '../../ui/react/Select';
 import ToastHost, { pushToast } from '../../ui/react/Toast';
 import MedicalRecordDrawer from './MedicalRecordDrawer';
+import AllergyEditor from '../AllergyEditor';
 import { viewDocument } from '../../../lib/print';
 import { buildVisitRecordBody } from '../../../lib/medicalRecordDoc';
 import {
@@ -143,7 +144,6 @@ export default function DokterView() {
   const [pickerOpen, setPickerOpen] = useState(false);
   const [recordOpen, setRecordOpen] = useState(false);
   const [allergyOpen, setAllergyOpen] = useState(false);
-  const [allergyDraft, setAllergyDraft] = useState('');
   const [allergyList, setAllergyList] = useState<string[]>([]);
   const [drugSearch, setDrugSearch] = useState('');
 
@@ -251,24 +251,12 @@ export default function DokterView() {
   const openAllergyEditor = () => {
     if (!active) return;
     setAllergyList(active.allergies ?? []);
-    setAllergyDraft('');
     setAllergyOpen(true);
   };
 
   const closeAllergyEditor = () => {
     setAllergyOpen(false);
-    setAllergyDraft('');
     setAllergyList([]);
-  };
-
-  const stageAllergy = () => {
-    const next = allergyDraft
-      .split(',')
-      .map((item) => item.trim())
-      .filter(Boolean);
-    if (next.length === 0) return;
-    setAllergyList((current) => Array.from(new Set([...current, ...next])));
-    setAllergyDraft('');
   };
 
   const saveAllergies = () => {
@@ -281,7 +269,7 @@ export default function DokterView() {
   const complete = () => {
     if (!active) return;
     if (needsRx && items.length === 0) {
-      pushToast('Tambahkan minimal satu obat atau tandai pasien tidak perlu resep.');
+      pushToast('Tambahkan minimal satu obat atau tandai pasien tidak perlu resep.', 'warning');
       return;
     }
     const prescription = completeConsultation(active.code, items);
@@ -460,77 +448,23 @@ export default function DokterView() {
                   )}
                 </div>
                 {allergyOpen && (
-                  <div className="mt-2 max-w-md rounded-sm border border-border bg-bg p-2.5">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      {allergyList.length === 0 ? (
-                        <span className="text-[11px] text-muted">
-                          Belum ada alergi. Tulis di bawah lalu tekan Enter.
-                        </span>
-                      ) : (
-                        allergyList.map((allergy) => (
-                          <span
-                            key={allergy}
-                            className="inline-flex items-center gap-1 rounded-sm bg-danger-bg px-2 py-0.5 text-[11px] font-medium text-danger-ink"
-                          >
-                            <AlertTriangle size={10} strokeWidth={2} aria-hidden="true" />
-                            {allergy}
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setAllergyList((current) => current.filter((item) => item !== allergy))
-                              }
-                              aria-label={`Hapus alergi ${allergy}`}
-                              className="ml-0.5 rounded-sm px-0.5 text-[12px] leading-none text-danger-ink hover:bg-surface/60 focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
-                            >
-                              ×
-                            </button>
-                          </span>
-                        ))
-                      )}
-                    </div>
-                    <form
-                      onSubmit={(event) => {
-                        event.preventDefault();
-                        stageAllergy();
-                      }}
-                      className="mt-2 flex gap-2"
-                    >
-                      <input
-                        autoFocus
-                        value={allergyDraft}
-                        onChange={(event) => setAllergyDraft(event.target.value)}
-                        placeholder="Tulis alergi, tekan Enter untuk menambah"
-                        aria-label="Tambah alergi"
-                        className="h-8 min-w-0 flex-1 rounded-sm border border-border bg-surface px-2.5 text-[12px] text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface-alt"
-                      />
+                  <div className="mt-2 max-w-md space-y-2">
+                    <AllergyEditor value={allergyList} onChange={setAllergyList} autoFocus />
+                    <div className="flex items-center justify-end gap-1.5">
                       <button
-                        type="submit"
-                        className="inline-flex h-8 shrink-0 items-center gap-1 rounded-sm border border-border bg-surface px-2.5 text-[11px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
+                        type="button"
+                        onClick={closeAllergyEditor}
+                        className="h-8 rounded-sm border border-border bg-surface px-2.5 text-[11px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
                       >
-                        <Plus size={11} strokeWidth={2} aria-hidden="true" />
-                        Tambah
+                        Batal
                       </button>
-                    </form>
-                    <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-2">
-                      <p className="text-[10px] leading-relaxed text-muted">
-                        Setiap Enter menambah satu alergi ke daftar.
-                      </p>
-                      <div className="flex shrink-0 gap-1.5">
-                        <button
-                          type="button"
-                          onClick={closeAllergyEditor}
-                          className="h-8 rounded-sm border border-border bg-surface px-2.5 text-[11px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
-                        >
-                          Batal
-                        </button>
-                        <button
-                          type="button"
-                          onClick={saveAllergies}
-                          className="h-8 rounded-sm border border-brand bg-brand px-2.5 text-[11px] font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
-                        >
-                          Simpan
-                        </button>
-                      </div>
+                      <button
+                        type="button"
+                        onClick={saveAllergies}
+                        className="h-8 rounded-sm border border-brand bg-brand px-2.5 text-[11px] font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
+                      >
+                        Simpan
+                      </button>
                     </div>
                   </div>
                 )}

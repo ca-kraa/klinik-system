@@ -25,7 +25,6 @@ interface DrugDraft {
   name: string;
   route: DrugRoute;
   dosage: string;
-  application: string;
   price: string;
   count: string;
   unit: string;
@@ -138,7 +137,7 @@ export default function StockView() {
   };
 
   const openAdd = () => {
-    setDraft({ name: '', route: 'oral', dosage: '', application: '', price: '', count: '', unit: '' });
+    setDraft({ name: '', route: 'oral', dosage: '', price: '0', count: '', unit: '' });
     setDraftError('');
   };
 
@@ -152,17 +151,15 @@ export default function StockView() {
       setDraftError('Harga obat wajib diisi.');
       return;
     }
-    if (!draft.count.trim()) {
-      setDraftError('Jumlah stok wajib diisi.');
-      return;
-    }
     const result = addDrugEntry({
       name: draft.name,
       route: draft.route,
       dosage: draft.dosage,
-      application: draft.application,
-      price: Number(draft.price),
-      count: Number(draft.count),
+      // Aturan pakai ditulis dokter pada resep, bukan saat menambah obat.
+      application: '',
+      price: Number(draft.price) || 0,
+      // Stok awal opsional: kosong berarti 0.
+      count: Number(draft.count) || 0,
       unit: draft.unit,
     });
     if (!result.ok) {
@@ -505,18 +502,6 @@ export default function StockView() {
                 />
               </label>
             </div>
-            <label className="block">
-              <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
-                Aturan pakai
-              </span>
-              <input
-                value={draft.application}
-                onChange={(event) => setDraft({ ...draft, application: event.target.value })}
-                placeholder="Sesudah makan, pagi dan malam."
-                aria-label="Aturan pakai obat"
-                className="h-9 w-full rounded-sm border border-border bg-surface px-3 text-[12px] text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
-              />
-            </label>
             <div className="grid grid-cols-2 gap-2">
               <label className="block">
                 <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
@@ -539,7 +524,7 @@ export default function StockView() {
               </label>
               <label className="block">
                 <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
-                  Stok awal
+                  Stok awal <span className="font-normal normal-case tracking-normal text-muted">(opsional)</span>
                 </span>
                 <input
                   value={draft.count}

@@ -1,6 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { useStore } from '@nanostores/react';
-import { CalendarDays, ClipboardList, IdCard, Search, Users } from 'lucide-react';
+import { CalendarDays, ClipboardList, Eye, IdCard, Search, Users } from 'lucide-react';
 import Drawer from '../../ui/react/Drawer';
 import RefreshButton from '../../ui/react/RefreshButton';
 import TablePagination from '../../ui/react/TablePagination';
@@ -58,6 +58,7 @@ export default function PatientDataView() {
   const medicalRecords = useStore($medicalRecords);
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState<Patient | null>(null);
+  const [historyFor, setHistoryFor] = useState<Patient | null>(null);
 
   const q = query.trim().toLowerCase();
   const results = useMemo(() => {
@@ -75,12 +76,13 @@ export default function PatientDataView() {
   }, [patients, q]);
 
   const savedRecords = Object.keys(medicalRecords).length;
-  const selectedVisits = selected ? visitsOf(bookings, selected.rm) : [];
   const patientPage = usePagination(results.length);
   const visiblePatients = results.slice(patientPage.start, patientPage.end);
 
-  const openRecord = (patient: Patient) => {
-    const latest = visitsOf(bookings, patient.rm)[0];
+  const openRecord = (patient: Patient, code?: string) => {
+    const latest = code
+      ? bookings.find((booking) => booking.code === code)
+      : visitsOf(bookings, patient.rm)[0];
     if (latest) {
       const visit = {
         date: formatDateLong(dateOfBooking(latest), 'id'),
@@ -225,10 +227,10 @@ export default function PatientDataView() {
                         <div className="flex justify-end gap-1.5">
                           <button
                             type="button"
-                            onClick={() => openRecord(patient)}
+                            onClick={() => setHistoryFor(patient)}
                             className="h-7 rounded-sm border border-border bg-surface px-2.5 text-[11px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
                           >
-                            Rekam medis
+                            Riwayat RM
                           </button>
                           <button
                             type="button"
@@ -260,10 +262,10 @@ export default function PatientDataView() {
                   <div className="mt-2 flex gap-1.5">
                     <button
                       type="button"
-                      onClick={() => openRecord(patient)}
+                      onClick={() => setHistoryFor(patient)}
                       className="h-7 rounded-sm border border-border bg-surface px-2.5 text-[11px] font-medium text-ink hover:bg-sand"
                     >
-                      Rekam medis
+                      Riwayat RM
                     </button>
                     <button
                       type="button"
@@ -286,6 +288,18 @@ export default function PatientDataView() {
         eyebrow="Data pasien"
         title={selected?.name ?? ''}
         widthClass="sm:w-[520px]"
+        footer={
+          selected ? (
+            <button
+              type="button"
+              onClick={() => setHistoryFor(selected)}
+              className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-sm border border-border bg-surface px-4 text-sm font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
+            >
+              <ClipboardList size={15} strokeWidth={1.8} aria-hidden="true" />
+              Riwayat Rekam Medis
+            </button>
+          ) : undefined
+        }
       >
         {selected && (
           <div className="space-y-4">
@@ -336,46 +350,76 @@ export default function PatientDataView() {
 
             <div>
               <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">
-                Riwayat kunjungan &amp; rekam medis
+                Ringkasan pasien
               </p>
-              {selectedVisits.length === 0 ? (
-                <p className="mt-2 rounded-sm border border-dashed border-border px-4 py-6 text-center text-[12px] text-muted">
-                  Belum ada kunjungan tercatat untuk pasien ini.
-                </p>
-              ) : (
-                <ol className="mt-2 space-y-2">
-                  {selectedVisits.map((visit) => {
-                    const record = medicalRecords[visit.code];
-                    const diagnosis = record?.primaryDiagnosis || visit.concern || '—';
-                    return (
-                      <li key={visit.code} className="rounded-sm border border-border bg-surface p-3">
-                        <div className="flex flex-wrap items-start justify-between gap-2">
-                          <div className="min-w-0">
-                            <p className="font-mono text-[11px] tabular-nums text-muted">
-                              {visit.date ? formatDateLong(visit.date, 'id') : 'Tanggal tidak tercatat'} ·{' '}
-                              {visit.time}
-                            </p>
-                            <p className="mt-0.5 text-[12px] font-medium text-ink">{diagnosis}</p>
-                            {record?.chiefComplaint && (
-                              <p className="mt-0.5 text-[11px] leading-relaxed text-muted">
-                                Keluhan: {record.chiefComplaint}
-                              </p>
-                            )}
-                          </div>
-                          <span
-                            className={`shrink-0 rounded-sm px-1.5 py-0.5 text-[9px] font-medium uppercase tracking-[0.05em] ${
-                              record ? 'bg-ok-bg text-ok-ink' : 'bg-surface-alt text-muted'
-                            }`}
-                          >
-                            {record ? 'Rekam medis' : visit.status}
-                          </span>
-                        </div>
-                      </li>
-                    );
-                  })}
-                </ol>
-              )}
+              <p className="mt-2 rounded-sm border border-dashed border-border px-4 py-4 text-[11px] leading-relaxed text-muted">
+                Profil pasien ditampilkan terpisah dari riwayat medis. Buka “Riwayat Rekam Medis” untuk
+                melihat daftar kunjungan dan dokumen rekam medis (read-only).
+              </p>
             </div>
+          </div>
+        )}
+      </Drawer>
+
+      <Drawer
+        open={historyFor !== null}
+        onClose={() => setHistoryFor(null)}
+        eyebrow="Riwayat pasien"
+        title={historyFor?.name ?? ''}
+        widthClass="sm:w-[540px]"
+      >
+        {historyFor && (
+          <div className="space-y-3">
+            <p className="text-[11px] leading-relaxed text-muted">
+              Daftar rekam medis No. RM <span className="font-mono text-ink">{historyFor.rm}</span>.
+              Dokumen bersifat read-only dan terbuka di tab baru.
+            </p>
+            {visitsOf(bookings, historyFor.rm).length === 0 ? (
+              <p className="rounded-sm border border-dashed border-border px-4 py-8 text-center text-[12px] text-muted">
+                Belum ada rekam medis untuk pasien ini.
+              </p>
+            ) : (
+              <ol className="space-y-2">
+                {visitsOf(bookings, historyFor.rm).map((visit) => {
+                  const record = medicalRecords[visit.code];
+                  const diagnosis = record?.primaryDiagnosis || visit.concern || '—';
+                  return (
+                    <li key={visit.code} className="rounded-sm border border-border bg-surface p-3">
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="font-mono text-[11px] tabular-nums text-muted">
+                            {visit.date ? formatDateLong(visit.date, 'id') : 'Tanggal tidak tercatat'} ·{' '}
+                            {visit.time}
+                          </p>
+                          <p className="mt-0.5 text-[12px] font-medium text-ink">{diagnosis}</p>
+                          {record?.chiefComplaint && (
+                            <p className="mt-0.5 text-[11px] leading-relaxed text-muted">
+                              Keluhan: {record.chiefComplaint}
+                            </p>
+                          )}
+                        </div>
+                        <span
+                          className={`shrink-0 rounded-sm px-1.5 py-0.5 text-[9px] font-medium uppercase tracking-[0.05em] ${
+                            record ? 'bg-ok-bg text-ok-ink' : 'bg-surface-alt text-muted'
+                          }`}
+                        >
+                          {record ? 'Rekam medis' : visit.status}
+                        </span>
+                      </div>
+                      {record && (
+                        <button
+                          type="button"
+                          onClick={() => openRecord(historyFor, visit.code)}
+                          className="mt-2 inline-flex h-7 items-center gap-1 rounded-sm border border-border bg-surface px-2 text-[10px] font-medium text-ink hover:bg-sand"
+                        >
+                          <Eye size={11} strokeWidth={1.8} aria-hidden="true" /> Lihat rekam medis
+                        </button>
+                      )}
+                    </li>
+                  );
+                })}
+              </ol>
+            )}
           </div>
         )}
       </Drawer>

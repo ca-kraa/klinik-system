@@ -1106,7 +1106,7 @@ const STAFF_PREFIX: Record<StaffRole, string> = {
   register: 'RG',
   dokter: 'DK',
   apoteker: 'AP',
-  superadmin: 'SP',
+  superadmin: 'SA',
 };
 
 const ID_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -1142,9 +1142,6 @@ export const addStaff = async (input: NewStaffInput): Promise<LoginResult> => {
   }
   if (input.name.trim().length < 3) {
     return { ok: false, message: 'Nama staf minimal 3 karakter.' };
-  }
-  if (input.role === 'superadmin') {
-    return { ok: false, message: 'Akun Super Admin tidak bisa dibuat dari UI.' };
   }
   const member: StaffMember = {
     id,

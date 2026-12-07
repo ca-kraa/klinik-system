@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { useStore } from '@nanostores/react';
 import { AlertTriangle, Check, Eye, History, Plus, Printer, Trash2, Upload, X } from 'lucide-react';
 import DateField from '../../ui/react/DateField';
@@ -7,7 +8,9 @@ import BodyMap, { describeBodyMap, BodyFigure } from './BodyMap';
 import { $bookings, $catalog, $medicalRecords } from '../../../stores/clinic';
 import type { CurrentMedication, MedicalRecord, TherapyItem } from '../../../stores/clinic';
 import { CLINIC, DOCTOR, type Booking, type PastVisit } from '../../../stores/seed';
-import { viewDocument } from '../../../lib/print';
+import { escapeHtml, printHtmlWindow, viewDocument, viewHtmlTab } from '../../../lib/print';
+import AllergyEditor from '../AllergyEditor';
+import { pushToast } from '../../ui/react/Toast';
 import { buildVisitRecordBody } from '../../../lib/medicalRecordDoc';
 
 const inputClass =
@@ -568,12 +571,9 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
     }, 40);
   };
 
-  const openRecordTab = (shouldPrint: boolean) => {
+  const buildRecordHtml = (): string | null => {
     const node = printRef.current;
-    if (!node) {
-      window.print();
-      return;
-    }
+    if (!node) return null;
     const styles = Array.from(document.querySelectorAll('link[rel="stylesheet"], style'))
       .map((element) => {
         if (element.tagName === 'LINK') {
@@ -635,28 +635,39 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
         color: #4a453b;
       }
     `;
-    const html = `<!doctype html><html lang="id"><head><meta charset="utf-8" /><title>${booking.name} - Rekam Medis</title>${styles}<style>${printStyles}</style></head><body>${node.outerHTML}</body></html>`;
-    const url = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
-    const win = window.open(url, '_blank');
-    if (!win) {
-      URL.revokeObjectURL(url);
-      window.print();
-      return;
-    }
-    win.opener = null;
-    win.focus();
-    window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
-    if (!shouldPrint) return;
-    window.setTimeout(() => win.print(), 350);
-    const timer = window.setInterval(() => {
-      if (!win.closed) return;
-      window.clearInterval(timer);
-      onClose();
-    }, 400);
+    return `<!doctype html><html lang="id"><head><meta charset="utf-8" /><title>${escapeHtml(booking.name)} - Rekam Medis</title>${styles}<style>${printStyles}</style></head><body>${node.outerHTML}</body></html>`;
   };
 
-  const printRecord = () => openRecordTab(true);
-  const viewRecord = () => openRecordTab(false);
+  // Cetak: jendela popup baru, menutup sendiri setelah dialog cetak selesai.
+  const printRecord = () => {
+    const html = buildRecordHtml();
+    if (!html) return;
+    const ok = printHtmlWindow(
+      `${booking.name} - Rekam Medis`,
+      html,
+      'width=900,height=820',
+      onClose,
+    );
+    pushToast(
+      ok
+        ? 'Rekam medis dikirim ke dialog cetak. Jendela cetak menutup otomatis setelah selesai.'
+        : 'Izinkan pop-up di browser ini untuk mencetak rekam medis.',
+      ok ? 'success' : 'warning',
+    );
+  };
+
+  // Lihat: tab baru berisi dokumen read-only (bukan popup cetak).
+  const viewRecord = () => {
+    const html = buildRecordHtml();
+    if (!html) return;
+    const ok = viewHtmlTab(html);
+    pushToast(
+      ok
+        ? 'Rekam medis dibuka di tab baru (read-only).'
+        : 'Izinkan pop-up di browser ini untuk membuka rekam medis.',
+      ok ? 'info' : 'warning',
+    );
+  };
 
   return (
     <Drawer
@@ -781,12 +792,15 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
               onChange={(value) => set('familyHistory', value)}
             />
           </div>
-          <AreaField
+          <AllergyEditor
             label="Alergi (obat / makanan / bahan kontak)"
-            value={draft.allergies}
-            onChange={(value) => set('allergies', value)}
-            rows={2}
-            placeholder="Tulis jenis alergi dan reaksinya, mis. Sulfa — ruam; Hidroquinon — iritasi."
+            value={draft.allergies
+              .split(/[\n,]+/)
+              .map((item) => item.trim())
+              .filter(Boolean)}
+            onChange={(next) => set('allergies', next.join('\n'))}
+            hint="Setiap Enter menambah satu alergi, sama seperti di halaman dokter."
+            placeholder="mis. Sulfa — ruam"
           />
           <div>
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1451,7 +1465,8 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
         </div>
       </div>
 
-      {historyOpen && (
+      {historyOpen &&
+        createPortal(
         <div className="fixed inset-0 z-[70] flex items-center justify-center p-4">
           <div
             className="anim-fade absolute inset-0 bg-ink/30"
@@ -1521,7 +1536,8 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
               )}
             </div>
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
     </Drawer>
   );
