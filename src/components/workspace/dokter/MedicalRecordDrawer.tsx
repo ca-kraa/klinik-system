@@ -244,10 +244,47 @@ function ChipGroup({
 function Icd10Field({ value, onChange }: { value: string; onChange: (value: string) => void }) {
   const [query, setQuery] = useState(value);
   const [open, setOpen] = useState(false);
+  const [menu, setMenu] = useState<{ top: number; left: number; width: number; above: boolean } | null>(
+    null,
+  );
+  const rootRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLUListElement>(null);
 
   useEffect(() => {
     setQuery(value);
   }, [value]);
+
+  // Popup dirender lewat portal dengan posisi fixed supaya tidak terpotong
+  // kotak section atau area scroll drawer.
+  const openList = () => {
+    const rect = rootRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    const spaceBelow = window.innerHeight - rect.bottom - 8;
+    const above = spaceBelow < 230 && rect.top > 230;
+    setMenu({
+      top: above ? rect.top - 4 : rect.bottom + 4,
+      left: Math.max(8, Math.min(rect.left, window.innerWidth - rect.width - 8)),
+      width: rect.width,
+      above,
+    });
+    setOpen(true);
+  };
+
+  useEffect(() => {
+    if (!open) return;
+    const onScroll = (event: Event) => {
+      const target = event.target as Node | null;
+      if (target && listRef.current?.contains(target)) return;
+      setOpen(false);
+    };
+    const onResize = () => setOpen(false);
+    window.addEventListener('scroll', onScroll, true);
+    window.addEventListener('resize', onResize);
+    return () => {
+      window.removeEventListener('scroll', onScroll, true);
+      window.removeEventListener('resize', onResize);
+    };
+  }, [open]);
 
   const q = query.trim().toLowerCase();
   const matches = q
@@ -257,26 +294,37 @@ function Icd10Field({ value, onChange }: { value: string; onChange: (value: stri
     : ICD10.slice(0, 6);
 
   return (
-    <div className="relative">
+    <div ref={rootRef} className="relative">
       <span className="mb-1.5 block text-[12px] font-medium text-ink">Kode ICD-10</span>
       <input
         value={query}
         onChange={(event) => {
           setQuery(event.target.value);
           onChange(event.target.value.toUpperCase());
-          setOpen(true);
+          openList();
         }}
-        onFocus={() => setOpen(true)}
+        onFocus={openList}
         onBlur={() => window.setTimeout(() => setOpen(false), 160)}
         placeholder="Cari kode atau diagnosis, mis. L70.0"
         aria-label="Kode ICD-10"
         className={`${inputClass} font-mono tabular-nums`}
       />
-      {open && (
+      {open &&
+        menu &&
+        typeof document !== 'undefined' &&
+        createPortal(
         <ul
+          ref={listRef}
           role="listbox"
           aria-label="Pilihan kode ICD-10"
-          className="scroll-slim absolute left-0 right-0 top-full z-30 mt-1 max-h-52 overflow-y-auto rounded-sm border border-border bg-surface py-1 shadow-hairline"
+          style={{
+            position: 'fixed',
+            top: menu.top,
+            left: menu.left,
+            width: menu.width,
+            transform: menu.above ? 'translateY(-100%)' : undefined,
+          }}
+          className="scroll-slim z-[60] max-h-52 overflow-y-auto rounded-sm border border-border bg-surface py-1 shadow-hairline"
         >
           {matches.length === 0 ? (
             <li className="px-3 py-2 text-[11px] text-muted">Tidak ada kode cocok.</li>
@@ -299,12 +347,15 @@ function Icd10Field({ value, onChange }: { value: string; onChange: (value: stri
                   <span className="truncate text-[11px] text-ink">{item.label}</span>
                 </button>
               </li>
-            ))
+                        ))
           )}
-        </ul>
+        </ul>,
+        document.body,
       )}
     </div>
   );
+
+
 }
 
 function SignaturePad({ value, onChange }: { value?: string; onChange: (value: string) => void }) {

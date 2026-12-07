@@ -292,7 +292,10 @@ export default function PatientDataView() {
           selected ? (
             <button
               type="button"
-              onClick={() => setHistoryFor(selected)}
+              onClick={() => {
+                setHistoryFor(selected);
+                setSelected(null);
+              }}
               className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-sm border border-border bg-surface px-4 text-sm font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
             >
               <ClipboardList size={15} strokeWidth={1.8} aria-hidden="true" />
