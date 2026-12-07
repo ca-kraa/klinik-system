@@ -19,7 +19,11 @@ export const DEFAULT_SETTINGS: ClinicSettings = {
 
 export const $settings = persistentAtom<ClinicSettings>('dv_clinic:settings', DEFAULT_SETTINGS, {
   encode: JSON.stringify,
-  decode: JSON.parse,
+  // State server lama bisa berisi `settings: null`; selalu lengkapi dengan default.
+  decode: (value) => ({
+    ...DEFAULT_SETTINGS,
+    ...((JSON.parse(value) as Partial<ClinicSettings> | null) ?? {}),
+  }),
 });
 
 export const saveSettings = (next: ClinicSettings): void => {

@@ -229,7 +229,6 @@ export interface StaffMember {
   name: string;
   role: StaffRole;
   password?: string;
-  shift: string;
   active: boolean;
   mustChangePassword?: boolean;
 }
@@ -267,7 +266,6 @@ export const SEED_STAFF: StaffMember[] = [
     id: SEED_ADMIN_ID,
     name: 'Super Admin',
     role: 'superadmin',
-    shift: 'Administratif · 08:00–17:00',
     active: true,
   },
 ];

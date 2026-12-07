@@ -178,7 +178,7 @@ the UI.
   account enumeration; rate-limit by IP and by Staff ID (e.g. 10 attempts / 15 min).
 - On success create a server session and set an opaque `HttpOnly`, `Secure`,
   `SameSite=Lax` cookie. Rotate the session ID on login.
-- Return `{ staff: { id, name, role, shift, active }, home }`, where `home` is the
+- Return `{ staff: { id, name, role, active }, home }`, where `home` is the
   role's landing route (`ROLE_HOME`).
 
 ### Sessions
@@ -265,7 +265,7 @@ mandatory: a `kasir` may pay invoices but may not open a medical record.
 | Method | Path | Roles | Notes |
 | --- | --- | --- | --- |
 | GET | `/staff` | superadmin | List all staff (never return password hashes) |
-| POST | `/staff` | superadmin | `{ name, role, password, shift? }`; server generates the Staff ID |
+| POST | `/staff` | superadmin | `{ name, role, password }`; server generates the Staff ID |
 | PATCH | `/staff/:id/active` | superadmin | `{ active: boolean }`; cannot deactivate yourself |
 | GET | `/staff/id-preview?role=` | superadmin | Optional: preview a generated ID before saving |
 

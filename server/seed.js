@@ -10,7 +10,6 @@ const seedStaff = () => [
     id: SEED_ADMIN_ID,
     name: 'Super Admin',
     role: 'superadmin',
-    shift: 'Administratif · 08:00–17:00',
     active: true,
     passwordHash: hashPassword(SEED_ADMIN_PASSWORD),
     // Password awal "admin" tidak boleh dipakai permanen di server produksi.
@@ -34,8 +33,13 @@ export const createSeedState = () => ({
   activeCall: null,
   callHistory: [],
   calledCodes: [],
-  settings: null,
-  displayCode: null,
+  settings: {
+    openTime: '09:00',
+    closeTime: '21:00',
+    slotMinutes: 30,
+    closedDays: [0],
+  },
+  displayCode: '123456',
 });
 
 // Akun admin bawaan memakai password "admin". Bila hash yang tersimpan masih

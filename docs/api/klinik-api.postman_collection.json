@@ -814,7 +814,7 @@
             "header": [{ "key": "Content-Type", "value": "application/json" }],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"staff\": {\n    \"id\": \"{{staffNewId}}\",\n    \"name\": \"Staf Uji\",\n    \"role\": \"register\",\n    \"shift\": \"Pagi\",\n    \"password\": \"rahasia123\",\n    \"active\": true\n  }\n}",
+              "raw": "{\n  \"staff\": {\n    \"id\": \"{{staffNewId}}\",\n    \"name\": \"Staf Uji\",\n    \"role\": \"register\",\n    \"password\": \"rahasia123\",\n    \"active\": true\n  }\n}",
               "options": { "raw": { "language": "json" } }
             },
             "url": {

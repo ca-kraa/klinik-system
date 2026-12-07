@@ -43,7 +43,6 @@ model Staff {
   name         String
   role         String // register | dokter | apoteker | superadmin
   passwordHash String
-  shift        String   @default("")
   active       Boolean  @default(true)
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt

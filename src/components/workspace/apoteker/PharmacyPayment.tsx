@@ -205,7 +205,7 @@ export default function PharmacyPayment({
           <tbody>
             <tr><th class="label">Diterima</th><td class="mono">${escapeHtml(formatIDR(receipt.tendered ?? totalValue))}</td></tr>
             ${changeValue !== undefined ? `<tr><th class="label">Kembalian</th><td class="mono">${escapeHtml(formatIDR(changeValue))}</td></tr>` : ''}
-            <tr><th class="label">Apoteker</th><td>Apoteker · Shift Pagi</td></tr>
+            <tr><th class="label">Apoteker</th><td>Apoteker</td></tr>
           </tbody>
         </table>
       </div>
@@ -216,7 +216,7 @@ export default function PharmacyPayment({
         </div>
         <div class="box">
           <p>Apoteker</p>
-          <p class="line">Apoteker · Shift Pagi</p>
+          <p class="line">Apoteker</p>
         </div>
       </div>
       <p class="foot">
@@ -608,7 +608,7 @@ export default function PharmacyPayment({
               </div>
               <div>
                 <p className="uppercase tracking-[0.08em] text-muted">Apoteker</p>
-                <p className="mt-0.5 text-[11px] text-ink">Apoteker · Shift Pagi</p>
+                <p className="mt-0.5 text-[11px] text-ink">Apoteker</p>
               </div>
               {receipt.tendered !== undefined && (
                 <div>

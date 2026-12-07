@@ -231,7 +231,6 @@ export default function Sidebar({ active }: { active: NavKey }) {
           <div className="min-w-0 max-[899px]:hidden">
             <p className="truncate text-[12px] font-medium text-ink">{me ? me.name : 'Belum login'}</p>
             <p className="text-[11px] text-muted">{me ? ROLE_LABEL[me.role] : 'Masuk dengan Staff ID'}</p>
-            {me && <p className="font-mono text-[10px] tabular-nums text-muted">Shift: {me.shift}</p>}
           </div>
         </div>
 

@@ -130,7 +130,6 @@ CREATE TABLE staff (
   name          text        NOT NULL CHECK (char_length(btrim(name)) BETWEEN 3 AND 120),
   role          staff_role  NOT NULL,
   password_hash text        NOT NULL,
-  shift         text        NOT NULL DEFAULT '—',
   active        boolean     NOT NULL DEFAULT true,
   last_login_at timestamptz,
   created_at    timestamptz NOT NULL DEFAULT now(),

@@ -33,7 +33,7 @@ import {
 } from './seed';
 import { formatClock } from '../lib/format';
 import { isBookable, isSlotPast, upcomingOpenDates } from '../lib/date';
-import { $settings, timeSlotsOf, type ClinicSettings } from './settings';
+import { $settings, DEFAULT_SETTINGS, timeSlotsOf, type ClinicSettings } from './settings';
 import { generateQueueCode, newTicketId, newTransactionId, nextMemberNo } from '../lib/queue';
 import { api } from '../lib/api';
 
@@ -375,8 +375,9 @@ export const availableSlotsOn = (
   iso: string,
   settings: ClinicSettings = $settings.get(),
 ): string[] => {
-  if (!isBookable(iso, settings.closedDays)) return [];
-  return timeSlotsOf(settings).filter(
+  const config = settings ?? DEFAULT_SETTINGS;
+  if (!isBookable(iso, config.closedDays)) return [];
+  return timeSlotsOf(config).filter(
     (time) => !isSlotPast(iso, time) && seatsLeft(slots, bookings, iso, time) > 0,
   );
 };
@@ -972,7 +973,6 @@ export const adoptSession = (remote: {
         id: remote.id,
         name: remote.name,
         role: remote.role,
-        shift: '—',
         active: true,
         mustChangePassword,
       },
@@ -1032,7 +1032,6 @@ export interface NewStaffInput {
   id?: string;
   name: string;
   role: StaffRole;
-  shift?: string;
 }
 
 const STAFF_PREFIX: Record<StaffRole, string> = {
@@ -1081,7 +1080,6 @@ export const addStaff = (input: NewStaffInput): LoginResult => {
     name: input.name.trim(),
     role: input.role,
     mustChangePassword: true,
-    shift: input.shift?.trim() || '—',
     active: true,
   };
   $staff.set([...staff, member]);

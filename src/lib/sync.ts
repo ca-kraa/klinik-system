@@ -55,10 +55,15 @@ const snapshot = (): Record<string, unknown> =>
 
 const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
 
+// Nilai null dari server tidak boleh menimpa store yang punya default non-null
+// (mis. `settings: null` pada state seed lama). `activeCall` justru sah bernilai null.
+const NULLABLE_KEYS = new Set(['activeCall']);
+
 const applySnapshot = (state: Record<string, unknown>): void => {
   for (const key of KEYS) {
     if (!(key in state)) continue;
     const value = state[key];
+    if (value === null && !NULLABLE_KEYS.has(key)) continue;
     if (same(ATOMS[key].get(), value)) continue;
     ATOMS[key].set(value as never);
   }
