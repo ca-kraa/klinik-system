@@ -56,7 +56,8 @@ Tidak ada peran kasir terpisah: seluruh pembayaran dilakukan di meja apotek (`Ph
 - `GET /api/state` dan `GET /api/bootstrap` menyaring state per peran (`STATE_KEYS_BY_ROLE` di `server/api.js`): sesi register tidak menerima `medicalRecords`/`soap`, apoteker tidak menerima rekam medis, hanya superadmin yang menerima semuanya. Jangan menambah field sensitif ke daftar peran yang tidak membutuhkannya.
 - Login dibatasi per Staff ID (8 kegagalan / 15 menit) plus batas per IP (40 / 15 menit); hanya percobaan gagal yang dihitung agar staf sah tidak terkunci. Pesan 429 menyertakan `Retry-After`.
 - Akun admin bawaan wajib mengganti password: seed menandai `mustChangePassword`, dan `migrateState` menandainya juga bila hash yang tersimpan masih cocok dengan password bawaan `admin`. Staf diarahkan ke `/staff-portal/ganti-password`.
-- `server.js` mengirim header keamanan (`CSP`, `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy: no-referrer`, `Permissions-Policy`, `COOP`) dan `Strict-Transport-Security` hanya saat `TRUST_PROXY` aktif (tunnel/HTTPS).
+- Analitik: Google Tag Manager (`PUBLIC_GTM_ID`) dan Microsoft Clarity (`PUBLIC_CLARITY_PROJECT_ID`) dimuat dari `src/components/ui/Analytics.astro` di semua layout. Area yang menampilkan data pasien/staf (workspace, auth, display antrean, halaman booking data/tiket/resep/reschedule) wajib bertanda `data-clarity-mask="true"` supaya Clarity tidak merekam teks sensitif; halaman publik tanpa data pribadi dibiarkan tidak dimasker agar heatmap tetap berguna.
+- `server.js` mengirim header keamanan (`CSP` yang mengizinkan `www.googletagmanager.com` dan `*.clarity.ms`/`c.bing.com`, `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy: no-referrer`, `Permissions-Policy`, `COOP`) dan `Strict-Transport-Security` hanya saat `TRUST_PROXY` aktif (tunnel/HTTPS).
 
 ## Bahasa (i18n)
 

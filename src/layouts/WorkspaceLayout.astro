@@ -6,6 +6,8 @@ import CredentialGate from '../components/workspace/CredentialGate';
 import SessionTimeout from '../components/workspace/SessionTimeout';
 import Topbar from '../components/workspace/Topbar.astro';
 import RouteProgress from '../components/ui/react/RouteProgress';
+import Analytics from '../components/ui/Analytics.astro';
+import AnalyticsNoScript from '../components/ui/AnalyticsNoScript.astro';
 import { CLINIC } from '../stores/seed';
 
 interface Props {
@@ -40,8 +42,10 @@ const { title, active, subtitle } = Astro.props;
       rel="stylesheet"
     />
     <ClientRouter />
+    <Analytics />
   </head>
-  <body class="min-h-screen bg-bg">
+  <body class="min-h-screen bg-bg" data-clarity-mask="true">
+    <AnalyticsNoScript />
     <Sidebar active={active} client:load />
     <div class="flex min-h-screen flex-col pl-[240px] max-[899px]:pl-[64px]">
       <Topbar title={title} subtitle={subtitle} />

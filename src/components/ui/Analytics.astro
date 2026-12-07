@@ -1,0 +1,40 @@
+---
+// Analitik pihak ketiga: Google Tag Manager (Google Tag) + Microsoft Clarity.
+// Privasi: konten sensitif (data pasien, staf, rekam medis) ditandai
+// `data-clarity-mask="true"` di layout/halaman terkait agar tidak direkam Clarity.
+import { CLARITY_ID, GTM_ID } from '../../lib/analytics';
+
+const gtmId = GTM_ID;
+const clarityId = CLARITY_ID;
+---
+
+<script is:inline define:vars={{ gtmId }} data-astro-rerun>
+  if (gtmId && !window.__gtmLoaded) {
+    window.__gtmLoaded = true;
+    window.dataLayer = window.dataLayer || [];
+    window.dataLayer.push({ 'gtm.start': new Date().getTime(), event: 'gtm.js' });
+    var firstScript = document.getElementsByTagName('script')[0];
+    var gtmScript = document.createElement('script');
+    gtmScript.async = true;
+    gtmScript.src = 'https://www.googletagmanager.com/gtm.js?id=' + gtmId;
+    firstScript.parentNode.insertBefore(gtmScript, firstScript);
+  }
+</script>
+
+<script is:inline define:vars={{ clarityId }} data-astro-rerun>
+  if (clarityId && !window.__clarityLoaded) {
+    window.__clarityLoaded = true;
+    (function (c, l, a, r, i, t, y) {
+      c[a] =
+        c[a] ||
+        function () {
+          (c[a].q = c[a].q || []).push(arguments);
+        };
+      t = l.createElement(r);
+      t.async = 1;
+      t.src = 'https://www.clarity.ms/tag/' + i;
+      y = l.getElementsByTagName(r)[0];
+      y.parentNode.insertBefore(t, y);
+    })(window, document, 'clarity', 'script', clarityId);
+  }
+</script>

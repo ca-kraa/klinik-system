@@ -1,5 +1,7 @@
 ---
 import '../styles/global.css';
+import Analytics from '../components/ui/Analytics.astro';
+import AnalyticsNoScript from '../components/ui/AnalyticsNoScript.astro';
 import { CLINIC } from '../stores/seed';
 
 interface Props {
@@ -21,8 +23,10 @@ const { title } = Astro.props;
       href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap"
       rel="stylesheet"
     />
+    <Analytics />
   </head>
-  <body class="min-h-screen bg-bg">
+  <body class="min-h-screen bg-bg" data-clarity-mask="true">
+    <AnalyticsNoScript />
     <main class="min-h-screen">
       <slot />
     </main>
