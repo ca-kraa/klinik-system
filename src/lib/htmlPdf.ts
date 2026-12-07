@@ -176,15 +176,27 @@ export const htmlDocumentToPdfBlob = (html: string): Promise<Blob | null> => htm
 export const bodyToPdfBlob = (title: string, bodyHtml: string): Promise<Blob | null> =>
   htmlToPdfBlob(buildDocumentHtml(title, bodyHtml));
 
-const openBlob = (blob: Blob, filename: string): PdfResult => {
+/**
+ * Tab kosong dibuka sinkron di dalam gesture klik, lalu diisi PDF setelah
+ * konversi selesai. Kalau tab dibuka setelah await, browser memblokirnya
+ * sebagai pop-up.
+ */
+const openResult = (win: Window | null, blob: Blob | null, filename: string): PdfResult => {
+  if (!blob) {
+    try {
+      win?.close();
+    } catch {
+    }
+    return 'failed';
+  }
   const url = URL.createObjectURL(blob);
-  const win = window.open(url, '_blank');
-  if (!win) {
+  if (!win || win.closed) {
     download(url, filename);
     window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
     return 'downloaded';
   }
   win.opener = null;
+  win.location.href = url;
   win.focus();
   window.setTimeout(() => URL.revokeObjectURL(url), 120_000);
   return 'opened';
@@ -192,9 +204,9 @@ const openBlob = (blob: Blob, filename: string): PdfResult => {
 
 /** Buka PDF hasil konversi di tab baru; unduh bila pop-up diblokir. */
 export const openHtmlPdf = async (html: string, filename: string): Promise<PdfResult> => {
+  const win = window.open('', '_blank');
   const blob = await htmlToPdfBlob(html);
-  if (!blob) return 'failed';
-  return openBlob(blob, `${safeName(filename)}.pdf`);
+  return openResult(win, blob, `${safeName(filename)}.pdf`);
 };
 
 /** Buka PDF dari body dokumen standar di tab baru. */
@@ -203,7 +215,7 @@ export const openBodyPdf = async (
   bodyHtml: string,
   filename: string,
 ): Promise<PdfResult> => {
+  const win = window.open('', '_blank');
   const blob = await bodyToPdfBlob(title, bodyHtml);
-  if (!blob) return 'failed';
-  return openBlob(blob, `${safeName(filename)}.pdf`);
+  return openResult(win, blob, `${safeName(filename)}.pdf`);
 };
