@@ -621,8 +621,13 @@ export function createApiRouter({ store, auth, keys, audit }) {
       if (limited(req, res, 'public-patient-lookup', 30, 10 * 60 * 1000)) return;
       const type = String(req.query.type ?? 'rm');
       const query = String(req.query.q ?? '').trim().toUpperCase();
+      const phone = digitsOf(req.query.phone);
       if (query.length < 4) {
         bad(res, 'No. RM atau No. Member minimal 4 karakter.');
+        return;
+      }
+      if (phone.length < 9 || phone.length > 15) {
+        res.json({ found: false });
         return;
       }
       const state = await readState();
@@ -631,6 +636,15 @@ export function createApiRouter({ store, auth, keys, audit }) {
           ? state.patients.find((row) => String(row.memberNo ?? '').toUpperCase() === query)
           : state.patients.find((row) => String(row.rm ?? '').toUpperCase() === query);
       if (!patient) {
+        res.json({ found: false });
+        return;
+      }
+      // No. RM berurutan dan mudah ditebak. Token hanya diterbitkan setelah
+      // nomor HP terdaftar ikut cocok agar lookup tidak menjadi orakel data
+      // pasien atau jalan pintas booking atas nama orang lain. Pasien lama
+      // tanpa No. HP tetap bisa ditemukan lewat RM/member.
+      const registeredPhone = digitsOf(patient.phone);
+      if (registeredPhone && registeredPhone !== phone) {
         res.json({ found: false });
         return;
       }

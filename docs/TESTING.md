@@ -212,7 +212,7 @@ Pasien tebus resep
 **5.1.3 Data pasien (`/booking/data`)**
 
 - Mode **Pasien Baru**: nama, WhatsApp, jenis kunjungan, keluhan.
-- Mode **Pasien Lama**: cari dengan No. RM atau No. Member; data ditampilkan tersensor.
+- Mode **Pasien Lama**: cari dengan No. RM atau No. Member **dan No. HP terdaftar**; data baru tampil setelah nomor HP cocok, dan data ditampilkan tersensor.
 - Data lama yang cocok dipakai ulang; tidak membuat pasien duplikat.
 - Validasi: nama minimal 3 karakter, WhatsApp 9–13 digit, keluhan wajib.
 - Slot dari URL divalidasi ulang (tanggal harus bisa dibooking dan dalam 7 hari).
@@ -546,8 +546,8 @@ Kolom `Status` diisi tester. ID tidak boleh diubah agar mudah dirujuk di sheet B
 | PUB-11 | Validasi nama | Halaman data pasien | Isi nama 2 karakter, submit | Pesan error nama muncul; tidak submit | P2 | |
 | PUB-12 | Validasi WhatsApp | Halaman data pasien | Isi HP 8 digit, submit | Pesan error nomor muncul | P2 | |
 | PUB-13 | Keluhan wajib | Halaman data pasien | Kosongkan keluhan, submit | Tidak bisa submit, error keluhan | P2 | |
-| PUB-14 | Pasien lama RM | Ada pasien terdaftar | Pilih Pasien Lama, masukkan No. RM | Data pasien tampil tersensor; booking memakai RM tersebut | P1 | |
-| PUB-15 | Pasien lama member | Ada member terdaftar | Pilih Pasien Lama, cari No. Member | Data ditemukan; booking memakai identitas member | P2 | |
+| PUB-14 | Pasien lama RM | Ada pasien terdaftar | Pilih Pasien Lama, masukkan No. RM + No. HP terdaftar | Data pasien tampil tersensor; booking memakai RM tersebut | P1 | |
+| PUB-15 | Pasien lama member | Ada member terdaftar | Pilih Pasien Lama, cari No. Member + No. HP terdaftar | Data ditemukan; booking memakai identitas member | P2 | |
 | PUB-16 | Pasien tidak ditemukan | Halaman data pasien | Masukkan RM acak | Pesan “tidak ditemukan” muncul | P2 | |
 | PUB-17 | Tiket muncul | Booking berhasil | Amati halaman setelah submit | Tiket tampil dengan kode, tanggal, jam, dokter | P1 | |
 | PUB-18 | URL UUID | Tiket terbuka | Lihat address bar | Format `/booking/tiket/<uuid>`, bukan `?code=` dan bukan kode antrean | P1 | |
@@ -819,7 +819,7 @@ npm start        # dist + API state
 | --- | --- | --- |
 | POST | `/api/auth/login` | Login staf |
 | GET | `/api/public/availability` | Ketersediaan slot |
-| GET | `/api/public/patients/lookup` | Cari pasien RM/member |
+| GET | `/api/public/patients/lookup` | Cari pasien RM/member + verifikasi No. HP |
 | POST | `/api/public/bookings` | Buat booking publik/resep |
 | GET | `/api/state` | Sinkronisasi state |
 | POST | `/api/patients` | Tambah pasien |

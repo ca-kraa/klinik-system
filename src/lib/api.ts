@@ -326,10 +326,11 @@ export type PublicPatientLookupResult =
 export const lookupPublicPatient = async (
   type: PatientLookupType,
   query: string,
+  phone: string,
 ): Promise<PublicPatientLookupResult> => {
   try {
     const response = await fetch(
-      `${ENDPOINT}/public/patients/lookup?type=${encodeURIComponent(type)}&q=${encodeURIComponent(query)}`,
+      `${ENDPOINT}/public/patients/lookup?type=${encodeURIComponent(type)}&q=${encodeURIComponent(query)}&phone=${encodeURIComponent(phone)}`,
       { cache: 'no-store' },
     );
     if (!response.ok) return null;
