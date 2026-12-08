@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useStore } from '@nanostores/react';
 import { atom } from 'nanostores';
 import { AlertCircle, CheckCircle2, Info, TriangleAlert, X } from 'lucide-react';
+import { useI18n, type TranslationKey } from '../../../lib/i18n';
 
 export type ToastTone = 'success' | 'error' | 'warning' | 'info';
 
@@ -50,15 +51,43 @@ export function pushToast(
   }
 }
 
-const TONE_STYLE: Record<ToastTone, { icon: typeof Info; iconText: string }> = {
-  success: { icon: CheckCircle2, iconText: 'text-ok-ink' },
-  error: { icon: AlertCircle, iconText: 'text-danger-ink' },
-  warning: { icon: TriangleAlert, iconText: 'text-warn-ink' },
-  info: { icon: Info, iconText: 'text-brand' },
+const TONE_STYLE: Record<
+  ToastTone,
+  { icon: typeof Info; chip: string; text: string; accent: string; label: TranslationKey }
+> = {
+  success: {
+    icon: CheckCircle2,
+    chip: 'bg-ok-bg text-ok-ink',
+    text: 'text-ok-ink',
+    accent: 'bg-ok-ink',
+    label: 'toast.success',
+  },
+  error: {
+    icon: AlertCircle,
+    chip: 'bg-danger-bg text-danger-ink',
+    text: 'text-danger-ink',
+    accent: 'bg-danger-ink',
+    label: 'toast.error',
+  },
+  warning: {
+    icon: TriangleAlert,
+    chip: 'bg-warn-bg text-warn-ink',
+    text: 'text-warn-ink',
+    accent: 'bg-warn-ink',
+    label: 'toast.warning',
+  },
+  info: {
+    icon: Info,
+    chip: 'bg-sand text-sand-ink',
+    text: 'text-sand-ink',
+    accent: 'bg-brand',
+    label: 'toast.info',
+  },
 };
 
 export default function ToastHost() {
   const toasts = useStore($toasts);
+  const { t } = useI18n();
   const [modalOpen, setModalOpen] = useState(false);
 
   useEffect(() => {
@@ -92,20 +121,34 @@ export default function ToastHost() {
           <div
             key={toast.id}
             role="status"
-            className="anim-fade-up pointer-events-auto flex items-start gap-2.5 rounded-sm border border-border bg-surface px-3.5 py-3 text-[13px] text-ink shadow-hairline"
+            aria-live="polite"
+            className="anim-fade-up pointer-events-auto relative flex items-start gap-2.5 overflow-hidden rounded-md border border-border bg-surface py-2.5 pl-4 pr-2.5 text-ink shadow-hairline"
           >
-            <Icon
-              size={15}
-              strokeWidth={1.9}
-              className={`mt-0.5 shrink-0 ${tone.iconText}`}
+            <span
+              className={`absolute inset-y-0 left-0 w-[3px] ${tone.accent}`}
               aria-hidden="true"
             />
-            <span className="min-w-0 flex-1 leading-relaxed">{toast.message}</span>
+            <span
+              className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-sm ${tone.chip}`}
+              aria-hidden="true"
+            >
+              <Icon size={15} strokeWidth={1.9} />
+            </span>
+            <div className="min-w-0 flex-1">
+              <p
+                className={`text-[9px] font-semibold uppercase tracking-[0.12em] ${tone.text}`}
+              >
+                {t(tone.label)}
+              </p>
+              <p className="mt-0.5 break-words text-[12px] leading-relaxed text-ink">
+                {toast.message}
+              </p>
+            </div>
             <button
               type="button"
               onClick={() => dismissToast(toast.id)}
-              aria-label="Tutup notifikasi"
-              className="-mr-1 flex h-5 w-5 shrink-0 items-center justify-center rounded-sm text-muted hover:bg-surface-alt hover:text-ink focus-visible:ring-2 focus-visible:ring-brand"
+              aria-label={t('toast.close')}
+              className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-sm text-muted hover:bg-surface-alt hover:text-ink focus-visible:ring-2 focus-visible:ring-brand"
             >
               <X size={12} strokeWidth={2} aria-hidden="true" />
             </button>
