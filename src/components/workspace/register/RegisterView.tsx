@@ -889,7 +889,7 @@ export default function RegisterView() {
                 <input
                   value={verify}
                   onChange={(event) => setVerify(event.target.value.toUpperCase())}
-                  placeholder="DV-001 atau 26-00-01"
+                  placeholder="DV-001 atau RM-081226-001"
                   className={`${inputClass} h-11 pl-9 font-mono tabular-nums sm:h-10`}
                 />
               </div>
@@ -1708,7 +1708,7 @@ export default function RegisterView() {
                             setLinkRm(formatRmInput(event.target.value));
                             setLinkError('');
                           }}
-                          placeholder="26-00-07"
+                          placeholder="RM-081226-007"
                           className={`${inputClass} h-9 font-mono uppercase tabular-nums`}
                         />
                         <button

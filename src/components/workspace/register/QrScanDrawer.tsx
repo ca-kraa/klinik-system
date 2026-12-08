@@ -189,7 +189,7 @@ export default function QrScanDrawer({ open, onClose, onDetected }: Props) {
             <input
               value={manual}
               onChange={(event) => setManual(event.target.value)}
-              placeholder="Kode tiket, mis. DV-001 atau 26-00-01"
+              placeholder="Kode tiket, mis. DV-001 atau RM-081226-001"
               className="mt-1.5 h-10 w-full rounded-sm border border-border bg-surface px-3 font-mono text-sm tabular-nums text-ink placeholder:text-muted/70 focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
             />
           </label>

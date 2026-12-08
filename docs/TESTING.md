@@ -264,7 +264,7 @@ Pasien tebus resep
 
 Tab: Pasien Lama, Pasien Baru, Member Baru.
 
-- **Pasien Baru**: semua data wajib; No. RM dibuat otomatis `YY-00-NN` (mis. `26-00-01`).
+- **Pasien Baru**: semua data wajib; No. RM dibuat otomatis `RM-DDMMYY-NNN` (mis. `RM-081226-001`).
 - **Pasien Lama**: dicari berdasarkan nama/RM/No. Member/HP/alamat, lalu data dipakai ulang.
 - **Member Baru**: tidak membuat No. RM; No. Member otomatis ditampilkan sebagai
   preview dan dipakai saat simpan. Member boleh dihubungkan ke No. RM kemudian.
@@ -373,7 +373,7 @@ Tab: Pasien Lama, Pasien Baru, Member Baru.
 | BR-02 | Hari tutup (default Minggu) tidak bisa dipilih | Booking masuk hari libur |
 | BR-03 | Tanggal/jam lampau tidak bisa dipilih | Booking tidak valid |
 | BR-04 | Kapasitas 4 pasien per slot | Overbooking |
-| BR-05 | No. RM otomatis format `YY-00-NN` | RM bentrok/duplikat |
+| BR-05 | No. RM otomatis format `RM-DDMMYY-NNN` | RM bentrok/duplikat |
 | BR-06 | No. Member otomatis format `MB-<timestamp>-<5 karakter>` | Member tidak konsisten |
 | BR-07 | Member baru tidak mendapat No. RM sampai dihubungkan | Data ganda |
 | BR-08 | No. HP dan NIK unik antar pasien | Dua pasien bercampur |
@@ -601,7 +601,7 @@ Kolom `Status` diisi tester. ID tidak boleh diubah agar mudah dirujuk di sheet B
 | REG-18 | Resep tidak minta data | Ada booking Resep | Klik aksi pada baris resep | Tidak ada permintaan lengkapi data pasien | P1 | |
 | REG-19 | Resep dobel | Resep sudah diverifikasi | Buka drawer lagi | Tombol nonaktif atau status sudah terkirim | P2 | |
 | REG-20 | Pasien baru | Tab Pasien Baru | Isi semua field, Simpan Pasien | Pasien tersimpan dengan No. RM otomatis | P1 | |
-| REG-21 | Format RM | Form Pasien Baru | Lihat field No. RM | Format `YY-00-NN` (mis. `26-00-01`), bukan input manual | P1 | |
+| REG-21 | Format RM | Form Pasien Baru | Lihat field No. RM | Format `RM-DDMMYY-NNN` (mis. `RM-081226-001`), bukan input manual | P1 | |
 | REG-22 | HP duplikat | HP pasien sudah ada | Daftarkan dengan HP sama | Error; data tidak tersimpan | P1 | |
 | REG-23 | NIK duplikat | NIK pasien sudah ada | Daftarkan dengan NIK sama | Error; data tidak tersimpan | P1 | |
 | REG-24 | NIK invalid | Form Pasien Baru | Isi NIK kurang dari 16 digit | Error validasi | P2 | |

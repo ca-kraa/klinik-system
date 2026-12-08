@@ -72,7 +72,7 @@ t('booking.title');
 
 ## Pasien & rekam medis
 
-No. RM dibuat otomatis oleh `nextRm()`: `YY-00-NN` (tahun registrasi + urutan pasien pada tahun itu), contoh `26-00-01`. Format lama `RM-DDMMYY-NNN` tetap diterima saat menautkan RM lama. Tidak ada input RM manual. No. HP dan NIK unik antar pasien — dicek lewat `findPatientByPhone()`/`findPatientByNik()` sebelum simpan, dan `createBooking()` memakai ulang pasien yang cocok alih-alih membuat duplikat.
+No. RM dibuat otomatis oleh `nextRm()`: `RM-DDMMYY-NNN` (tanggal registrasi + urutan pasien pada tanggal itu), contoh `RM-081226-001`. Tidak ada input RM manual. No. HP dan NIK unik antar pasien — dicek lewat `findPatientByPhone()`/`findPatientByNik()` sebelum simpan, dan `createBooking()` memakai ulang pasien yang cocok alih-alih membuat duplikat.
 
 ## Booking & tanggal
 

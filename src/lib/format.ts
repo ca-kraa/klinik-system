@@ -73,13 +73,16 @@ export const MAX_PHONE_DIGITS = 13;
 export const digitsOnly = (value: string, max = MAX_PHONE_DIGITS): string =>
   value.replace(/\D/g, '').slice(0, max);
 
-const RM_DIGITS = 6;
+const PATIENT_CODE_DATE_DIGITS = 6;
+const PATIENT_CODE_SEQ_DIGITS = 3;
 
-/** Format nomor RM dari angka saja, mis. 260001 -> 26-00-01. */
+/** Format nomor RM dari angka saja, mis. 041226001 -> RM-041226-001. */
 export const formatRmInput = (value: string): string => {
-  const digits = value.replace(/\D/g, '').slice(0, RM_DIGITS);
+  const digits = value
+    .replace(/\D/g, '')
+    .slice(0, PATIENT_CODE_DATE_DIGITS + PATIENT_CODE_SEQ_DIGITS);
   if (!digits) return '';
-  return [digits.slice(0, 2), digits.slice(2, 4), digits.slice(4, 6)]
-    .filter(Boolean)
-    .join('-');
+  const date = digits.slice(0, PATIENT_CODE_DATE_DIGITS);
+  const sequence = digits.slice(PATIENT_CODE_DATE_DIGITS);
+  return sequence ? `RM-${date}-${sequence}` : `RM-${date}`;
 };
