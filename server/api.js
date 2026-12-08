@@ -6,6 +6,13 @@ const SLOT_CAPACITY = 4;
 const LOOKUP_SECRET = randomBytes(32);
 const LOOKUP_TTL_MS = 15 * 60 * 1000;
 const VISIT_CATEGORIES = new Set(['Kulit', 'Kelamin', 'Estetika', 'Resep']);
+// Batas isian dari endpoint publik: field ini disimpan ke state dan ikut
+// disiarkan ke semua klien, jadi ukurannya tidak boleh mengikuti body request.
+const MAX_CONCERN_CHARS = 500;
+const MAX_RX_NOTE_CHARS = 1000;
+const MAX_RX_NAME_CHARS = 120;
+const MAX_PHOTO_DATA_URL_CHARS = 1_500_000;
+const PHOTO_DATA_URL = /^data:image\/(?:jpeg|png);base64,[A-Za-z0-9+/]+=*$/;
 
 const isIsoDate = (value) => /^\d{4}-\d{2}-\d{2}$/.test(String(value ?? ''));
 const isClock = (value) => /^\d{2}:\d{2}$/.test(String(value ?? ''));
@@ -695,19 +702,48 @@ export function createApiRouter({ store, auth, keys, audit }) {
         bad(res, 'Tanggal atau jam tidak valid.');
         return;
       }
+      const concern = String(body.concern ?? '').trim();
+      if (concern.length > MAX_CONCERN_CHARS) {
+        bad(res, `Keluhan maksimal ${MAX_CONCERN_CHARS} karakter.`);
+        return;
+      }
+      const dob = String(body.dob ?? '').trim();
+      if (dob && !isIsoDate(dob)) {
+        bad(res, 'Tanggal lahir tidak valid.');
+        return;
+      }
       const prescription = body.prescription ?? null;
-      if (category === 'Resep') {
-        const photoName = String(prescription?.photoName ?? '').trim();
-        if (!photoName) {
-          bad(res, 'Foto resep wajib diisi.');
-          return;
-        }
+      const photoName = String(prescription?.photoName ?? '').trim();
+      const rxDoctorName = String(prescription?.doctorName ?? '').trim();
+      const rxNote = String(prescription?.note ?? '').trim();
+      const rxPhoto = prescription?.photo;
+      if (photoName.length > MAX_RX_NAME_CHARS || rxDoctorName.length > MAX_RX_NAME_CHARS) {
+        bad(res, 'Nama pada resep terlalu panjang.');
+        return;
+      }
+      if (rxNote.length > MAX_RX_NOTE_CHARS) {
+        bad(res, `Catatan resep maksimal ${MAX_RX_NOTE_CHARS} karakter.`);
+        return;
+      }
+      if (
+        rxPhoto !== undefined &&
+        (typeof rxPhoto !== 'string' ||
+          rxPhoto.length > MAX_PHOTO_DATA_URL_CHARS ||
+          !PHOTO_DATA_URL.test(rxPhoto))
+      ) {
+        bad(res, 'Format foto resep tidak valid.');
+        return;
+      }
+      if (category === 'Resep' && !photoName) {
+        bad(res, 'Foto resep wajib diisi.');
+        return;
       }
 
       const state = await readState();
       const availability = availabilityOf(state, date);
       const slot = availability.slots.find((row) => row.time === time);
-      if (availability.closed) {
+      const holidays = Array.isArray(settingsOf(state).holidays) ? settingsOf(state).holidays : [];
+      if (availability.closed || holidays.includes(date)) {
         bad(res, 'Klinik tutup pada tanggal tersebut.');
         return;
       }
@@ -761,7 +797,7 @@ export function createApiRouter({ store, auth, keys, audit }) {
             phone,
             nik: '',
             birthPlace: '',
-            birthDate: String(body.dob ?? '').trim(),
+            birthDate: dob,
             sex: '',
             address: '',
             occupation: '',
@@ -785,19 +821,15 @@ export function createApiRouter({ store, auth, keys, audit }) {
         day: dayOf(date),
         date,
         online: true,
-        concern: String(body.concern ?? '').trim() || undefined,
+        concern: concern || undefined,
         allergies: [],
         profileIncomplete: skipPatient ? false : !patient?.birthDate,
         prescription: prescription
           ? {
-              doctorName: String(prescription.doctorName ?? '').trim() || undefined,
-              note: String(prescription.note ?? '').trim() || undefined,
-              photoName: String(prescription.photoName ?? '').trim() || undefined,
-              photo:
-                typeof prescription.photo === 'string' &&
-                prescription.photo.startsWith('data:image/')
-                  ? prescription.photo
-                  : undefined,
+              doctorName: rxDoctorName || undefined,
+              note: rxNote || undefined,
+              photoName: photoName || undefined,
+              photo: typeof rxPhoto === 'string' ? rxPhoto : undefined,
             }
           : undefined,
       };
