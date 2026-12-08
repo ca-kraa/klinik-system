@@ -8,6 +8,7 @@ import {
   $invoices,
   $sessionId,
   $medicalRecords,
+  clearSensitiveCache,
   $patients,
   $prescriptions,
   $rxDrafts,
@@ -81,6 +82,7 @@ const expireSession = (): void => {
   // Cookie sesi server bisa hilang (server restart) atau kedaluwarsa. Bersihkan
   // sesi lokal agar guard workspace mengarahkan ke halaman login, bukan 401 diam-diam.
   if ($sessionId.get()) $sessionId.set(null);
+  clearSensitiveCache();
 };
 
 const applySnapshot = (state: Record<string, unknown>): void => {

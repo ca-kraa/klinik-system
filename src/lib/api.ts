@@ -156,7 +156,7 @@ export const api = {
     void send('POST', '/stock-entry', { originalName, drug, item }),
   addDrug: (drug: Drug, item: StockItem) => void send('POST', '/drugs', { drug, item }),
 
-  logout: () => void send('POST', '/auth/logout'),
+  logout: () => send('POST', '/auth/logout'),
 
   changePassword: async (
     password: string,

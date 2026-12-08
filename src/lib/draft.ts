@@ -61,6 +61,20 @@ export const clearDraft = (key: string): void => {
   }
 };
 
+/** Hapus semua draft sensitif, mis. saat logout atau sesi berakhir. */
+export const clearAllDrafts = (): void => {
+  if (typeof window === 'undefined') return;
+  try {
+    const keys: string[] = [];
+    for (let index = 0; index < window.localStorage.length; index += 1) {
+      const key = window.localStorage.key(index);
+      if (key?.startsWith(DRAFT_PREFIX)) keys.push(key);
+    }
+    for (const key of keys) window.localStorage.removeItem(key);
+  } catch {
+  }
+};
+
 /** Jam lokal untuk label "Draft tersimpan otomatis · HH.MM". */
 export const draftTimeLabel = (savedAt: number): string =>
   new Date(savedAt).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });

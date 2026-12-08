@@ -1,5 +1,6 @@
 import { atom } from 'nanostores';
 import { persistentStore } from '../lib/store';
+import { clearAllDrafts } from '../lib/draft';
 import {
   SEED_BOOKINGS,
   SEED_INVOICES,
@@ -1124,12 +1125,26 @@ export interface LoginResult {
   mustChangePassword?: boolean;
 }
 
+/**
+ * Hapus cache data pasien/rekam medis di perangkat. Dipakai saat logout,
+ * sesi kedaluwarsa, atau login dengan akun berbeda agar sisa data sensitif
+ * dari sesi sebelumnya tidak terbaca oleh pengguna berikutnya.
+ */
+export const clearSensitiveCache = (): void => {
+  $patients.set([]);
+  $medicalRecords.set({});
+  $soap.set({});
+  $rxDrafts.set({});
+  clearAllDrafts();
+};
+
 export const adoptSession = (remote: {
   id: string;
   name: string;
   role: StaffRole;
   mustChangePassword?: boolean;
 }): void => {
+  if ($sessionId.get() && $sessionId.get() !== remote.id) clearSensitiveCache();
   const staff = $staff.get();
   const existing = staff.find((member) => member.id === remote.id);
   const mustChangePassword = remote.mustChangePassword === true;
@@ -1183,7 +1198,10 @@ export const changePassword = async (password: string): Promise<LoginResult> => 
 
 export const logout = (): void => {
   $sessionId.set(null);
-  void api.logout();
+  clearSensitiveCache();
+  // Bersihkan sekali lagi setelah cookie sesi benar-benar dihapus, agar polling
+  // state yang sempat berjalan tidak mengembalikan data sensitif ke perangkat.
+  void api.logout().finally(clearSensitiveCache);
 };
 
 export const currentStaff = (): StaffMember | null => {
