@@ -1708,7 +1708,7 @@ export default function RegisterView() {
                             setLinkRm(formatRmInput(event.target.value));
                             setLinkError('');
                           }}
-                          placeholder="RM-031226-007"
+                          placeholder="26-00-07"
                           className={`${inputClass} h-9 font-mono uppercase tabular-nums`}
                         />
                         <button

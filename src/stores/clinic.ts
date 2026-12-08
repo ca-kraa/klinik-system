@@ -519,15 +519,13 @@ export interface NewPatientInput {
 const genderOf = (sex?: 'L' | 'P' | ''): Booking['gender'] =>
   sex === 'P' ? 'Perempuan' : sex === 'L' ? 'Laki-laki' : undefined;
 
-const rmDatePrefix = (date = new Date()): string => {
-  const dd = String(date.getDate()).padStart(2, '0');
-  const mm = String(date.getMonth() + 1).padStart(2, '0');
-  const yy = String(date.getFullYear()).slice(-2);
-  return `RM-${dd}${mm}${yy}`;
-};
+// Format No. RM mengikuti pola YY-00-NN (mis. 26-00-01): tahun registrasi +
+// urutan pasien pada tahun itu. Total digit < 8 tanpa tanda hubung.
+const rmYearPrefix = (date = new Date()): string =>
+  `${String(date.getFullYear()).slice(-2)}-00`;
 
 const nextRm = (date = new Date()): string => {
-  const prefix = rmDatePrefix(date);
+  const prefix = rmYearPrefix(date);
   const patients = $patients.get();
   const highest = patients.reduce((max, patient) => {
     if (!patient.rm.startsWith(`${prefix}-`)) return max;
@@ -536,10 +534,10 @@ const nextRm = (date = new Date()): string => {
   }, 0);
 
   let sequence = highest + 1;
-  let candidate = `${prefix}-${String(sequence).padStart(3, '0')}`;
+  let candidate = `${prefix}-${String(sequence).padStart(2, '0')}`;
   while (patients.some((patient) => patient.rm === candidate)) {
     sequence += 1;
-    candidate = `${prefix}-${String(sequence).padStart(3, '0')}`;
+    candidate = `${prefix}-${String(sequence).padStart(2, '0')}`;
   }
   return candidate;
 };
@@ -619,7 +617,9 @@ export const linkMemberRm = (memberNo: string, rmInput?: string): LinkMemberResu
   );
   if (!target) return { ok: false, error: 'Member tidak ditemukan.' };
   const nextRmValue = rmInput?.trim().toUpperCase() || nextRm();
-  if (!/^RM-\d{6}-\d{3}$/.test(nextRmValue)) {
+  // Format baru YY-00-NN; format lama RM-DDMMYY-NNN tetap diterima agar data
+  // pasien yang sudah tercetak tidak kehilangan tautan.
+  if (!/^(?:\d{2}-00-\d{2,3}|RM-\d{6}-\d{3})$/.test(nextRmValue)) {
     return { ok: false, error: 'Format No. RM tidak valid.' };
   }
   if (patients.some((patient) => patient.rm === nextRmValue && patient !== target)) {

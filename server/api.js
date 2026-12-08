@@ -162,6 +162,7 @@ const AUDIT_ACTIONS = {
   'PATCH /invoices/:id': 'Ubah tagihan',
   'POST /invoices/:id/pay': 'Pembayaran di apotek',
   'POST /calls': 'Panggil pasien',
+  'POST /calls/decision': 'Validasi panggilan',
   'DELETE /calls': 'Selesaikan panggilan',
   'PUT /settings': 'Ubah pengaturan',
   'POST /stock': 'Ubah stok obat',
