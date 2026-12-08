@@ -1614,12 +1614,42 @@ export function createApiRouter({ store, auth, keys, audit }) {
       const state = await apply((draft) => {
         const index = draft.invoices.findIndex((row) => row.id === req.params.id);
         if (index < 0) throw new Error('not_found');
-        draft.invoices[index] = { ...draft.invoices[index], ...patch, id: draft.invoices[index].id };
+        const current = draft.invoices[index];
+        // Invoice yang sudah dibayar tidak boleh diubah nominal/statusnya lewat
+        // PATCH biasa; perubahan non-finansial seperti stage tetap diizinkan.
+        const lockedFields = [
+          'status',
+          'total',
+          'items',
+          'discountPercent',
+          'discountApplied',
+          'tendered',
+          'method',
+          'paidAt',
+          'transactionId',
+          'cashier',
+        ];
+        if (
+          current.status === 'Paid' &&
+          lockedFields.some((key) => key in patch && patch[key] !== current[key])
+        ) {
+          throw new Error('invoice_locked');
+        }
+        draft.invoices[index] = { ...current, ...patch, id: current.id };
       });
       res.json({ invoice: state.invoices.find((row) => row.id === req.params.id) });
     } catch (error) {
       if (error.message === 'not_found') {
         res.status(404).json({ error: { code: 'not_found' } });
+        return;
+      }
+      if (error.message === 'invoice_locked') {
+        res.status(409).json({
+          error: {
+            code: 'invoice_locked',
+            message: 'Invoice sudah dibayar dan tidak bisa diubah. Batalkan lewat Super Admin.',
+          },
+        });
         return;
       }
       next(error);
