@@ -68,6 +68,29 @@ body {
 .foot { margin-top: 6mm; border-top: 0.25mm solid #E2DFD7; padding-top: 2mm; font-size: 7.6pt; color: #6E6A63; }
 `;
 
+/**
+ * Watermark RAHASIA untuk jalur cetak HTML. Disembunyikan di layar (jadi tidak
+ * ikut terpotret saat HTML dikonversi ke PDF) dan hanya tampil di media print,
+ * sehingga penanda cetak bisa diatur tanpa menduplikasi watermark PDF.
+ */
+export const CONFIDENTIAL_PRINT_STYLES = `
+.confidential-layer {
+  position: fixed; top: 50%; left: 50%;
+  width: 240mm; transform: translate(-50%, -50%) rotate(-32deg);
+  text-align: center; font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+  font-size: 54pt; font-weight: 700; letter-spacing: 0.18em; line-height: 2.3;
+  color: #6B4C35; opacity: 0.11; pointer-events: none; user-select: none; z-index: 5;
+}
+@media screen { .confidential-layer { display: none; } }
+`;
+
+export const confidentialLayer = (): string =>
+  `<div class="confidential-layer" aria-hidden="true">${Array.from({ length: 12 }, () => 'RAHASIA').join(' ')}</div>`;
+
+/** Gaya + elemen watermark cetak bila penanda rahasia pada cetak diaktifkan. */
+export const confidentialPrint = (enabled: boolean): { styles: string; mark: string } =>
+  enabled ? { styles: CONFIDENTIAL_PRINT_STYLES, mark: confidentialLayer() } : { styles: '', mark: '' };
+
 export const documentHead = (title: string, docNo: string, subtitle?: string): string => `
   <div class="head">
     <div>

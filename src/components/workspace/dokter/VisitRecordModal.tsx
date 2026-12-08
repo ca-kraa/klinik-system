@@ -1,6 +1,8 @@
 import { Fragment, useEffect } from 'react';
-import { Eye, Printer, X } from 'lucide-react';
-import { printDocument } from '../../../lib/print';
+import { useStore } from '@nanostores/react';
+import { Eye, Lock, Printer, X } from 'lucide-react';
+import { confidentialPrint, printDocument } from '../../../lib/print';
+import { $settings } from '../../../stores/settings';
 import { openBodyPdf } from '../../../lib/htmlPdf';
 import { pushToast } from '../../ui/react/Toast';
 import {
@@ -49,6 +51,8 @@ function RecordsTable({ sections }: { sections: RecordSection[] }) {
 }
 
 export default function VisitRecordModal({ open, onClose, booking, visit, record }: VisitRecordModalProps) {
+  const settings = useStore($settings);
+
   useEffect(() => {
     if (!open) return;
     const onKey = (event: KeyboardEvent) => {
@@ -70,7 +74,13 @@ export default function VisitRecordModal({ open, onClose, booking, visit, record
   const buildBody = () => buildVisitRecordBody(booking, visit, record);
 
   const print = () => {
-    const ok = printDocument(`${booking.name} - Rekam Medis`, buildBody(), '', onClose);
+    const { styles, mark } = confidentialPrint(settings.confidentialPrint !== false);
+    const ok = printDocument(
+      `${booking.name} - Rekam Medis`,
+      `${buildBody()}${mark}`,
+      styles,
+      onClose,
+    );
     pushToast(
       ok
         ? 'Rekam medis dikirim ke dialog cetak. Jendela cetak menutup otomatis setelah selesai.'
@@ -88,9 +98,9 @@ export default function VisitRecordModal({ open, onClose, booking, visit, record
     );
     pushToast(
       result === 'opened'
-        ? 'PDF rekam medis dibuka di tab baru (read-only).'
+        ? 'PDF rekam medis dibuka di tab baru (read-only + watermark RAHASIA).'
         : result === 'downloaded'
-          ? 'Pop-up diblokir. PDF rekam medis diunduh.'
+          ? 'Pop-up diblokir. PDF rekam medis (read-only + RAHASIA) diunduh.'
           : 'PDF rekam medis gagal dibuat. Coba lagi.',
       result === 'failed' ? 'error' : result === 'downloaded' ? 'warning' : 'info',
     );
@@ -107,8 +117,15 @@ export default function VisitRecordModal({ open, onClose, booking, visit, record
       >
         <div className="flex items-start justify-between gap-4 border-b border-border px-5 py-4">
           <div>
-            <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted">
+            <p className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted">
               Rekam medis kunjungan
+              <span
+                className="inline-flex items-center gap-1 rounded-sm border border-border bg-surface-alt px-1.5 py-0.5 text-[9px] tracking-[0.08em] text-brand"
+                title="Dokumen RAHASIA dan read-only: tidak bisa diedit, dianotasi, atau diisi."
+              >
+                <Lock size={9} strokeWidth={2} aria-hidden="true" />
+                RAHASIA · READ-ONLY
+              </span>
             </p>
             <h2 className="mt-0.5 text-[16px] font-semibold text-ink">{booking.name}</h2>
             <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 font-mono text-[11px] tabular-nums text-muted">
@@ -169,8 +186,9 @@ export default function VisitRecordModal({ open, onClose, booking, visit, record
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border px-5 py-4">
-          <p className="text-[10px] leading-relaxed text-muted">
-            Bisa dilihat dan dicetak sebagai bukti rekam medis.
+          <p className="flex items-center gap-1.5 text-[10px] leading-relaxed text-muted">
+            <Lock size={10} strokeWidth={2} aria-hidden="true" className="shrink-0" />
+            PDF read-only + watermark RAHASIA. Tidak bisa diedit atau dianotasi.
           </p>
           <div className="flex gap-2">
             <button

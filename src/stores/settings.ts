@@ -10,6 +10,11 @@ export interface ClinicSettings {
   closedDays: number[];
   /** Tanggal libur khusus (ISO), di luar hari tutup rutin. */
   holidays: string[];
+  /**
+   * Sertakan watermark RAHASIA saat mencetak rekam medis. PDF Lihat/unduh
+   * selalu diberi watermark; hanya jalur cetak yang bisa dimatikan.
+   */
+  confidentialPrint: boolean;
 }
 
 export const DEFAULT_SETTINGS: ClinicSettings = {
@@ -18,6 +23,7 @@ export const DEFAULT_SETTINGS: ClinicSettings = {
   slotMinutes: 30,
   closedDays: [0],
   holidays: [],
+  confidentialPrint: true,
 };
 
 export const $settings = persistentAtom<ClinicSettings>('dv_clinic:settings', DEFAULT_SETTINGS, {
@@ -30,6 +36,10 @@ export const $settings = persistentAtom<ClinicSettings>('dv_clinic:settings', DE
       ...parsed,
       closedDays: Array.isArray(parsed.closedDays) ? parsed.closedDays : DEFAULT_SETTINGS.closedDays,
       holidays: Array.isArray(parsed.holidays) ? parsed.holidays : [],
+      confidentialPrint:
+        typeof parsed.confidentialPrint === 'boolean'
+          ? parsed.confidentialPrint
+          : DEFAULT_SETTINGS.confidentialPrint,
     };
   },
 });

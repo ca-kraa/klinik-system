@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useStore } from '@nanostores/react';
-import { CalendarDays, Clock3, KeyRound, Megaphone, RotateCcw, Save, Settings2, ShieldCheck, Trash2 } from 'lucide-react';
+import { CalendarDays, Clock3, KeyRound, Lock, Megaphone, RotateCcw, Save, Settings2, ShieldCheck, Trash2 } from 'lucide-react';
 import DateField from '../../ui/react/DateField';
 import Select from '../../ui/react/Select';
 import ToastHost, { pushToast } from '../../ui/react/Toast';
@@ -53,7 +53,8 @@ const sameSettings = (a: ClinicSettings, b: ClinicSettings): boolean =>
   a.closedDays.length === b.closedDays.length &&
   [...a.closedDays].sort().every((day, index) => day === [...b.closedDays].sort()[index]) &&
   a.holidays.length === b.holidays.length &&
-  [...a.holidays].sort().every((iso, index) => iso === [...b.holidays].sort()[index]);
+  [...a.holidays].sort().every((iso, index) => iso === [...b.holidays].sort()[index]) &&
+  a.confidentialPrint === b.confidentialPrint;
 
 export default function SettingsView() {
   const settings = useStore($settings);
@@ -520,6 +521,44 @@ export default function SettingsView() {
           tab ditutup.
         </p>
         {codeError && <p className="mt-2 text-[11px] text-danger-ink">{codeError}</p>}
+      </section>
+
+      <section className="anim-fade-up anim-delay-2 rounded-md border border-border bg-surface p-4 shadow-hairline">
+        <div className="flex items-start gap-3">
+          <span
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-sm bg-sand text-sand-ink"
+            aria-hidden="true"
+          >
+            <Lock size={16} strokeWidth={1.7} />
+          </span>
+          <div>
+            <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
+              Dokumen Rekam Medis
+            </p>
+            <p className="mt-1 text-[12px] text-muted">
+              PDF Lihat/unduh selalu read-only (tanpa form, anotasi, atau teks yang bisa
+              diedit) dan selalu berwatermark RAHASIA. Pengaturan ini hanya mengatur jalur cetak.
+            </p>
+          </div>
+        </div>
+
+        <label className="mt-4 flex cursor-pointer items-start gap-2.5 rounded-sm border border-border bg-surface-alt px-3 py-2.5">
+          <input
+            type="checkbox"
+            checked={draft.confidentialPrint !== false}
+            onChange={(event) => update({ confidentialPrint: event.target.checked })}
+            className="mt-0.5 h-4 w-4 shrink-0 accent-[color:var(--color-brand)]"
+          />
+          <span>
+            <span className="block text-[13px] font-medium text-ink">
+              Sertakan watermark RAHASIA saat cetak
+            </span>
+            <span className="mt-0.5 block text-[11px] leading-relaxed text-muted">
+              Disarankan aktif. Matikan hanya bila operasional mewajibkan cetak tanpa watermark;
+              PDF di aplikasi tetap berwatermark.
+            </span>
+          </span>
+        </label>
       </section>
 
       {error && (

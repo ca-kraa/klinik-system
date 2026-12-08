@@ -2,6 +2,9 @@ import { buildDocumentHtml } from './print';
 
 export type PdfResult = 'opened' | 'downloaded' | 'failed';
 
+/** Teks penanda dokumen rahasia yang dicetak ke setiap halaman PDF. */
+export const CONFIDENTIAL_MARK = 'RAHASIA';
+
 const A4_RATIO = 297 / 210;
 const RENDER_WIDTH_PX = 794; // 210 mm pada 96 dpi
 const PDF_WIDTH_MM = 210;
@@ -24,6 +27,46 @@ const download = (url: string, filename: string): void => {
   link.remove();
 };
 
+/**
+ * Watermark RAHASIA digambar langsung ke piksel halaman sebelum di-encode,
+ * sehingga menjadi bagian dari gambar JPEG — bukan layer/annotation yang bisa
+ * dihapus atau diedit di PDF. Tidak ada teks PDF yang bisa dipilih.
+ */
+const drawConfidentialMark = (
+  context: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  text: string,
+): void => {
+  context.save();
+  context.fillStyle = 'rgba(107, 76, 53, 0.13)';
+  context.font = '700 44px "Segoe UI", system-ui, -apple-system, sans-serif';
+  context.textAlign = 'center';
+  context.textBaseline = 'middle';
+  const columns = 2;
+  const rows = 4;
+  for (let row = 0; row < rows; row += 1) {
+    for (let column = 0; column < columns; column += 1) {
+      const x = (width / columns) * (column + 0.5);
+      const y = (height / rows) * (row + 0.5);
+      context.save();
+      context.translate(x, y);
+      context.rotate((-30 * Math.PI) / 180);
+      context.fillText(text, 0, 0);
+      context.restore();
+    }
+  }
+  context.restore();
+};
+
+const ownerPassword = (): string => {
+  const bytes = new Uint8Array(24);
+  const cryptoApi = typeof crypto !== 'undefined' ? crypto : undefined;
+  if (cryptoApi?.getRandomValues) cryptoApi.getRandomValues(bytes);
+  else for (let index = 0; index < bytes.length; index += 1) bytes[index] = Math.floor(Math.random() * 256);
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
+};
+
 const waitForImages = async (doc: Document): Promise<void> => {
   await Promise.all(
     Array.from(doc.images).map(
@@ -40,13 +83,24 @@ const waitForImages = async (doc: Document): Promise<void> => {
   );
 };
 
+export interface PdfOptions {
+  /**
+   * PDF rekam medis selalu berupa gambar (raster) + terenkripsi dengan izin
+   * hanya cetak: tidak ada teks yang bisa dipilih, form field, komentar, atau
+   * anotasi untuk diedit di Acrobat/browser.
+   */
+  confidential?: boolean;
+  /** Judul untuk metadata PDF (opsional). */
+  title?: string;
+}
+
 /**
  * Konversi dokumen HTML (template print yang sudah ada) menjadi PDF A4.
  * HTML dirender di iframe tersembunyi agar CSS-nya terisolasi dari aplikasi,
  * lalu html2canvas memotret hasil render tersebut. Tidak ada layout baru:
  * yang terlihat di HTML itulah yang menjadi PDF.
  */
-export const htmlToPdfBlob = async (html: string): Promise<Blob | null> => {
+export const htmlToPdfBlob = async (html: string, options: PdfOptions = {}): Promise<Blob | null> => {
   if (typeof window === 'undefined' || typeof document === 'undefined') return null;
 
   const frame = document.createElement('iframe');
@@ -114,7 +168,29 @@ export const htmlToPdfBlob = async (html: string): Promise<Blob | null> => {
       .filter((top) => Number.isFinite(top) && top > 0)
       .sort((a, b) => a - b);
 
-    const pdf = new jsPDF({ unit: 'mm', format: 'a4', compress: true });
+    const pdf = new jsPDF({
+      unit: 'mm',
+      format: 'a4',
+      compress: true,
+      // Izin hanya "print": pengguna tidak bisa mengubah, menyalin teks, atau
+      // mengisi/menambah anotasi lewat pembaca PDF yang menghormati izin file.
+      ...(options.confidential
+        ? {
+            encryption: {
+              userPermissions: ['print'],
+              ownerPassword: ownerPassword(),
+            },
+          }
+        : {}),
+    });
+    if (options.confidential) {
+      pdf.setProperties({
+        title: options.title || 'Rekam Medis',
+        subject: `${CONFIDENTIAL_MARK} — dokumen medis, hanya untuk keperluan klinis`,
+        keywords: `${CONFIDENTIAL_MARK}, rekam medis, read-only`,
+        creator: 'Rekam Medis Elektronik',
+      });
+    }
     const scale = canvas.width / width;
     const pageHeightPx = width * A4_RATIO;
     let start = 0;
@@ -150,6 +226,9 @@ export const htmlToPdfBlob = async (html: string): Promise<Blob | null> => {
         canvas.width,
         slice.height,
       );
+      if (options.confidential) {
+        drawConfidentialMark(context, slice.width, slice.height, CONFIDENTIAL_MARK);
+      }
 
       if (page > 0) pdf.addPage();
       // Encode sendiri dengan quality terkontrol; bila canvas diberikan langsung,
@@ -175,11 +254,17 @@ export const htmlToPdfBlob = async (html: string): Promise<Blob | null> => {
 };
 
 /** Konversi HTML utuh (body + style) menjadi PDF. */
-export const htmlDocumentToPdfBlob = (html: string): Promise<Blob | null> => htmlToPdfBlob(html);
+export const htmlDocumentToPdfBlob = (
+  html: string,
+  options: PdfOptions = {},
+): Promise<Blob | null> => htmlToPdfBlob(html, options);
 
 /** Konversi body HTML memakai stylesheet dokumen standar. */
-export const bodyToPdfBlob = (title: string, bodyHtml: string): Promise<Blob | null> =>
-  htmlToPdfBlob(buildDocumentHtml(title, bodyHtml));
+export const bodyToPdfBlob = (
+  title: string,
+  bodyHtml: string,
+  options: PdfOptions = {},
+): Promise<Blob | null> => htmlToPdfBlob(buildDocumentHtml(title, bodyHtml), { title, ...options });
 
 /**
  * Tab kosong dibuka sinkron di dalam gesture klik, lalu diisi PDF setelah
@@ -208,9 +293,13 @@ const openResult = (win: Window | null, blob: Blob | null, filename: string): Pd
 };
 
 /** Buka PDF hasil konversi di tab baru; unduh bila pop-up diblokir. */
-export const openHtmlPdf = async (html: string, filename: string): Promise<PdfResult> => {
+export const openHtmlPdf = async (
+  html: string,
+  filename: string,
+  options: PdfOptions = { confidential: true },
+): Promise<PdfResult> => {
   const win = window.open('', '_blank');
-  const blob = await htmlToPdfBlob(html);
+  const blob = await htmlToPdfBlob(html, { title: filename, ...options });
   return openResult(win, blob, `${safeName(filename)}.pdf`);
 };
 
@@ -219,8 +308,9 @@ export const openBodyPdf = async (
   title: string,
   bodyHtml: string,
   filename: string,
+  options: PdfOptions = { confidential: true },
 ): Promise<PdfResult> => {
   const win = window.open('', '_blank');
-  const blob = await bodyToPdfBlob(title, bodyHtml);
+  const blob = await bodyToPdfBlob(title, bodyHtml, { title, ...options });
   return openResult(win, blob, `${safeName(filename)}.pdf`);
 };

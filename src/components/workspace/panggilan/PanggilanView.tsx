@@ -9,6 +9,8 @@ import {
   $prescriptions,
 } from '../../../stores/clinic';
 import Skeleton, { SkeletonScreen } from '../../ui/react/Skeleton';
+import NetworkPing from '../../ui/react/NetworkPing';
+import ToastHost from '../../ui/react/Toast';
 import { CALL_POINTS, announceCall, announceCallMany, canSpeak } from '../../../lib/announce';
 import { api } from '../../../lib/api';
 import { maskName } from '../../../lib/format';
@@ -260,6 +262,9 @@ export default function PanggilanView() {
                 ? t('common.reconnecting')
                 : t('common.disconnected')}
           </p>
+          <div className="mt-1.5">
+            <NetworkPing size="md" />
+          </div>
         </div>
       </header>
 
@@ -477,6 +482,7 @@ export default function PanggilanView() {
           </div>
         </section>
       </div>
+      <ToastHost />
     </div>
   );
 }

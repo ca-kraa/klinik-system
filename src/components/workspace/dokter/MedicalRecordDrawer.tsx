@@ -1,14 +1,28 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useStore } from '@nanostores/react';
-import { AlertTriangle, Check, Eye, History, Plus, Printer, Trash2, Upload, X } from 'lucide-react';
+import { AlertTriangle, Check, Eye, History, Lock, Plus, Printer, Save, Trash2, Upload, X } from 'lucide-react';
 import DateField from '../../ui/react/DateField';
 import Drawer from '../../ui/react/Drawer';
 import BodyMap, { describeBodyMap, BodyFigure } from './BodyMap';
-import { $bookings, $catalog, $medicalRecords } from '../../../stores/clinic';
+import { $bookings, $catalog, $medicalRecords, $sessionId } from '../../../stores/clinic';
 import type { CurrentMedication, MedicalRecord, TherapyItem } from '../../../stores/clinic';
 import { CLINIC, DOCTOR, type Booking, type PastVisit } from '../../../stores/seed';
-import { escapeHtml, printHtmlWindow } from '../../../lib/print';
+import {
+  CONFIDENTIAL_PRINT_STYLES,
+  confidentialLayer,
+  escapeHtml,
+  printHtmlWindow,
+} from '../../../lib/print';
+import { $settings } from '../../../stores/settings';
+import {
+  clearDraft,
+  draftKey,
+  draftTimeLabel,
+  readDraft,
+  writeDraft,
+  type DraftEnvelope,
+} from '../../../lib/draft';
 import { openBodyPdf, openHtmlPdf } from '../../../lib/htmlPdf';
 import AllergyEditor from '../AllergyEditor';
 import { pushToast } from '../../ui/react/Toast';
@@ -502,6 +516,9 @@ interface Props {
   onSave: (record: MedicalRecord) => void;
 }
 
+const AUTOSAVE_DEBOUNCE_MS = 2000;
+const AUTOSAVE_INTERVAL_MS = 10_000;
+
 export default function MedicalRecordDrawer({ open, onClose, booking, record, onSave }: Props) {
   const [draft, setDraft] = useState<MedicalRecord>(record);
   const [venerealOpen, setVenerealOpen] = useState(false);
@@ -509,10 +526,17 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
   const [activeTab, setActiveTab] = useState(TABS[0].id);
   const [photos, setPhotos] = useState<{ name: string; url?: string }[]>([]);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [savedAt, setSavedAt] = useState<number | null>(null);
+  const [pendingDraft, setPendingDraft] = useState<DraftEnvelope<MedicalRecord> | null>(null);
   const printRef = useRef<HTMLDivElement>(null);
+  const latestDraft = useRef<MedicalRecord>(draft);
+  const dirty = useRef(false);
+  const sessionId = useStore($sessionId);
+  const settings = useStore($settings);
   const catalog = useStore($catalog);
   const bookings = useStore($bookings);
   const medicalRecords = useStore($medicalRecords);
+  const draftKeyOfVisit = draftKey({ sessionId, bookingCode: booking.code, rm: booking.rm });
 
   useEffect(() => {
     if (!open) return;
@@ -522,7 +546,71 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
     setActiveTab(TABS[0].id);
     setHistoryOpen(false);
     setPhotos((record.clinicalPhotos ?? []).map((name) => ({ name })));
-  }, [open, booking.code]);
+    setSavedAt(null);
+    dirty.current = false;
+    latestDraft.current = record;
+    // Draft hanya ditawarkan bila isinya berbeda dari rekam medis tersimpan,
+    // supaya tidak memunculkan prompt kosong setiap membuka formulir.
+    const stored = readDraft<MedicalRecord>(draftKeyOfVisit);
+    setPendingDraft(
+      stored && JSON.stringify(stored.data) !== JSON.stringify(record) ? stored : null,
+    );
+  }, [open, booking.code, draftKeyOfVisit]);
+
+  // Autosave debounce: setiap perubahan isian disimpan beberapa detik kemudian.
+  useEffect(() => {
+    if (!open || pendingDraft) return;
+    latestDraft.current = draft;
+    if (!dirty.current) return;
+    const timer = window.setTimeout(() => {
+      if (!dirty.current) return;
+      const stamp = writeDraft(draftKeyOfVisit, latestDraft.current);
+      if (stamp === null) return;
+      dirty.current = false;
+      setSavedAt(stamp);
+    }, AUTOSAVE_DEBOUNCE_MS);
+    return () => window.clearTimeout(timer);
+  }, [draft, open, pendingDraft, draftKeyOfVisit]);
+
+  // Cadangan periodik bila pengguna terus mengetik tanpa jeda: draft tetap
+  // tersimpan walau tab tertutup mendadak atau daya listrik putus.
+  useEffect(() => {
+    if (!open || pendingDraft) return;
+    const timer = window.setInterval(() => {
+      if (!dirty.current) return;
+      const stamp = writeDraft(draftKeyOfVisit, latestDraft.current);
+      if (stamp === null) return;
+      dirty.current = false;
+      setSavedAt(stamp);
+    }, AUTOSAVE_INTERVAL_MS);
+    return () => window.clearInterval(timer);
+  }, [open, pendingDraft, draftKeyOfVisit]);
+
+  const restoreDraft = () => {
+    if (!pendingDraft) return;
+    setDraft(pendingDraft.data);
+    latestDraft.current = pendingDraft.data;
+    setPhotos((pendingDraft.data.clinicalPhotos ?? []).map((name) => ({ name })));
+    setSavedAt(pendingDraft.savedAt);
+    setPendingDraft(null);
+    dirty.current = false;
+    pushToast('Draft dipulihkan. Periksa kembali isian sebelum menyimpan.', 'info');
+  };
+
+  const discardDraft = () => {
+    clearDraft(draftKeyOfVisit);
+    setPendingDraft(null);
+    setSavedAt(null);
+    dirty.current = false;
+    pushToast('Draft dibuang. Formulir kembali ke rekam medis tersimpan.', 'info');
+  };
+
+  const saveRecord = () => {
+    clearDraft(draftKeyOfVisit);
+    dirty.current = false;
+    setSavedAt(null);
+    onSave(draft);
+  };
 
   const visitHistory: PastVisit[] = Array.from(
     new Map(
@@ -534,8 +622,10 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
     ).values(),
   );
 
-  const set = <K extends keyof MedicalRecord>(key: K, value: MedicalRecord[K]) =>
+  const set = <K extends keyof MedicalRecord>(key: K, value: MedicalRecord[K]) => {
+    dirty.current = true;
     setDraft((current) => ({ ...current, [key]: value }));
+  };
 
   const medications: CurrentMedication[] = draft.currentMedications ?? [];
   const setMedications = (next: CurrentMedication[]) => set('currentMedications', next);
@@ -623,7 +713,7 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
     }, 40);
   };
 
-  const buildRecordHtml = (): string | null => {
+  const buildRecordHtml = (withConfidential = false): string | null => {
     const node = printRef.current;
     if (!node) return null;
     const styles = Array.from(document.querySelectorAll('link[rel="stylesheet"], style'))
@@ -687,12 +777,16 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
         color: #4a453b;
       }
     `;
-    return `<!doctype html><html lang="id"><head><meta charset="utf-8" /><title>${escapeHtml(booking.name)} - Rekam Medis</title>${styles}<style>${printStyles}</style></head><body>${node.outerHTML}</body></html>`;
+    // Watermark cetak hanya ditambahkan saat mencetak. PDF Lihat/unduh memakai
+    // watermark yang digambar htmlToPdfBlob langsung ke piksel halaman.
+    const watermark = withConfidential ? CONFIDENTIAL_PRINT_STYLES : '';
+    const mark = withConfidential ? confidentialLayer() : '';
+    return `<!doctype html><html lang="id"><head><meta charset="utf-8" /><title>${escapeHtml(booking.name)} - Rekam Medis</title>${styles}<style>${printStyles}${watermark}</style></head><body>${node.outerHTML}${mark}</body></html>`;
   };
 
   // Cetak: jendela popup baru, menutup sendiri setelah dialog cetak selesai.
   const printRecord = () => {
-    const html = buildRecordHtml();
+    const html = buildRecordHtml(settings.confidentialPrint !== false);
     if (!html) return;
     const ok = printHtmlWindow(
       `${booking.name} - Rekam Medis`,
@@ -717,9 +811,9 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
     const result = await openHtmlPdf(html, `${booking.name}-Rekam-Medis-${booking.rm ?? booking.code}`);
     pushToast(
       result === 'opened'
-        ? 'PDF rekam medis dibuka di tab baru (read-only).'
+        ? 'PDF rekam medis dibuka di tab baru (read-only + watermark RAHASIA).'
         : result === 'downloaded'
-          ? 'Pop-up diblokir. PDF rekam medis diunduh.'
+          ? 'Pop-up diblokir. PDF rekam medis (read-only + RAHASIA) diunduh.'
           : 'PDF rekam medis gagal dibuat. Coba lagi.',
       result === 'failed' ? 'error' : result === 'downloaded' ? 'warning' : 'info',
     );
@@ -753,7 +847,7 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
           </button>
           <button
             type="button"
-            onClick={() => onSave(draft)}
+            onClick={saveRecord}
             className="h-10 flex-1 rounded-sm border border-brand bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
           >
             Simpan Rekam Medis
@@ -768,7 +862,44 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
           <span className="font-medium text-ink">{booking.name}</span>
           <span aria-hidden="true">·</span>
           <span className="font-mono tabular-nums">{booking.code}</span>
+          <span
+            className="ml-auto inline-flex items-center gap-1 rounded-sm border border-border bg-surface-alt px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-[0.08em] text-brand"
+            title="PDF dicetak sebagai gambar read-only + watermark RAHASIA; tidak bisa diedit, dianotasi, atau diisi."
+          >
+            <Lock size={9} strokeWidth={2} aria-hidden="true" />
+            RAHASIA · READ-ONLY
+          </span>
         </nav>
+
+        {pendingDraft && (
+          <div className="anim-fade-up flex flex-wrap items-center gap-x-3 gap-y-2 rounded-sm border border-brand/40 bg-sand px-3 py-2.5">
+            <AlertTriangle size={14} strokeWidth={1.9} className="shrink-0 text-sand-ink" aria-hidden="true" />
+            <div className="min-w-0 flex-1">
+              <p className="text-[12px] font-medium text-sand-ink">Draft ditemukan. Lanjutkan mengisi?</p>
+              <p className="text-[10px] leading-relaxed text-sand-ink">
+                Tersimpan {draftTimeLabel(pendingDraft.savedAt)} WIB untuk kunjungan ini.
+              </p>
+            </div>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={discardDraft}
+                className="inline-flex h-8 items-center gap-1 rounded-sm border border-border bg-surface px-2.5 text-[11px] font-medium text-ink hover:bg-surface-alt focus-visible:ring-2 focus-visible:ring-brand"
+              >
+                <Trash2 size={12} strokeWidth={1.8} aria-hidden="true" />
+                Buang
+              </button>
+              <button
+                type="button"
+                onClick={restoreDraft}
+                className="inline-flex h-8 items-center gap-1 rounded-sm border border-brand bg-brand px-2.5 text-[11px] font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand"
+              >
+                <Check size={12} strokeWidth={2} aria-hidden="true" />
+                Pulihkan draft
+              </button>
+            </div>
+          </div>
+        )}
         <div className="sticky -top-5 z-20 -mx-6 -mt-5 border-b border-border bg-bg px-6 py-2">
           <div className="flex items-center gap-2">
           <div className="scroll-slim flex min-w-0 flex-1 gap-1 overflow-x-auto" role="tablist" aria-label="Bagian rekam medis">
@@ -789,6 +920,14 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
               </button>
             ))}
           </div>
+          <span
+            className="hidden shrink-0 items-center gap-1 text-[10px] text-muted md:inline-flex"
+            aria-live="polite"
+            title="Draft formulir disimpan otomatis di perangkat ini"
+          >
+            <Save size={10} strokeWidth={1.9} aria-hidden="true" />
+            {savedAt ? `Draft tersimpan otomatis · ${draftTimeLabel(savedAt)}` : 'Draft otomatis aktif'}
+          </span>
           <button
             type="button"
             onClick={() => setHistoryOpen(true)}
