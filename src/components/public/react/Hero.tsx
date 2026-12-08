@@ -57,37 +57,6 @@ export default function Hero() {
   const times = isToday ? todayTimes : availableSlotsOn(slots, bookings, date, settings);
   const hydrated = useHydrated();
 
-  if (!hydrated) {
-    return (
-      <SkeletonScreen label={t('common.loading')}>
-        <section className="mx-auto w-full max-w-[1200px] px-5 pb-8 pt-12 sm:px-8 sm:pt-20">
-          <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_340px] lg:gap-12">
-            <div className="space-y-4">
-              <Skeleton className="h-3 w-48" />
-              <Skeleton className="h-10 w-full max-w-[620px]" />
-              <Skeleton className="h-10 w-4/5 max-w-[520px]" />
-              <Skeleton className="h-4 w-full max-w-[560px]" />
-              <Skeleton className="h-4 w-2/3 max-w-[420px]" />
-              <div className="flex gap-3 pt-2">
-                <Skeleton className="h-11 w-40" />
-                <Skeleton className="h-11 w-40" />
-              </div>
-            </div>
-            <div className="rounded-md border border-border bg-surface p-4">
-              <Skeleton className="h-9 w-24" />
-              <Skeleton className="mt-2 h-3 w-48" />
-              <div className="mt-4 grid grid-cols-3 gap-1.5">
-                {[0, 1, 2, 3, 4, 5].map((item) => (
-                  <Skeleton key={item} className="h-8 w-full" />
-                ))}
-              </div>
-            </div>
-          </div>
-        </section>
-      </SkeletonScreen>
-    );
-  }
-
   return (
     <section className="relative mx-auto w-full max-w-[1200px] overflow-hidden px-5 pb-8 pt-12 sm:px-8 sm:pt-20">
       <img
@@ -127,6 +96,19 @@ export default function Hero() {
         </div>
 
         <aside className="anim-slide-right anim-delay-2 rounded-md border border-border bg-surface p-4 shadow-hairline">
+          {!hydrated ? (
+            <SkeletonScreen label={t('common.loading')}>
+              <Skeleton className="h-9 w-24" />
+              <Skeleton className="mt-2 h-3 w-48" />
+              <div className="mt-3 grid grid-cols-3 gap-1.5">
+                {[0, 1, 2, 3, 4, 5].map((item) => (
+                  <Skeleton key={item} className="h-8 w-full" />
+                ))}
+              </div>
+              <Skeleton className="mt-3 h-9 w-full" />
+            </SkeletonScreen>
+          ) : (
+            <>
           <div className="flex items-start justify-between gap-2 border-b border-border pb-3">
             <div>
               <p className="font-mono text-[34px] font-semibold leading-none tabular-nums text-ink">
@@ -169,6 +151,8 @@ export default function Hero() {
             <p className="mt-2 text-center font-mono text-[10px] tabular-nums text-muted">
               {t('hero.slotsLeft', { count: times.length })}
             </p>
+          )}
+            </>
           )}
         </aside>
       </div>
