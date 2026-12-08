@@ -938,7 +938,15 @@ export function createApiRouter({ store, auth, keys, audit }) {
       const nextById = new Map(nextState.staff.map((member) => [member.id, member]));
       for (const [id, before] of previous) {
         const after = nextById.get(id);
-        if (!after || after.active === false || after.passwordHash !== before.passwordHash) {
+        if (
+          !after ||
+          after.active === false ||
+          after.passwordHash !== before.passwordHash ||
+          after.role !== before.role
+        ) {
+          // Penurunan peran juga harus memutus sesi lama: sesi menyimpan peran
+          // saat login, jadi tanpa ini Super Admin yang diturunkan tetap punya
+          // akses penuh sampai sesi kedaluwarsa.
           auth.revokeStaff(id);
         }
       }
@@ -1220,17 +1228,24 @@ export function createApiRouter({ store, auth, keys, audit }) {
   router.patch('/staff/:id', allow('superadmin'), async (req, res, next) => {
     try {
       const patch = req.body?.patch ?? req.body ?? {};
+      if (patch.role !== undefined && !['register', 'dokter', 'apoteker', 'superadmin'].includes(patch.role)) {
+        bad(res, 'Peran staf harus register, dokter, apoteker, atau superadmin.');
+        return;
+      }
+      let revoke = patch.active === false || Boolean(patch.password);
       const state = await apply((draft) => {
         const index = draft.staff.findIndex((row) => row.id === req.params.id);
         if (index < 0) throw new Error('not_found');
-        const member = { ...draft.staff[index], ...patch, id: draft.staff[index].id };
+        const before = draft.staff[index];
+        if (patch.role !== undefined && patch.role !== before.role) revoke = true;
+        const member = { ...before, ...patch, id: before.id };
         if (patch.password) {
           member.passwordHash = hashPassword(patch.password);
           delete member.password;
         }
         draft.staff[index] = member;
       });
-      if (patch.active === false || patch.password) auth.revokeStaff(req.params.id);
+      if (revoke) auth.revokeStaff(req.params.id);
       res.json({ staff: sanitizeStaff(state.staff.find((row) => row.id === req.params.id)) });
     } catch (error) {
       if (error.message === 'not_found') {
