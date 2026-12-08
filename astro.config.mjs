@@ -88,9 +88,10 @@ const cleanBuildOutput = {
       for (const file of await listFiles(root)) {
         if (!textFiles.test(path.extname(file).slice(1))) continue;
         const original = await readFile(file, 'utf8');
-        let cleaned = file.endsWith('.html')
-          ? original.replace(/<!--(?!\[if)[\s\S]*?-->/g, '')
-          : original;
+        // Jangan hapus komentar HTML: React memakai penanda seperti `<!-- -->`
+        // dan `<!--$-->` sebagai batas text node/suspense. Menghapusnya membuat
+        // hidrasi gagal (React error #418) karena jumlah text node berbeda.
+        let cleaned = original;
         for (const [from, to] of renames) cleaned = cleaned.split(from).join(to);
         if (cleaned !== original) await writeFile(file, cleaned, 'utf8');
       }
@@ -98,7 +99,6 @@ const cleanBuildOutput = {
       if (renames.size > 0) {
         logger.info(`Nama aset dibersihkan: ${[...renames.keys()].join(', ')}`);
       }
-      logger.info('Komentar HTML dihapus dari output produksi.');
     },
   },
 };
