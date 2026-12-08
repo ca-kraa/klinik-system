@@ -8,12 +8,7 @@ import BodyMap, { describeBodyMap, BodyFigure } from './BodyMap';
 import { $bookings, $catalog, $medicalRecords, $sessionId } from '../../../stores/clinic';
 import type { CurrentMedication, MedicalRecord, TherapyItem } from '../../../stores/clinic';
 import { CLINIC, DOCTOR, type Booking, type PastVisit } from '../../../stores/seed';
-import {
-  CONFIDENTIAL_PRINT_STYLES,
-  confidentialLayer,
-  escapeHtml,
-  printHtmlWindow,
-} from '../../../lib/print';
+import { confidentialMark, escapeHtml, printHtmlWindow } from '../../../lib/print';
 import { $settings } from '../../../stores/settings';
 import {
   clearDraft,
@@ -779,11 +774,9 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
         color: #4a453b;
       }
     `;
-    // Watermark cetak hanya ditambahkan saat mencetak. PDF Lihat/unduh memakai
-    // watermark yang digambar htmlToPdfBlob langsung ke piksel halaman.
-    const watermark = withConfidential ? CONFIDENTIAL_PRINT_STYLES : '';
-    const mark = withConfidential ? confidentialLayer() : '';
-    return `<!doctype html><html lang="id"><head><meta charset="utf-8" /><title>${escapeHtml(booking.name)} - Rekam Medis</title>${styles}<style>${printStyles}${watermark}</style></head><body>${mark}${node.outerHTML}</body></html>`;
+    // Tanda rahasia kecil ikut tercetak/terekam ke PDF sesuai pemanggil.
+    const mark = withConfidential ? confidentialMark() : '';
+    return `<!doctype html><html lang="id"><head><meta charset="utf-8" /><title>${escapeHtml(booking.name)} - Rekam Medis</title>${styles}<style>${printStyles}</style></head><body>${mark}${node.outerHTML}</body></html>`;
   };
 
   // Cetak: jendela popup baru, menutup sendiri setelah dialog cetak selesai.
@@ -807,7 +800,7 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
   // Lihat: template HTML yang sama dengan cetak dikonversi menjadi PDF lalu
   // dibuka di tab baru. Isi dokumen tidak diubah, hanya format tampilannya.
   const viewRecord = async () => {
-    const html = buildRecordHtml();
+    const html = buildRecordHtml(true);
     if (!html) return;
     pushToast('Menyiapkan PDF rekam medis…', 'info');
     const result = await openHtmlPdf(html, `${booking.name}-Rekam-Medis-${booking.rm ?? booking.code}`);

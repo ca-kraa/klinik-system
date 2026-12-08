@@ -27,30 +27,6 @@ const download = (url: string, filename: string): void => {
   link.remove();
 };
 
-/**
- * Keterangan rahasia digambar di margin kiri setiap halaman (seperti catatan
- * di pojok surat), bukan watermark raksasa. Digambar langsung ke piksel
- * halaman sebelum di-encode sehingga menjadi bagian dari gambar JPEG — bukan
- * layer/annotation yang bisa dihapus atau diedit di PDF.
- */
-const drawConfidentialMark = (
-  context: CanvasRenderingContext2D,
-  width: number,
-  height: number,
-  text: string,
-): void => {
-  context.save();
-  context.translate(width * 0.04, height / 2);
-  context.rotate(-Math.PI / 2);
-  context.fillStyle = 'rgba(107, 76, 53, 0.62)';
-  // ~2,4 mm pada kertas A4: cukup terbaca, tidak menutupi isi.
-  context.font = `600 ${Math.max(11, Math.round(width * 0.0115))}px "Segoe UI", system-ui, -apple-system, sans-serif`;
-  context.textAlign = 'center';
-  context.textBaseline = 'middle';
-  context.fillText(text, 0, 0);
-  context.restore();
-};
-
 const ownerPassword = (): string => {
   const bytes = new Uint8Array(24);
   const cryptoApi = typeof crypto !== 'undefined' ? crypto : undefined;
@@ -218,15 +194,6 @@ export const htmlToPdfBlob = async (html: string, options: PdfOptions = {}): Pro
         canvas.width,
         slice.height,
       );
-      if (options.confidential) {
-        drawConfidentialMark(
-          context,
-          slice.width,
-          slice.height,
-          `${CONFIDENTIAL_MARK} · DOKUMEN REKAM MEDIS`,
-        );
-      }
-
       if (page > 0) pdf.addPage();
       // Encode sendiri dengan quality terkontrol; bila canvas diberikan langsung,
       // jsPDF memakai JPEG kualitas 1.0 dan file menjadi besar.

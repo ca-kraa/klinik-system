@@ -69,30 +69,12 @@ body {
 `;
 
 /**
- * Keterangan RAHASIA untuk jalur cetak HTML: label kecil di pojok kiri atas
- * dokumen (seperti cap surat), bukan watermark besar. Disembunyikan di layar
- * agar tidak ikut terpotret saat HTML dikonversi ke PDF.
+ * Tanda rahasia kecil di pojok kiri atas dokumen (bukan watermark dan tanpa
+ * teks menyebar di halaman). Gaya ditulis inline supaya tampil sama di PDF,
+ * cetak, dan pratinjau tanpa mengubah layout dokumen.
  */
-export const CONFIDENTIAL_PRINT_STYLES = `
-.confidential-note { display: none; }
-@media print {
-  .confidential-note {
-    display: inline-flex; align-items: center;
-    margin-bottom: 2.5mm; padding: 0.6mm 2mm;
-    border: 0.3mm solid #6B4C35; border-radius: 1mm;
-    font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
-    font-size: 7.5pt; font-weight: 700; letter-spacing: 0.14em;
-    color: #6B4C35; text-transform: uppercase;
-  }
-}
-`;
-
-export const confidentialLayer = (): string =>
-  `<div class="confidential-note" aria-hidden="true">RAHASIA · Dokumen Rekam Medis</div>`;
-
-/** Gaya + elemen watermark cetak bila penanda rahasia pada cetak diaktifkan. */
-export const confidentialPrint = (enabled: boolean): { styles: string; mark: string } =>
-  enabled ? { styles: CONFIDENTIAL_PRINT_STYLES, mark: confidentialLayer() } : { styles: '', mark: '' };
+export const confidentialMark = (): string =>
+  '<div aria-hidden="true" style="display:inline-block;margin:0 0 3mm;padding:0.5mm 1.8mm;border:0.3mm solid #6B4C35;border-radius:1mm;font-family:\'Segoe UI\',system-ui,-apple-system,sans-serif;font-size:6.5pt;font-weight:700;letter-spacing:0.12em;line-height:1.5;color:#6B4C35;text-transform:uppercase;white-space:nowrap">RAHASIA · Dokumen Rekam Medis</div>';
 
 export const documentHead = (title: string, docNo: string, subtitle?: string): string => `
   <div class="head">

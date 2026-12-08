@@ -1,7 +1,7 @@
 import { Fragment, useEffect } from 'react';
 import { useStore } from '@nanostores/react';
 import { Eye, Lock, Printer, X } from 'lucide-react';
-import { confidentialPrint, printDocument } from '../../../lib/print';
+import { confidentialMark, printDocument } from '../../../lib/print';
 import { $settings } from '../../../stores/settings';
 import { useI18n } from '../../../lib/i18n';
 import { openBodyPdf } from '../../../lib/htmlPdf';
@@ -76,11 +76,11 @@ export default function VisitRecordModal({ open, onClose, booking, visit, record
   const buildBody = () => buildVisitRecordBody(booking, visit, record);
 
   const print = () => {
-    const { styles, mark } = confidentialPrint(settings.confidentialPrint !== false);
+    const mark = settings.confidentialPrint !== false ? confidentialMark() : '';
     const ok = printDocument(
       `${booking.name} - Rekam Medis`,
       `${mark}${buildBody()}`,
-      styles,
+      '',
       onClose,
     );
     pushToast(
@@ -95,7 +95,7 @@ export default function VisitRecordModal({ open, onClose, booking, visit, record
     pushToast('Menyiapkan PDF rekam medis…', 'info');
     const result = await openBodyPdf(
       `${booking.name} - Rekam Medis`,
-      buildBody(),
+      `${confidentialMark()}${buildBody()}`,
       `${booking.name}-Rekam-Medis-${booking.rm ?? booking.code}`,
     );
     pushToast(
