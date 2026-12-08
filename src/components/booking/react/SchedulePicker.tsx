@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useStore } from '@nanostores/react';
 import { ArrowRight, CalendarDays, Clock, Pill, ShieldCheck } from 'lucide-react';
 import Calendar, { type CalendarMarker } from '../../ui/react/Calendar';
 import BookingSteps from './BookingSteps';
+import Skeleton, { SkeletonScreen } from '../../ui/react/Skeleton';
 import {
   $bookings,
   $slotDraft,
@@ -26,6 +26,7 @@ import {
   todayIso,
 } from '../../../lib/date';
 import { useI18n } from '../../../lib/i18n';
+import { useHydrated, useHydratedStore } from '../../../lib/useHydrated';
 import { formatTime } from '../../../lib/format';
 import { fetchPublicAvailability, type PublicAvailability } from '../../../lib/api';
 
@@ -34,22 +35,51 @@ const primary =
 
 export default function SchedulePicker() {
   const { lang, t } = useI18n();
-  const bookings = useStore($bookings);
-  const slots = useStore($slots);
-  const settings = useStore($settings);
+  // Tanggal, jam praktik, dan kursi bergantung pada perangkat (localStorage &
+  // zona waktu), jadi UI-nya baru dirender setelah hidrasi. HTML server berisi
+  // skeleton agar tidak ada nilai dinamis yang ikut diprerender.
+  const hydrated = useHydrated();
+  const bookings = useHydratedStore($bookings);
+  const slots = useHydratedStore($slots);
+  const settings = useHydratedStore($settings);
   const slotTimes = timeSlotsOf(settings);
 
-  const fallbackDate =
-    availableSlotsOn(slots, bookings, todayIso(), settings).length > 0
-      ? todayIso()
-      : (nextOpenDate(slots, bookings, 14, settings) ?? DATE_BY_DAY.tomorrow.iso);
-  const [month, setMonth] = useState(() => monthOfIso(fallbackDate));
-  const maxDate = bookingWindowMax();
-  const [date, setDate] = useState(fallbackDate > maxDate ? maxDate : fallbackDate);
+  const [month, setMonth] = useState<Date | null>(null);
+  const [date, setDate] = useState<string | null>(null);
   const [time, setTime] = useState<string | null>(null);
   const [availability, setAvailability] = useState<PublicAvailability | null>(null);
 
   useEffect(() => {
+    const currentSettings = $settings.get();
+    const currentSlots = $slots.get();
+    const currentBookings = $bookings.get();
+    const maxDate = bookingWindowMax();
+    const today = todayIso();
+    let next =
+      availableSlotsOn(currentSlots, currentBookings, today, currentSettings).length > 0
+        ? today
+        : (nextOpenDate(currentSlots, currentBookings, 14, currentSettings) ?? DATE_BY_DAY.tomorrow.iso);
+
+    const params = new URLSearchParams(window.location.search);
+    const paramDate = params.get('date');
+    const paramTime = params.get('time');
+    const paramValid =
+      Boolean(paramDate) &&
+      isBookable(paramDate as string, currentSettings.closedDays, currentSettings.holidays) &&
+      isWithinBookingWindow(paramDate as string);
+    if (paramValid && paramDate) next = paramDate;
+    if (next > maxDate) next = maxDate;
+
+    setDate(next);
+    setMonth(monthOfIso(next));
+    if (paramValid && paramTime && timeSlotsOf(currentSettings).includes(paramTime)) {
+      setTime(paramTime);
+      $slotDraft.set({ date: next, time: paramTime });
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!date) return;
     let alive = true;
     setAvailability(null);
     void fetchPublicAvailability(date).then((data) => {
@@ -60,23 +90,10 @@ export default function SchedulePicker() {
     };
   }, [date]);
 
-  useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const paramDate = params.get('date');
-    const paramTime = params.get('time');
-    if (!paramDate || !isBookable(paramDate, settings.closedDays, settings.holidays)) return;
-    if (!isWithinBookingWindow(paramDate)) return;
-    setDate(paramDate);
-    setMonth(monthOfIso(paramDate));
-    if (paramTime && slotTimes.includes(paramTime)) {
-      setTime(paramTime);
-      $slotDraft.set({ date: paramDate, time: paramTime });
-    }
-  }, []);
-
-  const available = availableSlotsOn(slots, bookings, date, settings);
-  const remoteSlots = availability?.date === date ? availability.slots : null;
-  const closed = availability?.date === date && availability.closed;
+  const maxDate = bookingWindowMax();
+  const available = date ? availableSlotsOn(slots, bookings, date, settings) : [];
+  const remoteSlots = date && availability?.date === date ? availability.slots : null;
+  const closed = Boolean(date && availability?.date === date && availability.closed);
   const availableCount = remoteSlots
     ? remoteSlots.filter((slot) => slot.state === 'available').length
     : available.length;
@@ -97,10 +114,7 @@ export default function SchedulePicker() {
     setTime(null);
   };
 
-  const bookHref = time && date <= maxDate ? `/booking/data?date=${date}&time=${time}` : undefined;
-
-  return (
-    <div className="space-y-6">
+  const header = (
       <header className="anim-fade-up">
         <p className="flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-muted">
           <span className="h-1.5 w-1.5 rounded-full bg-brand" aria-hidden="true" />
@@ -129,6 +143,30 @@ export default function SchedulePicker() {
           <BookingSteps current={1} />
         </div>
       </header>
+  );
+
+  if (!hydrated || date === null || month === null) {
+    return (
+      <div className="space-y-6">
+        {header}
+        <SkeletonScreen label={t('common.loading')}>
+          <div className="grid gap-4 lg:grid-cols-[300px_minmax(0,1fr)]">
+            <Skeleton className="h-[330px] w-full" />
+            <div className="space-y-4">
+              <Skeleton className="h-[230px] w-full" />
+              <Skeleton className="h-[260px] w-full" />
+            </div>
+          </div>
+        </SkeletonScreen>
+      </div>
+    );
+  }
+
+  const bookHref = time && date <= maxDate ? `/booking/data?date=${date}&time=${time}` : undefined;
+
+  return (
+    <div className="space-y-6">
+      {header}
 
       <div className="grid gap-4 lg:grid-cols-[300px_minmax(0,1fr)]">
         <div className="anim-fade-up anim-delay-1">

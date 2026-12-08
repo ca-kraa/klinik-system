@@ -1,5 +1,5 @@
 import { atom } from 'nanostores';
-import { persistentAtom } from '@nanostores/persistent';
+import { persistentStore } from '../lib/store';
 import {
   SEED_BOOKINGS,
   SEED_INVOICES,
@@ -42,22 +42,22 @@ const codec = {
   decode: JSON.parse,
 };
 
-export const $bookings = persistentAtom<Booking[]>('dv_clinic:bookings', SEED_BOOKINGS, codec);
-export const $slots = persistentAtom<SlotMap>('dv_clinic:slots:v2', SEED_SLOTS, codec);
-export const $patients = persistentAtom<Patient[]>('dv_clinic:patients', SEED_PATIENTS, codec);
-export const $prescriptions = persistentAtom<Prescription[]>('dv_clinic:prescriptions', SEED_PRESCRIPTIONS, codec);
-export const $invoices = persistentAtom<Invoice[]>('dv_clinic:invoices', SEED_INVOICES, codec);
-export const $soap = persistentAtom<Record<string, Soap>>('dv_clinic:soap', {}, codec);
-export const $medicalRecords = persistentAtom<Record<string, MedicalRecord>>(
+export const $bookings = persistentStore<Booking[]>('dv_clinic:bookings', SEED_BOOKINGS, codec);
+export const $slots = persistentStore<SlotMap>('dv_clinic:slots:v2', SEED_SLOTS, codec);
+export const $patients = persistentStore<Patient[]>('dv_clinic:patients', SEED_PATIENTS, codec);
+export const $prescriptions = persistentStore<Prescription[]>('dv_clinic:prescriptions', SEED_PRESCRIPTIONS, codec);
+export const $invoices = persistentStore<Invoice[]>('dv_clinic:invoices', SEED_INVOICES, codec);
+export const $soap = persistentStore<Record<string, Soap>>('dv_clinic:soap', {}, codec);
+export const $medicalRecords = persistentStore<Record<string, MedicalRecord>>(
   'dv_clinic:medical-records',
   {},
   codec,
 );
-export const $rxDrafts = persistentAtom<Record<string, RxItem[]>>('dv_clinic:rx-drafts', {}, codec);
-export const $staff = persistentAtom<StaffMember[]>('dv_clinic:staff', SEED_STAFF, codec);
-export const $stock = persistentAtom<StockItem[]>('dv_clinic:stock', STOCK_WATCHLIST, codec);
-export const $catalog = persistentAtom<Drug[]>('dv_clinic:drug-catalog', DRUG_CATALOG, codec);
-export const $sessionId = persistentAtom<string | null>('dv_clinic:session', null, codec);
+export const $rxDrafts = persistentStore<Record<string, RxItem[]>>('dv_clinic:rx-drafts', {}, codec);
+export const $staff = persistentStore<StaffMember[]>('dv_clinic:staff', SEED_STAFF, codec);
+export const $stock = persistentStore<StockItem[]>('dv_clinic:stock', STOCK_WATCHLIST, codec);
+export const $catalog = persistentStore<Drug[]>('dv_clinic:drug-catalog', DRUG_CATALOG, codec);
+export const $sessionId = persistentStore<string | null>('dv_clinic:session', null, codec);
 
 const DATA_REVISION = '3';
 const DATA_REVISION_KEY = 'dv_clinic:data-revision';
@@ -293,9 +293,9 @@ const deviceLabel = (): string => {
   return `${browser} · ${os}`;
 };
 
-export const $activeCall = persistentAtom<ActiveCall | null>('dv_clinic:active-call', null, codec);
-export const $callHistory = persistentAtom<ActiveCall[]>('dv_clinic:call-history', [], codec);
-export const $calledCodes = persistentAtom<string[]>('dv_clinic:called-codes', [], codec);
+export const $activeCall = persistentStore<ActiveCall | null>('dv_clinic:active-call', null, codec);
+export const $callHistory = persistentStore<ActiveCall[]>('dv_clinic:call-history', [], codec);
+export const $calledCodes = persistentStore<string[]>('dv_clinic:called-codes', [], codec);
 
 let lastCallDelivered = true;
 

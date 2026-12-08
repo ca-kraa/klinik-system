@@ -1,5 +1,5 @@
-import { useStore } from '@nanostores/react';
-import { persistentAtom } from '@nanostores/persistent';
+import { persistentStore } from './store';
+import { useHydratedStore } from './useHydrated';
 import id from './locales/id.json';
 import en from './locales/en.json';
 
@@ -11,7 +11,7 @@ const dictionaries: Record<Lang, Partial<Record<TranslationKey, string>>> = { id
 
 const decode = (value: string): Lang => (value === 'en' ? 'en' : 'id');
 
-export const $lang = persistentAtom<Lang>('dv_clinic:lang', 'id', {
+export const $lang = persistentStore<Lang>('dv_clinic:lang', 'id', {
   encode: (value) => value,
   decode,
 });
@@ -44,7 +44,9 @@ export const translateNow = (
 ): string => translate($lang.get(), key, vars);
 
 export const useI18n = () => {
-  const lang = useStore($lang);
+  // Bahasa dari localStorage baru dipakai setelah hidrasi agar teks server dan
+  // klien pada render pertama sama.
+  const lang = useHydratedStore($lang);
   return {
     lang,
     t: (key: TranslationKey, vars?: Record<string, string | number>) =>

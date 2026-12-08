@@ -1,12 +1,12 @@
 import { Clock3, ExternalLink, MapPin } from 'lucide-react';
-import { useStore } from '@nanostores/react';
 import { CLINIC } from '../../../stores/seed';
 import { $settings, openDaysLabel } from '../../../stores/settings';
 import { useI18n } from '../../../lib/i18n';
+import { useHydratedStore } from '../../../lib/useHydrated';
 
 export default function ClinicLocation() {
   const { lang, t } = useI18n();
-  const settings = useStore($settings);
+  const settings = useHydratedStore($settings);
 
   const query = encodeURIComponent(CLINIC.address);
   const embedSrc = `https://maps.google.com/maps?q=${query}&z=16&hl=${lang}&output=embed`;

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type ChangeEvent, type ComponentProps } from 'react';
-import { useStore } from '@nanostores/react';
 import { Camera, Clock, FileText, MapPin, Pill } from 'lucide-react';
+import Skeleton from '../../ui/react/Skeleton';
 import {
   $bookings,
   $slots,
@@ -13,6 +13,7 @@ import { dayKeyOfIso, type Booking } from '../../../stores/seed';
 import { formatDateLong } from '../../../lib/date';
 import { formatTime } from '../../../lib/format';
 import { useI18n } from '../../../lib/i18n';
+import { useHydrated, useHydratedStore } from '../../../lib/useHydrated';
 import { createPublicBooking } from '../../../lib/api';
 import { fileToDataUrl } from '../../../lib/image';
 
@@ -23,9 +24,12 @@ const inputClass =
 
 export default function PrescriptionBooking() {
   const { lang, t } = useI18n();
-  const bookings = useStore($bookings);
-  const slots = useStore($slots);
-  const settings = useStore($settings);
+  // Slot pengambilan dihitung dari tanggal perangkat, jadi baru ditampilkan
+  // setelah hidrasi (HTML server memakai nilai awal store).
+  const hydrated = useHydrated();
+  const bookings = useHydratedStore($bookings);
+  const slots = useHydratedStore($slots);
+  const settings = useHydratedStore($settings);
 
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
@@ -38,12 +42,13 @@ export default function PrescriptionBooking() {
   const [busy, setBusy] = useState(false);
 
   const pickup = useMemo(() => {
+    if (!hydrated) return null;
     const date = nextOpenDate(slots, bookings, 7, settings);
     if (!date) return null;
     const times = availableSlotsOn(slots, bookings, date, settings);
     if (times.length === 0) return null;
     return { date, time: times[0] };
-  }, [slots, bookings, settings]);
+  }, [hydrated, slots, bookings, settings]);
 
   useEffect(() => {
     return () => {
@@ -219,7 +224,13 @@ export default function PrescriptionBooking() {
                 {t('rx.nextPickup')}
               </dt>
               <dd className="text-right font-medium text-ink">
-                {pickup ? `${formatDateLong(pickup.date, lang)} · ${formatTime(pickup.time, lang)}` : t('rx.slotMissing')}
+                {!hydrated ? (
+                  <Skeleton className="ml-auto h-4 w-32" />
+                ) : pickup ? (
+                  `${formatDateLong(pickup.date, lang)} · ${formatTime(pickup.time, lang)}`
+                ) : (
+                  t('rx.slotMissing')
+                )}
               </dd>
             </div>
             <div className="flex items-start justify-between gap-3">

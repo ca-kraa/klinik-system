@@ -1,4 +1,4 @@
-import { persistentAtom } from '@nanostores/persistent';
+import { persistentStore } from '../lib/store';
 import { parseIso } from '../lib/date';
 import { api } from '../lib/api';
 import type { Lang } from '../lib/i18n';
@@ -26,7 +26,7 @@ export const DEFAULT_SETTINGS: ClinicSettings = {
   confidentialPrint: true,
 };
 
-export const $settings = persistentAtom<ClinicSettings>('dv_clinic:settings', DEFAULT_SETTINGS, {
+export const $settings = persistentStore<ClinicSettings>('dv_clinic:settings', DEFAULT_SETTINGS, {
   encode: JSON.stringify,
   // State server lama bisa berisi `settings: null`; selalu lengkapi dengan default.
   decode: (value) => {
@@ -51,7 +51,7 @@ export const saveSettings = (next: ClinicSettings): void => {
 
 export const DEFAULT_DISPLAY_CODE = '123456';
 
-export const $displayCode = persistentAtom<string>('dv_clinic:display_code', DEFAULT_DISPLAY_CODE);
+export const $displayCode = persistentStore<string>('dv_clinic:display_code', DEFAULT_DISPLAY_CODE);
 
 export const isValidDisplayCode = (code: string): boolean => /^\d{4,12}$/.test(code);
 

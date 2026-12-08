@@ -1,5 +1,5 @@
-import { useStore } from '@nanostores/react';
 import { $lang, setLang } from '../../../lib/i18n';
+import { useHydratedStore } from '../../../lib/useHydrated';
 
 const OPTIONS = [
   { value: 'id', label: 'ID' },
@@ -7,7 +7,7 @@ const OPTIONS = [
 ] as const;
 
 export default function LangSwitcher() {
-  const lang = useStore($lang);
+  const lang = useHydratedStore($lang);
 
   return (
     <div

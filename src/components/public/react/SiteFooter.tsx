@@ -1,15 +1,15 @@
 import { useRef } from 'react';
-import { useStore } from '@nanostores/react';
 import { Clock3, MapPin, MessageCircle } from 'lucide-react';
 import { CLINIC } from '../../../stores/seed';
 import { $settings, openDaysLabel } from '../../../stores/settings';
 import { useI18n } from '../../../lib/i18n';
+import { useHydratedStore } from '../../../lib/useHydrated';
 
 const TRIPLE_WINDOW = 900;
 
 export default function SiteFooter() {
   const { lang, t } = useI18n();
-  const settings = useStore($settings);
+  const settings = useHydratedStore($settings);
   const clicks = useRef<number[]>([]);
 
   const mapsQuery = encodeURIComponent(CLINIC.address);

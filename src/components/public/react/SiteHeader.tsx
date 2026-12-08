@@ -1,13 +1,13 @@
-import { useStore } from '@nanostores/react';
 import { Pill } from 'lucide-react';
 import { useI18n } from '../../../lib/i18n';
+import { useHydratedStore } from '../../../lib/useHydrated';
 import { CLINIC } from '../../../stores/seed';
 import { $settings } from '../../../stores/settings';
 import LangSwitcher from '../../ui/react/LangSwitcher';
 
 export default function SiteHeader() {
   const { t } = useI18n();
-  const settings = useStore($settings);
+  const settings = useHydratedStore($settings);
 
   return (
     <header className="sticky top-0 z-30 border-b border-border bg-bg">
