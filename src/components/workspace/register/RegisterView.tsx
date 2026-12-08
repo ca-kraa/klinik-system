@@ -132,17 +132,30 @@ function RequiredMark() {
   );
 }
 
+/** Penanda kecil di label untuk field yang belum valid setelah submit. */
+function FieldBadge({ show, label = 'Wajib diisi' }: { show: boolean; label?: string }) {
+  if (!show) return null;
+  return (
+    <span className="shrink-0 rounded-sm bg-danger-bg px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-[0.06em] text-danger-ink">
+      {label}
+    </span>
+  );
+}
+
 function SexField({
   value,
   onChange,
   error,
+  field,
 }: {
   value: string;
   onChange: (value: string) => void;
   error?: string;
+  /** Atribut data-field agar drawer bisa menggulir ke bagian ini. */
+  field?: string;
 }) {
   return (
-    <div className="sm:col-span-2">
+    <div className="sm:col-span-2" data-field={field}>
       <span className="mb-1.5 flex items-center justify-between gap-2 text-[13px] font-medium text-ink">
         <span>
           Jenis Kelamin <RequiredMark />
@@ -281,6 +294,8 @@ export default function RegisterView() {
   const [walkConcern, setWalkConcern] = useState('');
   const [walkError, setWalkError] = useState('');
   const [walkSexError, setWalkSexError] = useState('');
+  /** Field yang gagal validasi; dipakai untuk badge dan auto-scroll. */
+  const [walkInvalidFields, setWalkInvalidFields] = useState<string[]>([]);
   const patientResults = patientQuery.trim().length >= 2 ? searchPatients(patientQuery).slice(0, 5) : [];
   const activePatient = selectedPatient ?? savedPatient;
 
@@ -525,6 +540,34 @@ export default function RegisterView() {
   const setField = (key: keyof typeof form, value: string) => {
     setForm((current) => ({ ...current, [key]: value }));
     if (key === 'sex') setWalkSexError('');
+    if (walkInvalidFields.includes(key)) {
+      setWalkInvalidFields((current) => current.filter((field) => field !== key));
+    }
+  };
+
+  /** Gulir drawer ke field yang gagal validasi, lalu fokuskan kontrolnya. */
+  const scrollWalkField = (field: string) => {
+    requestAnimationFrame(() => {
+      const scope = document.querySelector('[role="dialog"] .scroll-slim');
+      const target = scope?.querySelector<HTMLElement>(`[data-field="${field}"]`);
+      if (!target) return;
+      target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      target
+        .querySelector<HTMLElement>('input, textarea, select, button, [role="radio"]')
+        ?.focus({ preventScroll: true });
+    });
+  };
+
+  const failWalkFields = (problems: Array<[field: string, message: string]>): false => {
+    if (problems.length === 0) return false;
+    const [firstField, firstMessage] = problems[0];
+    setWalkError(firstField === 'sex' ? '' : firstMessage);
+    setWalkSexError(
+      firstField === 'sex' ? firstMessage : problems.find(([field]) => field === 'sex')?.[1] ?? '',
+    );
+    setWalkInvalidFields(problems.map(([field]) => field));
+    scrollWalkField(firstField);
+    return false;
   };
 
   const resetPatientDraft = () => {
@@ -544,6 +587,7 @@ export default function RegisterView() {
     if (mode === 'member') setPreviewMemberNo(nextMemberNumber());
     setWalkError('');
     setWalkSexError('');
+    setWalkInvalidFields([]);
   };
 
   const selectPatient = (patient: Patient) => {
@@ -571,6 +615,7 @@ export default function RegisterView() {
     setWalkCategory('');
     setWalkError('');
     setWalkSexError('');
+    setWalkInvalidFields([]);
   };
 
   const readForm = (): NewPatientInput => ({
@@ -586,71 +631,65 @@ export default function RegisterView() {
   });
 
   const validatePatient = (): boolean => {
+    // Kumpulkan semua masalah sekaligus agar setiap field kosong langsung
+    // mendapat badge, lalu drawer menggulir ke field pertama yang bermasalah.
+    const problems: Array<[string, string]> = [];
     setWalkSexError('');
     if (form.name.trim().length < 3) {
-      setWalkError('Nama pasien minimal 3 karakter.');
-      return false;
+      problems.push(['name', 'Nama pasien minimal 3 karakter.']);
     }
     if (!form.birthPlace.trim()) {
-      setWalkError('Tempat lahir wajib diisi.');
-      return false;
+      problems.push(['birthPlace', 'Tempat lahir wajib diisi.']);
     }
     if (!form.birthDate) {
-      setWalkError('Tanggal lahir wajib diisi.');
-      return false;
+      problems.push(['birthDate', 'Tanggal lahir wajib diisi.']);
     }
     if (form.sex !== 'L' && form.sex !== 'P') {
-      setWalkError('');
-      setWalkSexError('Jenis kelamin wajib dipilih agar data pasien valid.');
-      return false;
+      problems.push(['sex', 'Jenis kelamin wajib dipilih agar data pasien valid.']);
     }
     if (!/^\d{16}$/.test(form.nik.trim())) {
-      setWalkError('NIK harus 16 digit angka.');
-      return false;
+      problems.push(['nik', 'NIK harus 16 digit angka.']);
+    } else {
+      const duplicateNik = findPatientByNik(form.nik.trim());
+      if (duplicateNik && duplicateNik.rm !== activePatient?.rm) {
+        problems.push([
+          'nik',
+          `NIK sudah terdaftar untuk ${duplicateNik.name} (${duplicateNik.rm}).`,
+        ]);
+      }
     }
     if (!/^\d{9,13}$/.test(form.phone.trim())) {
-      setWalkError('Nomor HP harus 9–13 digit angka.');
-      return false;
-    }
-    const duplicatePhone = findPatientByPhone(form.phone.trim());
-    if (duplicatePhone && duplicatePhone.rm !== activePatient?.rm) {
-      setWalkError(
-        `Nomor HP sudah terdaftar untuk ${duplicatePhone.name} (${duplicatePhone.rm}).`,
-      );
-      return false;
-    }
-    const duplicateNik = findPatientByNik(form.nik.trim());
-    if (duplicateNik && duplicateNik.rm !== activePatient?.rm) {
-      setWalkError(
-        `NIK sudah terdaftar untuk ${duplicateNik.name} (${duplicateNik.rm}).`,
-      );
-      return false;
+      problems.push(['phone', 'Nomor HP harus 9–13 digit angka.']);
+    } else {
+      const duplicatePhone = findPatientByPhone(form.phone.trim());
+      if (duplicatePhone && duplicatePhone.rm !== activePatient?.rm) {
+        problems.push([
+          'phone',
+          `Nomor HP sudah terdaftar untuk ${duplicatePhone.name} (${duplicatePhone.rm}).`,
+        ]);
+      }
     }
     if (!form.address.trim()) {
-      setWalkError('Alamat wajib diisi.');
-      return false;
+      problems.push(['address', 'Alamat wajib diisi.']);
     }
     if (!form.occupation.trim()) {
-      setWalkError('Pekerjaan wajib diisi.');
-      return false;
+      problems.push(['occupation', 'Pekerjaan wajib diisi.']);
     }
     if (!form.maritalStatus) {
-      setWalkError('Status perkawinan wajib dipilih.');
-      return false;
+      problems.push(['maritalStatus', 'Status perkawinan wajib dipilih.']);
     }
+    if (problems.length > 0) return failWalkFields(problems);
+    setWalkInvalidFields([]);
     return true;
   };
 
   const validateVisit = (): boolean => {
     if (!validatePatient()) return false;
-    if (!walkCategory) {
-      setWalkError('Tujuan kunjungan wajib dipilih.');
-      return false;
-    }
-    if (!walkConcern.trim()) {
-      setWalkError('Keluhan wajib diisi.');
-      return false;
-    }
+    const problems: Array<[string, string]> = [];
+    if (!walkCategory) problems.push(['category', 'Tujuan kunjungan wajib dipilih.']);
+    if (!walkConcern.trim()) problems.push(['concern', 'Keluhan wajib diisi.']);
+    if (problems.length > 0) return failWalkFields(problems);
+    setWalkInvalidFields([]);
     return true;
   };
 
@@ -1728,9 +1767,12 @@ export default function RegisterView() {
               {(patientMode === 'new' || patientMode === 'member' || selectedPatient) && (
                 <>
           <div className="grid gap-3 sm:grid-cols-2">
-            <label className="block sm:col-span-2">
-              <span className="mb-1.5 block text-[13px] font-medium text-ink">
-                Nama Lengkap <RequiredMark />
+            <label className="block sm:col-span-2" data-field="name">
+              <span className="mb-1.5 flex items-center justify-between gap-2 text-[13px] font-medium text-ink">
+                <span>
+                  Nama Lengkap <RequiredMark />
+                </span>
+                <FieldBadge show={walkInvalidFields.includes('name')} />
               </span>
               <input
                 value={form.name}
@@ -1766,9 +1808,12 @@ export default function RegisterView() {
               </div>
             )}
 
-            <label className="block">
-              <span className="mb-1.5 block text-[13px] font-medium text-ink">
-                Tempat Lahir <RequiredMark />
+            <label className="block" data-field="birthPlace">
+              <span className="mb-1.5 flex items-center justify-between gap-2 text-[13px] font-medium text-ink">
+                <span>
+                  Tempat Lahir <RequiredMark />
+                </span>
+                <FieldBadge show={walkInvalidFields.includes('birthPlace')} />
               </span>
               <input
                 value={form.birthPlace}
@@ -1778,9 +1823,12 @@ export default function RegisterView() {
               />
             </label>
 
-            <div className="block">
-              <span className="mb-1.5 block text-[13px] font-medium text-ink">
-                Tanggal Lahir <RequiredMark />
+            <div className="block" data-field="birthDate">
+              <span className="mb-1.5 flex items-center justify-between gap-2 text-[13px] font-medium text-ink">
+                <span>
+                  Tanggal Lahir <RequiredMark />
+                </span>
+                <FieldBadge show={walkInvalidFields.includes('birthDate')} />
               </span>
               <DateField
                 value={form.birthDate || null}
@@ -1799,14 +1847,18 @@ export default function RegisterView() {
             </div>
 
             <SexField
+              field="sex"
               value={form.sex}
               onChange={(value) => setField('sex', value)}
               error={walkSexError}
             />
 
-            <label className="block sm:col-span-2">
-              <span className="mb-1.5 block text-[13px] font-medium text-ink">
-                NIK <RequiredMark />
+            <label className="block sm:col-span-2" data-field="nik">
+              <span className="mb-1.5 flex items-center justify-between gap-2 text-[13px] font-medium text-ink">
+                <span>
+                  NIK <RequiredMark />
+                </span>
+                <FieldBadge show={walkInvalidFields.includes('nik')} />
               </span>
               <input
                 value={form.nik}
@@ -1818,9 +1870,12 @@ export default function RegisterView() {
               />
             </label>
 
-            <label className="block sm:col-span-2">
-              <span className="mb-1.5 block text-[13px] font-medium text-ink">
-                No. HP <RequiredMark />
+            <label className="block sm:col-span-2" data-field="phone">
+              <span className="mb-1.5 flex items-center justify-between gap-2 text-[13px] font-medium text-ink">
+                <span>
+                  No. HP <RequiredMark />
+                </span>
+                <FieldBadge show={walkInvalidFields.includes('phone')} />
               </span>
               <input
                 value={form.phone}
@@ -1832,9 +1887,12 @@ export default function RegisterView() {
               />
             </label>
 
-            <label className="block sm:col-span-2">
-              <span className="mb-1.5 block text-[13px] font-medium text-ink">
-                Alamat <RequiredMark />
+            <label className="block sm:col-span-2" data-field="address">
+              <span className="mb-1.5 flex items-center justify-between gap-2 text-[13px] font-medium text-ink">
+                <span>
+                  Alamat <RequiredMark />
+                </span>
+                <FieldBadge show={walkInvalidFields.includes('address')} />
               </span>
               <textarea
                 rows={2}
@@ -1845,9 +1903,12 @@ export default function RegisterView() {
               />
             </label>
 
-            <label className="block">
-              <span className="mb-1.5 block text-[13px] font-medium text-ink">
-                Pekerjaan <RequiredMark />
+            <label className="block" data-field="occupation">
+              <span className="mb-1.5 flex items-center justify-between gap-2 text-[13px] font-medium text-ink">
+                <span>
+                  Pekerjaan <RequiredMark />
+                </span>
+                <FieldBadge show={walkInvalidFields.includes('occupation')} />
               </span>
               <input
                 value={form.occupation}
@@ -1857,9 +1918,12 @@ export default function RegisterView() {
               />
             </label>
 
-            <div>
-              <span className="mb-1.5 block text-[13px] font-medium text-ink">
-                Status Perkawinan <RequiredMark />
+            <div data-field="maritalStatus">
+              <span className="mb-1.5 flex items-center justify-between gap-2 text-[13px] font-medium text-ink">
+                <span>
+                  Status Perkawinan <RequiredMark />
+                </span>
+                <FieldBadge show={walkInvalidFields.includes('maritalStatus')} />
               </span>
               <Select
                 value={form.maritalStatus || null}
@@ -1871,14 +1935,20 @@ export default function RegisterView() {
             </div>
           </div>
 
-          <div>
-            <span className="mb-1.5 block text-[13px] font-medium text-ink">
-              Tujuan kunjungan <RequiredMark />
+          <div data-field="category">
+            <span className="mb-1.5 flex items-center justify-between gap-2 text-[13px] font-medium text-ink">
+              <span>
+                Tujuan kunjungan <RequiredMark />
+              </span>
+              <FieldBadge show={walkInvalidFields.includes('category')} />
             </span>
             <Segmented
               ariaLabel="Tujuan kunjungan"
               value={walkCategory}
-              onChange={(value) => setWalkCategory(value as VisitCategory)}
+              onChange={(value) => {
+                setWalkCategory(value as VisitCategory);
+                setWalkInvalidFields((current) => current.filter((field) => field !== 'category'));
+              }}
               options={VISIT_OPTIONS}
               className="w-full"
             />
@@ -1887,14 +1957,20 @@ export default function RegisterView() {
             )}
           </div>
 
-          <label className="block">
-            <span className="mb-1.5 block text-[13px] font-medium text-ink">
-              Keluhan <RequiredMark />
+          <label className="block" data-field="concern">
+            <span className="mb-1.5 flex items-center justify-between gap-2 text-[13px] font-medium text-ink">
+              <span>
+                Keluhan <RequiredMark />
+              </span>
+              <FieldBadge show={walkInvalidFields.includes('concern')} />
             </span>
             <textarea
               rows={3}
               value={walkConcern}
-              onChange={(event) => setWalkConcern(event.target.value)}
+              onChange={(event) => {
+                setWalkConcern(event.target.value);
+                setWalkInvalidFields((current) => current.filter((field) => field !== 'concern'));
+              }}
               className="w-full rounded-sm border border-border bg-surface p-3 text-sm leading-relaxed text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
               placeholder="Keluhan utama pasien"
             />
