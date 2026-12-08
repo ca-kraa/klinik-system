@@ -25,7 +25,10 @@ const pad = (value: number) => String(value).padStart(2, '0');
 export default function PanggilanView() {
   const bookings = useStore($bookings);
   const prescriptions = useStore($prescriptions);
-  const activeCall = useStore($activeCall);
+  const rawCall = useStore($activeCall);
+  // Layar hanya menampilkan panggilan yang sudah divalidasi dokter. Permintaan
+  // front desk (pending) dan penolakan tidak boleh muncul sebagai panggilan.
+  const activeCall = rawCall && (rawCall.status ?? 'approved') === 'approved' ? rawCall : null;
   const callHistory = useStore($callHistory);
   const calledCodes = useStore($calledCodes);
   const displayCode = useStore($displayCode);

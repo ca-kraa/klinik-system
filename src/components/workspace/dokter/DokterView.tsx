@@ -5,8 +5,8 @@ import {
   CheckCircle2,
   ChevronDown,
   ClipboardList,
-  Megaphone,
   Pill,
+  ShieldCheck,
   Plus,
   Search,
   UserRoundCheck,
@@ -19,6 +19,7 @@ import AllergyEditor from '../AllergyEditor';
 import { openBodyPdf } from '../../../lib/htmlPdf';
 import { buildVisitRecordBody } from '../../../lib/medicalRecordDoc';
 import {
+  $activeCall,
   $activePatient,
   $bookings,
   $catalog,
@@ -27,9 +28,9 @@ import {
   $rxDrafts,
   $soap,
   completeConsultation,
+  decideCall,
   emptyMedicalRecord,
   findPatientByRm,
-  requestCall,
   saveMedicalRecord,
   saveSoap,
   setBookingAllergies,
@@ -123,6 +124,83 @@ function Panel({ eyebrow, title, icon, open, onToggle, children, aside }: PanelP
       </div>
       {open && <div className="border-t border-border">{children}</div>}
     </section>
+  );
+}
+
+/**
+ * Permintaan panggilan dari front desk menunggu validasi dokter. Panggilan baru
+ * diumumkan di layar antrean setelah disetujui di sini.
+ */
+function CallValidation() {
+  const call = useStore($activeCall);
+  const [reason, setReason] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  if (!call || call.status !== 'pending') return null;
+
+  const approve = async () => {
+    setBusy(true);
+    const ok = await decideCall('approved');
+    setBusy(false);
+    pushToast(
+      ok ? `${call.code} divalidasi dan dipanggil ke layar.` : 'Validasi gagal dikirim. Coba lagi.',
+      ok ? 'success' : 'error',
+    );
+  };
+
+  const reject = async () => {
+    if (reason.trim().length < 3) {
+      pushToast('Tulis alasan penolakan minimal 3 karakter.', 'warning');
+      return;
+    }
+    setBusy(true);
+    const ok = await decideCall('rejected', reason);
+    setBusy(false);
+    setReason('');
+    pushToast(
+      ok ? `Panggilan ${call.code} ditolak. Alasan terlihat di front desk.` : 'Penolakan gagal dikirim. Coba lagi.',
+      ok ? 'success' : 'error',
+    );
+  };
+
+  return (
+    <div className="anim-fade-up rounded-md border border-brand bg-sand px-4 py-3">
+      <p className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-sand-ink">
+        <ShieldCheck size={12} strokeWidth={1.8} aria-hidden="true" /> Menunggu validasi dokter
+      </p>
+      <p className="mt-1 text-[13px] font-medium text-ink">
+        Front desk meminta memanggil {call.name}{' '}
+        <span className="font-mono text-[12px] tabular-nums text-muted">{call.code}</span>
+      </p>
+      <p className="mt-0.5 text-[11px] leading-relaxed text-muted">
+        Panggilan belum diumumkan di layar antrean sampai Anda menyetujuinya.
+      </p>
+      <div className="mt-2.5 flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => void approve()}
+          className="inline-flex h-8 items-center gap-1.5 rounded-sm border border-brand bg-brand px-2.5 text-[11px] font-medium text-white hover:bg-brand-hover disabled:opacity-60"
+        >
+          <CheckCircle2 size={12} strokeWidth={2} aria-hidden="true" /> Setujui & Panggil
+        </button>
+        <input
+          value={reason}
+          onChange={(event) => setReason(event.target.value)}
+          placeholder="Alasan penolakan"
+          aria-label="Alasan menolak panggilan"
+          className="h-8 min-w-[160px] flex-1 rounded-sm border border-border bg-surface px-2 text-[11px] text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand"
+        />
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => void reject()}
+          className="inline-flex h-8 items-center gap-1.5 rounded-sm border border-border bg-surface px-2.5 text-[11px] font-medium text-danger-ink hover:bg-danger-bg disabled:opacity-60"
+        >
+          <AlertTriangle size={12} strokeWidth={1.8} aria-hidden="true" /> Tolak
+        </button>
+      </div>
+    </div>
   );
 }
 
@@ -335,6 +413,7 @@ export default function DokterView() {
   if (!active) {
     return (
       <div className="space-y-3">
+        <CallValidation />
         <div className="rounded-md border border-dashed border-border bg-surface px-6 py-16 text-center">
           <p className="text-sm font-medium text-ink">Tidak ada pasien dalam antrean dokter.</p>
           <p className="mt-1 text-[13px] text-muted">Pasien akan muncul setelah check-in di halaman Register.</p>
@@ -388,28 +467,6 @@ export default function DokterView() {
                       <span className="font-mono text-[11px] tabular-nums text-muted">{booking.time}</span>
                     </div>
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      void requestCall({
-                        code: booking.code,
-                        name: booking.name,
-                        point: 'dokter',
-                      }).then((ok) =>
-                        pushToast(
-                          ok
-                            ? `${booking.code} dipanggil ke ruang konsultasi.`
-                            : 'Panggilan gagal terkirim ke layar. Periksa koneksi lalu coba lagi.',
-                          ok ? 'success' : 'error',
-                        ),
-                      );
-                    }}
-                    aria-label={`Panggil ${booking.code} ke ruang konsultasi`}
-                    title="Panggil ke ruang konsultasi"
-                    className="mr-2 inline-flex h-8 shrink-0 items-center gap-1 rounded-sm border border-border bg-surface px-2 text-[10px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
-                  >
-                    <Megaphone size={11} strokeWidth={2} aria-hidden="true" /> Panggil
-                  </button>
                 </div>
               </li>
             );
@@ -418,6 +475,7 @@ export default function DokterView() {
       </aside>
 
       <div className="space-y-3">
+        <CallValidation />
         <Panel
           eyebrow="Identitas pasien"
           title="Data & alergi"
@@ -497,28 +555,6 @@ export default function DokterView() {
                 >
                   <CheckCircle2 size={13} strokeWidth={1.8} aria-hidden="true" />
                   Selesaikan Pasien
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    void requestCall({
-                      code: active.code,
-                      name: active.name,
-                      point: 'dokter',
-                    }).then((ok) =>
-                      pushToast(
-                        ok
-                          ? `${active.code} dipanggil ke ruang konsultasi.`
-                          : 'Panggilan gagal terkirim ke layar. Periksa koneksi lalu coba lagi.',
-                        ok ? 'success' : 'error',
-                      ),
-                    );
-                  }}
-                  title="Panggil pasien ini ke ruang konsultasi"
-                  className="inline-flex h-8 items-center gap-1.5 rounded-sm border border-brand bg-brand px-2.5 text-[11px] font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
-                >
-                  <Megaphone size={13} strokeWidth={1.8} aria-hidden="true" />
-                  Panggil Pasien
                 </button>
                 <button
                   type="button"

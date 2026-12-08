@@ -248,6 +248,8 @@ export const emptyMedicalRecord = (booking?: Booking): MedicalRecord => ({
 
 export type CallDestination = 'dokter' | 'apoteker';
 
+export type CallStatus = 'pending' | 'approved' | 'rejected';
+
 export interface ActiveCall {
   code: string;
   codes?: string[];
@@ -256,6 +258,11 @@ export interface ActiveCall {
   point: CallDestination;
   at: string;
   calledAt: number;
+  /** pending: menunggu validasi dokter; rejected: ditolak dokter. */
+  status?: CallStatus;
+  reason?: string;
+  requestedBy?: string;
+  decidedBy?: string;
   /** Label perangkat pemanggil, dipakai di log aktivitas. */
   device?: string;
 }
@@ -296,6 +303,8 @@ export const requestCall = async (call: {
   code: string;
   name: string;
   point: CallDestination;
+  status?: CallStatus;
+  requestedBy?: string;
 }): Promise<boolean> => {
   const current = $activeCall.get();
   // Klik ganda dalam 1,5 detik bukan panggilan baru — kecuali kiriman
@@ -322,6 +331,10 @@ export const setActiveCall = (call: {
   name: string;
   point: CallDestination;
   device?: string;
+  status?: CallStatus;
+  reason?: string;
+  requestedBy?: string;
+  decidedBy?: string;
 }): ActiveCall => {
   const entry: ActiveCall = {
     ...call,
@@ -329,10 +342,47 @@ export const setActiveCall = (call: {
     calledAt: Date.now(),
   };
   $activeCall.set(entry);
-  $callHistory.set([entry, ...$callHistory.get()].slice(0, 20));
-  const codes = entry.codes?.length ? entry.codes : [entry.code];
-  $calledCodes.set([...new Set([...codes, ...$calledCodes.get()])].slice(0, 200));
+  // Permintaan yang belum divalidasi (pending) atau ditolak tidak dianggap
+  // panggilan: layar antrean belum memanggil dan riwayat tidak bertambah.
+  if (entry.status === undefined || entry.status === 'approved') {
+    $callHistory.set([entry, ...$callHistory.get()].slice(0, 20));
+    const codes = entry.codes?.length ? entry.codes : [entry.code];
+    $calledCodes.set([...new Set([...codes, ...$calledCodes.get()])].slice(0, 200));
+  }
   return entry;
+};
+
+/**
+ * Dokter memvalidasi permintaan panggilan dari front desk. Persetujuan baru
+ * benar-benar memanggil pasien; penolakan menyimpan alasan untuk front desk.
+ */
+export const decideCall = async (
+  decision: 'approved' | 'rejected',
+  reason?: string,
+): Promise<boolean> => {
+  const current = $activeCall.get();
+  if (!current) return false;
+  const actor = $staff.get().find((member) => member.id === $sessionId.get())?.name;
+  const next: ActiveCall = {
+    ...current,
+    status: decision,
+    reason: decision === 'rejected' ? reason?.trim() || undefined : undefined,
+    decidedBy: actor,
+    at: formatClock(new Date()),
+    calledAt: Date.now(),
+  };
+  $activeCall.set(next);
+  if (decision === 'approved') {
+    $callHistory.set([next, ...$callHistory.get()].slice(0, 20));
+    const codes = next.codes?.length ? next.codes : [next.code];
+    $calledCodes.set([...new Set([...codes, ...$calledCodes.get()])].slice(0, 200));
+  }
+  return api.decideCall({
+    status: decision,
+    reason: next.reason,
+    decidedBy: actor,
+    at: next.at,
+  });
 };
 
 export const clearActiveCall = (): void => {

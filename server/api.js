@@ -1637,6 +1637,7 @@ export function createApiRouter({ store, auth, keys, audit }) {
       }
       const stored = {
         ...call,
+        status: call.status === 'pending' ? 'pending' : call.status === 'rejected' ? 'rejected' : 'approved',
         device: call.device || deviceOf(req),
         calledAt: Number(call.calledAt) || Date.now(),
       };
@@ -1644,20 +1645,30 @@ export function createApiRouter({ store, auth, keys, audit }) {
       // panggilan baru atau memutar ulang pengumuman.
       const current = await readState();
       const last = (current.callHistory ?? [])[0];
+      const pending = current.activeCall;
       if (
-        last &&
-        last.code === stored.code &&
-        last.point === stored.point &&
-        Date.now() - Number(last.calledAt ?? 0) < 2000
+        (last &&
+          last.code === stored.code &&
+          last.point === stored.point &&
+          Date.now() - Number(last.calledAt ?? 0) < 2000) ||
+        (stored.status === 'pending' &&
+          pending &&
+          pending.status === 'pending' &&
+          pending.code === stored.code &&
+          Date.now() - Number(pending.calledAt ?? 0) < 2000)
       ) {
-        res.status(200).json({ call: last, duplicate: true });
+        res.status(200).json({ call: pending ?? last, duplicate: true });
         return;
       }
       const state = await apply((draft) => {
         draft.activeCall = stored;
-        draft.callHistory = [stored, ...(draft.callHistory ?? [])].slice(0, 20);
-        const codes = stored.codes?.length ? stored.codes : [stored.code];
-        draft.calledCodes = [...new Set([...codes, ...(draft.calledCodes ?? [])])].slice(0, 200);
+        // Permintaan panggilan dari front desk belum diputar di layar antrean
+        // sampai dokter memvalidasi, jadi riwayat belum dianggap panggilan.
+        if (stored.status === 'approved') {
+          draft.callHistory = [stored, ...(draft.callHistory ?? [])].slice(0, 20);
+          const codes = stored.codes?.length ? stored.codes : [stored.code];
+          draft.calledCodes = [...new Set([...codes, ...(draft.calledCodes ?? [])])].slice(0, 200);
+        }
         return 'call';
       });
       // Log aktivitas: siapa (actor audit), pasien, titik panggil, perangkat.
@@ -1666,6 +1677,54 @@ export function createApiRouter({ store, auth, keys, audit }) {
         .join(' · ');
       res.status(201).json({ call: state.activeCall });
     } catch (error) {
+      next(error);
+    }
+  });
+
+  // Validasi dokter atas permintaan panggilan front desk: approve benar-benar
+  // memanggil pasien ke layar, reject menyimpan alasan untuk front desk.
+  router.post('/calls/decision', allow('register', 'dokter', 'superadmin'), async (req, res, next) => {
+    try {
+      const decision = req.body?.decision;
+      if (!['approved', 'rejected'].includes(decision?.status)) {
+        bad(res, 'decision.status harus approved atau rejected');
+        return;
+      }
+      const state = await apply((draft) => {
+        if (!draft.activeCall) throw new Error('not_found');
+        const next = {
+          ...draft.activeCall,
+          status: decision.status,
+          reason:
+            decision.status === 'rejected'
+              ? String(decision.reason ?? '').trim() || undefined
+              : undefined,
+          decidedBy: String(decision.decidedBy ?? req.staff?.name ?? '').trim() || undefined,
+        };
+        if (decision.status === 'approved') {
+          next.calledAt = Date.now();
+          if (decision.at) next.at = String(decision.at);
+          draft.callHistory = [next, ...(draft.callHistory ?? [])].slice(0, 20);
+          const codes = next.codes?.length ? next.codes : [next.code];
+          draft.calledCodes = [...new Set([...codes, ...(draft.calledCodes ?? [])])].slice(0, 200);
+        }
+        draft.activeCall = next;
+        return 'call';
+      });
+      res.locals.auditDetail = [
+        state.activeCall?.code,
+        state.activeCall?.name,
+        decision.status === 'approved' ? 'divalidasi' : 'ditolak',
+        decision.reason,
+      ]
+        .filter(Boolean)
+        .join(' · ');
+      res.json({ call: state.activeCall });
+    } catch (error) {
+      if (error.message === 'not_found') {
+        res.status(404).json({ error: { code: 'not_found' } });
+        return;
+      }
       next(error);
     }
   });
