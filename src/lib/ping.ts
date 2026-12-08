@@ -22,7 +22,9 @@ const INITIAL: NetworkState = {
 
 export const $network = atom<NetworkState>(INITIAL);
 
-const INTERVAL_MS = 2500;
+// Diukur tiap 4 detik: cukup responsif untuk indikator koneksi tanpa memicu
+// permintaan terus-menerus dan re-render berlebihan.
+const INTERVAL_MS = 4000;
 const TIMEOUT_MS = 5000;
 const OFFLINE_AFTER_FAILURES = 3;
 const SAMPLES = 5;
@@ -85,7 +87,7 @@ const measure = async (): Promise<number | null> => {
 };
 
 /**
- * Ping ringan dan asinkron: tidak menahan render, berjalan tiap 2,5 detik, dan
+ * Ping ringan dan asinkron: tidak menahan render, berjalan tiap 4 detik, dan
  * memberi tahu pengguna saat koneksi hilang/pulih. Singleton per halaman.
  */
 export function startPing(): void {

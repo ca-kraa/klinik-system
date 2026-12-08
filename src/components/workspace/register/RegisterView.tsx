@@ -7,6 +7,7 @@ import {
   Eye,
   EyeOff,
   FileImage,
+  FlaskConical,
   ListOrdered,
   Mars,
   ScanLine,
@@ -255,6 +256,11 @@ export default function RegisterView() {
 
   const [walkOpen, setWalkOpen] = useState(false);
   const [scanOpen, setScanOpen] = useState(false);
+  const [obatOpen, setObatOpen] = useState(false);
+  const [obatName, setObatName] = useState('');
+  const [obatPhone, setObatPhone] = useState('');
+  const [obatError, setObatError] = useState('');
+  const [obatTicket, setObatTicket] = useState<Booking | null>(null);
   const [patientMode, setPatientMode] = useState<'existing' | 'new' | 'member'>('existing');
   const [patientQuery, setPatientQuery] = useState('');
   const [selectedPatient, setSelectedPatient] = useState<Patient | null>(null);
@@ -702,9 +708,47 @@ export default function RegisterView() {
       time: autoSlot,
       online: false,
     });
+    // Registrasi dari meja front desk langsung check-in: pasien tidak perlu
+    // melakukan check-in manual setelah menerima nomor antrean.
+    updateBookingStatus(booking.code, 'Checked-In');
+    const checkedIn = $bookings.get().find((row) => row.code === booking.code) ?? booking;
     setSelectedPatient(patient);
-    setGenerated(booking);
-    pushToast(`${booking.code} dibuat untuk ${patient.name} (${patient.rm}).`);
+    setGenerated(checkedIn);
+    pushToast(`${booking.code} dibuat untuk ${patient.name} (${patient.rm}) dan sudah check-in.`);
+  };
+
+  /**
+   * Tembus obat mandiri: hanya nomor antrean, tanpa No. RM dan tanpa rekam
+   * medis. Pasien langsung check-in agar masuk antrean apotek.
+   */
+  const submitObatMandiri = () => {
+    if (obatName.trim().length < 3) {
+      setObatError('Nama pasien minimal 3 karakter.');
+      return;
+    }
+    if (digitsOnly(obatPhone).length < 8) {
+      setObatError('Nomor HP minimal 8 angka.');
+      return;
+    }
+    if (!autoSlot) {
+      setObatError('Tidak ada slot tersisa untuk hari ini.');
+      return;
+    }
+    const booking = createBooking({
+      name: obatName.trim(),
+      phone: obatPhone.trim(),
+      category: 'Resep',
+      day: 'today',
+      time: autoSlot,
+      online: false,
+      skipPatient: true,
+    });
+    updateBookingStatus(booking.code, 'Checked-In');
+    setObatTicket({ ...booking, status: 'Checked-In' });
+    setObatName('');
+    setObatPhone('');
+    setObatError('');
+    pushToast(`${booking.code} dibuat. Pasien tembus obat otomatis check-in.`);
   };
 
   const { mounted, me, allowed } = useWorkspaceAccess(['register', 'dokter', 'superadmin']);
@@ -1079,6 +1123,20 @@ export default function RegisterView() {
                 className="h-8 w-[180px] rounded-sm border border-border bg-surface pl-8 pr-2 text-[11px] text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand"
               />
             </div>
+            <button
+              type="button"
+              onClick={() => {
+                setObatName('');
+                setObatPhone('');
+                setObatError('');
+                setObatTicket(null);
+                setObatOpen(true);
+              }}
+              className="inline-flex h-8 items-center gap-1.5 rounded-sm border border-border bg-surface px-2.5 text-[11px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand"
+            >
+              <FlaskConical size={12} strokeWidth={1.8} aria-hidden="true" />
+              Tembus Obat Mandiri
+            </button>
             <RefreshButton />
             <span className="rounded-sm border border-border bg-surface px-2 py-0.5 font-mono text-[11px] tabular-nums text-muted">
               {queue.length} pasien
@@ -2051,6 +2109,93 @@ export default function RegisterView() {
           setScanOpen(false);
         }}
       />
+
+      <Drawer
+        open={obatOpen}
+        onClose={() => setObatOpen(false)}
+        eyebrow="Register"
+        title="Tembus Obat Mandiri"
+        widthClass="sm:w-[420px]"
+        footer={
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => setObatOpen(false)}
+              className="inline-flex h-10 flex-1 items-center justify-center rounded-sm border border-border bg-surface px-4 text-sm font-medium text-ink hover:bg-sand"
+            >
+              Tutup
+            </button>
+            <button
+              type="button"
+              onClick={submitObatMandiri}
+              className="inline-flex h-10 flex-1 items-center justify-center rounded-sm border border-brand bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover"
+            >
+              Ambil Nomor Antrean
+            </button>
+          </div>
+        }
+      >
+        <div className="space-y-3">
+          <p className="text-[12px] leading-relaxed text-muted">
+            Untuk pasien yang hanya menebus obat tanpa konsultasi. Hanya nomor antrean yang dibuat
+            — tanpa No. RM dan tanpa rekam medis — dan pasien langsung check-in.
+          </p>
+
+          {obatTicket ? (
+            <div className="rounded-sm border border-border bg-surface-alt p-4 text-center">
+              <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">
+                Nomor antrean
+              </p>
+              <p className="mt-1 font-mono text-[24px] font-semibold tabular-nums text-ink">
+                {obatTicket.code}
+              </p>
+              <p className="mt-1 text-[11px] text-muted">
+                {obatTicket.name} · {formatTime(obatTicket.time)} WIB · sudah check-in
+              </p>
+              <button
+                type="button"
+                onClick={() => setObatTicket(null)}
+                className="mt-3 inline-flex h-8 items-center rounded-sm border border-border bg-surface px-3 text-[11px] font-medium text-ink hover:bg-sand"
+              >
+                Buat antrean lain
+              </button>
+            </div>
+          ) : (
+            <>
+              <label className="block">
+                <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
+                  Nama pasien
+                </span>
+                <input
+                  value={obatName}
+                  onChange={(event) => {
+                    setObatName(event.target.value);
+                    setObatError('');
+                  }}
+                  placeholder="Nama pasien"
+                  className="h-9 w-full rounded-sm border border-border bg-surface px-3 text-[12px] text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand"
+                />
+              </label>
+              <label className="block">
+                <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
+                  No. HP
+                </span>
+                <input
+                  value={obatPhone}
+                  onChange={(event) => {
+                    setObatPhone(event.target.value.replace(/[^\d+\s-]/g, ''));
+                    setObatError('');
+                  }}
+                  inputMode="tel"
+                  placeholder="08xxxxxxxxxx"
+                  className="h-9 w-full rounded-sm border border-border bg-surface px-3 font-mono text-[12px] tabular-nums text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand"
+                />
+              </label>
+              {obatError && <p className="text-[11px] text-danger-ink">{obatError}</p>}
+            </>
+          )}
+        </div>
+      </Drawer>
 
       <ToastHost />
     </div>

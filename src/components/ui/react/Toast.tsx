@@ -81,8 +81,8 @@ export default function ToastHost() {
   return (
     <div
       aria-live="polite"
-      className={`pointer-events-none fixed right-4 z-[80] flex w-[min(92vw,360px)] flex-col gap-2 sm:right-6 ${
-        modalOpen ? 'top-20' : 'top-4 sm:top-6'
+      className={`pointer-events-none fixed z-[80] flex w-[min(92vw,360px)] flex-col gap-2 ${
+        modalOpen ? 'left-4 top-20 sm:left-6' : 'right-4 top-4 sm:right-6 sm:top-6'
       }`}
     >
       {toasts.map((toast) => {
