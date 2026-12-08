@@ -37,6 +37,12 @@ export const setLang = (lang: Lang): void => {
   if (typeof document !== 'undefined') document.documentElement.lang = lang;
 };
 
+/** Terjemahan untuk kode non-React (mis. pustaka ping/toast) memakai bahasa aktif. */
+export const translateNow = (
+  key: TranslationKey,
+  vars?: Record<string, string | number>,
+): string => translate($lang.get(), key, vars);
+
 export const useI18n = () => {
   const lang = useStore($lang);
   return {

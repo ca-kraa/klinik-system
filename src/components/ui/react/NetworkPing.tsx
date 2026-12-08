@@ -1,6 +1,15 @@
 import { useEffect } from 'react';
 import { useStore } from '@nanostores/react';
-import { $network, QUALITY_LABEL, barsOf, startPing } from '../../../lib/ping';
+import { $network, barsOf, startPing, type NetworkQuality } from '../../../lib/ping';
+import { useI18n, type TranslationKey } from '../../../lib/i18n';
+
+const QUALITY_KEY: Record<NetworkQuality, TranslationKey> = {
+  excellent: 'network.excellent',
+  good: 'network.good',
+  fair: 'network.fair',
+  poor: 'network.poor',
+  offline: 'network.offline',
+};
 
 interface Props {
   /** Tampilan ringkas untuk topbar; label kualitas disembunyikan. */
@@ -15,6 +24,7 @@ interface Props {
  */
 export default function NetworkPing({ compact = false, size = 'sm' }: Props) {
   const network = useStore($network);
+  const { t } = useI18n();
 
   useEffect(() => {
     startPing();
@@ -31,20 +41,20 @@ export default function NetworkPing({ compact = false, size = 'sm' }: Props) {
         : 'text-danger-ink';
   const statusLabel =
     network.status === 'online'
-      ? QUALITY_LABEL[network.quality]
+      ? t(QUALITY_KEY[network.quality])
       : network.status === 'reconnecting'
-        ? 'Menyambung ulang'
-        : 'Offline';
+        ? t('network.reconnecting')
+        : t('network.offline');
   const latencyLabel =
     network.status === 'online' && network.latency !== null
       ? `${network.latency} ms`
       : network.status === 'reconnecting'
         ? '— ms'
-        : 'Offline';
+        : t('network.offline');
   const detail =
     network.status === 'online' && network.latency !== null
-      ? `Jaringan: ${statusLabel} (${latencyLabel})`
-      : `Jaringan: ${statusLabel}`;
+      ? t('network.label', { status: statusLabel, latency: latencyLabel })
+      : t('network.labelNoLatency', { status: statusLabel });
 
   const barHeights = size === 'md' ? [5, 8, 11, 14] : [4, 6, 9, 12];
 

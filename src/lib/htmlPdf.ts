@@ -28,9 +28,10 @@ const download = (url: string, filename: string): void => {
 };
 
 /**
- * Watermark RAHASIA digambar langsung ke piksel halaman sebelum di-encode,
- * sehingga menjadi bagian dari gambar JPEG — bukan layer/annotation yang bisa
- * dihapus atau diedit di PDF. Tidak ada teks PDF yang bisa dipilih.
+ * Keterangan rahasia digambar di margin kiri setiap halaman (seperti catatan
+ * di pojok surat), bukan watermark raksasa. Digambar langsung ke piksel
+ * halaman sebelum di-encode sehingga menjadi bagian dari gambar JPEG — bukan
+ * layer/annotation yang bisa dihapus atau diedit di PDF.
  */
 const drawConfidentialMark = (
   context: CanvasRenderingContext2D,
@@ -39,23 +40,14 @@ const drawConfidentialMark = (
   text: string,
 ): void => {
   context.save();
-  context.fillStyle = 'rgba(107, 76, 53, 0.13)';
-  context.font = '700 44px "Segoe UI", system-ui, -apple-system, sans-serif';
+  context.translate(width * 0.04, height / 2);
+  context.rotate(-Math.PI / 2);
+  context.fillStyle = 'rgba(107, 76, 53, 0.62)';
+  // ~2,4 mm pada kertas A4: cukup terbaca, tidak menutupi isi.
+  context.font = `600 ${Math.max(11, Math.round(width * 0.0115))}px "Segoe UI", system-ui, -apple-system, sans-serif`;
   context.textAlign = 'center';
   context.textBaseline = 'middle';
-  const columns = 2;
-  const rows = 4;
-  for (let row = 0; row < rows; row += 1) {
-    for (let column = 0; column < columns; column += 1) {
-      const x = (width / columns) * (column + 0.5);
-      const y = (height / rows) * (row + 0.5);
-      context.save();
-      context.translate(x, y);
-      context.rotate((-30 * Math.PI) / 180);
-      context.fillText(text, 0, 0);
-      context.restore();
-    }
-  }
+  context.fillText(text, 0, 0);
   context.restore();
 };
 
@@ -227,7 +219,12 @@ export const htmlToPdfBlob = async (html: string, options: PdfOptions = {}): Pro
         slice.height,
       );
       if (options.confidential) {
-        drawConfidentialMark(context, slice.width, slice.height, CONFIDENTIAL_MARK);
+        drawConfidentialMark(
+          context,
+          slice.width,
+          slice.height,
+          `${CONFIDENTIAL_MARK} · DOKUMEN REKAM MEDIS`,
+        );
       }
 
       if (page > 0) pdf.addPage();

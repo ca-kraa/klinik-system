@@ -69,23 +69,26 @@ body {
 `;
 
 /**
- * Watermark RAHASIA untuk jalur cetak HTML. Disembunyikan di layar (jadi tidak
- * ikut terpotret saat HTML dikonversi ke PDF) dan hanya tampil di media print,
- * sehingga penanda cetak bisa diatur tanpa menduplikasi watermark PDF.
+ * Keterangan RAHASIA untuk jalur cetak HTML: label kecil di pojok kiri atas
+ * dokumen (seperti cap surat), bukan watermark besar. Disembunyikan di layar
+ * agar tidak ikut terpotret saat HTML dikonversi ke PDF.
  */
 export const CONFIDENTIAL_PRINT_STYLES = `
-.confidential-layer {
-  position: fixed; top: 50%; left: 50%;
-  width: 240mm; transform: translate(-50%, -50%) rotate(-32deg);
-  text-align: center; font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
-  font-size: 54pt; font-weight: 700; letter-spacing: 0.18em; line-height: 2.3;
-  color: #6B4C35; opacity: 0.11; pointer-events: none; user-select: none; z-index: 5;
+.confidential-note { display: none; }
+@media print {
+  .confidential-note {
+    display: inline-flex; align-items: center;
+    margin-bottom: 2.5mm; padding: 0.6mm 2mm;
+    border: 0.3mm solid #6B4C35; border-radius: 1mm;
+    font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+    font-size: 7.5pt; font-weight: 700; letter-spacing: 0.14em;
+    color: #6B4C35; text-transform: uppercase;
+  }
 }
-@media screen { .confidential-layer { display: none; } }
 `;
 
 export const confidentialLayer = (): string =>
-  `<div class="confidential-layer" aria-hidden="true">${Array.from({ length: 12 }, () => 'RAHASIA').join(' ')}</div>`;
+  `<div class="confidential-note" aria-hidden="true">RAHASIA · Dokumen Rekam Medis</div>`;
 
 /** Gaya + elemen watermark cetak bila penanda rahasia pada cetak diaktifkan. */
 export const confidentialPrint = (enabled: boolean): { styles: string; mark: string } =>

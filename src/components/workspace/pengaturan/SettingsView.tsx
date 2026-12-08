@@ -20,6 +20,7 @@ import {
   type CallPreferences,
 } from '../../../lib/announce';
 import { formatDateLong, todayIso } from '../../../lib/date';
+import { useI18n } from '../../../lib/i18n';
 import {
   $displayCode,
   $settings,
@@ -58,6 +59,7 @@ const sameSettings = (a: ClinicSettings, b: ClinicSettings): boolean =>
 
 export default function SettingsView() {
   const settings = useStore($settings);
+  const { t } = useI18n();
   const { mounted, me, allowed } = useWorkspaceAccess(['register', 'dokter', 'superadmin']);
 
   const [draft, setDraft] = useState<ClinicSettings>(settings);
@@ -533,12 +535,9 @@ export default function SettingsView() {
           </span>
           <div>
             <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
-              Dokumen Rekam Medis
+              {t('settings.docHeading')}
             </p>
-            <p className="mt-1 text-[12px] text-muted">
-              PDF Lihat/unduh selalu read-only (tanpa form, anotasi, atau teks yang bisa
-              diedit) dan selalu berwatermark RAHASIA. Pengaturan ini hanya mengatur jalur cetak.
-            </p>
+            <p className="mt-1 text-[12px] text-muted">{t('settings.docBody')}</p>
           </div>
         </div>
 
@@ -551,11 +550,10 @@ export default function SettingsView() {
           />
           <span>
             <span className="block text-[13px] font-medium text-ink">
-              Sertakan watermark RAHASIA saat cetak
+              {t('settings.confidentialPrint')}
             </span>
             <span className="mt-0.5 block text-[11px] leading-relaxed text-muted">
-              Disarankan aktif. Matikan hanya bila operasional mewajibkan cetak tanpa watermark;
-              PDF di aplikasi tetap berwatermark.
+              {t('settings.confidentialPrintHint')}
             </span>
           </span>
         </label>

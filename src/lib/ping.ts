@@ -1,5 +1,6 @@
 import { atom } from 'nanostores';
 import { pushToast } from '../components/ui/react/Toast';
+import { translateNow } from './i18n';
 
 export type NetworkQuality = 'excellent' | 'good' | 'fair' | 'poor' | 'offline';
 export type NetworkStatus = 'online' | 'reconnecting' | 'offline';
@@ -31,14 +32,6 @@ export const qualityOf = (latency: number): NetworkQuality => {
   if (latency <= 180) return 'good';
   if (latency <= 400) return 'fair';
   return 'poor';
-};
-
-export const QUALITY_LABEL: Record<NetworkQuality, string> = {
-  excellent: 'Sangat baik',
-  good: 'Baik',
-  fair: 'Cukup',
-  poor: 'Buruk',
-  offline: 'Offline',
 };
 
 /** 1–4 bar untuk indikator sinyal; 0 saat offline. */
@@ -113,13 +106,10 @@ export function startPing(): void {
     const quality: NetworkQuality =
       status !== 'online' || latency === null ? 'offline' : qualityOf(latency);
     if (status === 'online' && previous.status !== 'online' && previous.at > 0) {
-      pushToast('Koneksi jaringan pulih. Sinkronisasi real-time aktif kembali.', 'success');
+      pushToast(translateNow('network.restored'), 'success');
     }
     if (status === 'offline' && previous.status !== 'offline') {
-      pushToast(
-        'Koneksi jaringan terputus. Data baru tidak tersinkron sampai jaringan pulih.',
-        'error',
-      );
+      pushToast(translateNow('network.lost'), 'error');
     }
     $network.set({
       status,

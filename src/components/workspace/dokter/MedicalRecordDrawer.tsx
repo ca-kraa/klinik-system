@@ -24,6 +24,7 @@ import {
   type DraftEnvelope,
 } from '../../../lib/draft';
 import { openBodyPdf, openHtmlPdf } from '../../../lib/htmlPdf';
+import { useI18n } from '../../../lib/i18n';
 import AllergyEditor from '../AllergyEditor';
 import { pushToast } from '../../ui/react/Toast';
 import { buildVisitRecordBody } from '../../../lib/medicalRecordDoc';
@@ -533,6 +534,7 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
   const dirty = useRef(false);
   const sessionId = useStore($sessionId);
   const settings = useStore($settings);
+  const { t } = useI18n();
   const catalog = useStore($catalog);
   const bookings = useStore($bookings);
   const medicalRecords = useStore($medicalRecords);
@@ -594,7 +596,7 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
     setSavedAt(pendingDraft.savedAt);
     setPendingDraft(null);
     dirty.current = false;
-    pushToast('Draft dipulihkan. Periksa kembali isian sebelum menyimpan.', 'info');
+    pushToast(t('rm.draftRestored'), 'info');
   };
 
   const discardDraft = () => {
@@ -602,7 +604,7 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
     setPendingDraft(null);
     setSavedAt(null);
     dirty.current = false;
-    pushToast('Draft dibuang. Formulir kembali ke rekam medis tersimpan.', 'info');
+    pushToast(t('rm.draftDiscarded'), 'info');
   };
 
   const saveRecord = () => {
@@ -781,7 +783,7 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
     // watermark yang digambar htmlToPdfBlob langsung ke piksel halaman.
     const watermark = withConfidential ? CONFIDENTIAL_PRINT_STYLES : '';
     const mark = withConfidential ? confidentialLayer() : '';
-    return `<!doctype html><html lang="id"><head><meta charset="utf-8" /><title>${escapeHtml(booking.name)} - Rekam Medis</title>${styles}<style>${printStyles}${watermark}</style></head><body>${node.outerHTML}${mark}</body></html>`;
+    return `<!doctype html><html lang="id"><head><meta charset="utf-8" /><title>${escapeHtml(booking.name)} - Rekam Medis</title>${styles}<style>${printStyles}${watermark}</style></head><body>${mark}${node.outerHTML}</body></html>`;
   };
 
   // Cetak: jendela popup baru, menutup sendiri setelah dialog cetak selesai.
@@ -811,10 +813,10 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
     const result = await openHtmlPdf(html, `${booking.name}-Rekam-Medis-${booking.rm ?? booking.code}`);
     pushToast(
       result === 'opened'
-        ? 'PDF rekam medis dibuka di tab baru (read-only + watermark RAHASIA).'
+        ? t('rm.pdfOpened')
         : result === 'downloaded'
-          ? 'Pop-up diblokir. PDF rekam medis (read-only + RAHASIA) diunduh.'
-          : 'PDF rekam medis gagal dibuat. Coba lagi.',
+          ? t('rm.pdfDownloaded')
+          : t('rm.pdfFailed'),
       result === 'failed' ? 'error' : result === 'downloaded' ? 'warning' : 'info',
     );
   };
@@ -864,10 +866,10 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
           <span className="font-mono tabular-nums">{booking.code}</span>
           <span
             className="ml-auto inline-flex items-center gap-1 rounded-sm border border-border bg-surface-alt px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-[0.08em] text-brand"
-            title="PDF dicetak sebagai gambar read-only + watermark RAHASIA; tidak bisa diedit, dianotasi, atau diisi."
+            title={t('rm.readonlyNote')}
           >
             <Lock size={9} strokeWidth={2} aria-hidden="true" />
-            RAHASIA · READ-ONLY
+            {t('rm.readonly')}
           </span>
         </nav>
 
@@ -875,9 +877,9 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
           <div className="anim-fade-up flex flex-wrap items-center gap-x-3 gap-y-2 rounded-sm border border-brand/40 bg-sand px-3 py-2.5">
             <AlertTriangle size={14} strokeWidth={1.9} className="shrink-0 text-sand-ink" aria-hidden="true" />
             <div className="min-w-0 flex-1">
-              <p className="text-[12px] font-medium text-sand-ink">Draft ditemukan. Lanjutkan mengisi?</p>
+              <p className="text-[12px] font-medium text-sand-ink">{t('rm.draftFound')}</p>
               <p className="text-[10px] leading-relaxed text-sand-ink">
-                Tersimpan {draftTimeLabel(pendingDraft.savedAt)} WIB untuk kunjungan ini.
+                {t('rm.draftSavedAt', { time: draftTimeLabel(pendingDraft.savedAt) })}
               </p>
             </div>
             <div className="flex gap-2">
@@ -887,7 +889,7 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
                 className="inline-flex h-8 items-center gap-1 rounded-sm border border-border bg-surface px-2.5 text-[11px] font-medium text-ink hover:bg-surface-alt focus-visible:ring-2 focus-visible:ring-brand"
               >
                 <Trash2 size={12} strokeWidth={1.8} aria-hidden="true" />
-                Buang
+                {t('rm.draftDiscard')}
               </button>
               <button
                 type="button"
@@ -895,7 +897,7 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
                 className="inline-flex h-8 items-center gap-1 rounded-sm border border-brand bg-brand px-2.5 text-[11px] font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand"
               >
                 <Check size={12} strokeWidth={2} aria-hidden="true" />
-                Pulihkan draft
+                {t('rm.draftRestore')}
               </button>
             </div>
           </div>
@@ -923,10 +925,12 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
           <span
             className="hidden shrink-0 items-center gap-1 text-[10px] text-muted md:inline-flex"
             aria-live="polite"
-            title="Draft formulir disimpan otomatis di perangkat ini"
+            title={t('rm.draftTooltip')}
           >
             <Save size={10} strokeWidth={1.9} aria-hidden="true" />
-            {savedAt ? `Draft tersimpan otomatis · ${draftTimeLabel(savedAt)}` : 'Draft otomatis aktif'}
+            {savedAt
+              ? t('rm.draftSaved', { time: draftTimeLabel(savedAt) })
+              : t('rm.draftIdle')}
           </span>
           <button
             type="button"
