@@ -311,6 +311,7 @@
   "network.labelNoLatency": "Jaringan: {status}",
   "network.lost": "Koneksi jaringan terputus. Data baru tidak tersinkron sampai jaringan pulih.",
   "network.restored": "Koneksi jaringan pulih. Sinkronisasi real-time aktif kembali.",
+  "phone.changeCountry": "Ubah negara",
   "phone.invalid": "Nomor telepon tidak valid untuk negara yang dipilih.",
   "whatsapp.title": "Aksi WhatsApp",
   "whatsapp.template": "Kirim Pesan Template",

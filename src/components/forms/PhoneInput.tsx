@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import IntlTelInput, { type IntlTelInputRef } from 'intl-tel-input/react';
 import type { Iso2 } from 'intl-tel-input/data';
 import 'intl-tel-input/styles';
 import { detectCountryCode } from '../../lib/phoneLocale';
+import { useI18n } from '../../lib/i18n';
 
 export interface PhoneMeta {
   isValid: boolean;
@@ -20,7 +21,11 @@ interface Props {
   error?: string;
   disabled?: boolean;
   placeholder?: string;
-  defaultCountry?: Iso2;
+  /**
+   * Negara bawaan klinik. Kosongkan ("") hanya bila klinik tidak punya
+   * negara bawaan, agar locale perangkat dipakai lalu jatuh ke `id`.
+   */
+  defaultCountry?: Iso2 | '';
   showPreview?: boolean;
   compact?: boolean;
   className?: string;
@@ -31,8 +36,14 @@ interface Props {
 
 /**
  * Input telepon internasional berbasis intl-tel-input. Nilai yang dikirim ke
- * pemanggil selalu E.164; negara terdeteksi otomatis dari locale/zona waktu
- * setelah mount sehingga HTML server tetap identik dengan render pertama klien.
+ * pemanggil selalu E.164; negara terdeteksi otomatis (nomor tersimpan → default
+ * klinik → locale perangkat → Indonesia) sehingga pengguna tidak perlu memilih
+ * negara untuk nomor lokal.
+ *
+ * Catatan performa: komponen ini wajib dirender sekali per field form. Jangan
+ * menginisialisasi ulang `intl-tel-input` di setiap render — semua callback ke
+ * pustaka dibuat stabil (`useCallback`) agar effect internalnya tidak
+ * berlangganan ulang dan memicu loop `onChange` → render → `onChange`.
  */
 export default function PhoneInput({
   label,
@@ -50,72 +61,117 @@ export default function PhoneInput({
   autoComplete = 'tel',
   ariaLabel,
 }: Props) {
+  const { t } = useI18n();
   const ref = useRef<IntlTelInputRef>(null);
-  const [country, setCountry] = useState(defaultCountry);
+  const onChangeRef = useRef(onChange);
+  onChangeRef.current = onChange;
+  // Sidik jari hasil terakhir yang sudah dikirim ke form induk.
+  const lastEmitted = useRef<string | null>(null);
+
+  // Nomor tersimpan dideteksi intl-tel-input dari awalan +62/+65/… saat init;
+  // `defaultCountry` hanya dipakai bila nomor belum ada.
+  const initialCountry = useMemo<Iso2>(() => {
+    // 1) Nomor tersimpan: intl-tel-input membaca awalannya saat init.
+    // 2) Negara bawaan klinik.
+    if (defaultCountry) return defaultCountry;
+    // 3) Locale perangkat, lalu 4) Indonesia.
+    if (typeof navigator === 'undefined') return 'id';
+    const detected = detectCountryCode();
+    return (detected || 'id') as Iso2;
+  }, [defaultCountry]);
+
+  const [country, setCountry] = useState<Iso2>(initialCountry);
   const [valid, setValid] = useState(false);
-  const [detected, setDetected] = useState(false);
   const inputId = `phone-${name}`;
   const errorId = `${inputId}-error`;
 
-  const emit = () => {
+  // Stabil: identitas fungsi tidak berubah antar render sehingga effect di
+  // dalam komponen intl-tel-input tidak dipasang ulang tiap ketikan.
+  const emit = useCallback(() => {
     const instance = ref.current?.getInstance();
-    const number = instance?.getNumber() ?? '';
-    const isValid = Boolean(number && instance?.isValidNumber());
-    const selected = instance?.getSelectedCountryData();
+    if (!instance) return;
+    const number = instance.getNumber() ?? '';
+    const selected = instance.getSelectedCountryData();
+    const isValid = Boolean(number && instance.isValidNumber());
     const nationalNumber = ref.current?.getInput()?.value ?? '';
-    setValid(isValid);
-    if (selected?.iso2) setCountry(selected.iso2);
-    onChange(number || null, {
+    const signature = `${number}|${isValid}|${selected?.iso2 ?? ''}|${nationalNumber}`;
+
+    setValid((prev) => (prev === isValid ? prev : isValid));
+    if (selected?.iso2) {
+      setCountry((prev) => (prev === selected.iso2 ? prev : (selected.iso2 as Iso2)));
+    }
+    if (lastEmitted.current === signature) return;
+    lastEmitted.current = signature;
+    onChangeRef.current(number || null, {
       isValid,
       country: selected?.iso2,
       nationalNumber,
     });
-  };
+  }, []);
 
-  // Deteksi locale hanya setelah mount agar tidak ada perbedaan SSR/klien.
-  useEffect(() => {
-    if (detected) return;
-    setDetected(true);
-    const instance = ref.current?.getInstance();
-    if (!instance || value) return;
-    const next = detectCountryCode() as Iso2;
-    if (next && next !== instance.getSelectedCountryData().iso2) {
-      instance.setCountry(next);
-    }
-  }, [detected, value]);
+  const noop = useCallback(() => {}, []);
 
   // Sinkronkan nilai eksternal (mis. formulir direset atau pasien berganti).
+  // Saat input sedang difokus, biarkan pengguna mengetik tanpa gangguan kursor.
   useEffect(() => {
     const instance = ref.current?.getInstance();
+    const input = ref.current?.getInput();
     if (!instance) return;
-    const current = instance.getNumber();
-    if (value && current !== value) instance.setNumber(value);
-    if (!value && current) instance.setNumber('');
+    if (input && document.activeElement === input) return;
+    const current = instance.getNumber() ?? '';
+    if ((value ?? '') === current) return;
+    instance.setNumber(value ?? '');
   }, [value]);
 
+  const openCountryPicker = () => {
+    // Area bendera/dial code sengaja tidak menerima klik langsung; kontrol kecil
+    // "Ubah negara" ini yang membuka daftar negara saat benar-benar dibutuhkan.
+    const input = ref.current?.getInput();
+    const trigger = input?.closest('.iti')?.querySelector<HTMLElement>('.iti__selected-country');
+    trigger?.click();
+  };
+
   const height = compact ? 'h-9 text-[12px]' : 'h-11 text-sm';
+  const control = (
+    <button
+      type="button"
+      onClick={openCountryPicker}
+      disabled={disabled}
+      className="tap -my-1 inline-flex min-h-8 items-center rounded-sm px-1 text-[10px] font-medium text-muted underline decoration-border underline-offset-2 hover:text-ink focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg disabled:opacity-45"
+      aria-label={t('phone.changeCountry')}
+    >
+      {t('phone.changeCountry')}
+    </button>
+  );
 
   return (
     <div className={`min-w-0 ${className}`}>
-      {label && (
-        <span className="mb-1.5 block text-[13px] font-medium text-ink">
-          {label}
-          {required && (
-            <span className="ml-0.5 text-danger-ink" aria-hidden="true">
-              *
-            </span>
-          )}
-        </span>
-      )}
+      <div className="mb-1.5 flex items-center justify-between gap-2">
+        {label ? (
+          <span className="block text-[13px] font-medium text-ink">
+            {label}
+            {required && (
+              <span className="ml-0.5 text-danger-ink" aria-hidden="true">
+                *
+              </span>
+            )}
+          </span>
+        ) : (
+          <span />
+        )}
+        {control}
+      </div>
       <IntlTelInput
         ref={ref}
         initialValue={value ?? ''}
         onChangeNumber={emit}
-        onChangeCountry={() => emit()}
-        onChangeErrorCode={() => emit()}
+        onChangeCountry={noop}
+        onChangeErrorCode={noop}
+        onChangeValidity={noop}
         initOptions={{
-          initialCountry: defaultCountry,
+          initialCountry,
           separateDialCode: true,
+          showFlags: false,
           formatAsYouType: true,
           formatOnDisplay: true,
           autoPlaceholder: 'polite',
@@ -128,6 +184,7 @@ export default function PhoneInput({
         inputProps={{
           id: inputId,
           name,
+          inputMode: 'tel',
           'aria-label': ariaLabel ?? (typeof label === 'string' ? label : name),
           'aria-invalid': Boolean(error),
           'aria-describedby': error ? errorId : undefined,

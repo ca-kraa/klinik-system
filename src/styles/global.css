@@ -388,6 +388,9 @@ html {
   border-right: 0;
   border-radius: var(--radius-sm) 0 0 var(--radius-sm);
   background-color: var(--color-surface-alt);
+  /* Negara dipilih otomatis; daftar dibuka lewat kontrol "Ubah negara". */
+  pointer-events: none;
+  cursor: default;
 }
 
 .iti .iti__selected-dial-code {
@@ -398,8 +401,7 @@ html {
 }
 
 .iti .iti__arrow {
-  margin-left: 5px;
-  border-top-color: var(--color-muted);
+  display: none;
 }
 
 .iti .iti__country-container:focus-visible {

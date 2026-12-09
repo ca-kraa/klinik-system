@@ -271,6 +271,7 @@
   "network.labelNoLatency": "Network: {status}",
   "network.lost": "Network connection lost. New data will not sync until the connection is restored.",
   "network.restored": "Network connection restored. Real-time sync is active again.",
+  "phone.changeCountry": "Change country",
   "phone.invalid": "Phone number is invalid for the selected country.",
   "whatsapp.title": "WhatsApp actions",
   "whatsapp.template": "Send Template Message",
