@@ -22,12 +22,11 @@ const INITIAL: NetworkState = {
 
 export const $network = atom<NetworkState>(INITIAL);
 
-// Diukur tiap 4 detik: cukup responsif untuk indikator koneksi tanpa memicu
-// permintaan terus-menerus dan re-render berlebihan.
-const INTERVAL_MS = 4000;
+// Status koneksi perangkat dibaca dari event `online`/`offline`; heartbeat ke
+// server hanya untuk memastikan server terjangkau dan mengukur latensi.
+// 45 detik cukup untuk mendeteksi gangguan tanpa membanjiri jaringan.
+const HEARTBEAT_MS = 45_000;
 const TIMEOUT_MS = 5000;
-const OFFLINE_AFTER_FAILURES = 3;
-const SAMPLES = 5;
 
 export const qualityOf = (latency: number): NetworkQuality => {
   if (latency <= 80) return 'excellent';
@@ -53,42 +52,58 @@ export const barsOf = (state: NetworkState): number => {
   }
 };
 
-const median = (values: number[]): number => {
-  const sorted = [...values].sort((a, b) => a - b);
-  const middle = Math.floor(sorted.length / 2);
-  return sorted.length % 2 === 0 ? (sorted[middle - 1] + sorted[middle]) / 2 : sorted[middle];
+interface NetworkInformationLike {
+  effectiveType?: string;
+  downlink?: number;
+  rtt?: number;
+}
+
+/** Info koneksi perangkat bila browser mendukung Network Information API. */
+const connectionInfo = (): NetworkInformationLike | null => {
+  if (typeof navigator === 'undefined') return null;
+  const connection = (navigator as Navigator & { connection?: NetworkInformationLike }).connection;
+  if (!connection) return null;
+  return {
+    effectiveType: connection.effectiveType,
+    downlink: connection.downlink,
+    rtt: connection.rtt,
+  };
 };
 
-const measure = async (): Promise<number | null> => {
-  const controller = new AbortController();
-  const timer = window.setTimeout(() => controller.abort(), TIMEOUT_MS);
+/** Kualitas cadangan dari Network Information API saat latensi belum terukur. */
+const qualityFromConnection = (): NetworkQuality => {
+  const info = connectionInfo();
+  if (!info) return 'offline';
+  if (info.effectiveType === '4g' && (info.downlink ?? 0) >= 10) return 'excellent';
+  if (info.effectiveType === '4g') return 'good';
+  if (info.effectiveType === '3g') return 'fair';
+  if (info.effectiveType === '2g' || info.effectiveType === 'slow-2g') return 'poor';
+  return 'good';
+};
+
+const measure = async (signal: AbortSignal): Promise<number | null> => {
   const startedAt = performance.now();
   try {
-    let response = await fetch(`/api/ping?t=${Date.now()}`, {
+    let response = await fetch('/api/ping', {
       cache: 'no-store',
       credentials: 'same-origin',
-      signal: controller.signal,
+      signal,
     });
     // Deployment statis tanpa API tetap bisa diukur lewat dokumen root.
     if (response.status === 404 || response.status === 405) {
-      response = await fetch(`/?ping=${Date.now()}`, {
-        method: 'HEAD',
-        cache: 'no-store',
-        signal: controller.signal,
-      });
+      response = await fetch('/', { method: 'HEAD', cache: 'no-store', signal });
     }
     if (!response.ok) return null;
     return Math.max(0, Math.round(performance.now() - startedAt));
   } catch {
     return null;
-  } finally {
-    window.clearTimeout(timer);
   }
 };
 
 /**
- * Ping ringan dan asinkron: tidak menahan render, berjalan tiap 4 detik, dan
- * memberi tahu pengguna saat koneksi hilang/pulih. Singleton per halaman.
+ * Memantau koneksi perangkat + keterjangkauan server. Singleton per halaman,
+ * sehingga tidak ada timer ganda saat komponen di-remount. Tidak ada polling
+ * cepat: pembaruan hanya dari event online/offline dan heartbeat 45 detik.
  */
 export function startPing(): void {
   if (typeof window === 'undefined') return;
@@ -96,71 +111,113 @@ export function startPing(): void {
   if ((window as unknown as Record<string, unknown>)[globalKey]) return;
   (window as unknown as Record<string, unknown>)[globalKey] = true;
 
-  let samples: number[] = [];
-  let failures = 0;
   let stopped = false;
-  let inFlight = false;
   let timer = 0;
+  let inFlight: AbortController | null = null;
 
-  const publish = (next: Partial<NetworkState>, latency: number | null) => {
+  const publish = (next: NetworkState) => {
     const previous = $network.get();
-    const status = next.status ?? previous.status;
-    const quality: NetworkQuality =
-      status !== 'online' || latency === null ? 'offline' : qualityOf(latency);
-    if (status === 'online' && previous.status !== 'online' && previous.at > 0) {
+    if (next.status === 'online' && previous.status === 'offline' && previous.at > 0) {
       pushToast(translateNow('network.restored'), 'success');
     }
-    if (status === 'offline' && previous.status !== 'offline') {
+    if (next.status === 'offline' && previous.status !== 'offline') {
       pushToast(translateNow('network.lost'), 'error');
     }
-    $network.set({
-      status,
-      quality,
-      latency: status === 'online' ? latency : null,
-      at: Date.now(),
-    });
+    $network.set(next);
   };
 
-  const tick = async () => {
-    if (stopped || inFlight) return;
-    inFlight = true;
-    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-      inFlight = false;
-      failures = OFFLINE_AFTER_FAILURES;
-      samples = [];
-      publish({ status: 'offline' }, null);
-      timer = window.setTimeout(() => void tick(), INTERVAL_MS);
+  const offlineState = (): NetworkState => ({
+    status: 'offline',
+    quality: 'offline',
+    latency: null,
+    at: Date.now(),
+  });
+
+  const check = async () => {
+    if (stopped) return;
+    if (navigator.onLine === false) {
+      inFlight?.abort();
+      publish(offlineState());
+      schedule();
       return;
     }
 
-    const latency = await measure();
-    inFlight = false;
-    if (stopped) return;
+    inFlight?.abort();
+    const controller = new AbortController();
+    inFlight = controller;
+    const timeout = window.setTimeout(() => controller.abort(), TIMEOUT_MS);
+    const latency = await measure(controller.signal);
+    window.clearTimeout(timeout);
+    if (stopped || inFlight !== controller) return;
+    inFlight = null;
 
     if (latency === null) {
-      failures += 1;
-      publish({ status: failures >= OFFLINE_AFTER_FAILURES ? 'offline' : 'reconnecting' }, null);
+      // Masih online menurut perangkat, tetapi server belum terjawab.
+      publish({
+        status: 'reconnecting',
+        quality: 'offline',
+        latency: null,
+        at: Date.now(),
+      });
     } else {
-      failures = 0;
-      samples = [...samples, latency].slice(-SAMPLES);
-      publish({ status: 'online' }, Math.round(median(samples)));
+      publish({
+        status: 'online',
+        quality: qualityOf(latency),
+        latency,
+        at: Date.now(),
+      });
     }
-    timer = window.setTimeout(() => void tick(), INTERVAL_MS);
+    schedule();
+  };
+
+  const schedule = () => {
+    if (stopped) return;
+    window.clearTimeout(timer);
+    timer = window.setTimeout(() => void check(), HEARTBEAT_MS);
   };
 
   const onOffline = () => {
-    failures = OFFLINE_AFTER_FAILURES;
-    samples = [];
-    publish({ status: 'offline' }, null);
-  };
-  const onOnline = () => {
-    failures = 0;
+    inFlight?.abort();
+    inFlight = null;
     window.clearTimeout(timer);
-    void tick();
+    publish(offlineState());
+  };
+
+  const onOnline = () => {
+    // Saat perangkat kembali online, tampilkan status "menyambung ulang" lalu
+    // verifikasi ke server sekali.
+    const info = connectionInfo();
+    publish({
+      status: 'reconnecting',
+      quality: info ? qualityFromConnection() : 'offline',
+      latency: null,
+      at: Date.now(),
+    });
+    void check();
+  };
+
+  const onPageHide = () => {
+    stopped = true;
+    inFlight?.abort();
+    window.clearTimeout(timer);
   };
 
   window.addEventListener('online', onOnline);
   window.addEventListener('offline', onOffline);
+  window.addEventListener('pagehide', onPageHide);
 
-  void tick();
+  // Status awal dari perangkat (bukan polling): langsung online/offline, lalu
+  // satu pengukuran latensi ke server.
+  if (navigator.onLine === false) {
+    publish(offlineState());
+    schedule();
+  } else {
+    publish({
+      status: 'online',
+      quality: qualityFromConnection(),
+      latency: null,
+      at: Date.now(),
+    });
+    void check();
+  }
 }

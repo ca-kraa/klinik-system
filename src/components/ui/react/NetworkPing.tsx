@@ -48,9 +48,9 @@ export default function NetworkPing({ compact = false, size = 'sm' }: Props) {
   const latencyLabel =
     network.status === 'online' && network.latency !== null
       ? `${network.latency} ms`
-      : network.status === 'reconnecting'
-        ? '— ms'
-        : t('network.offline');
+      : network.status === 'offline'
+        ? t('network.offline')
+        : '— ms';
   const detail =
     network.status === 'online' && network.latency !== null
       ? t('network.label', { status: statusLabel, latency: latencyLabel })
@@ -76,9 +76,11 @@ export default function NetworkPing({ compact = false, size = 'sm' }: Props) {
         ))}
       </span>
       <span className={`font-mono tabular-nums ${tone}`}>{latencyLabel}</span>
-      {!compact && (
-        <span className="text-muted">
-          <span className="max-[1100px]:hidden">{statusLabel}</span>
+      {(!compact || network.status === 'offline') && (
+        <span className={network.status === 'offline' ? tone : 'text-muted'}>
+          <span className={network.status === 'offline' ? '' : 'max-[1100px]:hidden'}>
+            {statusLabel}
+          </span>
         </span>
       )}
     </span>
