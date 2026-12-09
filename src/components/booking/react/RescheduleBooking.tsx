@@ -16,9 +16,13 @@ const inputClass =
   'h-11 w-full rounded-sm border border-border bg-surface px-3 font-mono text-sm uppercase tabular-nums text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg';
 
 const findBooking = (bookings: Booking[], value: string): Booking | undefined => {
-  const query = value.trim().toUpperCase();
+  const raw = value.trim();
+  const query = raw.toUpperCase();
   if (!query) return undefined;
   return (
+    // Bandingkan persis dulu agar ID tiket lama berbentuk UUID (huruf kecil)
+    // tetap bisa ditemukan.
+    bookings.find((booking) => booking.publicId === raw) ??
     bookings.find((booking) => (booking.publicId ?? '').toUpperCase() === query) ??
     bookings.find((booking) => booking.code.toUpperCase() === query)
   );
@@ -147,7 +151,7 @@ export default function RescheduleBooking() {
               <input
                 value={ticket}
                 onChange={(event) => setTicket(event.target.value)}
-                placeholder="Contoh: 550e8400-e29b-41d4-a716-446655440000"
+                placeholder="Contoh: A7K2Q"
                 aria-label="ID tiket"
                 className={`${inputClass} pl-9`}
               />

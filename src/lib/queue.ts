@@ -24,8 +24,23 @@ export const nextMemberNo = (patients: Patient[]): string => {
 export const newTransactionId = (): string =>
   `DRV-${Math.floor(Date.now() / 1000)}-${randomSuffix()}`;
 
-export const newTicketId = (): string =>
-  globalThis.crypto?.randomUUID?.() ?? `t-${Date.now()}-${randomSuffix(10)}`;
+// ID tiket publik: 6 karakter acak tanpa huruf/angka yang mudah tertukar
+// (O/0, I/1). Pendek agar mudah dibaca ulang dari tiket cetak.
+const TICKET_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const TICKET_LENGTH = 6;
+
+export const newTicketId = (): string => {
+  const pick = (byte: number) => TICKET_ALPHABET[byte % TICKET_ALPHABET.length];
+  if (globalThis.crypto?.getRandomValues) {
+    const bytes = new Uint8Array(TICKET_LENGTH);
+    globalThis.crypto.getRandomValues(bytes);
+    return Array.from(bytes, pick).join('');
+  }
+  return Array.from(
+    { length: TICKET_LENGTH },
+    () => pick(Math.floor(Math.random() * 256)),
+  ).join('');
+};
 
 export const prefixOf = (category: VisitCategory): string =>
   category === 'Estetika' ? 'ES' : category === 'Resep' ? 'RX' : 'DV';

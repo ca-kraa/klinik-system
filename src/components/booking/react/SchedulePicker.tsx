@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowRight, CalendarDays, Clock, Pill, ShieldCheck } from 'lucide-react';
+import { ArrowRight, CalendarDays, Check, Clock, Pill, ShieldCheck } from 'lucide-react';
 import Calendar, { type CalendarMarker } from '../../ui/react/Calendar';
 import BookingSteps from './BookingSteps';
 import Skeleton, { SkeletonScreen } from '../../ui/react/Skeleton';
@@ -98,6 +98,22 @@ export default function SchedulePicker() {
     ? remoteSlots.filter((slot) => slot.state === 'available').length
     : available.length;
   const filled = slotTimes.length - availableCount;
+  const loadingAvailability = Boolean(date) && availability?.date !== date;
+
+  // Kelompokkan jam praktik agar daftar tetap terbaca di layar sempit.
+  const sessions = [
+    { id: 'morning', label: t('slots.sessionMorning'), from: 0, to: 12 },
+    { id: 'noon', label: t('slots.sessionNoon'), from: 12, to: 15 },
+    { id: 'afternoon', label: t('slots.sessionAfternoon'), from: 15, to: 24 },
+  ]
+    .map((session) => ({
+      ...session,
+      slots: slotTimes.filter((slot) => {
+        const hour = Number.parseInt(slot.slice(0, 2), 10);
+        return hour >= session.from && hour < session.to;
+      }),
+    }))
+    .filter((session) => session.slots.length > 0);
 
   const markers = useMemo(() => {
     const result: Record<string, CalendarMarker> = {};
@@ -165,7 +181,7 @@ export default function SchedulePicker() {
   const bookHref = time && date <= maxDate ? `/booking/data?date=${date}&time=${time}` : undefined;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 pb-24 lg:pb-0">
       {header}
 
       <div className="grid gap-4 lg:grid-cols-[300px_minmax(0,1fr)]">
@@ -197,52 +213,78 @@ export default function SchedulePicker() {
               </span>
             </div>
 
-            <div key={date} className="anim-fade mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
-              {slotTimes.map((slot, index) => {
-                const remote = remoteSlots?.find((row) => row.time === slot);
-                const past = remote ? remote.state === 'past' : isSlotPast(date, slot);
-                const seats = remote ? remote.seatsLeft : seatsLeft(slots, bookings, date, slot);
-                const booked = remote ? remote.state === 'booked' : seats === 0;
-                const disabled = Boolean(closed) || past || booked;
-                const selected = time === slot;
-                return (
-                  <button
-                    key={slot}
-                    type="button"
-                    disabled={disabled}
-                    aria-pressed={selected}
-                    style={{ animationDelay: `${index * 20}ms` }}
-                    onClick={() => {
-                      setTime(slot);
-                      $slotDraft.set({ date, time: slot });
-                    }}
-                    className={`anim-fade-up tap flex min-h-11 items-center justify-between gap-2 rounded-sm border px-3 py-3 text-left focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface ${
-                      disabled
-                        ? 'cursor-not-allowed border-border bg-surface-alt text-muted'
-                        : selected
-                          ? 'border-brand bg-brand text-white'
-                          : 'border-border bg-surface text-ink hover:bg-sand'
-                    }`}
-                  >
-                    <span className={`font-mono text-[13px] tabular-nums ${booked ? 'line-through' : ''}`}>
-                      {formatTime(slot, lang)}
-                    </span>
-                    <span
-                      className={`text-[10px] font-semibold uppercase tracking-[0.1em] ${
-                        selected ? 'text-white/80' : 'text-muted'
-                      }`}
-                    >
-                      {past
-                        ? t('slots.past')
-                        : booked
-                          ? t('common.booked')
-                          : selected
-                            ? t('common.selected')
-                            : t('slots.seatsLeft', { count: seats })}
-                    </span>
-                  </button>
-                );
-              })}
+            <div key={date} className="anim-fade mt-3 space-y-3" aria-busy={loadingAvailability}>
+              {loadingAvailability ? (
+                <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-5" aria-label={t('common.loading')}>
+                  {Array.from({ length: 6 }).map((_, index) => (
+                    <span key={index} className="skeleton h-11 w-full rounded-sm" aria-hidden="true" />
+                  ))}
+                </div>
+              ) : (
+                sessions.map((session) => (
+                  <div key={session.id}>
+                    <p className="mb-1.5 text-[9px] font-semibold uppercase tracking-[0.14em] text-muted">
+                      {session.label}
+                    </p>
+                    <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-5">
+                      {session.slots.map((slot) => {
+                        const remote = remoteSlots?.find((row) => row.time === slot);
+                        const past = remote ? remote.state === 'past' : isSlotPast(date, slot);
+                        const seats = remote ? remote.seatsLeft : seatsLeft(slots, bookings, date, slot);
+                        const booked = remote ? remote.state === 'booked' : seats === 0;
+                        const disabled = Boolean(closed) || past || booked;
+                        const selected = time === slot;
+                        return (
+                          <button
+                            key={slot}
+                            type="button"
+                            disabled={disabled}
+                            aria-pressed={selected}
+                            onClick={() => {
+                              setTime(slot);
+                              $slotDraft.set({ date, time: slot });
+                            }}
+                            className={`tap flex min-h-11 flex-col items-center justify-center gap-0.5 rounded-sm border px-1.5 py-2 text-center focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface ${
+                              disabled
+                                ? 'cursor-not-allowed border-border bg-surface-alt text-muted'
+                                : selected
+                                  ? 'border-brand bg-brand text-white'
+                                  : 'border-border bg-surface text-ink hover:bg-sand'
+                            }`}
+                          >
+                            <span
+                              className={`flex items-center gap-1 font-mono text-[13px] font-medium tabular-nums ${
+                                booked ? 'line-through' : ''
+                              }`}
+                            >
+                              {selected && <Check size={12} strokeWidth={2.6} aria-hidden="true" />}
+                              {formatTime(slot, lang)}
+                            </span>
+                            <span
+                              className={`text-[9px] font-semibold uppercase tracking-[0.06em] ${
+                                selected ? 'text-white/85' : 'text-muted'
+                              }`}
+                            >
+                              {past
+                                ? t('slots.past')
+                                : booked
+                                  ? t('common.booked')
+                                  : selected
+                                    ? t('common.selected')
+                                    : t('slots.seatsLeft', { count: seats })}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))
+              )}
+              {!loadingAvailability && availableCount === 0 && (
+                <p className="rounded-sm border border-border bg-surface-alt px-3 py-2 text-[11px] text-muted">
+                  {t('slots.empty')}
+                </p>
+              )}
             </div>
 
             <div className="mt-3 flex flex-wrap items-center gap-4 border-t border-border pt-3 text-[11px] text-muted">
@@ -313,6 +355,20 @@ export default function SchedulePicker() {
           </section>
         </div>
       </div>
+
+      {bookHref && (
+        <div
+          className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-surface p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-hairline lg:hidden"
+        >
+          <a
+            href={bookHref}
+            className="tap flex h-11 w-full items-center justify-center gap-2 rounded-sm border border-brand bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover"
+          >
+            {t('common.next')} · {formatTime(time as string, lang)}
+            <ArrowRight size={15} strokeWidth={1.9} aria-hidden="true" />
+          </a>
+        </div>
+      )}
     </div>
   );
 }

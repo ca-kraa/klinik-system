@@ -145,6 +145,7 @@ export default function PrescriptionBooking() {
                 onChange={(event) => setName(event.target.value)}
                 placeholder={t('booking.namePh')}
                 autoComplete="name"
+                maxLength={80}
                 className={inputClass}
                 aria-invalid={Boolean(errors.name)}
               />
@@ -160,6 +161,7 @@ export default function PrescriptionBooking() {
                 placeholder="08xx xxxx xxxx"
                 inputMode="tel"
                 autoComplete="tel"
+                maxLength={15}
                 className={inputClass}
                 aria-invalid={Boolean(errors.phone)}
               />

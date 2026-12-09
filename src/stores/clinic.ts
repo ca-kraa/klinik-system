@@ -353,39 +353,6 @@ export const setActiveCall = (call: {
   return entry;
 };
 
-/**
- * Dokter memvalidasi permintaan panggilan dari front desk. Persetujuan baru
- * benar-benar memanggil pasien; penolakan menyimpan alasan untuk front desk.
- */
-export const decideCall = async (
-  decision: 'approved' | 'rejected',
-  reason?: string,
-): Promise<boolean> => {
-  const current = $activeCall.get();
-  if (!current) return false;
-  const actor = $staff.get().find((member) => member.id === $sessionId.get())?.name;
-  const next: ActiveCall = {
-    ...current,
-    status: decision,
-    reason: decision === 'rejected' ? reason?.trim() || undefined : undefined,
-    decidedBy: actor,
-    at: formatClock(new Date()),
-    calledAt: Date.now(),
-  };
-  $activeCall.set(next);
-  if (decision === 'approved') {
-    $callHistory.set([next, ...$callHistory.get()].slice(0, 20));
-    const codes = next.codes?.length ? next.codes : [next.code];
-    $calledCodes.set([...new Set([...codes, ...$calledCodes.get()])].slice(0, 200));
-  }
-  return api.decideCall({
-    status: decision,
-    reason: next.reason,
-    decidedBy: actor,
-    at: next.at,
-  });
-};
-
 export const clearActiveCall = (): void => {
   $activeCall.set(null);
   void api.clearCall();
@@ -678,6 +645,16 @@ export const searchPatients = (query: string): Patient[] => {
   );
 };
 
+// ID tiket harus unik; UUID lama tetap dianggap terpakai agar tidak bentrok.
+const uniqueTicketId = (bookings: Booking[]): string => {
+  const used = new Set(bookings.map((booking) => (booking.publicId ?? '').toUpperCase()));
+  for (let attempt = 0; attempt < 20; attempt += 1) {
+    const candidate = newTicketId();
+    if (!used.has(candidate)) return candidate;
+  }
+  return newTicketId();
+};
+
 export const createBooking = (input: NewBookingInput): Booking => {
   const bookings = $bookings.get();
   const date = input.date ?? DATE_BY_DAY[input.day].iso;
@@ -703,7 +680,7 @@ export const createBooking = (input: NewBookingInput): Booking => {
   }
   const booking: Booking = {
     code: generateQueueCode(bookings, input.category, date),
-    publicId: input.publicId ?? newTicketId(),
+    publicId: input.publicId ?? uniqueTicketId(bookings),
     rm: patient?.rm,
     name: patient?.name ?? input.name,
     phone: patient?.phone ?? input.phone,

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useStore } from '@nanostores/react';
-import { ArrowRight, CalendarClock, Download, Printer } from 'lucide-react';
+import { ArrowRight, CalendarClock, CheckCircle2, Download, Printer } from 'lucide-react';
 import { jsPDF } from 'jspdf';
 import QRCode from 'qrcode';
 import BookingSteps from './BookingSteps';
@@ -19,6 +19,7 @@ export default function TicketCard() {
   const [ready, setReady] = useState(false);
   const [downloading, setDownloading] = useState(false);
   const [pdfError, setPdfError] = useState('');
+  const [finishing, setFinishing] = useState(false);
   const [finishOpen, setFinishOpen] = useState(false);
   const [screenshotDone, setScreenshotDone] = useState(false);
   const [downloadDone, setDownloadDone] = useState(false);
@@ -68,9 +69,12 @@ export default function TicketCard() {
     );
   }
 
-  const booking: Booking | undefined = code
-    ? (bookings.find((item) => item.publicId === code) ??
-      bookings.find((item) => item.code.toUpperCase() === code.trim().toUpperCase()))
+  const rawTicket = code?.trim() ?? '';
+  const ticketQuery = rawTicket.toUpperCase();
+  const booking: Booking | undefined = ticketQuery
+    ? (bookings.find((item) => item.publicId === rawTicket) ??
+      bookings.find((item) => (item.publicId ?? '').toUpperCase() === ticketQuery) ??
+      bookings.find((item) => item.code.toUpperCase() === ticketQuery))
     : undefined;
 
   if (!booking) {
@@ -293,42 +297,48 @@ export default function TicketCard() {
         </div>
 
         <aside className="anim-fade-up anim-delay-1 no-print space-y-2">
-          <button
-            type="button"
-            onClick={downloadPdf}
-            disabled={downloading}
-            className="tap flex h-11 w-full items-center justify-center gap-2 rounded-sm border border-brand bg-brand text-sm font-medium text-white hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-60"
-          >
-            <Download size={15} strokeWidth={1.8} aria-hidden="true" />
-            {downloading ? t('booking.pdfBusy') : t('booking.downloadPdf')}
-          </button>
-          <button
-            type="button"
-            onClick={() => window.print()}
-            className="tap flex h-11 w-full items-center justify-center gap-2 rounded-sm border border-border bg-surface text-sm font-medium text-ink hover:bg-sand"
-          >
-            <Printer size={15} strokeWidth={1.8} aria-hidden="true" />
-            {t('booking.print')}
-          </button>
-          <a
-            href={`/booking/reschedule?ticket=${encodeURIComponent(booking.publicId ?? booking.code)}`}
-            className="tap flex h-11 w-full items-center justify-center gap-2 rounded-sm border border-border bg-surface text-sm font-medium text-ink hover:bg-sand"
-          >
-            <CalendarClock size={15} strokeWidth={1.8} aria-hidden="true" />
-            Ubah Jadwal
-          </a>
-          <button
-            type="button"
-            onClick={() => {
-              setScreenshotDone(false);
-              setDownloadDone(false);
-              setFinishOpen(true);
-            }}
-            className="tap flex h-11 w-full items-center justify-center gap-2 rounded-sm border border-border bg-surface text-sm font-medium text-ink hover:bg-sand"
-          >
-            {t('booking.finish')}
-            <ArrowRight size={15} strokeWidth={1.9} aria-hidden="true" />
-          </button>
+          <div className="grid gap-2 sm:grid-cols-2">
+            <button
+              type="button"
+              disabled={finishing}
+              onClick={() => {
+                setScreenshotDone(false);
+                setDownloadDone(false);
+                setFinishOpen(true);
+              }}
+              className="tap flex h-12 items-center justify-center gap-2 rounded-sm border border-brand bg-brand px-4 text-sm font-semibold text-white hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              <CheckCircle2 size={17} strokeWidth={2} aria-hidden="true" />
+              {finishing ? t('booking.finishing') : t('booking.finishVisit')}
+            </button>
+            <button
+              type="button"
+              onClick={downloadPdf}
+              disabled={downloading || finishing}
+              className="tap flex h-12 items-center justify-center gap-2 rounded-sm border border-border bg-surface px-4 text-sm font-medium text-ink hover:bg-sand disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              <Download size={17} strokeWidth={1.8} aria-hidden="true" />
+              {downloading ? t('booking.pdfBusy') : t('booking.downloadPdf')}
+            </button>
+          </div>
+          <div className="grid gap-2 sm:grid-cols-2">
+            <button
+              type="button"
+              onClick={() => window.print()}
+              disabled={finishing}
+              className="tap flex h-11 items-center justify-center gap-2 rounded-sm border border-border bg-surface text-sm font-medium text-ink hover:bg-sand disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              <Printer size={15} strokeWidth={1.8} aria-hidden="true" />
+              {t('booking.print')}
+            </button>
+            <a
+              href={`/booking/reschedule?ticket=${encodeURIComponent(booking.publicId ?? booking.code)}`}
+              className="tap flex h-11 items-center justify-center gap-2 rounded-sm border border-border bg-surface text-sm font-medium text-ink hover:bg-sand"
+            >
+              <CalendarClock size={15} strokeWidth={1.8} aria-hidden="true" />
+              {t('booking.reschedule')}
+            </a>
+          </div>
           {pdfError && <p className="text-[11px] text-danger-ink">{pdfError}</p>}
         </aside>
       </div>
@@ -390,11 +400,14 @@ export default function TicketCard() {
                 type="button"
                 disabled={!screenshotDone || !downloadDone}
                 onClick={() => {
-                  window.location.href = '/';
+                  setFinishing(true);
+                  window.setTimeout(() => {
+                    window.location.href = '/';
+                  }, 350);
                 }}
                 className="tap h-11 flex-1 rounded-sm border border-brand bg-brand px-3 text-sm font-medium text-white hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-50"
               >
-                {t('booking.finishConfirm')}
+                {finishing ? t('booking.finishing') : t('booking.finishConfirm')}
               </button>
             </div>
           </div>

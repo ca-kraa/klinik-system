@@ -104,12 +104,6 @@ export const api = {
 
   postCall: async (call: ActiveCall): Promise<boolean> =>
     (await send('POST', '/calls', { call })) !== null,
-  decideCall: async (decision: {
-    status: 'approved' | 'rejected';
-    reason?: string;
-    decidedBy?: string;
-    at?: string;
-  }): Promise<boolean> => (await send('POST', '/calls/decision', { decision })) !== null,
   clearCall: () => void send('DELETE', '/calls'),
 
   addStaff: (staff: StaffMember) => void send('POST', '/staff', { staff }),

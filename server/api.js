@@ -1,8 +1,22 @@
 import express from 'express';
-import { createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
+import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { hashPassword, sanitizeStaff, sanitizeState, verifyPassword } from './auth.js';
 
 const SLOT_CAPACITY = 4;
+const TICKET_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+/** ID tiket publik pendek (6 karakter) yang tidak mudah tertukar. */
+const newTicketId = () =>
+  Array.from(randomBytes(6), (byte) => TICKET_ALPHABET[byte % TICKET_ALPHABET.length]).join('');
+
+const uniqueTicketId = (bookings = []) => {
+  const used = new Set(bookings.map((booking) => String(booking.publicId ?? '').toUpperCase()));
+  for (let attempt = 0; attempt < 20; attempt += 1) {
+    const candidate = newTicketId();
+    if (!used.has(candidate)) return candidate;
+  }
+  return newTicketId();
+};
 const LOOKUP_SECRET = randomBytes(32);
 const LOOKUP_TTL_MS = 15 * 60 * 1000;
 const VISIT_CATEGORIES = new Set(['Kulit', 'Kelamin', 'Estetika', 'Resep']);
@@ -169,7 +183,6 @@ const AUDIT_ACTIONS = {
   'PATCH /invoices/:id': 'Ubah tagihan',
   'POST /invoices/:id/pay': 'Pembayaran di apotek',
   'POST /calls': 'Panggil pasien',
-  'POST /calls/decision': 'Validasi panggilan',
   'DELETE /calls': 'Selesaikan panggilan',
   'PUT /settings': 'Ubah pengaturan',
   'POST /stock': 'Ubah stok obat',
@@ -811,7 +824,7 @@ export function createApiRouter({ store, auth, keys, audit }) {
 
       const booking = {
         code: nextQueueCode(state.bookings, category, date),
-        publicId: randomUUID(),
+        publicId: uniqueTicketId(state.bookings),
         rm: patient?.rm,
         name: patient?.name || name,
         phone: patient?.phone || phone,
@@ -1772,55 +1785,6 @@ export function createApiRouter({ store, auth, keys, audit }) {
       next(error);
     }
   });
-
-  // Validasi dokter atas permintaan panggilan front desk: approve benar-benar
-  // memanggil pasien ke layar, reject menyimpan alasan untuk front desk.
-  router.post('/calls/decision', allow('register', 'dokter', 'superadmin'), async (req, res, next) => {
-    try {
-      const decision = req.body?.decision;
-      if (!['approved', 'rejected'].includes(decision?.status)) {
-        bad(res, 'decision.status harus approved atau rejected');
-        return;
-      }
-      const state = await apply((draft) => {
-        if (!draft.activeCall) throw new Error('not_found');
-        const next = {
-          ...draft.activeCall,
-          status: decision.status,
-          reason:
-            decision.status === 'rejected'
-              ? String(decision.reason ?? '').trim() || undefined
-              : undefined,
-          decidedBy: String(decision.decidedBy ?? req.staff?.name ?? '').trim() || undefined,
-        };
-        if (decision.status === 'approved') {
-          next.calledAt = Date.now();
-          if (decision.at) next.at = String(decision.at);
-          draft.callHistory = [next, ...(draft.callHistory ?? [])].slice(0, 20);
-          const codes = next.codes?.length ? next.codes : [next.code];
-          draft.calledCodes = [...new Set([...codes, ...(draft.calledCodes ?? [])])].slice(0, 200);
-        }
-        draft.activeCall = next;
-        return 'call';
-      });
-      res.locals.auditDetail = [
-        state.activeCall?.code,
-        state.activeCall?.name,
-        decision.status === 'approved' ? 'divalidasi' : 'ditolak',
-        decision.reason,
-      ]
-        .filter(Boolean)
-        .join(' · ');
-      res.json({ call: state.activeCall });
-    } catch (error) {
-      if (error.message === 'not_found') {
-        res.status(404).json({ error: { code: 'not_found' } });
-        return;
-      }
-      next(error);
-    }
-  });
-
   router.delete('/calls', allow('register', 'dokter', 'apoteker', 'superadmin'), async (_req, res, next) => {
     try {
       await apply((state) => {
