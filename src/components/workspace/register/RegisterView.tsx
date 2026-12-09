@@ -10,7 +10,6 @@ import {
   FlaskConical,
   ListOrdered,
   Mars,
-  Megaphone,
   ScanLine,
   Search,
   ShieldCheck,
@@ -30,13 +29,11 @@ import RefreshButton from '../../ui/react/RefreshButton';
 import TablePagination from '../../ui/react/TablePagination';
 import { usePagination } from '../../../lib/usePagination';
 import {
-  $activeCall,
   $bookings,
   $slots,
   addPatient,
   availableSlotsOn,
   cancelBooking,
-  clearActiveCall,
   completeBookingProfile,
   createBooking,
   findPatientByNik,
@@ -45,7 +42,6 @@ import {
   linkMemberRm,
   nextMemberNumber,
   nextPatientRm,
-  requestCall,
   searchPatients,
   updateBookingStatus,
   updatePatient,
@@ -263,9 +259,6 @@ export default function RegisterView() {
   const [verifyMasked, setVerifyMasked] = useState(true);
   const [highlight, setHighlight] = useState<string | null>(null);
   const [confirmCode, setConfirmCode] = useState<string | null>(null);
-  const [callTarget, setCallTarget] = useState<Booking | null>(null);
-  const [callBusy, setCallBusy] = useState(false);
-  const activeCall = useStore($activeCall);
 
   const [completeTarget, setCompleteTarget] = useState<Booking | null>(null);
   const [completeForm, setCompleteForm] = useState(EMPTY_PATIENT_FORM);
@@ -797,29 +790,6 @@ export default function RegisterView() {
     pushToast(`${booking.code} dibuat. Pasien tembus obat otomatis check-in.`);
   };
 
-  /**
-   * Front desk tidak memanggil langsung: permintaan dikirim ke dokter untuk
-   * divalidasi, baru setelah itu panggilan diumumkan di layar antrean.
-   */
-  const sendCallRequest = async () => {
-    if (!callTarget) return;
-    setCallBusy(true);
-    const ok = await requestCall({
-      code: callTarget.code,
-      name: callTarget.name,
-      point: 'dokter',
-      status: 'pending',
-      requestedBy: me?.name,
-    });
-    setCallBusy(false);
-    if (!ok) {
-      pushToast('Permintaan panggilan gagal dikirim. Periksa koneksi lalu coba lagi.', 'error');
-      return;
-    }
-    pushToast(`${callTarget.code} menunggu validasi dokter.`, 'info');
-    setCallTarget(null);
-  };
-
   const { mounted, me, allowed } = useWorkspaceAccess(['register', 'dokter', 'superadmin']);
 
   if (!mounted) return <SessionCheck />;
@@ -1169,30 +1139,6 @@ export default function RegisterView() {
       </div>
 
       <div className="space-y-2">
-        {activeCall?.status === 'pending' && (
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-sm border border-border bg-warn-bg px-3 py-2 text-[11px] text-warn-ink">
-            <span>
-              Menunggu validasi dokter: <span className="font-mono tabular-nums">{activeCall.code}</span>{' '}
-              · {activeCall.name}
-            </span>
-            <span className="text-[10px] uppercase tracking-[0.06em]">Belum dipanggil ke layar</span>
-          </div>
-        )}
-        {activeCall?.status === 'rejected' && (
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-sm border border-border bg-danger-bg px-3 py-2 text-[11px] text-danger-ink">
-            <span>
-              Panggilan <span className="font-mono tabular-nums">{activeCall.code}</span> ditolak dokter
-              {activeCall.reason ? `: ${activeCall.reason}` : '.'}
-            </span>
-            <button
-              type="button"
-              onClick={() => clearActiveCall()}
-              className="h-7 rounded-sm border border-border bg-surface px-2 text-[10px] font-medium text-ink hover:bg-sand"
-            >
-              Tutup
-            </button>
-          </div>
-        )}
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
             <ListOrdered size={13} strokeWidth={1.8} aria-hidden="true" /> Live queue
@@ -1355,16 +1301,6 @@ export default function RegisterView() {
                           {booking.profileIncomplete ? 'Verifikasi Data' : 'Check In'}
                         </button>
                       )}
-                      {booking.status === 'Checked-In' && (
-                        <button
-                          type="button"
-                          onClick={() => setCallTarget(booking)}
-                          className="inline-flex h-9 items-center gap-1 rounded-sm border border-brand bg-brand px-2.5 text-[11px] font-medium text-white hover:bg-brand-hover"
-                        >
-                          <Megaphone size={12} strokeWidth={1.8} aria-hidden="true" />
-                          Panggil
-                        </button>
-                      )}
                       {booking.status === 'In Room' && (
                         <span className="text-[11px] text-muted">Di ruang</span>
                       )}
@@ -1468,16 +1404,6 @@ export default function RegisterView() {
                   <span className="font-mono tabular-nums">{booking.time}</span>
                 </p>
                 <div className="mt-2.5 flex flex-wrap items-center gap-1.5 border-t border-border pt-2.5">
-                  {booking.status === 'Checked-In' && (
-                    <button
-                      type="button"
-                      onClick={() => setCallTarget(booking)}
-                      className="inline-flex h-9 items-center gap-1 rounded-sm border border-brand bg-brand px-2.5 text-[11px] font-medium text-white hover:bg-brand-hover"
-                    >
-                      <Megaphone size={12} strokeWidth={1.8} aria-hidden="true" />
-                      Panggil
-                    </button>
-                  )}
                   {booking.category === 'Resep' && (
                     <button
                       type="button"
@@ -2259,49 +2185,6 @@ export default function RegisterView() {
           setScanOpen(false);
         }}
       />
-
-      <Drawer
-        open={callTarget !== null}
-        onClose={() => setCallTarget(null)}
-        eyebrow="Register"
-        title="Konfirmasi panggilan"
-        widthClass="sm:w-[400px]"
-        footer={
-          <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={() => setCallTarget(null)}
-              className="inline-flex h-10 flex-1 items-center justify-center rounded-sm border border-border bg-surface px-4 text-sm font-medium text-ink hover:bg-sand"
-            >
-              Batal
-            </button>
-            <button
-              type="button"
-              disabled={callBusy}
-              onClick={() => void sendCallRequest()}
-              className="inline-flex h-10 flex-1 items-center justify-center rounded-sm border border-brand bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover disabled:opacity-60"
-            >
-              {callBusy ? 'Mengirim…' : 'Kirim ke Dokter'}
-            </button>
-          </div>
-        }
-      >
-        {callTarget && (
-          <div className="space-y-3">
-            <p className="text-[12px] leading-relaxed text-muted">
-              Permintaan akan dikirim ke dokter untuk divalidasi. Panggilan baru diumumkan di
-              layar antrean setelah dokter menyetujuinya.
-            </p>
-            <div className="rounded-sm border border-border bg-surface-alt p-3">
-              <p className="font-mono text-[11px] tabular-nums text-muted">{callTarget.code}</p>
-              <p className="mt-0.5 text-[13px] font-medium text-ink">{callTarget.name}</p>
-              <p className="mt-0.5 text-[11px] text-muted">
-                {callTarget.category} · {formatTime(callTarget.time)} WIB
-              </p>
-            </div>
-          </div>
-        )}
-      </Drawer>
 
       <Drawer
         open={obatOpen}

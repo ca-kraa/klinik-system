@@ -60,6 +60,8 @@ export interface PdfOptions {
   confidential?: boolean;
   /** Judul untuk metadata PDF (opsional). */
   title?: string;
+  /** Penanda tambahan pada nomor halaman, mis. `RM RM-081226-001`. */
+  footer?: string;
 }
 
 /**
@@ -207,6 +209,19 @@ export const htmlToPdfBlob = async (html: string, options: PdfOptions = {}): Pro
       );
       page += 1;
       start = end;
+    }
+
+    // Nomor halaman beserta No. RM, ditulis setelah jumlah halaman diketahui.
+    const totalPages = pdf.getNumberOfPages();
+    for (let index = 1; index <= totalPages; index += 1) {
+      pdf.setPage(index);
+      pdf.setFont('helvetica', 'normal');
+      pdf.setFontSize(7);
+      pdf.setTextColor('#6E6A63');
+      const number = options.footer
+        ? `Halaman ${index} dari ${totalPages} · ${options.footer}`
+        : `Halaman ${index} dari ${totalPages}`;
+      pdf.text(number, PDF_WIDTH_MM / 2, 291, { align: 'center' });
     }
 
     return pdf.output('blob');

@@ -97,6 +97,7 @@ export default function VisitRecordModal({ open, onClose, booking, visit, record
       `${booking.name} - Rekam Medis`,
       `${confidentialMark()}${buildBody()}`,
       `${booking.name}-Rekam-Medis-${booking.rm ?? booking.code}`,
+      { confidential: true, footer: booking.rm ? `RM ${booking.rm}` : undefined },
     );
     pushToast(
       result === 'opened'

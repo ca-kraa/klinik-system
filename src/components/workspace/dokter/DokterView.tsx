@@ -5,8 +5,8 @@ import {
   CheckCircle2,
   ChevronDown,
   ClipboardList,
+  Megaphone,
   Pill,
-  ShieldCheck,
   Plus,
   Search,
   UserRoundCheck,
@@ -19,18 +19,18 @@ import AllergyEditor from '../AllergyEditor';
 import { openBodyPdf } from '../../../lib/htmlPdf';
 import { buildVisitRecordBody } from '../../../lib/medicalRecordDoc';
 import {
-  $activeCall,
   $activePatient,
   $bookings,
+  $callHistory,
   $catalog,
   $medicalRecords,
   $prescriptions,
   $rxDrafts,
   $soap,
   completeConsultation,
-  decideCall,
   emptyMedicalRecord,
   findPatientByRm,
+  requestCall,
   saveMedicalRecord,
   saveSoap,
   setBookingAllergies,
@@ -127,83 +127,6 @@ function Panel({ eyebrow, title, icon, open, onToggle, children, aside }: PanelP
   );
 }
 
-/**
- * Permintaan panggilan dari front desk menunggu validasi dokter. Panggilan baru
- * diumumkan di layar antrean setelah disetujui di sini.
- */
-function CallValidation() {
-  const call = useStore($activeCall);
-  const [reason, setReason] = useState('');
-  const [busy, setBusy] = useState(false);
-
-  if (!call || call.status !== 'pending') return null;
-
-  const approve = async () => {
-    setBusy(true);
-    const ok = await decideCall('approved');
-    setBusy(false);
-    pushToast(
-      ok ? `${call.code} divalidasi dan dipanggil ke layar.` : 'Validasi gagal dikirim. Coba lagi.',
-      ok ? 'success' : 'error',
-    );
-  };
-
-  const reject = async () => {
-    if (reason.trim().length < 3) {
-      pushToast('Tulis alasan penolakan minimal 3 karakter.', 'warning');
-      return;
-    }
-    setBusy(true);
-    const ok = await decideCall('rejected', reason);
-    setBusy(false);
-    setReason('');
-    pushToast(
-      ok ? `Panggilan ${call.code} ditolak. Alasan terlihat di front desk.` : 'Penolakan gagal dikirim. Coba lagi.',
-      ok ? 'success' : 'error',
-    );
-  };
-
-  return (
-    <div className="anim-fade-up rounded-md border border-brand bg-sand px-4 py-3">
-      <p className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-sand-ink">
-        <ShieldCheck size={12} strokeWidth={1.8} aria-hidden="true" /> Menunggu validasi dokter
-      </p>
-      <p className="mt-1 text-[13px] font-medium text-ink">
-        Front desk meminta memanggil {call.name}{' '}
-        <span className="font-mono text-[12px] tabular-nums text-muted">{call.code}</span>
-      </p>
-      <p className="mt-0.5 text-[11px] leading-relaxed text-muted">
-        Panggilan belum diumumkan di layar antrean sampai Anda menyetujuinya.
-      </p>
-      <div className="mt-2.5 flex flex-wrap items-center gap-2">
-        <button
-          type="button"
-          disabled={busy}
-          onClick={() => void approve()}
-          className="inline-flex h-8 items-center gap-1.5 rounded-sm border border-brand bg-brand px-2.5 text-[11px] font-medium text-white hover:bg-brand-hover disabled:opacity-60"
-        >
-          <CheckCircle2 size={12} strokeWidth={2} aria-hidden="true" /> Setujui & Panggil
-        </button>
-        <input
-          value={reason}
-          onChange={(event) => setReason(event.target.value)}
-          placeholder="Alasan penolakan"
-          aria-label="Alasan menolak panggilan"
-          className="h-8 min-w-[160px] flex-1 rounded-sm border border-border bg-surface px-2 text-[11px] text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand"
-        />
-        <button
-          type="button"
-          disabled={busy}
-          onClick={() => void reject()}
-          className="inline-flex h-8 items-center gap-1.5 rounded-sm border border-border bg-surface px-2.5 text-[11px] font-medium text-danger-ink hover:bg-danger-bg disabled:opacity-60"
-        >
-          <AlertTriangle size={12} strokeWidth={1.8} aria-hidden="true" /> Tolak
-        </button>
-      </div>
-    </div>
-  );
-}
-
 export default function DokterView() {
   const bookings = useStore($bookings);
   const activeCode = useStore($activePatient);
@@ -224,6 +147,9 @@ export default function DokterView() {
   const [allergyOpen, setAllergyOpen] = useState(false);
   const [allergyList, setAllergyList] = useState<string[]>([]);
   const [drugSearch, setDrugSearch] = useState('');
+  const callHistory = useStore($callHistory);
+  const [callOpen, setCallOpen] = useState(false);
+  const [callBusy, setCallBusy] = useState(false);
 
   const todayQueue = queueOf(bookings, 'today');
   const waiting = todayQueue.filter(
@@ -367,6 +293,26 @@ export default function DokterView() {
     pushToast(`Kunjungan ${active.code} · ${active.name} diselesaikan.`);
   };
 
+  /** Dokter memanggil pasien langsung; panggilan langsung tayang di layar antrean. */
+  const sendCall = async () => {
+    if (!active || callBusy) return;
+    setCallBusy(true);
+    const ok = await requestCall({
+      code: active.code,
+      name: active.name,
+      point: 'dokter',
+      status: 'approved',
+      requestedBy: me?.name,
+    });
+    setCallBusy(false);
+    if (!ok) {
+      pushToast('Panggilan gagal terkirim ke layar. Periksa koneksi lalu coba lagi.', 'error');
+      return;
+    }
+    setCallOpen(false);
+    pushToast(`${active.code} dipanggil ke layar antrean.`);
+  };
+
   const history = Array.from(
     new Map(
       bookings
@@ -387,6 +333,7 @@ export default function DokterView() {
       `${active.name} - Rekam Medis`,
       buildVisitRecordBody(active, visit, record),
       `${active.name}-Rekam-Medis-${active.rm ?? active.code}`,
+      { confidential: true, footer: active.rm ? `RM ${active.rm}` : undefined },
     );
     pushToast(
       result === 'opened'
@@ -413,7 +360,6 @@ export default function DokterView() {
   if (!active) {
     return (
       <div className="space-y-3">
-        <CallValidation />
         <div className="rounded-md border border-dashed border-border bg-surface px-6 py-16 text-center">
           <p className="text-sm font-medium text-ink">Tidak ada pasien dalam antrean dokter.</p>
           <p className="mt-1 text-[13px] text-muted">Pasien akan muncul setelah check-in di halaman Register.</p>
@@ -475,7 +421,6 @@ export default function DokterView() {
       </aside>
 
       <div className="space-y-3">
-        <CallValidation />
         <Panel
           eyebrow="Identitas pasien"
           title="Data & alergi"
@@ -548,6 +493,14 @@ export default function DokterView() {
                 )}
               </div>
               <div className="flex shrink-0 flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setCallOpen(true)}
+                  className="inline-flex h-8 items-center gap-1.5 rounded-sm border border-brand bg-brand px-2.5 text-[11px] font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
+                >
+                  <Megaphone size={13} strokeWidth={1.8} aria-hidden="true" />
+                  Panggil
+                </button>
                 <button
                   type="button"
                   onClick={finishPatient}
@@ -656,8 +609,9 @@ export default function DokterView() {
                 type="checkbox"
                 checked={needsRx}
                 onChange={(event) => {
+                  // Jangan hapus item saat dimatikan: saat dicentang lagi, resep
+                  // yang sama harus kembali utuh.
                   setNeedsPrescription(active.code, event.target.checked);
-                  if (!event.target.checked) setRxDraft(active.code, []);
                 }}
                 className="mt-0.5 h-4 w-4 accent-brand"
               />
@@ -938,12 +892,111 @@ export default function DokterView() {
             );
           })}
         </ul>
-        {drugs.length === 0 && (
-          <p className="mt-3 rounded-sm border border-dashed border-border px-4 py-6 text-center text-[12px] text-muted">
-            Obat tidak ditemukan. Coba kata kunci lain.
-          </p>
+        {drugs.length === 0 && query && (
+          <div className="mt-3 rounded-sm border border-dashed border-border px-4 py-6 text-center">
+            <p className="text-[12px] text-muted">
+              “{drugSearch.trim()}” belum ada di katalog.
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                setRxDraft(active.code, [
+                  ...items,
+                  {
+                    name: drugSearch.trim(),
+                    route: 'oral',
+                    dosage: '1 × sehari',
+                    application: '',
+                    qty: 1,
+                  },
+                ]);
+                setDrugSearch('');
+              }}
+              className="mt-2 inline-flex h-9 items-center gap-1.5 rounded-sm border border-brand bg-brand px-3 text-[12px] font-medium text-white hover:bg-brand-hover"
+            >
+              <Plus size={13} strokeWidth={2} aria-hidden="true" />
+              Tambah sebagai obat manual
+            </button>
+          </div>
         )}
       </Drawer>
+
+      {callHistory.length > 0 && (
+        <section className="anim-fade-up rounded-md border border-border bg-surface shadow-hairline lg:col-span-2">
+          <div className="flex items-center justify-between border-b border-border px-4 py-2.5">
+            <p className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">
+              <Megaphone size={11} strokeWidth={1.9} aria-hidden="true" /> Riwayat panggilan
+            </p>
+            <span className="font-mono text-[10px] tabular-nums text-muted">{callHistory.length}</span>
+          </div>
+          <ul className="scroll-slim max-h-40 space-y-1.5 overflow-y-auto p-3">
+            {callHistory.slice(0, 5).map((call) => (
+              <li
+                key={`${call.code}-${call.calledAt}`}
+                className="flex items-center justify-between gap-3 rounded-sm border border-border px-2.5 py-1.5 text-[11px]"
+              >
+                <span className="min-w-0 truncate text-ink">{call.name}</span>
+                <span className="shrink-0 font-mono tabular-nums text-muted">
+                  {call.code} · {call.at}
+                </span>
+              </li>
+            ))}
+          </ul>
+          {callHistory.length > 5 && (
+            <p className="border-t border-border px-4 py-2 text-[10px] text-muted">
+              Menampilkan 5 dari {callHistory.length} panggilan terbaru.
+            </p>
+          )}
+        </section>
+      )}
+
+      {callOpen && active && (
+        <div className="fixed inset-0 z-[65] flex items-center justify-center p-4">
+          <div
+            className="anim-fade absolute inset-0 bg-ink/25"
+            onClick={() => (callBusy ? undefined : setCallOpen(false))}
+            aria-hidden="true"
+          />
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="call-title"
+            className="anim-scale relative w-full max-w-[400px] rounded-md border border-border bg-surface p-5 shadow-hairline"
+          >
+            <h2 id="call-title" className="text-[17px] font-semibold text-ink">
+              Panggil pasien ke ruang dokter?
+            </h2>
+            <p className="mt-1 text-[12px] leading-relaxed text-muted">
+              Panggilan akan langsung tampil dan terdengar di layar antrean.
+            </p>
+            <div className="mt-3 rounded-sm border border-border bg-surface-alt px-3 py-2">
+              <p className="text-[13px] font-medium text-ink">{active.name}</p>
+              <p className="font-mono text-[11px] tabular-nums text-muted">
+                {active.code} · {active.time} WIB
+              </p>
+            </div>
+            <div className="mt-4 flex flex-col gap-2 sm:flex-row">
+              <button
+                type="button"
+                disabled={callBusy}
+                onClick={() => setCallOpen(false)}
+                className="tap h-11 flex-1 rounded-sm border border-border bg-surface px-3 text-sm font-medium text-ink hover:bg-sand disabled:opacity-60"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                disabled={callBusy}
+                onClick={() => void sendCall()}
+                className="tap inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-sm border border-brand bg-brand px-3 text-sm font-medium text-white hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                <Megaphone size={14} strokeWidth={1.9} aria-hidden="true" />
+                {callBusy ? 'Mengirim…' : 'Panggil sekarang'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {prescriptions.length === 0 && null}
     </div>

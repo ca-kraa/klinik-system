@@ -4,6 +4,7 @@ import {
   Banknote,
   Check,
   ClipboardList,
+  Eye,
   FileSignature,
   ListChecks,
   Megaphone,
@@ -63,6 +64,7 @@ export default function ApotekerView() {
   const priceOf = (name: string) => catalog.find((drug) => drug.name === name)?.price ?? 0;
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [payOpen, setPayOpen] = useState(false);
+  const [finishOpen, setFinishOpen] = useState(false);
 
   const stockOf = (name: string) => stock.find((item) => item.name === name);
 
@@ -323,11 +325,14 @@ export default function ApotekerView() {
                     {booking.prescription?.note ?? booking.concern ?? 'Resep dokter'}
                   </p>
                   {booking.prescription?.photo ? (
-                    <img
-                      src={booking.prescription.photo}
-                      alt={`Foto resep ${booking.code}`}
-                      className="mt-1.5 max-h-[120px] w-full rounded-sm border border-border bg-surface-alt object-contain"
-                    />
+                    <a
+                      href={booking.prescription.photo}
+                      target="_blank"
+                      rel="noopener"
+                      className="mt-1 inline-flex h-7 items-center gap-1 rounded-sm border border-border bg-surface px-2 text-[10px] font-medium text-ink hover:bg-sand"
+                    >
+                      <Eye size={10} strokeWidth={1.9} aria-hidden="true" /> Lihat
+                    </a>
                   ) : (
                     <p className="mt-0.5 truncate text-[10px] text-muted">
                       Foto resep tidak tersedia
@@ -590,7 +595,17 @@ export default function ApotekerView() {
               )}
 
               <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-                <div className="flex gap-2">
+                <div className="flex flex-wrap gap-2">
+                  {selected.status !== 'Completed' && (
+                    <button
+                      type="button"
+                      onClick={() => setFinishOpen(true)}
+                      className="inline-flex h-8 items-center gap-1.5 rounded-sm border border-brand bg-brand px-2.5 text-[11.5px] font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
+                    >
+                      <Check size={12} strokeWidth={2.2} aria-hidden="true" />
+                      Selesai
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={printStickers}
@@ -630,6 +645,54 @@ export default function ApotekerView() {
       >
         {selected && <PharmacyPayment focusCode={selected.code} embedded />}
       </Drawer>
+
+      {finishOpen && selected && (
+        <div className="fixed inset-0 z-[65] flex items-center justify-center p-4">
+          <div
+            className="anim-fade absolute inset-0 bg-ink/25"
+            onClick={() => setFinishOpen(false)}
+            aria-hidden="true"
+          />
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="finish-rx-title"
+            className="anim-scale relative w-full max-w-[400px] rounded-md border border-border bg-surface p-5 shadow-hairline"
+          >
+            <h2 id="finish-rx-title" className="text-[17px] font-semibold text-ink">
+              Selesaikan penanganan resep?
+            </h2>
+            <p className="mt-1 text-[12px] leading-relaxed text-muted">
+              Pastikan obat sudah diserahkan dan pembayaran selesai sebelum menandai resep selesai.
+            </p>
+            <div className="mt-3 rounded-sm border border-border bg-surface-alt px-3 py-2">
+              <p className="font-mono text-[11px] tabular-nums text-muted">{selected.code}</p>
+              <p className="text-[13px] font-medium text-ink">{selected.patient}</p>
+            </div>
+            <div className="mt-4 flex flex-col gap-2 sm:flex-row">
+              <button
+                type="button"
+                onClick={() => setFinishOpen(false)}
+                className="tap h-11 flex-1 rounded-sm border border-border bg-surface px-3 text-sm font-medium text-ink hover:bg-sand"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  updatePrescription(selected.id, { status: 'Completed' });
+                  setFinishOpen(false);
+                  pushToast(`Resep ${selected.code} selesai.`);
+                }}
+                className="tap inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-sm border border-brand bg-brand px-3 text-sm font-medium text-white hover:bg-brand-hover"
+              >
+                <Check size={14} strokeWidth={2.4} aria-hidden="true" />
+                Tandai selesai
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       <ToastHost />
     </div>

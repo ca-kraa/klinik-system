@@ -523,6 +523,7 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
   const [photos, setPhotos] = useState<{ name: string; url?: string }[]>([]);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [savedAt, setSavedAt] = useState<number | null>(null);
+  const [openedAt, setOpenedAt] = useState<number | null>(null);
   const [pendingDraft, setPendingDraft] = useState<DraftEnvelope<MedicalRecord> | null>(null);
   const printRef = useRef<HTMLDivElement>(null);
   const latestDraft = useRef<MedicalRecord>(draft);
@@ -544,6 +545,7 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
     setHistoryOpen(false);
     setPhotos((record.clinicalPhotos ?? []).map((name) => ({ name })));
     setSavedAt(null);
+    setOpenedAt(Date.now());
     dirty.current = false;
     latestDraft.current = record;
     // Draft hanya ditawarkan bila isinya berbeda dari rekam medis tersimpan,
@@ -603,6 +605,10 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
   };
 
   const saveRecord = () => {
+    if (!draft.signature?.trim()) {
+      pushToast(t('rm.signatureRequired'), 'warning');
+      return;
+    }
     clearDraft(draftKeyOfVisit);
     dirty.current = false;
     setSavedAt(null);
@@ -851,14 +857,17 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
       }
     >
       <div className="space-y-3">
-        <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted">
+        <nav
+          aria-label="Breadcrumb"
+          className="flex min-h-8 flex-wrap items-center gap-1.5 py-1 text-[11px] leading-relaxed text-muted"
+        >
           <span>Rekam Medis</span>
           <span aria-hidden="true">/</span>
           <span className="font-medium text-ink">{booking.name}</span>
           <span aria-hidden="true">·</span>
           <span className="font-mono tabular-nums">{booking.code}</span>
           <span
-            className="ml-auto inline-flex items-center gap-1 rounded-sm border border-border bg-surface-alt px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-[0.08em] text-brand"
+            className="ml-auto inline-flex shrink-0 items-center gap-1 rounded-sm border border-border bg-surface-alt px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-[0.08em] text-brand"
             title={t('rm.readonlyNote')}
           >
             <Lock size={9} strokeWidth={2} aria-hidden="true" />
@@ -896,8 +905,11 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
           </div>
         )}
         <div className="sticky -top-5 z-20 -mx-6 -mt-5 border-b border-border bg-bg px-6 py-2">
-          <div className="flex items-center gap-2">
-          <div className="scroll-slim flex min-w-0 flex-1 gap-1 overflow-x-auto" role="tablist" aria-label="Bagian rekam medis">
+          <div
+            className="scroll-slim flex min-w-0 gap-1 overflow-x-auto"
+            role="tablist"
+            aria-label="Bagian rekam medis"
+          >
             {TABS.map((tab) => (
               <button
                 key={tab.id}
@@ -915,24 +927,28 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
               </button>
             ))}
           </div>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <span
-            className="hidden shrink-0 items-center gap-1 text-[10px] text-muted md:inline-flex"
+            className="inline-flex items-center gap-1 text-[10px] text-muted"
             aria-live="polite"
             title={t('rm.draftTooltip')}
           >
             <Save size={10} strokeWidth={1.9} aria-hidden="true" />
             {savedAt
               ? t('rm.draftSaved', { time: draftTimeLabel(savedAt) })
-              : t('rm.draftIdle')}
+              : openedAt
+                ? t('rm.draftIdleAt', { time: draftTimeLabel(openedAt) })
+                : t('rm.draftIdle')}
           </span>
           <button
             type="button"
             onClick={() => setHistoryOpen(true)}
-            className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-sm border border-border bg-surface px-2.5 text-[11px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand"
+            className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-sm border border-border bg-surface px-2.5 text-[11px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand"
           >
             <History size={12} strokeWidth={1.8} aria-hidden="true" /> Riwayat
           </button>
-          </div>
         </div>
 
         <div className="rounded-md border border-border bg-surface p-4 shadow-hairline">
@@ -1714,6 +1730,10 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
                                   `${booking.name} - Rekam Medis`,
                                   buildVisitRecordBody(booking, visit, saved),
                                   `${booking.name}-Rekam-Medis-${booking.rm ?? booking.code}`,
+                                  {
+                                    confidential: true,
+                                    footer: booking.rm ? `RM ${booking.rm}` : undefined,
+                                  },
                                 );
                                 pushToast(
                                   result === 'opened'

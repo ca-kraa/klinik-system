@@ -22,6 +22,7 @@ const rxStyles: Record<RxStatus, string> = {
   Pending: 'bg-surface-alt text-muted',
   Compounding: 'bg-warn-bg text-warn-ink',
   'Ready for Pickup': 'bg-ok-bg text-ok-ink',
+  Completed: 'bg-ok-bg text-ok-ink opacity-60',
 };
 
 export function RxStatusPill({ status }: { status: RxStatus }) {

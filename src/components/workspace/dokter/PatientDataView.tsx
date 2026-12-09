@@ -80,9 +80,12 @@ export default function PatientDataView() {
   const patientPage = usePagination(results.length);
   const visiblePatients = results.slice(patientPage.start, patientPage.end);
 
-  const showRecordPdf = async (title: string, body: string, filename: string) => {
+  const showRecordPdf = async (title: string, body: string, filename: string, rm?: string) => {
     pushToast('Menyiapkan PDF rekam medis…', 'info');
-    const result = await openBodyPdf(title, body, filename);
+    const result = await openBodyPdf(title, body, filename, {
+      confidential: true,
+      footer: rm ? `RM ${rm}` : undefined,
+    });
     pushToast(
       result === 'opened'
         ? 'PDF rekam medis dibuka di tab baru (read-only).'
@@ -108,6 +111,7 @@ export default function PatientDataView() {
         `${latest.name} - Rekam Medis`,
         buildVisitRecordBody(latest, visit, medicalRecords[latest.code]),
         `${latest.name}-Rekam-Medis-${latest.rm ?? latest.code}`,
+        latest.rm,
       );
       return;
     }
@@ -132,6 +136,7 @@ export default function PatientDataView() {
         note: '',
       }, undefined),
       `${patient.name}-Rekam-Medis-${patient.rm}`,
+      patient.rm,
     );
   };
 
