@@ -258,7 +258,7 @@ export default function RescheduleBooking() {
                         className={`tap flex min-h-11 items-center justify-center gap-1.5 rounded-sm border font-mono text-[13px] tabular-nums focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface ${
                           selected
                             ? 'border-brand bg-brand text-white'
-                            : isSlotPast(date, slot)
+                            : isSlotPast(date, slot, settings.timezone)
                               ? 'cursor-not-allowed border-border bg-surface-alt text-muted'
                               : 'border-border bg-surface text-ink hover:bg-sand'
                         }`}

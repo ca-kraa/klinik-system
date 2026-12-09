@@ -25,7 +25,8 @@ import {
   monthOfIso,
   todayIso,
 } from '../../../lib/date';
-import { useI18n } from '../../../lib/i18n';
+import { translateNow, useI18n } from '../../../lib/i18n';
+import ToastHost, { pushToast } from '../../ui/react/Toast';
 import { useHydrated, useHydratedStore } from '../../../lib/useHydrated';
 import { formatTime } from '../../../lib/format';
 import { fetchPublicAvailability, type PublicAvailability } from '../../../lib/api';
@@ -42,12 +43,20 @@ export default function SchedulePicker() {
   const bookings = useHydratedStore($bookings);
   const slots = useHydratedStore($slots);
   const settings = useHydratedStore($settings);
-  const slotTimes = timeSlotsOf(settings);
+  const slotTimes = useMemo(() => timeSlotsOf(settings), [settings]);
+  // Jam dinding klinik hanya diambil ulang tiap menit; daftar slot yang lewat
+  // ikut menyusut tanpa perlu re-render terus-menerus.
+  const [clockTick, setClockTick] = useState(0);
 
   const [month, setMonth] = useState<Date | null>(null);
   const [date, setDate] = useState<string | null>(null);
   const [time, setTime] = useState<string | null>(null);
   const [availability, setAvailability] = useState<PublicAvailability | null>(null);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setClockTick((tick) => tick + 1), 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   useEffect(() => {
     const currentSettings = $settings.get();
@@ -88,7 +97,7 @@ export default function SchedulePicker() {
     return () => {
       alive = false;
     };
-  }, [date]);
+  }, [date, bookings]);
 
   const maxDate = bookingWindowMax();
   const available = date ? availableSlotsOn(slots, bookings, date, settings) : [];
@@ -97,23 +106,51 @@ export default function SchedulePicker() {
   const availableCount = remoteSlots
     ? remoteSlots.filter((slot) => slot.state === 'available').length
     : available.length;
-  const filled = slotTimes.length - availableCount;
   const loadingAvailability = Boolean(date) && availability?.date !== date;
 
-  // Kelompokkan jam praktik agar daftar tetap terbaca di layar sempit.
-  const sessions = [
-    { id: 'morning', label: t('slots.sessionMorning'), from: 0, to: 12 },
-    { id: 'noon', label: t('slots.sessionNoon'), from: 12, to: 15 },
-    { id: 'afternoon', label: t('slots.sessionAfternoon'), from: 15, to: 24 },
-  ]
-    .map((session) => ({
-      ...session,
-      slots: slotTimes.filter((slot) => {
-        const hour = Number.parseInt(slot.slice(0, 2), 10);
-        return hour >= session.from && hour < session.to;
-      }),
-    }))
-    .filter((session) => session.slots.length > 0);
+  // Kelompokkan jam praktik agar daftar tetap terbaca di layar sempit. Slot
+  // yang sudah lewat (zona waktu klinik + buffer) disembunyikan, bukan sekadar
+  // dinonaktifkan; sumber data `slotTimes` tidak diubah.
+  const sessions = useMemo(() => {
+    if (!date) return [];
+    const visible = slotTimes.filter((slot) => {
+      if (isSlotPast(date, slot, settings.timezone)) return false;
+      const remote = remoteSlots?.find((row) => row.time === slot);
+      return remote ? remote.state !== 'past' : true;
+    });
+    return [
+      { id: 'morning', label: t('slots.sessionMorning'), from: 0, to: 12 },
+      { id: 'noon', label: t('slots.sessionNoon'), from: 12, to: 15 },
+      { id: 'afternoon', label: t('slots.sessionAfternoon'), from: 15, to: 24 },
+    ]
+      .map((session) => ({
+        ...session,
+        slots: visible.filter((slot) => {
+          const hour = Number.parseInt(slot.slice(0, 2), 10);
+          return hour >= session.from && hour < session.to;
+        }),
+      }))
+      .filter((session) => session.slots.length > 0);
+    // clockTick memaksa filter dihitung ulang tiap menit.
+  }, [date, slotTimes, remoteSlots, settings.timezone, clockTick, lang]);
+  const visibleCount = sessions.reduce((total, session) => total + session.slots.length, 0);
+  const filled = visibleCount - availableCount;
+  const today = todayIso(settings.timezone);
+
+  // Slot pilihan bisa hilang karena lewat waktu atau diambil pasien lain:
+  // bersihkan pilihan dan beri tahu, jangan biarkan tombol Book mengarah ke
+  // slot yang sudah tidak tersedia.
+  useEffect(() => {
+    if (!time || !date || loadingAvailability) return;
+    const remote = remoteSlots?.find((row) => row.time === time);
+    const unavailable =
+      isSlotPast(date, time, settings.timezone) ||
+      (remote ? remote.state !== 'available' : seatsLeft(slots, bookings, date, time) === 0);
+    if (!unavailable) return;
+    setTime(null);
+    $slotDraft.set(null);
+    pushToast(translateNow('slots.taken'), 'warning');
+  }, [time, date, remoteSlots, loadingAvailability, settings.timezone, slots, bookings]);
 
   const markers = useMemo(() => {
     const result: Record<string, CalendarMarker> = {};
@@ -178,10 +215,14 @@ export default function SchedulePicker() {
     );
   }
 
-  const bookHref = time && date <= maxDate ? `/booking/data?date=${date}&time=${time}` : undefined;
+  const bookHref =
+    time && date <= maxDate && !isSlotPast(date, time, settings.timezone)
+      ? `/booking/data?date=${date}&time=${time}`
+      : undefined;
 
   return (
     <div className="space-y-6 pb-24 lg:pb-0">
+      <ToastHost />
       {header}
 
       <div className="grid gap-4 lg:grid-cols-[300px_minmax(0,1fr)]">
@@ -209,7 +250,7 @@ export default function SchedulePicker() {
                 <p className="mt-1 text-[14px] font-medium capitalize text-ink">{formatDateLong(date, lang)}</p>
               </div>
               <span className="font-mono text-[11px] tabular-nums text-muted">
-                {availableCount} / {slotTimes.length} · {SLOT_CAPACITY} {t('slots.perSlot')} · {settings.slotMinutes} {t('common.minutes')}
+                {availableCount} / {visibleCount} · {SLOT_CAPACITY} {t('slots.perSlot')} · {settings.slotMinutes} {t('common.minutes')}
               </span>
             </div>
 
@@ -229,10 +270,9 @@ export default function SchedulePicker() {
                     <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-5">
                       {session.slots.map((slot) => {
                         const remote = remoteSlots?.find((row) => row.time === slot);
-                        const past = remote ? remote.state === 'past' : isSlotPast(date, slot);
                         const seats = remote ? remote.seatsLeft : seatsLeft(slots, bookings, date, slot);
                         const booked = remote ? remote.state === 'booked' : seats === 0;
-                        const disabled = Boolean(closed) || past || booked;
+                        const disabled = Boolean(closed) || booked;
                         const selected = time === slot;
                         return (
                           <button
@@ -265,13 +305,11 @@ export default function SchedulePicker() {
                                 selected ? 'text-white/85' : 'text-muted'
                               }`}
                             >
-                              {past
-                                ? t('slots.past')
-                                : booked
-                                  ? t('common.booked')
-                                  : selected
-                                    ? t('common.selected')
-                                    : t('slots.seatsLeft', { count: seats })}
+                              {booked
+                                ? t('common.booked')
+                                : selected
+                                  ? t('common.selected')
+                                  : t('slots.seatsLeft', { count: seats })}
                             </span>
                           </button>
                         );
@@ -282,7 +320,7 @@ export default function SchedulePicker() {
               )}
               {!loadingAvailability && availableCount === 0 && (
                 <p className="rounded-sm border border-border bg-surface-alt px-3 py-2 text-[11px] text-muted">
-                  {t('slots.empty')}
+                  {date === today ? t('slots.emptyToday') : t('slots.empty')}
                 </p>
               )}
             </div>

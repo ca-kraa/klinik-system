@@ -4,6 +4,8 @@ import { hashPassword, sanitizeStaff, sanitizeState, verifyPassword } from './au
 import { normalizePhone, phoneTaken } from './phone.js';
 
 const SLOT_CAPACITY = 4;
+// Slot yang mulai kurang dari 15 menit lagi dianggap lewat (sama dengan klien).
+const SLOT_PAST_BUFFER_MINUTES = 15;
 const TICKET_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
 /** ID tiket publik pendek (6 karakter) yang tidak mudah tertukar. */
@@ -154,6 +156,30 @@ const removeBy = (list, key, value) => {
 const minutesOf = (time) => {
   const [hour = 0, minute = 0] = String(time).split(':').map(Number);
   return hour * 60 + minute;
+};
+
+// Jam dinding "sekarang" di zona waktu klinik (bukan zona waktu server/pasien).
+const clinicClockOf = (settings) => {
+  const timeZone = settings.timezone || 'Asia/Jakarta';
+  try {
+    const parts = new Intl.DateTimeFormat('en-CA', {
+      timeZone,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+    }).formatToParts(new Date());
+    const part = (type) => parts.find((item) => item.type === type)?.value ?? '00';
+    return {
+      date: `${part('year')}-${part('month')}-${part('day')}`,
+      time: `${part('hour')}:${part('minute')}`,
+    };
+  } catch {
+    const wib = new Date(Date.now() + 7 * 60 * 60 * 1000);
+    return { date: wib.toISOString().slice(0, 10), time: wib.toISOString().slice(11, 16) };
+  }
 };
 
 const timeLabel = (minutes) =>
@@ -523,6 +549,7 @@ export function createApiRouter({ store, auth, keys, audit }) {
     closeTime: '21:00',
     slotMinutes: 30,
     closedDays: [0],
+    timezone: 'Asia/Jakarta',
     confidentialPrint: true,
     ...(state.settings ?? {}),
   });
@@ -542,14 +569,14 @@ export function createApiRouter({ store, auth, keys, audit }) {
     if (Array.isArray(settings.closedDays) && settings.closedDays.includes(day)) {
       return { date, closed: true, capacity: SLOT_CAPACITY, slots: [] };
     }
-    const nowWib = new Date(Date.now() + 7 * 60 * 60 * 1000);
-    const todayIso = nowWib.toISOString().slice(0, 10);
-    const nowTime = nowWib.toISOString().slice(11, 16);
+    const clock = clinicClockOf(settings);
+    const todayIso = clock.date;
+    const nowMinutes = minutesOf(clock.time) + SLOT_PAST_BUFFER_MINUTES;
     const slots = slotTimesOf(settings).map((time) => {
       const taken = (state.bookings ?? []).filter(
         (booking) => booking.date === date && booking.time === time && booking.status !== 'Completed',
       ).length;
-      const past = date < todayIso || (date === todayIso && time <= nowTime);
+      const past = date < todayIso || (date === todayIso && minutesOf(time) < nowMinutes);
       return {
         time,
         taken,
@@ -557,7 +584,9 @@ export function createApiRouter({ store, auth, keys, audit }) {
         state: past ? 'past' : taken >= SLOT_CAPACITY ? 'booked' : 'available',
       };
     });
-    return { date, closed: false, capacity: SLOT_CAPACITY, slots };
+    // Slot yang sudah lewat tidak dikirim ke klien (pertahanan berlapis di
+    // samping filter klien); data slot yang disimpan tidak berubah.
+    return { date, closed: false, capacity: SLOT_CAPACITY, slots: slots.filter((slot) => slot.state !== 'past') };
   };
 
   const prefixOf = (category) => (category === 'Estetika' ? 'ES' : category === 'Resep' ? 'RX' : 'DV');
@@ -1511,6 +1540,7 @@ export function createApiRouter({ store, auth, keys, audit }) {
         slotMinutes: 30,
         closedDays: [0],
         holidays: [],
+        timezone: 'Asia/Jakarta',
         ...(state.settings ?? {}),
       };
       const day = new Date(`${date}T00:00:00Z`).getUTCDay();
@@ -1524,16 +1554,16 @@ export function createApiRouter({ store, auth, keys, audit }) {
       const step = settings.slotMinutes > 0 ? settings.slotMinutes : 30;
       const start = minutesOf(settings.openTime);
       const end = minutesOf(settings.closeTime);
-      const nowWib = new Date(Date.now() + 7 * 60 * 60 * 1000);
-      const todayIso = nowWib.toISOString().slice(0, 10);
-      const nowTime = nowWib.toISOString().slice(11, 16);
+      const clock = clinicClockOf(settings);
+      const todayIso = clock.date;
+      const nowMinutes = minutesOf(clock.time) + SLOT_PAST_BUFFER_MINUTES;
       const slots = [];
       for (let minute = start; minute + step <= end; minute += step) {
         const time = timeLabel(minute);
         const taken = state.bookings.filter(
           (booking) => booking.date === date && booking.time === time && booking.status !== 'Completed',
         ).length;
-        const past = date < todayIso || (date === todayIso && time <= nowTime);
+        const past = date < todayIso || (date === todayIso && minutesOf(time) < nowMinutes);
         slots.push({
           time,
           taken,

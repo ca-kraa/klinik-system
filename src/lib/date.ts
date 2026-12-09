@@ -17,6 +17,60 @@ export const nowWib = (): Date => {
   return new Date(now.getTime() + (WIB_OFFSET_MINUTES + now.getTimezoneOffset()) * 60000);
 };
 
+/** Zona waktu klinik bila pengaturan belum menyediakan nilainya. */
+export const CLINIC_TIMEZONE = 'Asia/Jakarta';
+
+/**
+ * Slot yang mulai kurang dari 15 menit lagi dianggap lewat agar pasien tidak
+ * memesan jam yang sudah hampir habis.
+ */
+export const SLOT_PAST_BUFFER_MINUTES = 15;
+
+export interface ClinicClock {
+  iso: string;
+  /** Menit sejak tengah malam waktu klinik. */
+  minutes: number;
+}
+
+/**
+ * Jam dinding "sekarang" di zona waktu klinik. Memakai Intl, bukan
+ * `getHours()`, supaya hasilnya sama di perangkat dengan zona waktu apa pun.
+ */
+export const clinicClock = (
+  timeZone: string = CLINIC_TIMEZONE,
+  now: Date = new Date(),
+): ClinicClock => {
+  try {
+    const parts = new Intl.DateTimeFormat('en-CA', {
+      timeZone,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+    }).formatToParts(now);
+    const part = (type: Intl.DateTimeFormatPartTypes): string =>
+      parts.find((item) => item.type === type)?.value ?? '00';
+    return {
+      iso: `${part('year')}-${part('month')}-${part('day')}`,
+      minutes: Number(part('hour')) * 60 + Number(part('minute')),
+    };
+  } catch {
+    // Nama zona waktu tidak valid di pengaturan lama: kembali ke WIB.
+    const wib = nowWib();
+    return {
+      iso: isoOf(wib.getFullYear(), wib.getMonth(), wib.getDate()),
+      minutes: wib.getHours() * 60 + wib.getMinutes(),
+    };
+  }
+};
+
+const minutesOfTime = (time: string): number => {
+  const [hour = 0, minute = 0] = time.split(':').map(Number);
+  return hour * 60 + minute;
+};
+
 export const deviceOffsetHours = (): number => -new Date().getTimezoneOffset() / 60;
 
 export const deviceOffsetLabel = (): string => {
@@ -28,10 +82,7 @@ export const deviceOffsetLabel = (): string => {
 
 export const isDeviceWib = (): boolean => new Date().getTimezoneOffset() === -WIB_OFFSET_MINUTES;
 
-export const todayIso = (): string => {
-  const now = nowWib();
-  return isoOf(now.getFullYear(), now.getMonth(), now.getDate());
-};
+export const todayIso = (timeZone: string = CLINIC_TIMEZONE): string => clinicClock(timeZone).iso;
 
 export const isHoliday = (iso: string, holidays: string[] = []): boolean => holidays.includes(iso);
 
@@ -56,8 +107,15 @@ export const slotStart = (iso: string, time: string): Date => {
   return date;
 };
 
-export const isSlotPast = (iso: string, time: string, now: Date = nowWib()): boolean =>
-  slotStart(iso, time).getTime() <= now.getTime();
+export const isSlotPast = (
+  iso: string,
+  time: string,
+  timeZone: string = CLINIC_TIMEZONE,
+): boolean => {
+  const clock = clinicClock(timeZone);
+  if (iso !== clock.iso) return iso < clock.iso;
+  return minutesOfTime(time) < clock.minutes + SLOT_PAST_BUFFER_MINUTES;
+};
 
 export const startOfMonth = (date: Date): Date => new Date(date.getFullYear(), date.getMonth(), 1);
 

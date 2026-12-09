@@ -457,7 +457,8 @@ export const availableSlotsOn = (
   const config = settings ?? DEFAULT_SETTINGS;
   if (!isBookable(iso, config.closedDays, config.holidays)) return [];
   return timeSlotsOf(config).filter(
-    (time) => !isSlotPast(iso, time) && seatsLeft(slots, bookings, iso, time) > 0,
+    (time) =>
+      !isSlotPast(iso, time, config.timezone) && seatsLeft(slots, bookings, iso, time) > 0,
   );
 };
 
@@ -864,7 +865,7 @@ export const rescheduleBooking = (
   if (!isBookable(date, config.closedDays, config.holidays)) {
     return { ok: false, message: 'Tanggal yang dipilih tutup atau sudah lewat.' };
   }
-  if (isSlotPast(date, time)) {
+  if (isSlotPast(date, time, config.timezone)) {
     return { ok: false, message: 'Jam tersebut sudah lewat.' };
   }
   if (seatsLeft($slots.get(), bookings, date, time) === 0) {

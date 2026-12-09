@@ -10,6 +10,8 @@ export interface ClinicSettings {
   closedDays: number[];
   /** Tanggal libur khusus (ISO), di luar hari tutup rutin. */
   holidays: string[];
+  /** Zona waktu klinik (IANA), dipakai untuk menentukan "sekarang" di jadwal. */
+  timezone: string;
   /**
    * Sertakan watermark RAHASIA saat mencetak rekam medis. PDF Lihat/unduh
    * selalu diberi watermark; hanya jalur cetak yang bisa dimatikan.
@@ -23,6 +25,7 @@ export const DEFAULT_SETTINGS: ClinicSettings = {
   slotMinutes: 30,
   closedDays: [0],
   holidays: [],
+  timezone: 'Asia/Jakarta',
   confidentialPrint: true,
 };
 
@@ -36,6 +39,10 @@ export const $settings = persistentStore<ClinicSettings>('dv_clinic:settings', D
       ...parsed,
       closedDays: Array.isArray(parsed.closedDays) ? parsed.closedDays : DEFAULT_SETTINGS.closedDays,
       holidays: Array.isArray(parsed.holidays) ? parsed.holidays : [],
+      timezone:
+        typeof parsed.timezone === 'string' && parsed.timezone.trim()
+          ? parsed.timezone.trim()
+          : DEFAULT_SETTINGS.timezone,
       confidentialPrint:
         typeof parsed.confidentialPrint === 'boolean'
           ? parsed.confidentialPrint
