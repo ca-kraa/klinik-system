@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Clock3, MapPin, MessageCircle } from 'lucide-react';
 import { CLINIC } from '../../../stores/seed';
 import { $settings, openDaysLabel } from '../../../stores/settings';
@@ -11,6 +11,12 @@ export default function SiteFooter() {
   const { lang, t } = useI18n();
   const settings = useHydratedStore($settings);
   const clicks = useRef<number[]>([]);
+  // Origin dibaca setelah mount agar HTML server dan klien tetap identik.
+  const [origin, setOrigin] = useState('');
+
+  useEffect(() => {
+    setOrigin(window.location.origin);
+  }, []);
 
   const mapsQuery = encodeURIComponent(CLINIC.address);
   const mapsHref = `https://www.google.com/maps/search/?api=1&query=${mapsQuery}`;
@@ -75,6 +81,14 @@ export default function SiteFooter() {
 
         <div className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-5">
           <p className="text-[12px] text-muted">{t('footer.rights', { clinic: CLINIC.name })}</p>
+          {origin && (
+            <a
+              href={origin}
+              className="link-underline font-mono text-[11px] tabular-nums text-muted hover:text-ink focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
+            >
+              {origin.replace(/^https?:\/\//, '')}
+            </a>
+          )}
           <a
             href="/staff-portal"
             className="link-underline text-[11px] text-muted hover:text-ink focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface"

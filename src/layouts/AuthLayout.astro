@@ -2,6 +2,7 @@
 import '../styles/global.css';
 import { ClientRouter } from 'astro:transitions';
 import Analytics from '../components/ui/Analytics.astro';
+import RouteProgress from '../components/ui/react/RouteProgress';
 import AnalyticsNoScript from '../components/ui/AnalyticsNoScript.astro';
 import { CLINIC } from '../stores/seed';
 
@@ -28,6 +29,7 @@ const { title = `Internal Clinical Operations — ${CLINIC.name}` } = Astro.prop
   </head>
   <body class="arch-grid relative min-h-screen bg-bg" data-clarity-mask="true">
     <AnalyticsNoScript />
+    <RouteProgress client:load />
     <img
       src="/images/clinic-reception.jpg"
       alt=""

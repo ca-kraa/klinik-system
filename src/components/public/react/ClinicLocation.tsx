@@ -13,7 +13,7 @@ export default function ClinicLocation() {
   const mapsHref = `https://www.google.com/maps/search/?api=1&query=${query}`;
 
   return (
-    <section className="mx-auto w-full max-w-[1200px] px-5 pb-2 pt-10 sm:px-8">
+    <section data-reveal className="mx-auto w-full max-w-[1200px] px-5 pb-2 pt-10 sm:px-8">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted">

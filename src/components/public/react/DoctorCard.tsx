@@ -12,7 +12,11 @@ export default function DoctorCard() {
   const { t } = useI18n();
 
   return (
-    <section id="dokter" className="mx-auto w-full max-w-[1200px] scroll-mt-24 px-5 pb-4 pt-10 sm:px-8">
+    <section
+      id="dokter"
+      data-reveal
+      className="mx-auto w-full max-w-[1200px] scroll-mt-24 px-5 pb-4 pt-10 sm:px-8"
+    >
       <div className="anim-fade-up rounded-md border border-border bg-surface p-6 shadow-hairline sm:p-8">
         <div className="flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
           <div className="flex items-start gap-4">

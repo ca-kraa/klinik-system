@@ -41,13 +41,14 @@ export default function ClinicShowcase() {
   const { t } = useI18n();
 
   return (
-    <section className="mx-auto w-full max-w-[1200px] px-5 pb-2 pt-8 sm:px-8">
+    <section data-reveal className="mx-auto w-full max-w-[1200px] px-5 pb-2 pt-8 sm:px-8">
       <div className="grid gap-4 sm:grid-cols-3">
         {CARDS.map((card, index) => {
           const Icon = card.icon;
           return (
             <article
               key={card.key}
+              data-reveal
               style={{ animationDelay: `${index * 60}ms` }}
               className="anim-fade-up hover-lift overflow-hidden rounded-md border border-border bg-surface"
             >

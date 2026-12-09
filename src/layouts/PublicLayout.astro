@@ -4,6 +4,7 @@ import { ClientRouter } from 'astro:transitions';
 import SiteHeader from '../components/public/react/SiteHeader';
 import SiteFooter from '../components/public/react/SiteFooter';
 import RouteProgress from '../components/ui/react/RouteProgress';
+import ScrollReveal from '../components/public/react/ScrollReveal';
 import Analytics from '../components/ui/Analytics.astro';
 import AnalyticsNoScript from '../components/ui/AnalyticsNoScript.astro';
 import { CLINIC } from '../stores/seed';
@@ -42,6 +43,7 @@ const {
     <AnalyticsNoScript />
     <SiteHeader client:load />
     <RouteProgress client:load />
+    <ScrollReveal client:idle />
 
     <main class="pb-14 sm:pb-0">
       <slot />
