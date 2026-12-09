@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useStore } from '@nanostores/react';
 import { ArrowLeft, ArrowRight, CalendarClock, CheckCircle2, Clock, Search, ShieldCheck } from 'lucide-react';
 import Calendar from '../../ui/react/Calendar';
+import WhatsAppActions from '../../ui/react/WhatsAppActions';
 import { $bookings, $slots, availableSlotsOn, rescheduleBooking } from '../../../stores/clinic';
 import { dateOfBooking, DOCTOR, type Booking } from '../../../stores/seed';
 import { $settings } from '../../../stores/settings';
@@ -306,6 +307,18 @@ export default function RescheduleBooking() {
                   Lihat Tiket Baru
                   <ArrowRight size={14} strokeWidth={1.9} aria-hidden="true" />
                 </a>
+                <WhatsAppActions
+                  className="mt-2"
+                  phone={done.phone}
+                  name={done.name}
+                  defaultTemplate="reschedule"
+                  vars={{
+                    ticketId: done.publicId ?? done.code,
+                    queueNumber: done.code,
+                    date: formatDateLong(dateOfBooking(done), lang),
+                    time: formatTime(done.time, lang),
+                  }}
+                />
               </section>
             )}
           </div>

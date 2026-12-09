@@ -15,6 +15,7 @@ import Drawer from '../../ui/react/Drawer';
 import Select from '../../ui/react/Select';
 import ToastHost, { pushToast } from '../../ui/react/Toast';
 import MedicalRecordDrawer from './MedicalRecordDrawer';
+import WhatsAppActions from '../../ui/react/WhatsAppActions';
 import AllergyEditor from '../AllergyEditor';
 import { openBodyPdf } from '../../../lib/htmlPdf';
 import { buildVisitRecordBody } from '../../../lib/medicalRecordDoc';
@@ -501,6 +502,13 @@ export default function DokterView() {
                   <Megaphone size={13} strokeWidth={1.8} aria-hidden="true" />
                   Panggil
                 </button>
+                <WhatsAppActions
+                  compact
+                  phone={patient?.phone ?? active.phone}
+                  name={active.name}
+                  defaultTemplate="call"
+                  vars={{ queueNumber: active.code, room: 'ruang dokter' }}
+                />
                 <button
                   type="button"
                   onClick={finishPatient}

@@ -6,6 +6,7 @@ import RefreshButton from '../../ui/react/RefreshButton';
 import TablePagination from '../../ui/react/TablePagination';
 import { usePagination } from '../../../lib/usePagination';
 import { openBodyPdf } from '../../../lib/htmlPdf';
+import WhatsAppActions from '../../ui/react/WhatsAppActions';
 import { buildVisitRecordBody } from '../../../lib/medicalRecordDoc';
 import ToastHost, { pushToast } from '../../ui/react/Toast';
 import {
@@ -352,6 +353,12 @@ export default function PatientDataView() {
                 <div>
                   <dt className="text-[10px] uppercase tracking-[0.08em] text-muted">No. HP</dt>
                   <dd className="mt-0.5 font-mono tabular-nums text-ink">{selected.phone}</dd>
+                  <WhatsAppActions
+                    className="mt-1.5"
+                    phone={selected.phone}
+                    name={selected.name}
+                    defaultTemplate="reminder"
+                  />
                 </div>
                 <div>
                   <dt className="text-[10px] uppercase tracking-[0.08em] text-muted">NIK</dt>

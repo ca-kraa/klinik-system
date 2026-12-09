@@ -5,6 +5,7 @@ import { jsPDF } from 'jspdf';
 import QRCode from 'qrcode';
 import BookingSteps from './BookingSteps';
 import QrCode from './QrCode';
+import WhatsAppActions from '../../ui/react/WhatsAppActions';
 import Skeleton, { SkeletonScreen } from '../../ui/react/Skeleton';
 import { $bookings } from '../../../stores/clinic';
 import { CLINIC, DOCTOR, type Booking } from '../../../stores/seed';
@@ -340,6 +341,17 @@ export default function TicketCard() {
             </a>
           </div>
           {pdfError && <p className="text-[11px] text-danger-ink">{pdfError}</p>}
+          <WhatsAppActions
+            phone={booking.phone}
+            name={booking.name}
+            defaultTemplate="ticket"
+            vars={{
+              ticketId: booking.publicId ?? booking.code,
+              queueNumber: booking.code,
+              date: formatDateLong(date, lang),
+              time: formatTime(booking.time, lang),
+            }}
+          />
         </aside>
       </div>
 

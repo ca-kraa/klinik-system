@@ -28,6 +28,7 @@ import {
 import AccessDenied from '../AccessDenied';
 import { SessionCheck, useWorkspaceAccess } from '../WorkspaceGate';
 import RefreshButton from '../../ui/react/RefreshButton';
+import WhatsAppActions from '../../ui/react/WhatsAppActions';
 import { CLINIC, STOCK_THRESHOLD, dateOfBooking, etiketOf } from '../../../stores/seed';
 import { todayIso } from '../../../lib/date';
 import { formatClock, formatIDR } from '../../../lib/format';
@@ -69,6 +70,9 @@ export default function ApotekerView() {
   const stockOf = (name: string) => stock.find((item) => item.name === name);
 
   const selected = prescriptions.find((item) => item.id === selectedId) ?? prescriptions[0] ?? null;
+  const selectedBooking = selected
+    ? bookings.find((booking) => booking.code === selected.code)
+    : undefined;
   const checkedCount = selected
     ? selected.items.filter((item) => (selected.checked ?? []).includes(item.name)).length
     : 0;
@@ -372,6 +376,17 @@ export default function ApotekerView() {
                 <p className="mt-0.5 truncate text-[10.5px] text-muted">
                   {selected.doctor} · {selected.type}
                 </p>
+                <WhatsAppActions
+                  className="mt-1.5 w-fit"
+                  compact
+                  phone={selectedBooking?.phone}
+                  name={selected.patient}
+                  defaultTemplate="prescription"
+                  vars={{
+                    queueNumber: selected.code,
+                    pickupTime: `${selected.arrival} WIB`,
+                  }}
+                />
               </div>
               <div className="flex shrink-0 flex-col items-end gap-1">
                 <RxStatusPill status={selected.status} />
