@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type ChangeEvent, type ComponentProps } from 'react';
 import { Camera, Clock, FileText, MapPin, Pill } from 'lucide-react';
 import Skeleton from '../../ui/react/Skeleton';
+import PhoneInput from '../../forms/PhoneInput';
 import {
   $bookings,
   $slots,
@@ -33,6 +34,7 @@ export default function PrescriptionBooking() {
 
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
+  const [phoneValid, setPhoneValid] = useState(false);
   const [photoName, setPhotoName] = useState('');
   const [photoUrl, setPhotoUrl] = useState('');
   const [photoData, setPhotoData] = useState('');
@@ -68,10 +70,9 @@ export default function PrescriptionBooking() {
 
   const submit: NonNullable<ComponentProps<'form'>['onSubmit']> = async (event) => {
     event.preventDefault();
-    const digits = phone.replace(/\D/g, '');
     const nextErrors: Partial<Record<Field, string>> = {};
     if (name.trim().length < 3) nextErrors.name = t('rx.errName');
-    if (digits.length < 9 || digits.length > 15) nextErrors.phone = t('rx.errPhone');
+    if (!phoneValid) nextErrors.phone = t('phone.invalid');
     if (!photoName || !photoData) nextErrors.photo = t('rx.errPhoto');
     setErrors(nextErrors);
     setFormError('');
@@ -80,7 +81,7 @@ export default function PrescriptionBooking() {
     setBusy(true);
     const input = {
       name: name.trim(),
-      phone: digits,
+      phone,
       category: 'Resep' as const,
       concern: 'Tebus resep',
       date: pickup.date,
@@ -151,22 +152,20 @@ export default function PrescriptionBooking() {
               />
               {errors.name && <span className="mt-1 block text-[11px] text-danger-ink">{errors.name}</span>}
             </label>
-            <label className="block">
-              <span className="mb-1.5 block text-[13px] font-medium text-ink">
-                {t('rx.phone')} <span className="text-danger-ink">*</span>
-              </span>
-              <input
-                value={phone}
-                onChange={(event) => setPhone(event.target.value)}
-                placeholder="08xx xxxx xxxx"
-                inputMode="tel"
-                autoComplete="tel"
-                maxLength={15}
-                className={inputClass}
-                aria-invalid={Boolean(errors.phone)}
-              />
-              {errors.phone && <span className="mt-1 block text-[11px] text-danger-ink">{errors.phone}</span>}
-            </label>
+            <PhoneInput
+              name="rx-phone"
+              label={t('rx.phone')}
+              required
+              value={phone || null}
+              onChange={(value, meta) => {
+                setPhone(value ?? '');
+                setPhoneValid(meta.isValid);
+                setErrors((current) => ({ ...current, phone: undefined }));
+              }}
+              error={errors.phone}
+              placeholder="812 3456 7890"
+              showPreview={false}
+            />
           </div>
 
           <div>

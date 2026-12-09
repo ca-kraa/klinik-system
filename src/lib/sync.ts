@@ -16,6 +16,7 @@ import {
   $soap,
   $staff,
   $stock,
+  migratePhoneState,
 } from '../stores/clinic';
 import { $displayCode, $settings, DEFAULT_SETTINGS } from '../stores/settings';
 
@@ -115,6 +116,7 @@ export async function refreshFromServer(): Promise<boolean> {
 }
 
 export function startSync(): void {
+  migratePhoneState();
   if (typeof window === 'undefined') return;
   const globalKey = '__dvClinicSyncStarted';
   if ((window as unknown as Record<string, unknown>)[globalKey]) return;

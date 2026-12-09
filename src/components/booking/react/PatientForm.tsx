@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ArrowLeft, ArrowRight, ShieldCheck } from 'lucide-react';
 import Segmented from '../../ui/react/Segmented';
+import PhoneInput from '../../forms/PhoneInput';
 import Skeleton, { SkeletonScreen } from '../../ui/react/Skeleton';
 import BookingSteps from './BookingSteps';
 import {
@@ -14,7 +15,7 @@ import { DOCTOR, dayKeyOfIso, type Booking, type VisitCategory } from '../../../
 import { $settings, timeSlotsOf } from '../../../stores/settings';
 import { formatDateLong, isBookable, isWithinBookingWindow } from '../../../lib/date';
 import { categoryKey, useI18n, type TranslationKey } from '../../../lib/i18n';
-import { digitsOnly, formatRmInput, formatTime, maskBirthDate, maskName, maskPhone } from '../../../lib/format';
+import { formatRmInput, formatTime, maskBirthDate, maskName, maskPhone } from '../../../lib/format';
 import {
   createPublicBooking,
   lookupPublicPatient,
@@ -67,6 +68,8 @@ export default function PatientForm() {
   const [lookupType, setLookupType] = useState<PatientLookupType>('rm');
   const [identifier, setIdentifier] = useState('');
   const [lookupPhone, setLookupPhone] = useState('');
+  const [phoneValid, setPhoneValid] = useState(false);
+  const [lookupPhoneValid, setLookupPhoneValid] = useState(false);
   const [matched, setMatched] = useState<MatchedPatient | null>(null);
   const [lookingUp, setLookingUp] = useState(false);
   const [website, setWebsite] = useState('');
@@ -125,8 +128,7 @@ export default function PatientForm() {
   const identifierDigits = identifier.replace(/\D/g, '');
   const lookupReady =
     lookupType === 'member' ? identifier.trim().length >= 8 : identifierDigits.length >= 9;
-  const lookupPhoneDigits = digitsOnly(lookupPhone);
-  const lookupPhoneReady = lookupPhoneDigits.length >= 9 && lookupPhoneDigits.length <= 15;
+  const lookupPhoneReady = lookupPhoneValid;
 
   useEffect(() => {
     if (mode !== 'existing' || !lookupReady || !lookupPhoneReady) {
@@ -138,7 +140,7 @@ export default function PatientForm() {
     setLookingUp(true);
     const timer = window.setTimeout(async () => {
       const query = identifier.trim().toUpperCase();
-      const remote = await lookupPublicPatient(lookupType, query, lookupPhoneDigits);
+      const remote = await lookupPublicPatient(lookupType, query, lookupPhone);
       if (cancelled) return;
       if (remote?.found) {
         setMatched({ ...remote.patient, token: remote.token });
@@ -166,13 +168,13 @@ export default function PatientForm() {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [mode, lookupType, identifier, lookupReady, lookupPhoneDigits, lookupPhoneReady]);
+  }, [mode, lookupType, identifier, lookupReady, lookupPhone, lookupPhoneReady]);
 
   const validate = (): boolean => {
     const next: Errors = {};
     if (mode === 'new') {
       if (form.name.trim().length < 3) next.name = t('booking.errName');
-      if (!/^\d{9,13}$/.test(form.phone.trim())) next.phone = t('booking.errPhone');
+      if (!phoneValid) next.phone = t('phone.invalid');
     } else if (!matched) {
       next.rm = t('booking.rmNotFound');
     }
@@ -189,7 +191,7 @@ export default function PatientForm() {
     const localPatient = existing ? findPatientByRm(existing.rm) : undefined;
     const input = {
       name: localPatient?.name ?? existing?.name ?? form.name,
-      phone: localPatient?.phone ?? (existing ? lookupPhoneDigits : form.phone),
+      phone: localPatient?.phone ?? (existing ? lookupPhone : form.phone),
       rm: existing?.rm,
       patientToken: existing?.token,
       category: form.category,
@@ -327,20 +329,20 @@ export default function PatientForm() {
                   {errors.name && <span className="mt-1 block text-[11px] text-danger-ink">{errors.name}</span>}
                 </label>
 
-                <label className="block">
-                  <span className="mb-1.5 block text-[13px] font-medium text-ink">
-                    {t('booking.phone')} <RequiredMark />
-                  </span>
-                  <input
-                    value={form.phone}
-                    onChange={(event) => update('phone', digitsOnly(event.target.value))}
-                    placeholder="0812xxxxxxx"
-                    inputMode="tel"
-                    maxLength={13}
-                    className={`${inputClass} font-mono tabular-nums`}
-                  />
-                  {errors.phone && <span className="mt-1 block text-[11px] text-danger-ink">{errors.phone}</span>}
-                </label>
+                <PhoneInput
+                  name="booking-phone"
+                  label={t('booking.phone')}
+                  required
+                  value={form.phone || null}
+                  onChange={(value, meta) => {
+                    setPhoneValid(meta.isValid);
+                    update('phone', value ?? '');
+                    setErrors((current) => ({ ...current, phone: undefined }));
+                  }}
+                  error={errors.phone}
+                  placeholder="812 3456 7890"
+                  showPreview={false}
+                />
               </div>
             </>
           ) : (
@@ -382,25 +384,23 @@ export default function PatientForm() {
                 {errors.rm && <span className="mt-1 block text-[11px] text-danger-ink">{errors.rm}</span>}
               </label>
 
-              <label className="block">
-                <span className="mb-1.5 block text-[13px] font-medium text-ink">
-                  {t('booking.lookupPhone')} <RequiredMark />
-                </span>
-                <input
-                  value={lookupPhone}
-                  onChange={(event) => {
-                    setLookupPhone(digitsOnly(event.target.value));
+              <div>
+                <PhoneInput
+                  name="booking-lookup-phone"
+                  label={t('booking.lookupPhone')}
+                  required
+                  value={lookupPhone || null}
+                  onChange={(value, meta) => {
+                    setLookupPhone(value ?? '');
+                    setLookupPhoneValid(meta.isValid);
                     setMatched(null);
                     setErrors((current) => ({ ...current, rm: undefined }));
                   }}
-                  placeholder={t('booking.lookupPhonePh')}
-                  inputMode="tel"
-                  maxLength={15}
-                  autoComplete="tel"
-                  className={`${inputClass} font-mono tabular-nums`}
+                  placeholder="812 3456 7890"
+                  showPreview={false}
                 />
                 <span className="mt-1 block text-[11px] text-muted">{t('booking.lookupPhoneHint')}</span>
-              </label>
+              </div>
 
               {matched ? (
                 <div className="rounded-md border border-border bg-surface-alt p-3">

@@ -1,4 +1,5 @@
 import { hashPassword, verifyPassword } from './auth.js';
+import { normalizePhone } from './phone.js';
 
 export const SEED_ADMIN_ID = 'admin';
 export const SEED_ADMIN_PASSWORD = process.env.SEED_ADMIN_PASSWORD || 'admin';
@@ -60,6 +61,32 @@ const flagDefaultAdminPassword = (state) => {
   };
 };
 
+/** Migrasi idempoten nomor lokal (08…) ke E.164 untuk data yang sudah ada. */
+const normalizePhones = (state) => {
+  let changed = false;
+  const migrate = (row, label) => {
+    if (!row?.phone) return row;
+    const normalized = normalizePhone(row.phone);
+    if (!normalized || normalized === row.phone) {
+      if (!normalized) console.warn(`[migrate] nomor telepon tidak valid pada ${label}; dilewati.`);
+      return row;
+    }
+    changed = true;
+    return { ...row, phone: normalized };
+  };
+
+  const patients = Array.isArray(state.patients)
+    ? state.patients.map((patient) => migrate(patient, `pasien ${patient.rm ?? '-'}`))
+    : state.patients;
+  const bookings = Array.isArray(state.bookings)
+    ? state.bookings.map((booking) =>
+        migrate(booking, `booking ${booking.code ?? booking.publicId ?? '-'}`),
+      )
+    : state.bookings;
+
+  return changed ? { ...state, patients, bookings } : state;
+};
+
 export const migrateState = (state) => {
   if (!state || typeof state !== 'object' || Array.isArray(state)) return state;
   const revision = Number(state.dataRevision ?? 0);
@@ -67,5 +94,5 @@ export const migrateState = (state) => {
     // Revisi 5 membersihkan data lama: mulai dari state bersih berisi satu akun admin.
     return createSeedState();
   }
-  return flagDefaultAdminPassword(state);
+  return normalizePhones(flagDefaultAdminPassword(state));
 };

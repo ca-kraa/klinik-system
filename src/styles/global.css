@@ -376,3 +376,68 @@ html {
     display: none !important;
   }
 }
+
+/* intl-tel-input disesuaikan dengan token desain klinik. */
+.iti {
+  width: 100%;
+}
+
+.iti .iti__selected-country {
+  padding: 0 8px;
+  border: 1px solid var(--color-border);
+  border-right: 0;
+  border-radius: var(--radius-sm) 0 0 var(--radius-sm);
+  background-color: var(--color-surface-alt);
+}
+
+.iti .iti__selected-dial-code {
+  margin-left: 4px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--color-muted);
+}
+
+.iti .iti__arrow {
+  margin-left: 5px;
+  border-top-color: var(--color-muted);
+}
+
+.iti .iti__country-container:focus-visible {
+  outline: 2px solid var(--color-brand);
+  outline-offset: 1px;
+}
+
+.iti .iti__dropdown-content {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background-color: var(--color-surface);
+  box-shadow: var(--shadow-hairline);
+  z-index: 80;
+}
+
+.iti .iti__search-input {
+  height: 2.25rem;
+  border-color: var(--color-border);
+  background-color: var(--color-surface);
+  color: var(--color-ink);
+  font-size: 12px;
+}
+
+.iti .iti__country {
+  padding: 6px 10px;
+  font-size: 12px;
+}
+
+.iti .iti__country.iti__highlight {
+  background-color: var(--color-sand);
+}
+
+.iti .iti__country-name {
+  color: var(--color-ink);
+}
+
+.iti .iti__dial-code {
+  color: var(--color-muted);
+  font-family: var(--font-mono);
+  font-size: 11px;
+}

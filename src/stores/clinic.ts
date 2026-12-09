@@ -33,6 +33,19 @@ import {
   type VisitCategory,
 } from './seed';
 import { formatClock } from '../lib/format';
+
+// Nilai dari PhoneInput sudah E.164. Helper ini hanya merapikan data lama
+// (08…/62…) saat migrasi atau impor; bukan formatter tampilan.
+const asE164 = (value: string | undefined): string | null => {
+  const raw = String(value ?? '').trim();
+  if (!raw) return null;
+  if (/^\+\d{8,15}$/.test(raw)) return raw;
+  const digits = raw.replace(/\D/g, '');
+  if (!digits) return null;
+  if (digits.startsWith('0')) return `+62${digits.slice(1)}`;
+  if (digits.startsWith('62')) return `+${digits}`;
+  return `+${digits}`;
+};
 import { isBookable, isSlotPast, upcomingOpenDates } from '../lib/date';
 import { $settings, DEFAULT_SETTINGS, timeSlotsOf, type ClinicSettings } from './settings';
 import { generateQueueCode, newTicketId, newTransactionId, nextMemberNo } from '../lib/queue';
@@ -530,7 +543,7 @@ export const addPatient = (input: NewPatientInput): Patient => {
   const patient: Patient = {
     rm: memberNo ?? nextRm(),
     name: input.name.trim(),
-    phone: input.phone.trim(),
+    phone: asE164(input.phone) ?? input.phone.trim(),
     nik: input.nik?.trim() ?? '',
     birthPlace: input.birthPlace?.trim() ?? '',
     birthDate: input.birthDate?.trim() ?? '',
@@ -554,7 +567,7 @@ export const updatePatient = (rm: string, patch: Partial<NewPatientInput>): Pati
   const next: Patient = {
     ...target,
     name: patch.name?.trim() || target.name,
-    phone: patch.phone?.trim() || target.phone,
+    phone: patch.phone ? (asE164(patch.phone) ?? patch.phone.trim()) : target.phone,
     nik: patch.nik?.trim() ?? target.nik,
     birthPlace: patch.birthPlace?.trim() ?? target.birthPlace,
     birthDate: patch.birthDate?.trim() ?? target.birthDate,
@@ -617,9 +630,36 @@ export const findPatientByMemberNo = (memberNo: string): Patient | undefined =>
     .find((patient) => (patient.memberNo ?? '').toUpperCase() === memberNo.trim().toUpperCase());
 
 export const findPatientByPhone = (phone: string): Patient | undefined => {
-  const digits = phone.replace(/\D/g, '');
+  const digits = (asE164(phone) ?? phone).replace(/\D/g, '');
   if (digits.length < 6) return undefined;
-  return $patients.get().find((patient) => patient.phone.replace(/\D/g, '') === digits);
+  return $patients.get().find((patient) => {
+    // Bandingkan digit; data lama yang masih 08… tetap cocok.
+    const stored = (asE164(patient.phone) ?? patient.phone).replace(/\D/g, '');
+    return stored === digits || (digits.length >= 9 && stored.endsWith(digits.slice(-9)));
+  });
+};
+
+/** Migrasi sekali jalan: ubah nomor lokal (08…) pada data tersimpan ke E.164. */
+export const migratePhoneState = (): void => {
+  const patients = $patients.get();
+  let patientsChanged = false;
+  const nextPatients = patients.map((patient) => {
+    const normalized = asE164(patient.phone);
+    if (!normalized || normalized === patient.phone) return patient;
+    patientsChanged = true;
+    return { ...patient, phone: normalized };
+  });
+  if (patientsChanged) $patients.set(nextPatients);
+
+  const bookings = $bookings.get();
+  let bookingsChanged = false;
+  const nextBookings = bookings.map((booking) => {
+    const normalized = asE164(booking.phone);
+    if (!normalized || normalized === booking.phone) return booking;
+    bookingsChanged = true;
+    return { ...booking, phone: normalized };
+  });
+  if (bookingsChanged) $bookings.set(nextBookings);
 };
 
 export const findPatientByNik = (nik: string): Patient | undefined => {
@@ -683,7 +723,7 @@ export const createBooking = (input: NewBookingInput): Booking => {
     publicId: input.publicId ?? uniqueTicketId(bookings),
     rm: patient?.rm,
     name: patient?.name ?? input.name,
-    phone: patient?.phone ?? input.phone,
+    phone: asE164(patient?.phone ?? input.phone) ?? input.phone,
     category: input.category,
     time: input.time,
     status: 'Booked',

@@ -19,6 +19,8 @@ import {
   Venus,
 } from 'lucide-react';
 import DateField from '../../ui/react/DateField';
+import PhoneInput from '../../forms/PhoneInput';
+import WhatsAppActions from '../../ui/react/WhatsAppActions';
 import Drawer from '../../ui/react/Drawer';
 import Segmented from '../../ui/react/Segmented';
 import Select from '../../ui/react/Select';
@@ -96,6 +98,10 @@ const PATIENT_MODE_OPTIONS = [
   { value: 'new', label: 'Pasien Baru' },
   { value: 'member', label: 'Member Baru' },
 ];
+
+// Nilai dari PhoneInput selalu E.164; nomor yang tidak valid tidak pernah
+// dikirim oleh komponen.
+const phoneLooksValid = (value: string): boolean => /^\+\d{8,15}$/.test(value.trim());
 
 const EMPTY_PATIENT_FORM = {
   name: '',
@@ -445,7 +451,7 @@ export default function RegisterView() {
       setCompleteError('Nama pasien minimal 3 karakter.');
       return;
     }
-    if (!/^\d{9,13}$/.test(completeForm.phone.trim())) {
+    if (!phoneLooksValid(completeForm.phone)) {
       setCompleteError('Nomor HP harus 9–13 digit angka.');
       return;
     }
@@ -651,7 +657,7 @@ export default function RegisterView() {
         ]);
       }
     }
-    if (!/^\d{9,13}$/.test(form.phone.trim())) {
+    if (!phoneLooksValid(form.phone)) {
       problems.push(['phone', 'Nomor HP harus 9–13 digit angka.']);
     } else {
       const duplicatePhone = findPatientByPhone(form.phone.trim());
@@ -765,7 +771,7 @@ export default function RegisterView() {
       setObatError('Nama pasien minimal 3 karakter.');
       return;
     }
-    if (digitsOnly(obatPhone).length < 8) {
+    if (!phoneLooksValid(obatPhone)) {
       setObatError('Nomor HP minimal 8 angka.');
       return;
     }
@@ -1600,11 +1606,11 @@ export default function RegisterView() {
                   </li>
                 ) : (
                   patientResults.map((patient) => (
-                    <li key={patient.rm}>
+                    <li key={patient.rm} className="flex items-start gap-2">
                       <button
                         type="button"
                         onClick={() => selectPatient(patient)}
-                        className="flex w-full items-center justify-between gap-2 rounded-sm border border-border bg-surface px-2.5 py-2 text-left hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand"
+                        className="flex w-full min-w-0 flex-1 items-center justify-between gap-2 rounded-sm border border-border bg-surface px-2.5 py-2 text-left hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand"
                       >
                         <span className="min-w-0">
                           <span className="block truncate text-[13px] text-ink">{patient.name}</span>
@@ -1618,6 +1624,13 @@ export default function RegisterView() {
                         </span>
                         <span className="shrink-0 text-[11px] text-brand">Gunakan</span>
                       </button>
+                      <WhatsAppActions
+                        compact
+                        className="mt-1 shrink-0"
+                        phone={patient.phone}
+                        name={patient.name}
+                        defaultTemplate="reminder"
+                      />
                     </li>
                   ))
                 )}
@@ -1796,22 +1809,23 @@ export default function RegisterView() {
               />
             </label>
 
-            <label className="block sm:col-span-2" data-field="phone">
-              <span className="mb-1.5 flex items-center justify-between gap-2 text-[13px] font-medium text-ink">
-                <span>
+            <div className="block sm:col-span-2" data-field="phone">
+              <div className="mb-1 flex items-center justify-between gap-2">
+                <span className="text-[13px] font-medium text-ink">
                   No. HP <RequiredMark />
                 </span>
                 <FieldBadge show={walkInvalidFields.includes('phone')} />
-              </span>
-              <input
-                value={form.phone}
-                onChange={(event) => setField('phone', digitsOnly(event.target.value))}
-                inputMode="tel"
-                maxLength={13}
-                className={`${inputClass} font-mono tabular-nums`}
-                placeholder="0812xxxxxxx"
+              </div>
+              <PhoneInput
+                name="reg-phone"
+                ariaLabel="No. HP"
+                value={form.phone || null}
+                onChange={(value) => setField('phone', value ?? '')}
+                error={walkInvalidFields.includes('phone') ? 'Nomor HP belum valid.' : undefined}
+                placeholder="812 3456 7890"
+                showPreview={false}
               />
-            </label>
+            </div>
 
             <label className="block sm:col-span-2" data-field="address">
               <span className="mb-1.5 flex items-center justify-between gap-2 text-[13px] font-medium text-ink">
@@ -2043,19 +2057,16 @@ export default function RegisterView() {
               <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted sm:col-span-2">
                 Kontak & domisili
               </p>
-              <label className="block sm:col-span-2">
-                <span className="mb-1.5 block text-[13px] font-medium text-ink">
-                  No. HP <RequiredMark />
-                </span>
-                <input
-                  value={completeForm.phone}
-                  onChange={(event) => setCompleteField('phone', digitsOnly(event.target.value))}
-                  inputMode="tel"
-                  maxLength={13}
-                  className={`${inputClass} font-mono tabular-nums`}
-                  placeholder="0812xxxxxxx"
-                />
-              </label>
+              <PhoneInput
+                name="complete-phone"
+                label="No. HP"
+                required
+                className="sm:col-span-2"
+                value={completeForm.phone || null}
+                onChange={(value) => setCompleteField('phone', value ?? '')}
+                placeholder="812 3456 7890"
+                showPreview={false}
+              />
 
               <label className="block sm:col-span-2">
                 <span className="mb-1.5 block text-[13px] font-medium text-ink">
@@ -2252,21 +2263,18 @@ export default function RegisterView() {
                   className="h-9 w-full rounded-sm border border-border bg-surface px-3 text-[12px] text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand"
                 />
               </label>
-              <label className="block">
-                <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
-                  No. HP
-                </span>
-                <input
-                  value={obatPhone}
-                  onChange={(event) => {
-                    setObatPhone(event.target.value.replace(/[^\d+\s-]/g, ''));
-                    setObatError('');
-                  }}
-                  inputMode="tel"
-                  placeholder="08xxxxxxxxxx"
-                  className="h-9 w-full rounded-sm border border-border bg-surface px-3 font-mono text-[12px] tabular-nums text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand"
-                />
-              </label>
+              <PhoneInput
+                name="obat-phone"
+                label="No. HP"
+                compact
+                value={obatPhone || null}
+                onChange={(value) => {
+                  setObatPhone(value ?? '');
+                  setObatError('');
+                }}
+                placeholder="812 3456 7890"
+                showPreview={false}
+              />
               {obatError && <p className="text-[11px] text-danger-ink">{obatError}</p>}
             </>
           )}

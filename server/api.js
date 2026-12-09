@@ -1,6 +1,7 @@
 import express from 'express';
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { hashPassword, sanitizeStaff, sanitizeState, verifyPassword } from './auth.js';
+import { normalizePhone, phoneTaken } from './phone.js';
 
 const SLOT_CAPACITY = 4;
 const TICKET_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -159,6 +160,8 @@ const timeLabel = (minutes) =>
   `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
 
 const bad = (res, message) => res.status(400).json({ error: { code: 'invalid_request', message } });
+const unprocessable = (res, message) =>
+  res.status(422).json({ error: { code: 'invalid_phone', message } });
 
 const AUDIT_ACTIONS = {
   'POST /auth/login': 'Login',
@@ -641,12 +644,12 @@ export function createApiRouter({ store, auth, keys, audit }) {
       if (limited(req, res, 'public-patient-lookup', 30, 10 * 60 * 1000)) return;
       const type = String(req.query.type ?? 'rm');
       const query = String(req.query.q ?? '').trim().toUpperCase();
-      const phone = digitsOf(req.query.phone);
+      const phone = normalizePhone(req.query.phone);
       if (query.length < 4) {
         bad(res, 'No. RM atau No. Member minimal 4 karakter.');
         return;
       }
-      if (phone.length < 9 || phone.length > 15) {
+      if (!phone) {
         res.json({ found: false });
         return;
       }
@@ -663,7 +666,7 @@ export function createApiRouter({ store, auth, keys, audit }) {
       // nomor HP terdaftar ikut cocok agar lookup tidak menjadi orakel data
       // pasien atau jalan pintas booking atas nama orang lain. Pasien lama
       // tanpa No. HP tetap bisa ditemukan lewat RM/member.
-      const registeredPhone = digitsOf(patient.phone);
+      const registeredPhone = normalizePhone(patient.phone) ?? '';
       if (registeredPhone && registeredPhone !== phone) {
         res.json({ found: false });
         return;
@@ -693,7 +696,7 @@ export function createApiRouter({ store, auth, keys, audit }) {
         return;
       }
       const name = String(body.name ?? '').trim();
-      const phone = digitsOf(body.phone);
+      const phone = normalizePhone(body.phone) ?? '';
       const category = String(body.category ?? 'Kulit');
       const date = String(body.date ?? '');
       const time = String(body.time ?? '');
@@ -703,8 +706,8 @@ export function createApiRouter({ store, auth, keys, audit }) {
         bad(res, 'Nama minimal 3 karakter.');
         return;
       }
-      if (!lookupVerified && (phone.length < 9 || phone.length > 15)) {
-        bad(res, 'Nomor WhatsApp tidak valid.');
+      if (!lookupVerified && !phone) {
+        unprocessable(res, 'Nomor WhatsApp tidak valid. Gunakan format internasional.');
         return;
       }
       if (!VISIT_CATEGORIES.has(category)) {
@@ -773,7 +776,7 @@ export function createApiRouter({ store, auth, keys, audit }) {
       const existingByPhone = skipPatient
         ? null
         : state.patients.find(
-            (patient) => digitsOf(patient.phone).length >= 6 && digitsOf(patient.phone) === phone,
+            (patient) => phone.length >= 6 && normalizePhone(patient.phone) === phone,
           );
       const requested = requestedRm
         ? state.patients.find((patient) => patient.rm === requestedRm)
@@ -789,7 +792,7 @@ export function createApiRouter({ store, auth, keys, audit }) {
         !skipPatient &&
         !lookupVerified &&
         existingByPhone &&
-        digitsOf(requested?.phone ?? '') !== phone &&
+        normalizePhone(requested?.phone) !== phone &&
         normalizeName(existingByPhone.name) !== normalizeName(name)
       ) {
         res.status(409).json({
@@ -803,7 +806,7 @@ export function createApiRouter({ store, auth, keys, audit }) {
       let patient = null;
       if (!skipPatient) {
         patient =
-          (requested && (lookupVerified || digitsOf(requested.phone) === phone) ? requested : null) ??
+          (requested && (lookupVerified || normalizePhone(requested.phone) === phone) ? requested : null) ??
           existingByPhone ?? {
             rm: nextRm(state.patients),
             name,
@@ -827,7 +830,7 @@ export function createApiRouter({ store, auth, keys, audit }) {
         publicId: uniqueTicketId(state.bookings),
         rm: patient?.rm,
         name: patient?.name || name,
-        phone: patient?.phone || phone,
+        phone: normalizePhone(patient?.phone) || phone,
         category,
         time,
         status: 'Booked',
@@ -1298,13 +1301,28 @@ export function createApiRouter({ store, auth, keys, audit }) {
         bad(res, 'patient.rm wajib diisi');
         return;
       }
+      if (patient.phone !== undefined && patient.phone !== '') {
+        const normalized = normalizePhone(patient.phone);
+        if (!normalized) {
+          unprocessable(res, 'Nomor HP tidak valid untuk negara yang dipilih.');
+          return;
+        }
+        patient.phone = normalized;
+      }
       await apply((state) => {
+        if (patient.phone && phoneTaken(state.patients, patient.phone, patient.rm)) {
+          throw new Error('phone_taken');
+        }
         upsert(state.patients, 'rm', patient);
       });
       res.status(201).json({ patient });
     } catch (error) {
       if (error instanceof TypeError) {
         bad(res, error.message);
+        return;
+      }
+      if (error.message === 'phone_taken') {
+        res.status(409).json({ error: { code: 'phone_taken', message: 'Nomor HP sudah dipakai pasien lain.' } });
         return;
       }
       next(error);
@@ -1314,6 +1332,14 @@ export function createApiRouter({ store, auth, keys, audit }) {
   router.patch('/patients/:rm', allow('register', 'dokter', 'apoteker', 'superadmin'), async (req, res, next) => {
     try {
       const patch = req.body?.patch ?? {};
+      if (patch.phone !== undefined && patch.phone !== '') {
+        const normalized = normalizePhone(patch.phone);
+        if (!normalized) {
+          unprocessable(res, 'Nomor HP tidak valid untuk negara yang dipilih.');
+          return;
+        }
+        patch.phone = normalized;
+      }
       let nextRm;
       const state = await apply((draft) => {
         const index = draft.patients.findIndex((row) => row.rm === req.params.rm);
@@ -1322,6 +1348,9 @@ export function createApiRouter({ store, auth, keys, audit }) {
         nextRm = String(patch.rm ?? '').trim() || current.rm;
         if (nextRm !== current.rm && draft.patients.some((row) => row.rm === nextRm)) {
           throw new Error('rm_taken');
+        }
+        if (patch.phone && phoneTaken(draft.patients, patch.phone, current.rm)) {
+          throw new Error('phone_taken');
         }
         draft.patients[index] = { ...current, ...patch, rm: nextRm };
       });
@@ -1333,6 +1362,10 @@ export function createApiRouter({ store, auth, keys, audit }) {
       }
       if (error.message === 'rm_taken') {
         res.status(409).json({ error: { code: 'rm_taken' } });
+        return;
+      }
+      if (error.message === 'phone_taken') {
+        res.status(409).json({ error: { code: 'phone_taken', message: 'Nomor HP sudah dipakai pasien lain.' } });
         return;
       }
       next(error);
@@ -1372,6 +1405,14 @@ export function createApiRouter({ store, auth, keys, audit }) {
       if (!booking?.code) {
         bad(res, 'booking.code wajib diisi');
         return;
+      }
+      if (booking.phone !== undefined && booking.phone !== '') {
+        const normalized = normalizePhone(booking.phone);
+        if (!normalized) {
+          unprocessable(res, 'Nomor WhatsApp tidak valid untuk negara yang dipilih.');
+          return;
+        }
+        booking.phone = normalized;
       }
       await apply((state) => {
         upsert(state.bookings, 'code', booking);
