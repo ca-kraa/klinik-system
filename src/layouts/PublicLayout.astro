@@ -12,12 +12,38 @@ import { CLINIC } from '../stores/seed';
 interface Props {
   title?: string;
   description?: string;
+  image?: string;
 }
 
 const {
   title = `${CLINIC.name} — Dermatologi, Venereologi & Estetika`,
-  description = `${CLINIC.name}: layanan kulit, kelamin, dan estetika dengan protokol privasi klinis dan estetika berbasis bukti.`,
+  description = `${CLINIC.name}: layanan kulit, kelamin, dan estetika dengan protokol privasi klinis dan estetika berbasis bukti. Booking online cepat tanpa antre.`,
+  image = '/images/og-cover.jpg',
 } = Astro.props;
+
+const siteUrl = (
+  (import.meta.env.PUBLIC_SITE_URL as string | undefined)?.trim() || 'https://klinikbadag.id'
+).replace(/\/$/, '');
+const canonical = new URL(Astro.url.pathname, siteUrl).href;
+const socialImage = new URL(image, siteUrl).href;
+const structuredData = {
+  '@context': 'https://schema.org',
+  '@type': 'MedicalClinic',
+  name: CLINIC.name,
+  description,
+  url: siteUrl,
+  image: socialImage,
+  telephone: CLINIC.whatsapp,
+  address: {
+    '@type': 'PostalAddress',
+    streetAddress: CLINIC.address,
+    addressLocality: 'Jakarta Selatan',
+    addressRegion: 'DKI Jakarta',
+    addressCountry: 'ID',
+  },
+  openingHours: `Mo-Su ${CLINIC.hours.replace(/\s*–\s*/, '-')}`,
+  medicalSpecialty: ['Dermatology', 'Venereology', 'AestheticMedicine'],
+};
 ---
 
 <!doctype html>
@@ -27,6 +53,25 @@ const {
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{title}</title>
     <meta name="description" content={description} />
+    <meta name="robots" content="index, follow, max-image-preview:large" />
+    <meta name="author" content={CLINIC.name} />
+    <meta name="theme-color" content="#1F1D1A" />
+    <link rel="canonical" href={canonical} />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content={CLINIC.name} />
+    <meta property="og:locale" content="id_ID" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonical} />
+    <meta property="og:image" content={socialImage} />
+    <meta property="og:image:width" content="1392" />
+    <meta property="og:image:height" content="752" />
+    <meta property="og:image:alt" content={`${CLINIC.name} — ruang praktik dermatologi dan estetika`} />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={title} />
+    <meta name="twitter:description" content={description} />
+    <meta name="twitter:image" content={socialImage} />
+    <script type="application/ld+json" set:html={JSON.stringify(structuredData)} />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link

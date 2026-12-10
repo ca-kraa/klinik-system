@@ -1,0 +1,10 @@
+User-agent: *
+Allow: /
+# API internal (termasuk /api/auth/login) tidak boleh dirayapi mesin pencari.
+Disallow: /api/
+Disallow: /workspace/
+Disallow: /staff-portal/
+Disallow: /booking/data
+Disallow: /booking/tiket
+Disallow: /booking/resep
+Disallow: /booking/reschedule

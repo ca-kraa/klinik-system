@@ -6,9 +6,12 @@ import DoctorCard from '../components/public/react/DoctorCard';
 import ClinicShowcase from '../components/public/react/ClinicShowcase';
 import ClinicLocation from '../components/public/react/ClinicLocation';
 import HowItWorks from '../components/public/react/HowItWorks';
+import { CLINIC } from '../stores/seed';
 ---
 
-<PublicLayout>
+<PublicLayout
+  description={`${CLINIC.name} di Jakarta Selatan: konsultasi kulit, venereologi, dan estetika medis dengan dokter spesialis, privasi terjaga, dan booking online tanpa antre.`}
+>
   <Hero client:load />
   <PulseStrip client:load />
   <DoctorCard client:load />
