@@ -415,8 +415,6 @@ export default function PatientForm() {
                   setErrors((current) => ({ ...current, phone: undefined }));
                 }}
                 error={errors.phone}
-                placeholder="812 3456 7890"
-                showPreview={false}
               />
             </div>
           ) : (
@@ -450,8 +448,6 @@ export default function PatientForm() {
                     setMatched(null);
                     setErrors((current) => ({ ...current, lookup: undefined, dob: undefined }));
                   }}
-                  placeholder="812 3456 7890"
-                  showPreview={false}
                 />
               ) : lookupType === 'nik' ? (
                 <label className="block">

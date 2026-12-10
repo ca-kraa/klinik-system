@@ -12,7 +12,6 @@ import type { Iso2 } from 'intl-tel-input/data';
 import 'intl-tel-input/styles';
 import { detectCountryCode } from '../../lib/phoneLocale';
 import { nationalDigits, nationalLengthRange } from '../../lib/phoneLengths';
-import { useI18n } from '../../lib/i18n';
 
 export interface PhoneMeta {
   isValid: boolean;
@@ -29,13 +28,11 @@ interface Props {
   required?: boolean;
   error?: string;
   disabled?: boolean;
-  placeholder?: string;
   /**
    * Negara bawaan klinik. Kosongkan ("") hanya bila klinik tidak punya
    * negara bawaan, agar locale perangkat dipakai lalu jatuh ke `id`.
    */
   defaultCountry?: Iso2 | '';
-  showPreview?: boolean;
   compact?: boolean;
   className?: string;
   autoComplete?: string;
@@ -62,15 +59,12 @@ export default function PhoneInput({
   required = false,
   error,
   disabled = false,
-  placeholder,
   defaultCountry = 'id',
-  showPreview = true,
   compact = false,
   className = '',
   autoComplete = 'tel',
   ariaLabel,
 }: Props) {
-  const { t } = useI18n();
   const ref = useRef<IntlTelInputRef>(null);
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
@@ -90,12 +84,8 @@ export default function PhoneInput({
   }, [defaultCountry]);
 
   const [country, setCountry] = useState<Iso2>(initialCountry);
-  const [valid, setValid] = useState(false);
-  const [digits, setDigits] = useState(() => nationalDigits(value ?? '').length);
-  const [touched, setTouched] = useState(false);
   const inputId = `phone-${name}`;
   const errorId = `${inputId}-error`;
-  const hintId = `${inputId}-hint`;
   const range = useMemo(() => nationalLengthRange(country), [country]);
 
   // Stabil: identitas fungsi tidak berubah antar render sehingga effect di
@@ -109,8 +99,6 @@ export default function PhoneInput({
     const nationalNumber = ref.current?.getInput()?.value ?? '';
     const signature = `${number}|${isValid}|${selected?.iso2 ?? ''}|${nationalNumber}`;
 
-    setValid((prev) => (prev === isValid ? prev : isValid));
-    setDigits((prev) => (prev === nationalDigits(nationalNumber).length ? prev : nationalDigits(nationalNumber).length));
     if (selected?.iso2) {
       setCountry((prev) => (prev === selected.iso2 ? prev : (selected.iso2 as Iso2)));
     }
@@ -148,14 +136,7 @@ export default function PhoneInput({
     if (!selection && nationalDigits(input.value).length >= range.max) event.preventDefault();
   };
 
-  const tooShort = digits > 0 && range !== null && digits < range.min;
-  const shownError = tooShort && (touched || error) ? t('phone.tooShort') : error || '';
-  const hint = range
-    ? digits > 0
-      ? t('phone.count', { count: digits, max: range.max })
-      : t('phone.range', { min: range.min, max: range.max })
-    : '';
-
+  const shownError = error || '';
   const height = compact ? 'h-9 text-[12px]' : 'h-11 text-sm';
 
   return (
@@ -200,27 +181,18 @@ export default function PhoneInput({
           inputMode: 'tel',
           'aria-label': ariaLabel ?? (typeof label === 'string' ? label : name),
           'aria-invalid': Boolean(shownError),
-          'aria-describedby': shownError ? errorId : hint ? hintId : undefined,
-          placeholder,
+          'aria-describedby': shownError ? errorId : undefined,
           autoComplete,
           onKeyDown,
-          onBlur: () => setTouched(true),
           className: `${height} w-full rounded-sm border border-border bg-surface px-3 font-mono tabular-nums text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg ${
             shownError ? 'border-danger-ink' : ''
           }`,
         }}
       />
-      {shownError ? (
+      {shownError && (
         <span id={errorId} className="mt-1 block text-[11px] text-danger-ink">
           {shownError}
         </span>
-      ) : (
-        hint && (
-          <span id={hintId} className="mt-1 block text-[10px] tabular-nums text-muted">
-            {hint}
-            {showPreview && valid && value ? ` · ${value} · ${country.toUpperCase()}` : ''}
-          </span>
-        )
       )}
     </div>
   );

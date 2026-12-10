@@ -163,8 +163,6 @@ export default function PrescriptionBooking() {
                 setErrors((current) => ({ ...current, phone: undefined }));
               }}
               error={errors.phone}
-              placeholder="812 3456 7890"
-              showPreview={false}
             />
           </div>
 
