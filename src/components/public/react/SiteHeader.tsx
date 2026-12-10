@@ -39,8 +39,8 @@ export default function SiteHeader() {
             }`}
           >
             <CalendarClock size={12} strokeWidth={1.9} className="text-brand" aria-hidden="true" />
-            <span className="hidden sm:inline">Ubah Jadwal</span>
-            <span className="sr-only sm:hidden">Ubah Jadwal</span>
+            <span className="hidden sm:inline">{t('header.reschedule')}</span>
+            <span className="sr-only sm:hidden">{t('header.reschedule')}</span>
           </a>
           <a
             href="/booking/resep"

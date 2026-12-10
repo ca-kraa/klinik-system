@@ -1,13 +1,15 @@
 import { useState } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { refreshFromServer } from '../../../lib/sync';
+import { useI18n } from '../../../lib/i18n';
 
 interface RefreshButtonProps {
   label?: string;
   onRefresh?: () => Promise<boolean | void> | boolean | void;
 }
 
-export default function RefreshButton({ label = 'Refresh', onRefresh }: RefreshButtonProps) {
+export default function RefreshButton({ label, onRefresh }: RefreshButtonProps) {
+  const { t } = useI18n();
   const [busy, setBusy] = useState(false);
 
   const handleClick = async () => {
@@ -38,7 +40,7 @@ export default function RefreshButton({ label = 'Refresh', onRefresh }: RefreshB
         aria-hidden="true"
         className={busy ? 'animate-spin' : undefined}
       />
-      {busy ? 'Memuat…' : label}
+      {busy ? t('common.loading') : (label ?? t('common.refresh'))}
     </button>
   );
 }

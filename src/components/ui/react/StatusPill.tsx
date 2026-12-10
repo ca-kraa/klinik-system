@@ -1,4 +1,12 @@
 import type { BookingStatus, RxStatus } from '../../../stores/seed';
+import { useI18n, type TranslationKey } from '../../../lib/i18n';
+
+const BOOKING_LABEL: Record<BookingStatus, TranslationKey> = {
+  Booked: 'status.booked',
+  'Checked-In': 'status.checkedIn',
+  'In Room': 'status.inRoom',
+  Completed: 'status.completed',
+};
 
 const bookingStyles: Record<BookingStatus, string> = {
   Booked: 'bg-surface-alt text-muted',
@@ -8,15 +16,23 @@ const bookingStyles: Record<BookingStatus, string> = {
 };
 
 export function BookingStatusPill({ status }: { status: BookingStatus }) {
+  const { t } = useI18n();
   return (
     <span
       className={`inline-flex items-center gap-1.5 rounded-sm px-2 py-0.5 text-[11px] font-medium uppercase tracking-[0.08em] ${bookingStyles[status]}`}
     >
       <span className="h-1.5 w-1.5 rounded-full bg-current" aria-hidden="true" />
-      {status}
+      {t(BOOKING_LABEL[status])}
     </span>
   );
 }
+
+const RX_LABEL: Record<RxStatus, TranslationKey> = {
+  Pending: 'rx.statusPending',
+  Compounding: 'rx.statusCompounding',
+  'Ready for Pickup': 'rx.statusReady',
+  Completed: 'status.completed',
+};
 
 const rxStyles: Record<RxStatus, string> = {
   Pending: 'bg-surface-alt text-muted',
@@ -26,12 +42,13 @@ const rxStyles: Record<RxStatus, string> = {
 };
 
 export function RxStatusPill({ status }: { status: RxStatus }) {
+  const { t } = useI18n();
   return (
     <span
       className={`inline-flex items-center gap-1.5 rounded-sm px-2 py-0.5 text-[11px] font-medium uppercase tracking-[0.08em] ${rxStyles[status]}`}
     >
       <span className="h-1.5 w-1.5 rounded-full bg-current" aria-hidden="true" />
-      {status}
+      {t(RX_LABEL[status])}
     </span>
   );
 }

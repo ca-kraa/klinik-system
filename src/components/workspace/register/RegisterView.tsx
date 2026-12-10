@@ -66,38 +66,39 @@ import {
 } from '../../../lib/format';
 import { queueOf } from '../../../lib/queue';
 import { formatDateLong, todayIso } from '../../../lib/date';
+import { translateNow, useI18n, type TranslationKey } from '../../../lib/i18n';
 
 const scanStatusLabel = (status: Booking['status']): string =>
   status === 'Booked'
-    ? 'belum check-in'
+    ? translateNow('register.scanBooked')
     : status === 'Checked-In'
-      ? 'sudah check-in'
+      ? translateNow('register.scanCheckedIn')
       : status === 'In Room'
-        ? 'sedang di ruang konsultasi'
-        : 'sudah selesai';
+        ? translateNow('register.scanInRoom')
+        : translateNow('register.scanDone');
 
-const VISIT_OPTIONS = [
-  { value: 'Kulit', label: 'Kulit' },
-  { value: 'Kelamin', label: 'Kelamin' },
-  { value: 'Estetika', label: 'Estetika' },
-  { value: 'Resep', label: 'Tebus Resep' },
+const VISIT_OPTIONS: Array<{ value: string; labelKey: TranslationKey }> = [
+  { value: 'Kulit', labelKey: 'register.optSkin' },
+  { value: 'Kelamin', labelKey: 'register.optVenereology' },
+  { value: 'Estetika', labelKey: 'register.optAesthetic' },
+  { value: 'Resep', labelKey: 'register.optRx' },
 ];
 
-const SEX_OPTIONS = [
-  { value: 'L', label: 'Laki-laki' },
-  { value: 'P', label: 'Perempuan' },
+const SEX_OPTIONS: Array<{ value: string; labelKey: TranslationKey }> = [
+  { value: 'L', labelKey: 'register.sexMale' },
+  { value: 'P', labelKey: 'register.sexFemale' },
 ];
 
-const MARITAL_OPTIONS = [
-  { value: 'Belum menikah', label: 'Belum menikah' },
-  { value: 'Menikah', label: 'Menikah' },
-  { value: 'Cerai', label: 'Cerai' },
+const MARITAL_OPTIONS: Array<{ value: string; labelKey: TranslationKey }> = [
+  { value: 'Belum menikah', labelKey: 'register.maritalSingle' },
+  { value: 'Menikah', labelKey: 'register.maritalMarried' },
+  { value: 'Cerai', labelKey: 'register.maritalDivorced' },
 ];
 
-const PATIENT_MODE_OPTIONS = [
-  { value: 'existing', label: 'Pasien Lama' },
-  { value: 'new', label: 'Pasien Baru' },
-  { value: 'member', label: 'Member Baru' },
+const PATIENT_MODE_OPTIONS: Array<{ value: string; labelKey: TranslationKey }> = [
+  { value: 'existing', labelKey: 'register.modeExisting' },
+  { value: 'new', labelKey: 'register.modeNew' },
+  { value: 'member', labelKey: 'register.modeMember' },
 ];
 
 // Nilai dari PhoneInput selalu E.164; nomor yang tidak valid tidak pernah
@@ -136,11 +137,12 @@ function RequiredMark() {
 }
 
 /** Penanda kecil di label untuk field yang belum valid setelah submit. */
-function FieldBadge({ show, label = 'Wajib diisi' }: { show: boolean; label?: string }) {
+function FieldBadge({ show, label }: { show: boolean; label?: string }) {
+  const { t } = useI18n();
   if (!show) return null;
   return (
     <span className="shrink-0 rounded-sm bg-danger-bg px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-[0.06em] text-danger-ink">
-      {label}
+      {label ?? t('register.required')}
     </span>
   );
 }
@@ -157,19 +159,20 @@ function SexField({
   /** Atribut data-field agar drawer bisa menggulir ke bagian ini. */
   field?: string;
 }) {
+  const { t } = useI18n();
   return (
     <div className="sm:col-span-2" data-field={field}>
       <span className="mb-1.5 flex items-center justify-between gap-2 text-[13px] font-medium text-ink">
         <span>
-          Jenis Kelamin <RequiredMark />
+          {t('register.sexLabel')} <RequiredMark />
         </span>
         {value === 'L' || value === 'P' ? null : (
           <span className="rounded-sm bg-warn-bg px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-[0.06em] text-warn-ink">
-            Wajib dipilih
+            {t('register.sexRequired')}
           </span>
         )}
       </span>
-      <div role="radiogroup" aria-label="Jenis kelamin" className="grid grid-cols-2 gap-2">
+      <div role="radiogroup" aria-label={t('register.sexAria')} className="grid grid-cols-2 gap-2">
         {SEX_OPTIONS.map((option) => {
           const selected = value === option.value;
           const Icon = option.value === 'P' ? Venus : Mars;
@@ -189,7 +192,7 @@ function SexField({
               }`}
             >
               <Icon size={16} strokeWidth={1.9} aria-hidden="true" />
-              {option.label}
+              {t(option.labelKey)}
             </button>
           );
         })}
@@ -200,7 +203,7 @@ function SexField({
         </p>
       ) : (
         <p className="mt-1.5 text-[11px] text-muted">
-          Pilih salah satu sebelum menyimpan data pasien.
+          {t('register.sexHint')}
         </p>
       )}
     </div>
@@ -224,18 +227,25 @@ function Kpi({
   );
 }
 
-const VISIT_LABEL: Record<string, string> = {
-  Kulit: 'Kulit',
-  Kelamin: 'Venereologi',
-  Estetika: 'Estetika',
-  Resep: 'Tebus Obat',
+const VISIT_KEY: Record<string, TranslationKey> = {
+  Kulit: 'register.visitSkin',
+  Kelamin: 'register.visitVenereology',
+  Estetika: 'register.visitAesthetic',
+  Resep: 'register.visitRx',
 };
 
-const visitLabel = (category: string): string => VISIT_LABEL[category] ?? category;
+const visitKey = (category: string): TranslationKey =>
+  VISIT_KEY[category] ?? 'register.visitSkin';
 
 type QueueFilter = 'all' | 'waiting' | 'consulting' | 'done';
 
 export default function RegisterView() {
+  const { t } = useI18n();
+  const withLabels = (options: Array<{ value: string; labelKey: TranslationKey }>) =>
+    options.map((option) => ({ value: option.value, label: t(option.labelKey) }));
+  const visitOptions = withLabels(VISIT_OPTIONS);
+  const patientModeOptions = withLabels(PATIENT_MODE_OPTIONS);
+  const maritalOptions = withLabels(MARITAL_OPTIONS);
   const bookings = useStore($bookings);
   const slots = useStore($slots);
   const [omniQuery, setOmniQuery] = useState('');
@@ -465,7 +475,7 @@ export default function RegisterView() {
     setResultOpen(false);
     setVerifyResult({
       tone: 'error',
-      message: `Kode / No. RM "${upper}" tidak ditemukan pada antrean hari ini.`,
+      message: t('register.notFound', { code: upper }),
     });
   };
 
@@ -552,11 +562,11 @@ export default function RegisterView() {
     if (!completeTarget) return;
     setCompleteSexError('');
     if (completeForm.name.trim().length < 3) {
-      setCompleteError('Nama pasien minimal 3 karakter.');
+      setCompleteError(t('register.errName'));
       return;
     }
     if (!phoneLooksValid(completeForm.phone)) {
-      setCompleteError('Nomor HP harus 9–13 digit angka.');
+      setCompleteError(t('register.errPhone'));
       return;
     }
     const duplicatePhone = findPatientByPhone(completeForm.phone.trim());
@@ -576,28 +586,28 @@ export default function RegisterView() {
       return;
     }
     if (!completeForm.birthPlace.trim()) {
-      setCompleteError('Tempat lahir wajib diisi untuk verifikasi.');
+      setCompleteError(t('register.errBirthPlace'));
       return;
     }
     if (!completeForm.birthDate) {
-      setCompleteError('Tanggal lahir wajib diisi untuk verifikasi.');
+      setCompleteError(t('register.errBirthDate'));
       return;
     }
     if (completeForm.sex !== 'L' && completeForm.sex !== 'P') {
       setCompleteError('');
-      setCompleteSexError('Jenis kelamin wajib dipilih agar data pasien valid.');
+      setCompleteSexError(t('register.errSex'));
       return;
     }
     if (!completeForm.address.trim()) {
-      setCompleteError('Alamat wajib diisi untuk verifikasi.');
+      setCompleteError(t('register.errAddress'));
       return;
     }
     if (!completeForm.occupation.trim()) {
-      setCompleteError('Pekerjaan wajib diisi untuk verifikasi.');
+      setCompleteError(t('register.errOccupation'));
       return;
     }
     if (!completeForm.maritalStatus) {
-      setCompleteError('Status perkawinan wajib dipilih untuk verifikasi.');
+      setCompleteError(t('register.errMarital'));
       return;
     }
     const details: NewPatientInput = {
@@ -613,7 +623,7 @@ export default function RegisterView() {
     };
     const patient = completeTarget.rm ? updatePatient(completeTarget.rm, details) : addPatient(details);
     if (!patient) {
-      setCompleteError('Data pasien tidak ditemukan.');
+      setCompleteError(t('register.errPatientNotFound'));
       return;
     }
     completeBookingProfile(completeTarget.code, {
@@ -742,16 +752,16 @@ export default function RegisterView() {
     const problems: Array<[string, string]> = [];
     setWalkSexError('');
     if (form.name.trim().length < 3) {
-      problems.push(['name', 'Nama pasien minimal 3 karakter.']);
+      problems.push(['name', t('register.errName')]);
     }
     if (!form.birthPlace.trim()) {
-      problems.push(['birthPlace', 'Tempat lahir wajib diisi.']);
+      problems.push(['birthPlace', t('register.errBirthPlace')]);
     }
     if (!form.birthDate) {
-      problems.push(['birthDate', 'Tanggal lahir wajib diisi.']);
+      problems.push(['birthDate', t('register.errBirthDate')]);
     }
     if (form.sex !== 'L' && form.sex !== 'P') {
-      problems.push(['sex', 'Jenis kelamin wajib dipilih agar data pasien valid.']);
+      problems.push(['sex', t('register.errSex')]);
     }
     if (!/^\d{16}$/.test(form.nik.trim())) {
       problems.push(['nik', 'NIK harus 16 digit angka.']);
@@ -765,7 +775,7 @@ export default function RegisterView() {
       }
     }
     if (!phoneLooksValid(form.phone)) {
-      problems.push(['phone', 'Nomor HP harus 9–13 digit angka.']);
+      problems.push(['phone', t('register.errPhone')]);
     } else {
       const duplicatePhone = findPatientByPhone(form.phone.trim());
       if (duplicatePhone && duplicatePhone.rm !== activePatient?.rm) {
@@ -776,13 +786,13 @@ export default function RegisterView() {
       }
     }
     if (!form.address.trim()) {
-      problems.push(['address', 'Alamat wajib diisi.']);
+      problems.push(['address', t('register.errAddress')]);
     }
     if (!form.occupation.trim()) {
-      problems.push(['occupation', 'Pekerjaan wajib diisi.']);
+      problems.push(['occupation', t('register.errOccupation')]);
     }
     if (!form.maritalStatus) {
-      problems.push(['maritalStatus', 'Status perkawinan wajib dipilih.']);
+      problems.push(['maritalStatus', t('register.errMarital')]);
     }
     if (problems.length > 0) return failWalkFields(problems);
     setWalkInvalidFields([]);
@@ -792,8 +802,8 @@ export default function RegisterView() {
   const validateVisit = (): boolean => {
     if (!validatePatient()) return false;
     const problems: Array<[string, string]> = [];
-    if (!walkCategory) problems.push(['category', 'Tujuan kunjungan wajib dipilih.']);
-    if (!walkConcern.trim()) problems.push(['concern', 'Keluhan wajib diisi.']);
+    if (!walkCategory) problems.push(['category', t('register.errCategory')]);
+    if (!walkConcern.trim()) problems.push(['concern', t('register.errConcern')]);
     if (problems.length > 0) return failWalkFields(problems);
     setWalkInvalidFields([]);
     return true;
@@ -838,7 +848,7 @@ export default function RegisterView() {
   const generateQueue = () => {
     const base = activePatient;
     if (!base) {
-      setWalkError('Pilih pasien lama atau simpan pasien baru dulu.');
+      setWalkError(t('register.errSelectOld'));
       return;
     }
     if (!validateVisit()) return;
@@ -875,11 +885,11 @@ export default function RegisterView() {
    */
   const submitObatMandiri = () => {
     if (obatName.trim().length < 3) {
-      setObatError('Nama pasien minimal 3 karakter.');
+      setObatError(t('register.errObatName'));
       return;
     }
     if (!phoneLooksValid(obatPhone)) {
-      setObatError('Nomor HP minimal 8 angka.');
+      setObatError(t('register.errObatPhone'));
       return;
     }
     if (!autoSlot) {
@@ -900,7 +910,7 @@ export default function RegisterView() {
     setObatName('');
     setObatPhone('');
     setObatError('');
-    pushToast(`${booking.code} dibuat. Pasien tebus obat otomatis check-in.`);
+    pushToast(t('register.walkInCreated', { code: booking.code }));
   };
 
   const { mounted, me, allowed } = useWorkspaceAccess(['register', 'dokter', 'superadmin']);
@@ -913,7 +923,6 @@ export default function RegisterView() {
     <div className="space-y-5">
       <section className="anim-fade-up flex flex-col gap-3 rounded-md border border-border bg-surface p-3 shadow-hairline sm:flex-row sm:items-center sm:justify-between">
         <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
-          <h2 className="text-[15px] font-semibold text-ink">Registrasi &amp; Antrean</h2>
           <NetworkPing compact />
           <span className="font-mono text-[11px] tabular-nums text-ink">{now} WIB</span>
         </div>
@@ -924,7 +933,7 @@ export default function RegisterView() {
             className="inline-flex h-11 items-center justify-center gap-1.5 rounded-sm border border-brand bg-brand px-3 text-[13px] font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg sm:h-10"
           >
             <ScanLine size={15} strokeWidth={1.8} aria-hidden="true" />
-            Scan QR
+            {t('register.scanQr')}
           </button>
           <button
             type="button"
@@ -932,7 +941,7 @@ export default function RegisterView() {
             className="inline-flex h-11 items-center justify-center gap-1.5 rounded-sm border border-brand bg-brand px-3 text-[13px] font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg sm:h-10"
           >
             <UserPlus size={15} strokeWidth={1.7} aria-hidden="true" />
-            Daftarkan Pasien
+            {t('register.addPatient')}
           </button>
         </div>
       </section>
@@ -943,7 +952,7 @@ export default function RegisterView() {
         aria-expanded={guideOpen}
         className="flex h-9 w-full items-center justify-between gap-2 rounded-md border border-border bg-surface px-3 text-left text-[11px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
       >
-        Panduan singkat registrasi
+        {t('register.guideTitle')}
         <ChevronDown
           size={14}
           strokeWidth={1.8}
@@ -955,24 +964,24 @@ export default function RegisterView() {
         <ol className="grid gap-2 text-[11px] leading-relaxed text-ink sm:grid-cols-3">
           <li className="flex gap-2 rounded-sm border border-border bg-surface px-2.5 py-2">
             <span className="font-mono text-brand">01</span>
-            Pindai QR / cari kode tiket pasien.
+            {t('register.guideStep1')}
           </li>
           <li className="flex gap-2 rounded-sm border border-border bg-surface px-2.5 py-2">
             <span className="font-mono text-brand">02</span>
-            Lengkapi data identitas bila ditandai belum verifikasi.
+            {t('register.guideStep2')}
           </li>
           <li className="flex gap-2 rounded-sm border border-border bg-surface px-2.5 py-2">
             <span className="font-mono text-brand">03</span>
-            Check-in agar pasien masuk ruang tunggu dokter.
+            {t('register.guideStep3')}
           </li>
         </ol>
       )}
 
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-        <Kpi label="Menunggu" value={waiting} delay="anim-delay-1" />
-        <Kpi label="Konsultasi" value={inRoom} delay="anim-delay-2" />
-        <Kpi label="Selesai" value={completed} delay="anim-delay-3" />
-        <Kpi label="Total Hari Ini" value={today.length} delay="anim-delay-4" />
+        <Kpi label={t('register.kpiWaiting')} value={waiting} delay="anim-delay-1" />
+        <Kpi label={t('register.kpiConsulting')} value={inRoom} delay="anim-delay-2" />
+        <Kpi label={t('register.kpiDone')} value={completed} delay="anim-delay-3" />
+        <Kpi label={t('register.kpiTotal')} value={today.length} delay="anim-delay-4" />
       </div>
 
       <form onSubmit={submitOmni} className="rounded-md border border-border bg-surface p-3 shadow-hairline">
@@ -987,8 +996,8 @@ export default function RegisterView() {
             ref={omniRef}
             value={omniQuery}
             onChange={(event) => changeOmni(event.target.value)}
-            placeholder="Cari nama, No. RM, No. HP, atau kode booking…"
-            aria-label="Cari nama, No. RM, No. HP, atau kode booking"
+            placeholder={t('register.searchPlaceholder')}
+            aria-label={t('register.searchAria')}
             autoComplete="off"
             className="h-11 w-full rounded-sm border border-border bg-surface pl-9 pr-16 text-sm text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
           />
@@ -996,14 +1005,14 @@ export default function RegisterView() {
             {searching && (
               <span
                 className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-border border-t-brand"
-                aria-label="Mencari"
+                aria-label={t('register.searching')}
               />
             )}
             {omniQuery && (
               <button
                 type="button"
                 onClick={() => setOmniQuery('')}
-                aria-label="Bersihkan pencarian"
+                aria-label={t('register.clearSearch')}
                 className="flex h-7 w-7 items-center justify-center rounded-sm text-muted hover:bg-surface-alt hover:text-ink"
               >
                 <X size={14} strokeWidth={2} aria-hidden="true" />
@@ -1012,14 +1021,15 @@ export default function RegisterView() {
           </div>
         </div>
         <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted">
-          <span>Ketik untuk memfilter antrean, tekan Enter untuk verifikasi kode/QR.</span>
+          <span>{t('register.searchHint')}</span>
           {verifyResult?.tone === 'ok' && (
             <button
               type="button"
               onClick={openFoundResult}
               className="inline-flex items-center gap-1 rounded-sm border border-border bg-surface-alt px-2 py-0.5 font-medium text-ink hover:bg-sand"
             >
-              Data ditemukan: {verifyResult.booking?.name ?? verifyResult.patient?.name ?? 'pasien'}
+              {t('register.foundPrefix')}{' '}
+              {verifyResult.booking?.name ?? verifyResult.patient?.name ?? t('register.patientFallback')}
             </button>
           )}
         </div>
@@ -1049,12 +1059,14 @@ export default function RegisterView() {
                     <CheckCircle2 size={16} strokeWidth={1.9} aria-hidden="true" />
                   </span>
                   <div className="min-w-0">
-                    <p className="text-[12px] font-semibold text-ok-ink">Data pasien ditemukan</p>
+                    <p className="text-[12px] font-semibold text-ok-ink">{t('register.resultTitle')}</p>
                     <p className="text-[10px] leading-snug text-muted">
-                      Cocokkan identitas, lalu check-in atau lengkapi data.
+                      {t('register.resultDesc')}
                     </p>
                     <p className="mt-0.5 text-[10px] tabular-nums text-muted">
-                      {resultPaused ? 'Hitungan dijeda' : `Tutup dalam ${resultCountdown} detik`}
+                      {resultPaused
+                        ? t('register.countdownPaused')
+                        : t('register.countdown', { count: resultCountdown })}
                     </p>
                   </div>
                 </div>
@@ -1062,7 +1074,7 @@ export default function RegisterView() {
                   <button
                     type="button"
                     onClick={() => setVerifyMasked((current) => !current)}
-                    aria-label={verifyMasked ? 'Tampilkan data pasien' : 'Sembunyikan data pasien'}
+                    aria-label={verifyMasked ? t('register.showData') : t('register.hideData')}
                     className="flex h-8 w-8 items-center justify-center rounded-sm border border-border bg-surface text-muted hover:bg-sand hover:text-ink focus-visible:ring-2 focus-visible:ring-brand"
                   >
                     {verifyMasked ? <EyeOff size={14} strokeWidth={1.7} /> : <Eye size={14} strokeWidth={1.7} />}
@@ -1070,7 +1082,7 @@ export default function RegisterView() {
                   <button
                     type="button"
                     onClick={() => setResultOpen(false)}
-                    aria-label="Tutup kartu data pasien"
+                    aria-label={t('register.closeCard')}
                     className="flex h-8 w-8 items-center justify-center rounded-sm border border-border bg-surface text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand"
                   >
                     <X size={14} strokeWidth={2} aria-hidden="true" />
@@ -1089,32 +1101,32 @@ export default function RegisterView() {
                 return (
                   <dl className="mt-1.5 grid gap-1 text-[11px] sm:grid-cols-2">
                     <div>
-                      <dt className="text-muted">Nama</dt>
+                      <dt className="text-muted">{t('register.labelName')}</dt>
                       <dd className="text-ink">{verifyMasked ? maskName(name) : name}</dd>
                     </div>
                     <div>
-                      <dt className="text-muted">No. RM</dt>
+                      <dt className="text-muted">{t('register.labelRm')}</dt>
                       <dd className="font-mono tabular-nums text-ink">{rmCode}</dd>
                     </div>
                     <div>
-                      <dt className="text-muted">No. HP</dt>
+                      <dt className="text-muted">{t('register.labelPhone')}</dt>
                       <dd className="font-mono tabular-nums text-ink">
                         {verifyMasked ? maskPhone(phone) : phone}
                       </dd>
                     </div>
                     <div>
-                      <dt className="text-muted">Tanggal lahir</dt>
+                      <dt className="text-muted">{t('register.labelDob')}</dt>
                       <dd className="font-mono tabular-nums text-ink">
                         {verifyMasked ? maskBirthDate(dob) : dob || '—'}
                       </dd>
                     </div>
                     <div>
-                      <dt className="text-muted">Umur</dt>
+                      <dt className="text-muted">{t('register.labelAge')}</dt>
                       <dd className="tabular-nums text-ink">{ageDetail(dob)}</dd>
                     </div>
                     {nik && (
                       <div>
-                        <dt className="text-muted">NIK</dt>
+                        <dt className="text-muted">{t('register.labelNik')}</dt>
                         <dd className="font-mono tabular-nums text-ink">{verifyMasked ? maskNik(nik) : nik}</dd>
                       </div>
                     )}
@@ -1140,7 +1152,7 @@ export default function RegisterView() {
                     {list.length > 0 && (
                       <>
                         <p className="text-[10px] font-semibold uppercase tracking-[0.1em] text-muted">
-                          Daftar booking ({list.length})
+                          {t('register.bookingList', { count: list.length })}
                         </p>
                         <ul className="scroll-slim mt-1.5 max-h-[168px] space-y-1 overflow-y-auto">
                           {list.map((booking) => {
@@ -1161,11 +1173,11 @@ export default function RegisterView() {
                                   <BookingStatusPill status={booking.status} />
                                   <span className={isToday ? 'text-ink' : 'text-muted'}>
                                     {isToday
-                                      ? 'Hari ini'
+                                      ? t('common.today')
                                       : formatDateLong(dateOfBooking(booking), 'id')}
                                   </span>
                                   <span className="font-mono tabular-nums text-muted">
-                                    {formatTime(booking.time)} · {booking.category}
+                                    {formatTime(booking.time)} · {t(visitKey(booking.category))}
                                   </span>
                                 </span>
                               </li>
@@ -1179,8 +1191,8 @@ export default function RegisterView() {
                         <>
                           <span className="rounded-sm bg-warn-bg px-1.5 py-0.5 text-[10px] font-medium text-warn-ink">
                             {todayBooking.prescriptionVerified
-                              ? 'Resep terverifikasi · di apotek'
-                              : 'Menunggu verifikasi resep'}
+                              ? t('register.rxVerifiedPharmacy')
+                              : t('register.rxAwaiting')}
                           </span>
                           <button
                             type="button"
@@ -1188,20 +1200,20 @@ export default function RegisterView() {
                             className="inline-flex h-9 items-center gap-1 rounded-sm border border-border bg-surface px-2.5 text-[11px] font-medium text-ink hover:bg-sand"
                           >
                             <FileImage size={12} strokeWidth={1.8} aria-hidden="true" />
-                            Lihat Resep
+                            {t('register.viewRx')}
                           </button>
                         </>
                       ) : todayBooking?.profileIncomplete ? (
                         <>
                           <span className="rounded-sm bg-warn-bg px-1.5 py-0.5 text-[10px] font-medium text-warn-ink">
-                            Data belum lengkap
+                            {t('register.dataIncomplete')}
                           </span>
                           <button
                             type="button"
                             onClick={() => openCompleteProfile(todayBooking, { checkIn: true })}
                             className="h-9 rounded-sm border border-brand bg-brand px-2.5 text-[11px] font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand"
                           >
-                            Lengkapi &amp; Check In
+                            {t('register.completeAndCheckIn')}
                           </button>
                         </>
                       ) : todayBooking?.status === 'Booked' ? (
@@ -1211,17 +1223,17 @@ export default function RegisterView() {
                           className="inline-flex h-9 items-center gap-1 rounded-sm border border-brand bg-brand px-2.5 text-[11px] font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand"
                         >
                           <CheckCircle2 size={13} strokeWidth={1.9} aria-hidden="true" />
-                          Check In Sekarang
+                          {t('register.checkInNow')}
                         </button>
                       ) : todayBooking &&
                         (todayBooking.status === 'Checked-In' || todayBooking.status === 'In Room') ? (
                         <span className="inline-flex items-center gap-1 rounded-sm bg-ok-bg px-2 py-1 text-[10px] font-medium text-ok-ink">
                           <CheckCircle2 size={12} strokeWidth={2} aria-hidden="true" />
-                          Sudah check-in · siap dipanggil
+                          {t('register.checkedInReady')}
                         </span>
                       ) : todayBooking?.status === 'Completed' ? (
                         <span className="rounded-sm bg-surface-alt px-2 py-1 text-[10px] font-medium text-muted">
-                          Kunjungan sudah selesai
+                          {t('register.visitDone')}
                         </span>
                       ) : null}
                       <button
@@ -1234,11 +1246,11 @@ export default function RegisterView() {
                         className="inline-flex h-9 items-center gap-1 rounded-sm border border-border bg-surface px-2.5 text-[11px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand"
                       >
                         <ScanLine size={13} strokeWidth={1.9} aria-hidden="true" />
-                        Scan Pasien Lain
+                        {t('register.scanOther')}
                       </button>
                       {!todayBooking && (
                         <>
-                          <span className="text-[11px] text-muted">Belum ada antrean hari ini.</span>
+                          <span className="text-[11px] text-muted">{t('register.noQueueToday')}</span>
                           {verifyResult.patient && (
                             <button
                               type="button"
@@ -1249,7 +1261,7 @@ export default function RegisterView() {
                               }}
                               className="h-9 rounded-sm border border-border bg-surface px-2.5 text-[11px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand"
                             >
-                              Buat antrean
+                              {t('register.createQueue')}
                             </button>
                           )}
                         </>
@@ -1263,7 +1275,7 @@ export default function RegisterView() {
                 onClick={() => setResultOpen(false)}
                 className="mt-2 h-8 w-full rounded-sm border border-border bg-surface text-[11px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand"
               >
-                Tutup
+                {t('register.close')}
               </button>
             </aside>
           )}
@@ -1277,15 +1289,15 @@ export default function RegisterView() {
         <div className="flex flex-col gap-2 rounded-md border border-border bg-surface p-3 shadow-hairline sm:flex-row sm:items-center sm:justify-between">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
             <p className="flex items-center gap-1.5 text-[12px] font-semibold text-ink">
-              <ListOrdered size={14} strokeWidth={1.8} aria-hidden="true" /> Antrean Hari Ini
+              <ListOrdered size={14} strokeWidth={1.8} aria-hidden="true" /> {t('register.queueTitle')}
             </p>
-            <div role="tablist" aria-label="Filter antrean" className="flex flex-wrap items-center gap-1">
+            <div role="tablist" aria-label={t('register.filterAria')} className="flex flex-wrap items-center gap-1">
               {([
-                ['all', 'Semua'],
-                ['waiting', 'Menunggu'],
-                ['consulting', 'Konsultasi'],
-                ['done', 'Selesai'],
-              ] as Array<[QueueFilter, string]>).map(([key, label]) => (
+                ['all', 'register.filterAll'],
+                ['waiting', 'register.filterWaiting'],
+                ['consulting', 'register.filterConsulting'],
+                ['done', 'register.filterDone'],
+              ] as Array<[QueueFilter, TranslationKey]>).map(([key, label]) => (
                 <button
                   key={key}
                   type="button"
@@ -1301,7 +1313,7 @@ export default function RegisterView() {
                       : 'border-border bg-surface text-ink hover:bg-surface-alt'
                   }`}
                 >
-                  {label}
+                  {t(label)}
                 </button>
               ))}
             </div>
@@ -1319,19 +1331,17 @@ export default function RegisterView() {
               className="inline-flex h-9 items-center gap-1.5 rounded-sm border border-border bg-surface px-2.5 text-[11px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand"
             >
               <FlaskConical size={12} strokeWidth={1.8} aria-hidden="true" />
-              Tebus Obat Mandiri
+              {t('register.rxWalkIn')}
             </button>
             <RefreshButton />
             <span className="rounded-sm border border-border bg-surface px-2 py-0.5 font-mono text-[11px] tabular-nums text-ink">
-              {queue.length} pasien
+              {t('register.patientCount', { count: queue.length })}
             </span>
           </div>
         </div>
         {queue.length === 0 ? (
           <p className="px-4 py-8 text-center text-[12px] text-muted">
-            {today.length === 0
-              ? 'Belum ada booking hari ini. Booking mandiri pasien akan tampil di sini setelah tersinkron.'
-              : 'Tidak ada antrean yang cocok dengan pencarian.'}
+            {today.length === 0 ? t('register.emptyNoBooking') : t('register.emptyNoMatch')}
           </p>
         ) : null}
         <TablePagination
@@ -1344,16 +1354,16 @@ export default function RegisterView() {
           noun="antrean"
         />
         <div className="scroll-slim hidden overflow-x-auto rounded-md border border-border bg-surface shadow-hairline md:block">
-        <table className="w-full min-w-[820px] border-collapse text-left text-sm">
+        <table className="w-full min-w-[980px] border-collapse text-left text-sm">
           <thead>
             <tr className="border-b border-border text-[10px] font-semibold uppercase tracking-[0.1em] text-ink">
-              <th className="px-4 py-3 font-semibold">ID Antrean</th>
-              <th className="px-4 py-3 font-semibold">Pasien</th>
-              <th className="px-4 py-3 font-semibold">No. HP</th>
-              <th className="px-4 py-3 font-semibold">Jenis Kunjungan</th>
-              <th className="px-4 py-3 font-semibold">Jam</th>
-              <th className="px-4 py-3 font-semibold">Status</th>
-              <th className="px-4 py-3 text-right font-semibold">Aksi</th>
+              <th className="whitespace-nowrap px-4 py-3 font-semibold">{t('register.tableQueueId')}</th>
+              <th className="px-4 py-3 font-semibold">{t('register.tablePatient')}</th>
+              <th className="px-4 py-3 font-semibold">{t('register.tablePhone')}</th>
+              <th className="whitespace-nowrap px-4 py-3 font-semibold">{t('register.tableVisit')}</th>
+              <th className="px-4 py-3 font-semibold">{t('register.tableTime')}</th>
+              <th className="px-4 py-3 font-semibold">{t('register.tableStatus')}</th>
+              <th className="px-4 py-3 text-right font-semibold">{t('register.tableActions')}</th>
             </tr>
           </thead>
           <tbody>
@@ -1389,7 +1399,7 @@ export default function RegisterView() {
                   <td className="px-4 py-3 font-mono text-[12px] tabular-nums text-ink">{booking.phone}</td>
                   <td className="px-4 py-3">
                     <span className="rounded-sm border border-border bg-bg px-2 py-0.5 text-[11px] text-ink">
-                      {visitLabel(booking.category)}
+                      {t(visitKey(booking.category))}
                     </span>
                   </td>
                   <td className="px-4 py-3 font-mono text-[12px] tabular-nums text-ink">{booking.time}</td>
@@ -1397,7 +1407,7 @@ export default function RegisterView() {
                     <BookingStatusPill status={booking.status} />
                     {booking.profileIncomplete && booking.category !== 'Resep' && (
                       <span className="mt-1 block rounded-sm bg-warn-bg px-1.5 py-0.5 text-center text-[9px] font-medium uppercase tracking-[0.05em] text-warn-ink">
-                        Belum verifikasi
+                        {t('register.profileIncomplete')}
                       </span>
                     )}
                     {booking.category === 'Resep' && (
@@ -1408,7 +1418,7 @@ export default function RegisterView() {
                             : 'bg-warn-bg text-warn-ink'
                         }`}
                       >
-                        {booking.prescriptionVerified ? 'Di apotek' : 'Cek resep'}
+                        {booking.prescriptionVerified ? t('register.rxAtPharmacy') : t('register.rxCheck')}
                       </span>
                     )}
                   </td>
@@ -1421,7 +1431,7 @@ export default function RegisterView() {
                           className="inline-flex h-9 items-center gap-1 rounded-sm border border-border bg-surface px-2.5 text-[11px] font-medium text-ink hover:bg-sand"
                         >
                           <FileImage size={12} strokeWidth={1.8} aria-hidden="true" />
-                          Lihat Resep
+                          {t('register.viewRx')}
                         </button>
                       )}
                       {booking.status === 'Booked' && booking.category === 'Resep' && !booking.prescriptionVerified && (
@@ -1430,7 +1440,7 @@ export default function RegisterView() {
                           onClick={() => setRxTarget(booking)}
                           className="h-9 rounded-sm border border-brand bg-brand px-2.5 text-[11px] font-medium text-white hover:bg-brand-hover"
                         >
-                          Verifikasi Resep
+                          {t('register.verifyRx')}
                         </button>
                       )}
                       {booking.status === 'Booked' && booking.category !== 'Resep' && (
@@ -1439,14 +1449,14 @@ export default function RegisterView() {
                           onClick={() => checkInBooking(booking)}
                           className="h-8 rounded-sm border border-brand bg-brand px-2.5 text-[11px] font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
                         >
-                          {booking.profileIncomplete ? 'Verifikasi Data' : 'Check In'}
+                          {booking.profileIncomplete ? t('register.verifyData') : t('register.checkIn')}
                         </button>
                       )}
                       {booking.status === 'In Room' && (
-                        <span className="text-[11px] text-muted">Di ruang</span>
+                        <span className="text-[11px] text-muted">{t('status.inRoom')}</span>
                       )}
                       {booking.status === 'Completed' && (
-                        <span className="text-[11px] text-muted">Selesai</span>
+                        <span className="text-[11px] text-muted">{t('status.completed')}</span>
                       )}
                       {booking.status !== 'Completed' &&
                         (confirmCode === booking.code ? (
@@ -1456,18 +1466,18 @@ export default function RegisterView() {
                               onClick={() => {
                                 cancelBooking(booking.code);
                                 setConfirmCode(null);
-                                pushToast(`${booking.code} dibatalkan.`);
+                                pushToast(t('register.cancelDone', { code: booking.code }));
                               }}
                               className="h-9 rounded-sm bg-danger-bg px-2.5 text-[11px] font-medium text-danger-ink hover:opacity-80"
                             >
-                              Ya
+                              {t('register.confirmYes')}
                             </button>
                             <button
                               type="button"
                               onClick={() => setConfirmCode(null)}
                               className="h-7 rounded-sm px-2 text-[11px] text-muted hover:text-ink"
                             >
-                              Tidak
+                              {t('register.confirmNo')}
                             </button>
                           </span>
                         ) : (
@@ -1476,7 +1486,7 @@ export default function RegisterView() {
                             onClick={() => setConfirmCode(booking.code)}
                             className="h-8 rounded-sm px-2 text-[11px] font-medium text-ink hover:bg-danger-bg hover:text-danger-ink"
                           >
-                            Batalkan
+                            {t('register.cancel')}
                           </button>
                         ))}
                     </div>
@@ -1503,7 +1513,7 @@ export default function RegisterView() {
                   <div className="flex items-center gap-1.5">
                     {booking.profileIncomplete && booking.category !== 'Resep' && (
                       <span className="rounded-sm bg-warn-bg px-1.5 py-0.5 text-[9px] font-medium uppercase tracking-[0.05em] text-warn-ink">
-                        Belum verifikasi
+                        {t('register.profileIncomplete')}
                       </span>
                     )}
                     {booking.category === 'Resep' && (
@@ -1514,7 +1524,7 @@ export default function RegisterView() {
                             : 'bg-warn-bg text-warn-ink'
                         }`}
                       >
-                        {booking.prescriptionVerified ? 'Di apotek' : 'Cek resep'}
+                        {booking.prescriptionVerified ? t('register.rxAtPharmacy') : t('register.rxCheck')}
                       </span>
                     )}
                     <BookingStatusPill status={booking.status} />
@@ -1540,7 +1550,7 @@ export default function RegisterView() {
                   )}
                   <span className="font-mono tabular-nums">{booking.phone}</span>
                   <span aria-hidden="true">·</span>
-                  <span>{visitLabel(booking.category)}</span>
+                  <span>{t(visitKey(booking.category))}</span>
                   <span aria-hidden="true">·</span>
                   <span className="font-mono tabular-nums">{booking.time}</span>
                 </p>
@@ -1570,13 +1580,13 @@ export default function RegisterView() {
                       onClick={() => checkInBooking(booking)}
                       className="h-9 rounded-sm border border-brand bg-brand px-2.5 text-[11px] font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
                     >
-                      {booking.profileIncomplete ? 'Verifikasi Data' : 'Check In'}
+                      {booking.profileIncomplete ? t('register.verifyData') : t('register.checkIn')}
                     </button>
                   )}
                   {booking.status === 'In Room' && (
-                    <span className="text-[11px] text-muted">Di ruang</span>
+                    <span className="text-[11px] text-muted">{t('status.inRoom')}</span>
                   )}
-                  {booking.status === 'Completed' && <span className="text-[11px] text-muted">Selesai</span>}
+                  {booking.status === 'Completed' && <span className="text-[11px] text-muted">{t('status.completed')}</span>}
                   {booking.status !== 'Completed' &&
                     (confirmCode === booking.code ? (
                       <span className="flex items-center gap-1">
@@ -1589,14 +1599,14 @@ export default function RegisterView() {
                           }}
                           className="h-9 rounded-sm bg-danger-bg px-2.5 text-[11px] font-medium text-danger-ink"
                         >
-                          Ya
+                          {t('register.confirmYes')}
                         </button>
                         <button
                           type="button"
                           onClick={() => setConfirmCode(null)}
                           className="h-7 rounded-sm px-2 text-[11px] text-muted"
                         >
-                          Tidak
+                          {t('register.confirmNo')}
                         </button>
                       </span>
                     ) : (
@@ -1605,7 +1615,7 @@ export default function RegisterView() {
                         onClick={() => setConfirmCode(booking.code)}
                         className="h-8 rounded-sm px-2 text-[11px] font-medium text-ink hover:bg-danger-bg hover:text-danger-ink"
                       >
-                        Batalkan
+                        {t('register.cancel')}
                       </button>
                     ))}
                 </div>
@@ -1618,8 +1628,8 @@ export default function RegisterView() {
       <Drawer
         open={walkOpen}
         onClose={closeDrawer}
-        eyebrow="Register"
-        title={patientMode === 'member' ? 'Daftarkan Member' : 'Daftarkan Pasien'}
+        eyebrow={t('register.eyebrow')}
+        title={patientMode === 'member' ? t('register.titleMember') : t('register.titlePatient')}
         widthClass="sm:w-[520px]"
         footer={
           generated ? (
@@ -1628,7 +1638,7 @@ export default function RegisterView() {
               onClick={closeDrawer}
               className="h-10 w-full rounded-sm border border-brand bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
             >
-              Selesai
+              {t('register.finish')}
             </button>
           ) : (patientMode === 'new' || patientMode === 'member') && savedPatient ? (
             <div className="flex flex-col gap-2 sm:flex-row">
@@ -1637,14 +1647,14 @@ export default function RegisterView() {
                 onClick={closeDrawer}
                 className="h-10 w-full rounded-sm border border-border bg-surface px-4 text-sm font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
               >
-                Simpan Saja
+                {t('register.saveOnly')}
               </button>
               <button
                 type="button"
                 onClick={generateQueue}
                 className="h-10 w-full rounded-sm border border-brand bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
               >
-                Lanjut Ambil Nomor
+                {t('register.continueQueue')}
               </button>
             </div>
           ) : (
@@ -1655,10 +1665,10 @@ export default function RegisterView() {
               className="h-10 w-full rounded-sm border border-brand bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg disabled:cursor-not-allowed disabled:opacity-50"
             >
               {patientMode === 'member'
-                ? 'Simpan Member'
+                ? t('register.saveMember')
                 : patientMode === 'new'
-                  ? 'Simpan Pasien'
-                  : 'Generate Antrean'}
+                  ? t('register.savePatient')
+                  : t('register.generateQueue')}
             </button>
           )
         }
@@ -1667,7 +1677,7 @@ export default function RegisterView() {
           {generated ? (
             <>
               <div className="rounded-md border border-brand bg-sand p-4">
-                <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-sand-ink">Nomor antrean</p>
+                <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-sand-ink">{t('register.queueNumber')}</p>
                 <p className="mt-1 font-mono text-[30px] font-semibold leading-none tabular-nums text-ink">
                   {generated.code}
                 </p>
@@ -1675,43 +1685,43 @@ export default function RegisterView() {
                 <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 border-t border-border pt-2 text-[11px] sm:grid-cols-4">
                   <div>
                     <dt className="text-muted">
-                      {generated.rm?.startsWith('MB-') ? 'No. Member' : 'No. RM'}
+                      {generated.rm?.startsWith('MB-') ? t('register.memberNo') : t('register.labelRm')}
                     </dt>
                     <dd className="truncate font-mono tabular-nums text-ink">{generated.rm}</dd>
                   </div>
                   <div>
-                    <dt className="text-muted">Tanggal</dt>
-                    <dd className="text-ink">Hari ini</dd>
+                    <dt className="text-muted">{t('register.date')}</dt>
+                    <dd className="text-ink">{t('common.today')}</dd>
                   </div>
                   <div>
-                    <dt className="text-muted">Jam</dt>
+                    <dt className="text-muted">{t('register.time')}</dt>
                     <dd className="font-mono tabular-nums text-ink">{generated.time}</dd>
                   </div>
                   <div>
-                    <dt className="text-muted">Tujuan</dt>
-                    <dd className="truncate text-ink">{generated.category}</dd>
+                    <dt className="text-muted">{t('register.purpose')}</dt>
+                    <dd className="truncate text-ink">{t(visitKey(generated.category))}</dd>
                   </div>
                 </dl>
               </div>
               <p className="flex items-start gap-1.5 rounded-sm border border-border bg-surface p-3 text-[12px] leading-relaxed text-ink">
                 <CheckCircle2 size={14} strokeWidth={1.8} className="mt-0.5 shrink-0 text-ok-ink" aria-hidden="true" />
-                Data pasien sudah tersimpan dan nomor antrean sudah dibuat.
+                {t('register.savedQueue')}
               </p>
             </>
           ) : (
             <>
               <Segmented
-                ariaLabel="Jenis pasien"
+                ariaLabel={t('register.patientTypeAria')}
                 value={patientMode}
                 onChange={switchMode}
-                options={PATIENT_MODE_OPTIONS}
+                options={patientModeOptions}
                 className="w-full"
               />
               {patientMode === 'existing' && (
           <div className="rounded-md border border-border bg-surface-alt p-3">
             <label className="block">
               <span className="text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
-                Cari pasien lama
+                {t('register.searchOld')}
               </span>
               <div className="relative mt-2">
                 <Search
@@ -1724,8 +1734,8 @@ export default function RegisterView() {
                   value={patientQuery}
                   onChange={(event) => setPatientQuery(event.target.value)}
                   className={`${inputClass} pl-9`}
-                  placeholder="Nama, No. RM, No. Member, No. HP, atau alamat"
-                  aria-label="Cari pasien lama"
+                  placeholder={t('register.searchOldPlaceholder')}
+                  aria-label={t('register.searchOldAria')}
                 />
               </div>
             </label>
@@ -1733,7 +1743,7 @@ export default function RegisterView() {
               <ul className="mt-2 space-y-1">
                 {patientResults.length === 0 ? (
                   <li className="text-[11px] text-muted">
-                    Tidak ada data cocok. Isi formulir di bawah untuk pasien baru.
+                    {t('register.noPatientMatch')}
                   </li>
                 ) : (
                   patientResults.map((patient) => (
@@ -1750,10 +1760,10 @@ export default function RegisterView() {
                             {patient.birthDate ? ` · ${patient.birthDate}` : ''}
                           </span>
                           <span className="block truncate text-[11px] text-muted">
-                            {patient.address || 'Alamat belum diisi'}
+                            {patient.address || t('register.addressEmpty')}
                           </span>
                         </span>
-                        <span className="shrink-0 text-[11px] text-brand">Gunakan</span>
+                        <span className="shrink-0 text-[11px] text-brand">{t('register.use')}</span>
                       </button>
                       <WhatsAppActions
                         compact
@@ -1770,14 +1780,14 @@ export default function RegisterView() {
             {selectedPatient && (
               <p className="mt-2 flex items-center justify-between gap-2 text-[11px] text-ok-ink">
                 <span>
-                  Terpilih · {selectedPatient.name} · {selectedPatient.memberNo ?? selectedPatient.rm}
+                  {t('register.selected')} · {selectedPatient.name} · {selectedPatient.memberNo ?? selectedPatient.rm}
                 </span>
                 <button
                   type="button"
                   onClick={resetPatientDraft}
                   className="shrink-0 text-muted underline-offset-2 hover:text-ink hover:underline"
                 >
-                  Ganti
+                  {t('register.change')}
                 </button>
               </p>
             )}
@@ -1788,7 +1798,7 @@ export default function RegisterView() {
                 <div className="rounded-md border border-border bg-surface-alt p-3">
                   <p className="flex items-center gap-1.5 text-[11px] font-medium text-ok-ink">
                     <CheckCircle2 size={13} strokeWidth={1.8} aria-hidden="true" />
-                    {savedPatient.memberNo ? 'Member tersimpan' : 'Pasien tersimpan'}
+                    {savedPatient.memberNo ? t('register.memberSaved') : t('register.patientSaved')}
                   </p>
                   <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-0.5">
                     <span className="truncate text-[13px] font-medium text-ink">{savedPatient.name}</span>
@@ -1809,7 +1819,7 @@ export default function RegisterView() {
                   </div>
                   {savedPatient.memberNo && savedPatient.rm === savedPatient.memberNo && (
                     <div className="mt-2 border-t border-border pt-2">
-                      <label className="block text-[11px] font-medium text-ink">Hubungkan No. RM</label>
+                      <label className="block text-[11px] font-medium text-ink">{t('register.linkRm')}</label>
                       <div className="mt-1 flex gap-2">
                         <input
                           value={linkRm}
@@ -1817,7 +1827,7 @@ export default function RegisterView() {
                             setLinkRm(formatRmInput(event.target.value));
                             setLinkError('');
                           }}
-                          placeholder="RM-081226-007"
+                          placeholder={t('register.sampleRm')}
                           className={`${inputClass} h-9 font-mono uppercase tabular-nums`}
                         />
                         <button
@@ -1825,7 +1835,7 @@ export default function RegisterView() {
                           onClick={linkSavedMemberRm}
                           className="h-9 shrink-0 rounded-sm border border-border bg-surface px-3 text-[12px] font-medium text-ink hover:bg-sand"
                         >
-                          Hubungkan
+                          {t('register.link')}
                         </button>
                       </div>
                       {linkError && <p className="mt-1 text-[11px] text-danger-ink">{linkError}</p>}
@@ -1840,7 +1850,7 @@ export default function RegisterView() {
             <label className="block sm:col-span-2" data-field="name">
               <span className="mb-1.5 flex items-center justify-between gap-2 text-[13px] font-medium text-ink">
                 <span>
-                  Nama Lengkap <RequiredMark />
+                  {t('register.fullName')} <RequiredMark />
                 </span>
                 <FieldBadge show={walkInvalidFields.includes('name')} />
               </span>
@@ -1848,19 +1858,19 @@ export default function RegisterView() {
                 value={form.name}
                 onChange={(event) => setField('name', event.target.value)}
                 className={inputClass}
-                placeholder="Nama sesuai identitas"
+                placeholder={t('register.namePh')}
                 required
               />
             </label>
 
             {patientMode !== 'member' && (
               <div className="block">
-                <span className="mb-1.5 block text-[13px] font-medium text-ink">No. RM (otomatis)</span>
+                <span className="mb-1.5 block text-[13px] font-medium text-ink">{t('register.rmAuto')}</span>
                 <div className="flex h-10 items-center justify-between gap-2 rounded-sm border border-border bg-surface-alt px-3">
                   <span className="font-mono text-[13px] tabular-nums text-ink">
                     {activePatient?.rm || (patientMode === 'new' ? nextPatientRm() : '—')}
                   </span>
-                  <span className="shrink-0 text-[10px] text-muted">Dibuat sistem</span>
+                  <span className="shrink-0 text-[10px] text-muted">{t('register.systemCreated')}</span>
                 </div>
               </div>
             )}
@@ -1868,7 +1878,7 @@ export default function RegisterView() {
             {(patientMode === 'member' || activePatient?.memberNo) && (
               <div className="block">
                 <span className="mb-1.5 block text-[13px] font-medium text-ink">
-                  No. Member (otomatis)
+                  {t('register.memberNoAuto')}
                 </span>
                 <div className="flex h-10 items-center gap-2 rounded-sm border border-border bg-surface-alt px-3">
                   <span className="truncate font-mono text-[13px] tabular-nums text-ink">
@@ -1881,7 +1891,7 @@ export default function RegisterView() {
             <label className="block" data-field="birthPlace">
               <span className="mb-1.5 flex items-center justify-between gap-2 text-[13px] font-medium text-ink">
                 <span>
-                  Tempat Lahir <RequiredMark />
+                  {t('register.birthPlace')} <RequiredMark />
                 </span>
                 <FieldBadge show={walkInvalidFields.includes('birthPlace')} />
               </span>
@@ -1889,14 +1899,14 @@ export default function RegisterView() {
                 value={form.birthPlace}
                 onChange={(event) => setField('birthPlace', event.target.value)}
                 className={inputClass}
-                placeholder="Kota kelahiran"
+                placeholder={t('register.birthPlacePh')}
               />
             </label>
 
             <div className="block" data-field="birthDate">
               <span className="mb-1.5 flex items-center justify-between gap-2 text-[13px] font-medium text-ink">
                 <span>
-                  Tanggal Lahir <RequiredMark />
+                  {t('register.birthDate')} <RequiredMark />
                 </span>
                 <FieldBadge show={walkInvalidFields.includes('birthDate')} />
               </span>
@@ -1904,13 +1914,13 @@ export default function RegisterView() {
                 value={form.birthDate || null}
                 onChange={(iso) => setField('birthDate', iso ?? '')}
                 max={todayIso()}
-                placeholder="Pilih tanggal lahir"
-                ariaLabel="Tanggal lahir"
+                placeholder={t('register.birthDatePh')}
+                ariaLabel={t('register.birthDate')}
               />
             </div>
 
             <div>
-              <span className="mb-1.5 block text-[13px] font-medium text-ink">Umur</span>
+              <span className="mb-1.5 block text-[13px] font-medium text-ink">{t('register.age')}</span>
               <div className="flex h-10 items-center rounded-sm border border-border bg-surface-alt px-3 font-mono text-[13px] tabular-nums text-muted">
                 {ageDetail(form.birthDate)}
               </div>
@@ -1936,30 +1946,30 @@ export default function RegisterView() {
                 inputMode="numeric"
                 maxLength={16}
                 className={`${inputClass} font-mono tabular-nums`}
-                placeholder="16 digit NIK"
+                placeholder={t('register.nikPh')}
               />
             </label>
 
             <div className="block sm:col-span-2" data-field="phone">
               <div className="mb-1 flex items-center justify-between gap-2">
                 <span className="text-[13px] font-medium text-ink">
-                  No. HP <RequiredMark />
+                  {t('register.phoneLabel')} <RequiredMark />
                 </span>
                 <FieldBadge show={walkInvalidFields.includes('phone')} />
               </div>
               <PhoneInput
                 name="reg-phone"
-                ariaLabel="No. HP"
+                ariaLabel={t('register.phoneLabel')}
                 value={form.phone || null}
                 onChange={(value) => setField('phone', value ?? '')}
-                error={walkInvalidFields.includes('phone') ? 'Nomor HP belum valid.' : undefined}
+                error={walkInvalidFields.includes('phone') ? t('register.phoneInvalid') : undefined}
               />
             </div>
 
             <label className="block sm:col-span-2" data-field="address">
               <span className="mb-1.5 flex items-center justify-between gap-2 text-[13px] font-medium text-ink">
                 <span>
-                  Alamat <RequiredMark />
+                  {t('register.address')} <RequiredMark />
                 </span>
                 <FieldBadge show={walkInvalidFields.includes('address')} />
               </span>
@@ -1968,14 +1978,14 @@ export default function RegisterView() {
                 value={form.address}
                 onChange={(event) => setField('address', event.target.value)}
                 className="w-full rounded-sm border border-border bg-surface p-3 text-sm leading-relaxed text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
-                placeholder="Alamat domisili"
+                placeholder={t('register.addressPh')}
               />
             </label>
 
             <label className="block" data-field="occupation">
               <span className="mb-1.5 flex items-center justify-between gap-2 text-[13px] font-medium text-ink">
                 <span>
-                  Pekerjaan <RequiredMark />
+                  {t('register.occupation')} <RequiredMark />
                 </span>
                 <FieldBadge show={walkInvalidFields.includes('occupation')} />
               </span>
@@ -1983,23 +1993,23 @@ export default function RegisterView() {
                 value={form.occupation}
                 onChange={(event) => setField('occupation', event.target.value)}
                 className={inputClass}
-                placeholder="Pekerjaan"
+                placeholder={t('register.occupationPh')}
               />
             </label>
 
             <div data-field="maritalStatus">
               <span className="mb-1.5 flex items-center justify-between gap-2 text-[13px] font-medium text-ink">
                 <span>
-                  Status Perkawinan <RequiredMark />
+                  {t('register.maritalStatus')} <RequiredMark />
                 </span>
                 <FieldBadge show={walkInvalidFields.includes('maritalStatus')} />
               </span>
               <Select
                 value={form.maritalStatus || null}
-                options={MARITAL_OPTIONS}
+                options={maritalOptions}
                 onChange={(value) => setField('maritalStatus', value)}
-                placeholder="Pilih status"
-                ariaLabel="Status perkawinan"
+                placeholder={t('register.maritalPh')}
+                ariaLabel={t('register.maritalAria')}
               />
             </div>
           </div>
@@ -2007,30 +2017,30 @@ export default function RegisterView() {
           <div data-field="category">
             <span className="mb-1.5 flex items-center justify-between gap-2 text-[13px] font-medium text-ink">
               <span>
-                Tujuan kunjungan <RequiredMark />
+                {t('register.visitPurpose')} <RequiredMark />
               </span>
               <FieldBadge show={walkInvalidFields.includes('category')} />
             </span>
             <Segmented
-              ariaLabel="Tujuan kunjungan"
+              ariaLabel={t('register.visitPurposeAria')}
               value={walkCategory}
               onChange={(value) => {
                 setWalkCategory(value as VisitCategory);
                 setWalkError('');
                 setWalkInvalidFields((current) => current.filter((field) => field !== 'category'));
               }}
-              options={VISIT_OPTIONS}
+              options={visitOptions}
               className="w-full"
             />
             {!walkCategory && (
-              <span className="mt-1 block text-[10px] text-muted">Pilih salah satu tujuan kunjungan.</span>
+              <span className="mt-1 block text-[10px] text-muted">{t('register.visitHint')}</span>
             )}
           </div>
 
           <label className="block" data-field="concern">
             <span className="mb-1.5 flex items-center justify-between gap-2 text-[13px] font-medium text-ink">
               <span>
-                Keluhan <RequiredMark />
+                {t('register.concern')} <RequiredMark />
               </span>
               <FieldBadge show={walkInvalidFields.includes('concern')} />
             </span>
@@ -2043,7 +2053,7 @@ export default function RegisterView() {
                 setWalkInvalidFields((current) => current.filter((field) => field !== 'concern'));
               }}
               className="w-full rounded-sm border border-border bg-surface p-3 text-sm leading-relaxed text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
-              placeholder="Keluhan utama pasien"
+              placeholder={t('register.concernPh')}
             />
           </label>
                 </>
@@ -2064,8 +2074,8 @@ export default function RegisterView() {
           setCompleteError('');
           setCompleteSexError('');
         }}
-        eyebrow={completeCheckIn ? 'Verifikasi pasien daftar mandiri' : 'Data pasien'}
-        title="Verifikasi & Lengkapi Data"
+        eyebrow={completeCheckIn ? t('register.eyebrowVerify') : t('register.eyebrowPatient')}
+        title={t('register.titleComplete')}
         widthClass="sm:w-[560px]"
         footer={
           <div className="flex flex-col gap-2 sm:flex-row">
@@ -2079,7 +2089,7 @@ export default function RegisterView() {
               }}
               className="h-11 w-full rounded-sm border border-border bg-surface px-4 text-sm font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg sm:h-10"
             >
-              Batal
+              {t('register.cancelAction')}
             </button>
             <button
               type="button"
@@ -2087,7 +2097,7 @@ export default function RegisterView() {
               className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-sm border border-brand bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg sm:h-10"
             >
               <ShieldCheck size={15} strokeWidth={1.8} aria-hidden="true" />
-              {completeCheckIn ? 'Verifikasi & Check In' : 'Simpan Data'}
+              {completeCheckIn ? t('register.completeAndCheckInAction') : t('register.completeAndSave')}
             </button>
           </div>
         }
@@ -2096,7 +2106,7 @@ export default function RegisterView() {
           <div className="space-y-4">
             <div className="rounded-sm border border-border bg-surface-alt p-3">
               <p className="text-[10px] font-semibold uppercase tracking-[0.1em] text-muted">
-                Booking online · data belum lengkap
+                {t('register.completeOnlineNote')}
               </p>
               <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-ink">
                 <span className="font-mono tabular-nums">{completeTarget.code}</span>
@@ -2108,8 +2118,7 @@ export default function RegisterView() {
                 <span>{formatTime(completeTarget.time)} WIB</span>
               </p>
               <p className="mt-1 text-[11px] leading-relaxed text-muted">
-                Cocokkan dengan KTP pasien. Setelah diverifikasi, pasien masuk antrean dokter dan
-                bisa dipanggil.
+                {t('register.completeMatchHint')}
               </p>
               <p className="mt-1.5 rounded-sm bg-surface px-2 py-1 text-[10px] leading-relaxed text-muted">
                 Semua kolom bertanda <span className="text-danger-ink">*</span> wajib diisi.
@@ -2122,13 +2131,13 @@ export default function RegisterView() {
               </p>
               <label className="block sm:col-span-2">
                 <span className="mb-1.5 block text-[13px] font-medium text-ink">
-                  Nama Lengkap <RequiredMark />
+                  {t('register.fullName')} <RequiredMark />
                 </span>
                 <input
                   value={completeForm.name}
                   onChange={(event) => setCompleteField('name', event.target.value)}
                   className={inputClass}
-                  placeholder="Nama sesuai identitas"
+                  placeholder={t('register.namePh')}
                   autoFocus
                 />
               </label>
@@ -2143,37 +2152,37 @@ export default function RegisterView() {
                   inputMode="numeric"
                   maxLength={16}
                   className={`${inputClass} font-mono tabular-nums`}
-                  placeholder="16 digit NIK"
+                  placeholder={t('register.nikPh')}
                 />
               </label>
 
               <label className="block">
                 <span className="mb-1.5 block text-[13px] font-medium text-ink">
-                  Tempat Lahir <RequiredMark />
+                  {t('register.birthPlace')} <RequiredMark />
                 </span>
                 <input
                   value={completeForm.birthPlace}
                   onChange={(event) => setCompleteField('birthPlace', event.target.value)}
                   className={inputClass}
-                  placeholder="Kota kelahiran"
+                  placeholder={t('register.birthPlacePh')}
                 />
               </label>
 
               <div className="block">
                 <span className="mb-1.5 block text-[13px] font-medium text-ink">
-                  Tanggal Lahir <RequiredMark />
+                  {t('register.birthDate')} <RequiredMark />
                 </span>
                 <DateField
                   value={completeForm.birthDate || null}
                   onChange={(iso) => setCompleteField('birthDate', iso ?? '')}
                   max={todayIso()}
-                  placeholder="Pilih tanggal lahir"
+                  placeholder={t('register.birthDatePh')}
                   ariaLabel="Tanggal lahir"
                 />
               </div>
 
               <div className="sm:col-span-2">
-                <span className="mb-1.5 block text-[13px] font-medium text-ink">Umur</span>
+                <span className="mb-1.5 block text-[13px] font-medium text-ink">{t('register.age')}</span>
                 <div className="flex h-10 items-center rounded-sm border border-border bg-surface-alt px-3 font-mono text-[12px] tabular-nums text-ink">
                   {ageDetail(completeForm.birthDate)}
                 </div>
@@ -2190,7 +2199,7 @@ export default function RegisterView() {
               </p>
               <PhoneInput
                 name="complete-phone"
-                label="No. HP"
+                label={t('register.phoneLabel')}
                 required
                 className="sm:col-span-2"
                 value={completeForm.phone || null}
@@ -2199,38 +2208,38 @@ export default function RegisterView() {
 
               <label className="block sm:col-span-2">
                 <span className="mb-1.5 block text-[13px] font-medium text-ink">
-                  Alamat <RequiredMark />
+                  {t('register.address')} <RequiredMark />
                 </span>
                 <textarea
                   rows={2}
                   value={completeForm.address}
                   onChange={(event) => setCompleteField('address', event.target.value)}
                   className="w-full rounded-sm border border-border bg-surface p-3 text-sm leading-relaxed text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
-                  placeholder="Alamat domisili"
+                  placeholder={t('register.addressPh')}
                 />
               </label>
 
               <label className="block">
                 <span className="mb-1.5 block text-[13px] font-medium text-ink">
-                  Pekerjaan <RequiredMark />
+                  {t('register.occupation')} <RequiredMark />
                 </span>
                 <input
                   value={completeForm.occupation}
                   onChange={(event) => setCompleteField('occupation', event.target.value)}
                   className={inputClass}
-                  placeholder="Pekerjaan"
+                  placeholder={t('register.occupationPh')}
                 />
               </label>
 
               <div>
                 <span className="mb-1.5 block text-[13px] font-medium text-ink">
-                  Status Perkawinan <RequiredMark />
+                  {t('register.maritalStatus')} <RequiredMark />
                 </span>
                 <Select
                   value={completeForm.maritalStatus || null}
-                  options={MARITAL_OPTIONS}
+                  options={maritalOptions}
                   onChange={(value) => setCompleteField('maritalStatus', value)}
-                  placeholder="Pilih status"
+                  placeholder={t('register.maritalPh')}
                   ariaLabel="Status perkawinan"
                 />
               </div>
@@ -2246,8 +2255,8 @@ export default function RegisterView() {
       <Drawer
         open={rxTarget !== null}
         onClose={() => setRxTarget(null)}
-        eyebrow="Resep online"
-        title="Verifikasi Resep"
+        eyebrow={t('register.rxEyebrow')}
+        title={t('register.rxTitle')}
         widthClass="sm:w-[560px]"
         footer={
           rxTarget ? (
@@ -2257,19 +2266,19 @@ export default function RegisterView() {
                 onClick={() => setRxTarget(null)}
                 className="h-10 w-full rounded-sm border border-border bg-surface px-4 text-sm font-medium text-ink hover:bg-sand"
               >
-                Tutup
+                {t('register.close')}
               </button>
               <button
                 type="button"
                 disabled={rxTarget.prescriptionVerified}
                 onClick={() => {
                   verifyPrescription(rxTarget.code);
-                  pushToast(`${rxTarget.code} diverifikasi & dikirim ke apotek.`);
+                  pushToast(t('register.rxVerifiedToast', { code: rxTarget.code }));
                   setRxTarget(null);
                 }}
                 className="h-10 w-full rounded-sm border border-brand bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-50"
               >
-                {rxTarget.prescriptionVerified ? 'Sudah dikirim ke apotek' : 'Verifikasi & Kirim ke Apotek'}
+                {rxTarget.prescriptionVerified ? t('register.rxSent') : t('register.rxSend')}
               </button>
             </div>
           ) : null
@@ -2279,7 +2288,7 @@ export default function RegisterView() {
           <div className="space-y-4">
             <div className="rounded-sm border border-border bg-surface-alt p-3">
               <p className="text-[10px] font-semibold uppercase tracking-[0.1em] text-muted">
-                {rxTarget.prescriptionVerified ? 'Resep terverifikasi' : 'Menunggu verifikasi resep'}
+                {rxTarget.prescriptionVerified ? t('register.rxVerified') : t('register.rxAwaiting')}
               </p>
               <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-ink">
                 <span className="font-mono tabular-nums">{rxTarget.code}</span>
@@ -2296,7 +2305,7 @@ export default function RegisterView() {
               <div className="overflow-hidden rounded-sm border border-border">
                 <img
                   src={rxTarget.prescription.photo}
-                  alt={`Foto resep ${rxTarget.code}`}
+                  alt={t('register.rxPhotoAlt', { code: rxTarget.code })}
                   className="max-h-[420px] w-full bg-surface-alt object-contain"
                 />
                 <p className="border-t border-border px-2.5 py-2 text-[10px] text-muted">
@@ -2305,13 +2314,12 @@ export default function RegisterView() {
               </div>
             ) : (
               <p className="rounded-sm border border-border bg-surface p-3 text-[12px] text-muted">
-                Foto resep tidak tersedia.
+                {t('register.rxPhotoMissing')}
               </p>
             )}
 
             <p className="text-[11px] leading-relaxed text-muted">
-              Cocokkan foto dengan resep asli yang dibawa pasien. Setelah diverifikasi, resep
-              langsung masuk antrean apoteker.
+              {t('register.rxMatchHint')}
             </p>
           </div>
         )}
@@ -2329,8 +2337,8 @@ export default function RegisterView() {
       <Drawer
         open={obatOpen}
         onClose={() => setObatOpen(false)}
-        eyebrow="Register"
-        title="Tebus Obat Mandiri"
+        eyebrow={t('register.eyebrow')}
+        title={t('register.rxWalkIn')}
         widthClass="sm:w-[420px]"
         footer={
           <div className="flex flex-wrap gap-2">
@@ -2339,48 +2347,50 @@ export default function RegisterView() {
               onClick={() => setObatOpen(false)}
               className="inline-flex h-10 flex-1 items-center justify-center rounded-sm border border-border bg-surface px-4 text-sm font-medium text-ink hover:bg-sand"
             >
-              Tutup
+              {t('register.close')}
             </button>
             <button
               type="button"
               onClick={submitObatMandiri}
               className="inline-flex h-10 flex-1 items-center justify-center rounded-sm border border-brand bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover"
             >
-              Ambil Nomor Antrean
+              {t('register.obatSubmit')}
             </button>
           </div>
         }
       >
         <div className="space-y-3">
           <p className="text-[12px] leading-relaxed text-muted">
-            Untuk pasien yang hanya menebus obat tanpa konsultasi. Hanya nomor antrean yang dibuat
-            — tanpa No. RM dan tanpa rekam medis — dan pasien langsung check-in.
+            {t('register.obatHint')}
           </p>
 
           {obatTicket ? (
             <div className="rounded-sm border border-border bg-surface-alt p-4 text-center">
               <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">
-                Nomor antrean
+                {t('register.queueNumber')}
               </p>
               <p className="mt-1 font-mono text-[24px] font-semibold tabular-nums text-ink">
                 {obatTicket.code}
               </p>
               <p className="mt-1 text-[11px] text-muted">
-                {obatTicket.name} · {formatTime(obatTicket.time)} WIB · sudah check-in
+                {t('register.obatCheckedIn', {
+                  name: obatTicket.name,
+                  time: formatTime(obatTicket.time),
+                })}
               </p>
               <button
                 type="button"
                 onClick={() => setObatTicket(null)}
                 className="mt-3 inline-flex h-8 items-center rounded-sm border border-border bg-surface px-3 text-[11px] font-medium text-ink hover:bg-sand"
               >
-                Buat antrean lain
+                {t('register.obatCreateAnother')}
               </button>
             </div>
           ) : (
             <>
               <label className="block">
                 <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
-                  Nama pasien
+                  {t('register.obatNameLabel')}
                 </span>
                 <input
                   value={obatName}
@@ -2388,13 +2398,13 @@ export default function RegisterView() {
                     setObatName(event.target.value);
                     setObatError('');
                   }}
-                  placeholder="Nama pasien"
+                  placeholder={t('register.patientNamePh')}
                   className="h-9 w-full rounded-sm border border-border bg-surface px-3 text-[12px] text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand"
                 />
               </label>
               <PhoneInput
                 name="obat-phone"
-                label="No. HP"
+                label={t('register.phoneLabel')}
                 compact
                 value={obatPhone || null}
                 onChange={(value) => {
