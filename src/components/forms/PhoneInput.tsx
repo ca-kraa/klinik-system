@@ -1,8 +1,17 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+} from 'react';
 import IntlTelInput, { type IntlTelInputRef } from 'intl-tel-input/react';
 import type { Iso2 } from 'intl-tel-input/data';
 import 'intl-tel-input/styles';
 import { detectCountryCode } from '../../lib/phoneLocale';
+import { nationalDigits, nationalLengthRange } from '../../lib/phoneLengths';
 import { useI18n } from '../../lib/i18n';
 
 export interface PhoneMeta {
@@ -82,8 +91,12 @@ export default function PhoneInput({
 
   const [country, setCountry] = useState<Iso2>(initialCountry);
   const [valid, setValid] = useState(false);
+  const [digits, setDigits] = useState(() => nationalDigits(value ?? '').length);
+  const [touched, setTouched] = useState(false);
   const inputId = `phone-${name}`;
   const errorId = `${inputId}-error`;
+  const hintId = `${inputId}-hint`;
+  const range = useMemo(() => nationalLengthRange(country), [country]);
 
   // Stabil: identitas fungsi tidak berubah antar render sehingga effect di
   // dalam komponen intl-tel-input tidak dipasang ulang tiap ketikan.
@@ -97,6 +110,7 @@ export default function PhoneInput({
     const signature = `${number}|${isValid}|${selected?.iso2 ?? ''}|${nationalNumber}`;
 
     setValid((prev) => (prev === isValid ? prev : isValid));
+    setDigits((prev) => (prev === nationalDigits(nationalNumber).length ? prev : nationalDigits(nationalNumber).length));
     if (selected?.iso2) {
       setCountry((prev) => (prev === selected.iso2 ? prev : (selected.iso2 as Iso2)));
     }
@@ -123,26 +137,26 @@ export default function PhoneInput({
     instance.setNumber(value ?? '');
   }, [value]);
 
-  const openCountryPicker = () => {
-    // Area bendera/dial code sengaja tidak menerima klik langsung; kontrol kecil
-    // "Ubah negara" ini yang membuka daftar negara saat benar-benar dibutuhkan.
-    const input = ref.current?.getInput();
-    const trigger = input?.closest('.iti')?.querySelector<HTMLElement>('.iti__selected-country');
-    trigger?.click();
+  // Cegah digit melebihi panjang maksimum negara terpilih. Country picker
+  // dibuka dengan mengklik bendera (lihat CSS .iti__selected-country).
+  const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (disabled || !range) return;
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    if (event.key.length !== 1 || !/\d/.test(event.key)) return;
+    const input = event.currentTarget;
+    const selection = input.selectionStart !== input.selectionEnd;
+    if (!selection && nationalDigits(input.value).length >= range.max) event.preventDefault();
   };
 
+  const tooShort = digits > 0 && range !== null && digits < range.min;
+  const shownError = tooShort && (touched || error) ? t('phone.tooShort') : error || '';
+  const hint = range
+    ? digits > 0
+      ? t('phone.count', { count: digits, max: range.max })
+      : t('phone.range', { min: range.min, max: range.max })
+    : '';
+
   const height = compact ? 'h-9 text-[12px]' : 'h-11 text-sm';
-  const control = (
-    <button
-      type="button"
-      onClick={openCountryPicker}
-      disabled={disabled}
-      className="tap -my-1 inline-flex min-h-8 items-center rounded-sm px-1 text-[10px] font-medium text-muted underline decoration-border underline-offset-2 hover:text-ink focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg disabled:opacity-45"
-      aria-label={t('phone.changeCountry')}
-    >
-      {t('phone.changeCountry')}
-    </button>
-  );
 
   return (
     <div className={`min-w-0 ${className}`}>
@@ -159,7 +173,6 @@ export default function PhoneInput({
         ) : (
           <span />
         )}
-        {control}
       </div>
       <IntlTelInput
         ref={ref}
@@ -171,7 +184,7 @@ export default function PhoneInput({
         initOptions={{
           initialCountry,
           separateDialCode: true,
-          showFlags: false,
+          showFlags: true,
           formatAsYouType: true,
           formatOnDisplay: true,
           autoPlaceholder: 'polite',
@@ -186,25 +199,26 @@ export default function PhoneInput({
           name,
           inputMode: 'tel',
           'aria-label': ariaLabel ?? (typeof label === 'string' ? label : name),
-          'aria-invalid': Boolean(error),
-          'aria-describedby': error ? errorId : undefined,
+          'aria-invalid': Boolean(shownError),
+          'aria-describedby': shownError ? errorId : hint ? hintId : undefined,
           placeholder,
           autoComplete,
+          onKeyDown,
+          onBlur: () => setTouched(true),
           className: `${height} w-full rounded-sm border border-border bg-surface px-3 font-mono tabular-nums text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg ${
-            error ? 'border-danger-ink' : ''
+            shownError ? 'border-danger-ink' : ''
           }`,
         }}
       />
-      {error ? (
+      {shownError ? (
         <span id={errorId} className="mt-1 block text-[11px] text-danger-ink">
-          {error}
+          {shownError}
         </span>
       ) : (
-        showPreview &&
-        valid &&
-        value && (
-          <span className="mt-1 block font-mono text-[10px] tabular-nums text-muted">
-            {value} · {country.toUpperCase()}
+        hint && (
+          <span id={hintId} className="mt-1 block text-[10px] tabular-nums text-muted">
+            {hint}
+            {showPreview && valid && value ? ` · ${value} · ${country.toUpperCase()}` : ''}
           </span>
         )
       )}
