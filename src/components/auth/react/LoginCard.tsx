@@ -4,6 +4,7 @@ import { $staff, adoptSession, type LoginErrorCode } from '../../../stores/clini
 import { ROLE_HOME, type StaffRole } from '../../../stores/seed';
 import { loginRemote } from '../../../lib/api';
 import { useI18n, type TranslationKey } from '../../../lib/i18n';
+import { safeNextPath } from '../../../lib/safeRedirect';
 
 const inputClass =
   'h-10 w-full rounded-sm border border-border bg-surface pl-9 pr-3 text-sm text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg';
@@ -16,11 +17,8 @@ const ERROR_KEYS: Record<LoginErrorCode, TranslationKey> = {
 
 const CHANGE_PASSWORD_HREF = '/staff-portal/ganti-password';
 
-const nextHref = (): string | null => {
-  const next = new URLSearchParams(window.location.search).get('next');
-  if (!next || !next.startsWith('/') || next.startsWith('//')) return null;
-  return next;
-};
+const nextHref = (): string | null =>
+  safeNextPath(new URLSearchParams(window.location.search).get('next'));
 
 export default function LoginCard() {
   const { t } = useI18n();
