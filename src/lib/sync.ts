@@ -49,11 +49,27 @@ const KEYS = Object.keys(ATOMS);
 const ENDPOINT = '/api/state';
 const EVENTS_ENDPOINT = '/api/events';
 const PUSH_DELAY_MS = 220;
-const POLL_INTERVAL_MS = 1500;
+const MIN_PUSH_INTERVAL_MS = 1_000;
+/**
+ * Cadangan saat SSE putus. Tidak pernah lebih sering dari 1 menit dan hanya
+ * berjalan saat tab terlihat; selama SSE sehat timer ini tidak dipasang.
+ */
+const SAFETY_POLL_MS = 60_000;
+const MAX_BACKOFF_MS = 60_000;
+const BASE_BACKOFF_MS = 5_000;
 
 /** Status koneksi real-time untuk indikator di layar antrean. */
 export type SyncStatus = 'online' | 'reconnecting' | 'offline';
 export const $syncStatus = atom<SyncStatus>('reconnecting');
+
+interface SyncMetrics {
+  pulls: number;
+  pushes: number;
+  errors: number;
+}
+
+const DEV = Boolean(import.meta.env?.DEV);
+const metrics: SyncMetrics = { pulls: 0, pushes: 0, errors: 0 };
 
 const snapshot = (): Record<string, unknown> =>
   KEYS.reduce<Record<string, unknown>>((acc, key) => {
@@ -96,11 +112,30 @@ const applySnapshot = (state: Record<string, unknown>): void => {
   }
 };
 
+const logRequest = (
+  method: string,
+  endpoint: string,
+  status: number,
+  startedAt: number,
+): void => {
+  if (!DEV) return;
+  const duration = Math.round(performance.now() - startedAt);
+  // Satu baris per request; tanpa log per render agar konsol dev tetap bersih.
+  console.debug(`[sync] ${method} ${endpoint} ${status} ${duration}ms`);
+};
+
+const exposeMetrics = (): void => {
+  if (!DEV || typeof window === 'undefined') return;
+  (window as unknown as Record<string, unknown>).__syncMetrics = metrics;
+};
+
 /** Mengambil ulang seluruh state dari API tanpa memuat ulang halaman. */
 export async function refreshFromServer(): Promise<boolean> {
   if (typeof window === 'undefined') return false;
+  const startedAt = performance.now();
   try {
     const response = await fetch(ENDPOINT, { cache: 'no-store', credentials: 'same-origin' });
+    logRequest('GET', ENDPOINT, response.status, startedAt);
     if (response.status === 401) {
       expireSession();
       return false;
@@ -122,19 +157,44 @@ export function startSync(): void {
   if ((window as unknown as Record<string, unknown>)[globalKey]) return;
   (window as unknown as Record<string, unknown>)[globalKey] = true;
 
+  exposeMetrics();
+
   let applying = false;
   let dirty = false;
   let lastVersion = 0;
-  let pushTimer = window.setTimeout(() => undefined, 0);
+  let lastPushedSnapshot = '';
+  let pushTimer = 0;
+  let safetyTimer = 0;
+  let offlineTimer = 0;
   let active = false;
+  let disposed = false;
+  let pushInFlight = false;
+  let queuedPush = false;
+  let pullInFlight = false;
+  let lastPushAt = 0;
+  let failureCount = 0;
   let unsubscribers: (() => void)[] = [];
   let events: EventSource | null = null;
-  let offlineTimer = 0;
 
   const canPush = () => {
     const id = $sessionId.get();
     if (!id) return false;
     return $staff.get().find((member) => member.id === id)?.role === 'superadmin';
+  };
+
+  const backoffDelay = (): number => {
+    if (failureCount === 0) return 0;
+    const base = BASE_BACKOFF_MS * 2 ** Math.min(failureCount - 1, 4);
+    return Math.min(MAX_BACKOFF_MS, base) + Math.floor(Math.random() * 1_000);
+  };
+
+  const resetBackoff = () => {
+    failureCount = 0;
+  };
+
+  const markFailure = () => {
+    metrics.errors += 1;
+    failureCount += 1;
   };
 
   const applyRemote = (state: Record<string, unknown>) => {
@@ -146,75 +206,160 @@ export function startSync(): void {
     }
   };
 
-  const push = async () => {
-    if (applying || !canPush()) return;
+  const stopTimers = () => {
+    window.clearTimeout(pushTimer);
+    window.clearTimeout(safetyTimer);
+    window.clearTimeout(offlineTimer);
+    pushTimer = 0;
+    safetyTimer = 0;
+    offlineTimer = 0;
+  };
+
+  const clearSafetyPoll = () => {
+    window.clearTimeout(safetyTimer);
+    safetyTimer = 0;
+  };
+
+  const scheduleSafetyPoll = () => {
+    // Jangan reset timer saat SSE gagal berulang kali; satu pull per menit.
+    if (safetyTimer !== 0) return;
+    if (disposed || $syncStatus.get() === 'online') return;
+    if (document.visibilityState !== 'visible') return;
+    // Tidak ada interval: satu timer, satu pull, lalu dijadwalkan lagi.
+    safetyTimer = window.setTimeout(async () => {
+      safetyTimer = 0;
+      if (disposed || $syncStatus.get() === 'online') return;
+      if (document.visibilityState !== 'visible') return;
+      await pull();
+      scheduleSafetyPoll();
+    }, SAFETY_POLL_MS);
+  };
+
+  const pushNow = async (): Promise<void> => {
+    if (applying || !canPush() || disposed) return;
+    if (document.visibilityState !== 'visible') return;
+    if (pushInFlight) {
+      queuedPush = true;
+      return;
+    }
+    const body = JSON.stringify({ state: snapshot() });
+    if (!dirty && body === lastPushedSnapshot) return;
+    if (body === lastPushedSnapshot) {
+      dirty = false;
+      return;
+    }
+
+    pushInFlight = true;
     dirty = false;
+    const startedAt = performance.now();
+    let ok = false;
     try {
       const response = await fetch(ENDPOINT, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ state: snapshot() }),
+        body,
         cache: 'no-store',
         credentials: 'same-origin',
       });
+      logRequest('PUT', ENDPOINT, response.status, startedAt);
       if (response.status === 401) {
+        markFailure();
         expireSession();
+        stopTimers();
+        disposed = true;
+        events?.close();
+        events = null;
         return;
       }
-      if (!response.ok) return;
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const data = (await response.json()) as { version?: number };
       if (typeof data.version === 'number') lastVersion = data.version;
+      lastPushedSnapshot = body;
+      lastPushAt = Date.now();
+      ok = true;
+      resetBackoff();
+      metrics.pushes += 1;
     } catch {
+      markFailure();
+      dirty = true;
+      window.clearTimeout(pushTimer);
+      pushTimer = window.setTimeout(() => void pushNow(), backoffDelay());
+    } finally {
+      pushInFlight = false;
+    }
+
+    if (queuedPush) {
+      queuedPush = false;
+      if (ok) schedulePush();
     }
   };
 
   const schedulePush = () => {
-    if (applying) return;
-    if (!canPush()) return;
+    if (applying || !canPush() || disposed) return;
     dirty = true;
+    if (document.visibilityState !== 'visible') return;
     window.clearTimeout(pushTimer);
-    pushTimer = window.setTimeout(() => void push(), PUSH_DELAY_MS);
+    const sinceLast = Date.now() - lastPushAt;
+    const wait = Math.max(PUSH_DELAY_MS, MIN_PUSH_INTERVAL_MS - sinceLast);
+    pushTimer = window.setTimeout(() => void pushNow(), wait);
   };
 
   const pull = async (): Promise<boolean> => {
+    if (disposed) return false;
+    if (pullInFlight) return false;
+    pullInFlight = true;
+    const startedAt = performance.now();
     try {
       const response = await fetch(ENDPOINT, { cache: 'no-store', credentials: 'same-origin' });
+      logRequest('GET', ENDPOINT, response.status, startedAt);
       if (response.status === 401) {
+        markFailure();
         expireSession();
+        stopTimers();
+        disposed = true;
+        events?.close();
+        events = null;
         return false;
       }
-      if (!response.ok) return false;
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const data = (await response.json()) as {
         version?: number;
         state?: Record<string, unknown> | null;
       };
-      if (!data.state || typeof data.version !== 'number') return false;
+      if (!data.state || typeof data.version !== 'number') throw new Error('invalid payload');
+      metrics.pulls += 1;
+      resetBackoff();
       if (data.version <= lastVersion) return true;
       if (dirty) {
-        void push();
+        void pushNow();
         return true;
       }
       applyRemote(data.state);
       lastVersion = data.version;
       return true;
     } catch {
+      markFailure();
+      scheduleSafetyPoll();
       return false;
+    } finally {
+      pullInFlight = false;
     }
   };
-
-  const poll = () => void pull();
 
   const connectEvents = () => {
     if (typeof EventSource === 'undefined') {
       $syncStatus.set('offline');
+      scheduleSafetyPoll();
       return;
     }
-    if (events) return;
+    if (events || disposed) return;
     events = new EventSource(EVENTS_ENDPOINT, { withCredentials: true });
 
     events.addEventListener('open', () => {
       window.clearTimeout(offlineTimer);
       $syncStatus.set('online');
+      clearSafetyPoll();
+      resetBackoff();
     });
 
     const onVersion = (event: MessageEvent<string>) => {
@@ -228,21 +373,52 @@ export function startSync(): void {
     events.addEventListener('change', onVersion as EventListener);
 
     events.addEventListener('error', () => {
-      // EventSource otomatis menyambung ulang; tampilkan status jujur dan
-      // tandai offline bila 20 detik tidak pulih. Polling tetap berjalan.
+      // EventSource menyambung ulang sendiri. Jangan pernah jatuh ke polling
+      // cepat: cadangan hanya satu pull per menit selama tab terlihat.
       $syncStatus.set('reconnecting');
       window.clearTimeout(offlineTimer);
       offlineTimer = window.setTimeout(() => {
         if (events?.readyState !== EventSource.OPEN) $syncStatus.set('offline');
       }, 20_000);
+      scheduleSafetyPoll();
     });
   };
 
+  const handleVisibility = () => {
+    if (document.visibilityState === 'hidden') {
+      // Jeda semua poll dan push tertunda; SSE dibiarkan hidup.
+      clearSafetyPoll();
+      window.clearTimeout(pushTimer);
+      pushTimer = 0;
+      return;
+    }
+    void pull().then(() => {
+      scheduleSafetyPoll();
+      if (dirty) schedulePush();
+    });
+  };
+
+  const handleOnline = () => {
+    if ($syncStatus.get() === 'offline') $syncStatus.set('reconnecting');
+    void pull().then(() => scheduleSafetyPoll());
+  };
+
+  const handleOffline = () => {
+    $syncStatus.set('offline');
+    clearSafetyPoll();
+    window.clearTimeout(pushTimer);
+    pushTimer = 0;
+  };
+
   const boot = async () => {
+    const startedAt = performance.now();
     try {
       const response = await fetch(ENDPOINT, { cache: 'no-store', credentials: 'same-origin' });
+      logRequest('GET', ENDPOINT, response.status, startedAt);
       if (response.status === 401) {
         expireSession();
+        stopTimers();
+        disposed = true;
         return;
       }
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
@@ -254,26 +430,36 @@ export function startSync(): void {
         applyRemote(data.state);
         lastVersion = typeof data.version === 'number' ? data.version : 0;
       }
+      metrics.pulls += 1;
+      resetBackoff();
     } catch {
-      return;
+      markFailure();
+      scheduleSafetyPoll();
     }
 
+    if (disposed) return;
     active = true;
     if (canPush()) {
       unsubscribers = KEYS.map((key) => ATOMS[key].subscribe(() => schedulePush()));
     }
-    // Polling tetap menjadi cadangan bila SSE tidak didukung/terputus.
-    window.setInterval(poll, POLL_INTERVAL_MS);
+    document.addEventListener('visibilitychange', handleVisibility);
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
     connectEvents();
+    scheduleSafetyPoll();
   };
 
   void boot();
 
   window.addEventListener('pagehide', () => {
     if (!active) return;
+    disposed = true;
     unsubscribers.forEach((unsubscribe) => unsubscribe());
-    window.clearTimeout(pushTimer);
-    window.clearTimeout(offlineTimer);
+    unsubscribers = [];
+    stopTimers();
+    document.removeEventListener('visibilitychange', handleVisibility);
+    window.removeEventListener('online', handleOnline);
+    window.removeEventListener('offline', handleOffline);
     events?.close();
     events = null;
   });
