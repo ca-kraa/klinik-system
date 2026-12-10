@@ -11,7 +11,7 @@ interface TablePaginationProps {
 }
 
 const buttonClass =
-  'inline-flex h-7 items-center gap-1 rounded-sm border border-border bg-surface px-2 text-[11px] font-medium text-ink hover:bg-sand disabled:cursor-not-allowed disabled:opacity-40';
+  'inline-flex h-8 items-center gap-1 rounded-sm border border-border bg-surface px-2 text-[11px] font-medium text-ink hover:bg-sand disabled:cursor-not-allowed disabled:opacity-50';
 
 export default function TablePagination({
   page,
@@ -26,7 +26,7 @@ export default function TablePagination({
 
   return (
     <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border px-4 py-2.5">
-      <p className="font-mono text-[11px] tabular-nums text-muted">
+      <p className="font-mono text-[11px] tabular-nums text-ink">
         {start + 1}–{end} dari {total} {noun}
       </p>
       <div className="flex items-center gap-1.5">
@@ -40,7 +40,7 @@ export default function TablePagination({
           <ChevronLeft size={12} strokeWidth={2} aria-hidden="true" />
           Sebelumnya
         </button>
-        <span className="font-mono text-[11px] tabular-nums text-muted">
+        <span className="font-mono text-[11px] tabular-nums text-ink">
           {page}/{pageCount}
         </span>
         <button

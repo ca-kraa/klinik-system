@@ -1,9 +1,8 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useStore } from '@nanostores/react';
 import {
-  CalendarDays,
   CheckCircle2,
-  DoorOpen,
+  ChevronDown,
   Eye,
   EyeOff,
   FileImage,
@@ -13,10 +12,9 @@ import {
   ScanLine,
   Search,
   ShieldCheck,
-  Stethoscope,
   UserPlus,
-  Users,
   Venus,
+  X,
 } from 'lucide-react';
 import DateField from '../../ui/react/DateField';
 import PhoneInput from '../../forms/PhoneInput';
@@ -28,10 +26,12 @@ import ToastHost, { pushToast } from '../../ui/react/Toast';
 import { BookingStatusPill } from '../../ui/react/StatusPill';
 import QrScanDrawer, { parseQrPayload } from './QrScanDrawer';
 import RefreshButton from '../../ui/react/RefreshButton';
+import NetworkPing from '../../ui/react/NetworkPing';
 import TablePagination from '../../ui/react/TablePagination';
 import { usePagination } from '../../../lib/usePagination';
 import {
   $bookings,
+  $sessionId,
   $slots,
   addPatient,
   availableSlotsOn,
@@ -56,6 +56,7 @@ import { dateOfBooking, type Booking, type Patient, type VisitCategory } from '.
 import {
   ageDetail,
   digitsOnly,
+  formatClock,
   formatRmInput,
   formatTime,
   maskBirthDate,
@@ -209,38 +210,51 @@ function SexField({
 function Kpi({
   label,
   value,
-  hint,
-  icon,
   delay,
 }: {
   label: string;
   value: number;
-  hint: string;
-  icon: ReactNode;
   delay: string;
 }) {
   return (
-    <div className={`anim-fade-up ${delay} hover-lift rounded-md border border-border bg-surface p-4 shadow-hairline`}>
-      <div className="flex items-start justify-between gap-2">
-        <p className="font-mono text-[26px] font-semibold leading-none tabular-nums text-ink">{value}</p>
-        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-sm bg-surface-alt text-brand">
-          {icon}
-        </span>
-      </div>
-      <p className="mt-2 text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">{label}</p>
-      <p className="mt-0.5 text-[11px] text-muted">{hint}</p>
+    <div className={`anim-fade-up ${delay} flex items-center justify-between gap-2 rounded-md border border-border bg-surface px-3 py-2 shadow-hairline`}>
+      <p className="text-[11px] font-medium text-ink">{label}</p>
+      <p className="font-mono text-[18px] font-semibold leading-none tabular-nums text-ink">{value}</p>
     </div>
   );
 }
 
+const VISIT_LABEL: Record<string, string> = {
+  Kulit: 'Kulit',
+  Kelamin: 'Venereologi',
+  Estetika: 'Estetika',
+  Resep: 'Tebus Obat',
+};
+
+const visitLabel = (category: string): string => VISIT_LABEL[category] ?? category;
+
+type QueueFilter = 'all' | 'waiting' | 'consulting' | 'done';
+
 export default function RegisterView() {
   const bookings = useStore($bookings);
   const slots = useStore($slots);
-  const [queueQuery, setQueueQuery] = useState('');
+  const [omniQuery, setOmniQuery] = useState('');
+  const [searchTerm, setSearchTerm] = useState('');
+  const [searching, setSearching] = useState(false);
+  const [queueFilter, setQueueFilter] = useState<QueueFilter>('all');
+  const [guideOpen, setGuideOpen] = useState(false);
+  const [now, setNow] = useState(() => formatClock(new Date()));
+  const omniRef = useRef<HTMLInputElement>(null);
   const today = queueOf(bookings, 'today');
-  const queueTerm = queueQuery.trim().toLowerCase();
+  const byFilter = today.filter((booking) => {
+    if (queueFilter === 'waiting') return booking.status === 'Checked-In';
+    if (queueFilter === 'consulting') return booking.status === 'In Room';
+    if (queueFilter === 'done') return booking.status === 'Completed';
+    return true;
+  });
+  const queueTerm = searchTerm.trim().toLowerCase();
   const queue = queueTerm
-    ? today.filter((booking) =>
+    ? byFilter.filter((booking) =>
         [
           booking.code,
           booking.name,
@@ -255,14 +269,66 @@ export default function RegisterView() {
           .toLowerCase()
           .includes(queueTerm),
       )
-    : today;
+    : byFilter;
   const queuePage = usePagination(queue.length);
   const visibleQueue = queue.slice(queuePage.start, queuePage.end);
 
+  useEffect(() => {
+    setSearching(true);
+    const timer = window.setTimeout(() => {
+      setSearchTerm(omniQuery);
+      setSearching(false);
+      queuePage.setPage(1);
+    }, 250);
+    return () => window.clearTimeout(timer);
+    // queuePage.setPage stabil dari hook pagination.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [omniQuery]);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(formatClock(new Date())), 30_000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    const focusSearch = (event: KeyboardEvent) => {
+      if (event.key !== '/' || event.ctrlKey || event.metaKey || event.altKey) return;
+      const target = event.target as HTMLElement | null;
+      if (target && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) {
+        return;
+      }
+      event.preventDefault();
+      omniRef.current?.focus();
+    };
+    window.addEventListener('keydown', focusSearch);
+    return () => window.removeEventListener('keydown', focusSearch);
+  }, []);
+
+  useEffect(() => {
+    const staffId = $sessionId.get() ?? 'anon';
+    try {
+      setGuideOpen(window.localStorage.getItem(`dv_clinic:register-guide:${staffId}`) === 'open');
+    } catch {
+    }
+  }, []);
+
   const [maskOverrides, setMaskOverrides] = useState<Record<string, boolean>>({});
-  const [verify, setVerify] = useState('');
   const [verifyResult, setVerifyResult] = useState<VerifyResult | null>(null);
-  const [verifyMasked, setVerifyMasked] = useState(true);
+  const [verifyMasked, setVerifyMasked] = useState(false);
+  const [resultOpen, setResultOpen] = useState(false);
+  const [resultPaused, setResultPaused] = useState(false);
+  const [resultCountdown, setResultCountdown] = useState(10);
+
+  useEffect(() => {
+    if (!resultOpen || resultPaused) return;
+    if (resultCountdown <= 0) {
+      // Kartu menutup sendiri tanpa menghapus hasil pencarian.
+      setResultOpen(false);
+      return;
+    }
+    const timer = window.setTimeout(() => setResultCountdown((value) => value - 1), 1000);
+    return () => window.clearTimeout(timer);
+  }, [resultOpen, resultPaused, resultCountdown]);
   const [highlight, setHighlight] = useState<string | null>(null);
   const [confirmCode, setConfirmCode] = useState<string | null>(null);
 
@@ -300,8 +366,8 @@ export default function RegisterView() {
 
   const waiting = today.filter((booking) => booking.status === 'Checked-In').length;
   const inRoom = today.filter((booking) => booking.status === 'In Room').length;
+  const completed = today.filter((booking) => booking.status === 'Completed').length;
   const availableTimes = availableSlotsOn(slots, bookings, todayIso());
-  const slotsLeft = availableTimes.length;
   const autoSlot = availableTimes[0];
 
   const applyBookingToResult = (code: string) => {
@@ -322,7 +388,6 @@ export default function RegisterView() {
     const clean = parseQrPayload(raw).trim();
     const upper = clean.toUpperCase();
     if (!clean) return;
-    setVerify(upper);
 
     const match = bookings.find((booking) => booking.code.toUpperCase() === upper);
     if (match) {
@@ -332,7 +397,10 @@ export default function RegisterView() {
         : [match];
       setHighlight(match.code);
       setVerifyResult({ tone: 'ok', message: '', booking: match, patient, bookings: related });
-      setVerifyMasked(true);
+      setVerifyMasked(false);
+      setResultCountdown(10);
+      setResultPaused(false);
+      setResultOpen(true);
       if (fromScan) {
         pushToast(`Data ${match.code} ditemukan · ${match.name}.`, 'success');
         // Satu QR, dua metode: data belum lengkap → wajib lengkapi dulu lalu check-in;
@@ -367,7 +435,10 @@ export default function RegisterView() {
         booking: todayBooking,
         bookings: related,
       });
-      setVerifyMasked(true);
+      setVerifyMasked(false);
+      setResultCountdown(10);
+      setResultPaused(false);
+      setResultOpen(true);
       if (fromScan) {
         pushToast(`Data ${patient.rm} ditemukan · ${patient.name}.`, 'success');
         if (todayBooking) {
@@ -391,15 +462,48 @@ export default function RegisterView() {
     }
 
     setHighlight(null);
+    setResultOpen(false);
     setVerifyResult({
       tone: 'error',
       message: `Kode / No. RM "${upper}" tidak ditemukan pada antrean hari ini.`,
     });
   };
 
-  const submitVerify = (event: { preventDefault: () => void }) => {
+  const submitOmni = (event: { preventDefault: () => void }) => {
     event.preventDefault();
-    runVerify(verify);
+    const value = omniQuery.trim();
+    if (!value) return;
+    runVerify(value);
+  };
+
+  const changeOmni = (value: string) => {
+    setOmniQuery(value);
+    // Pemindai QR mengetik payload utuh (TVS|… / KODE|…); langsung arahkan
+    // ke alur verifikasi yang sama tanpa menunggu Enter.
+    if (/KODE\|/i.test(value) || /^TVS\|/i.test(value.trim())) {
+      const code = parseQrPayload(value);
+      if (code) {
+        runVerify(value);
+        setOmniQuery('');
+      }
+    }
+  };
+
+  const toggleGuide = () => {
+    const next = !guideOpen;
+    setGuideOpen(next);
+    const staffId = $sessionId.get() ?? 'anon';
+    try {
+      window.localStorage.setItem(`dv_clinic:register-guide:${staffId}`, next ? 'open' : 'closed');
+    } catch {
+    }
+  };
+
+  const openFoundResult = () => {
+    if (verifyResult?.tone !== 'ok') return;
+    setResultCountdown(10);
+    setResultPaused(false);
+    setResultOpen(true);
   };
 
   const openCompleteProfile = (booking: Booking, options?: { checkIn?: boolean }) => {
@@ -538,6 +642,9 @@ export default function RegisterView() {
 
   const setField = (key: keyof typeof form, value: string) => {
     setForm((current) => ({ ...current, [key]: value }));
+    // Pesan validasi hanya berlaku sampai field diperbaiki; jangan biarkan
+    // alert lama menempel saat pengguna melanjutkan pengisian.
+    setWalkError('');
     if (key === 'sex') setWalkSexError('');
     if (walkInvalidFields.includes(key)) {
       setWalkInvalidFields((current) => current.filter((field) => field !== key));
@@ -763,7 +870,7 @@ export default function RegisterView() {
   };
 
   /**
-   * Tembus obat mandiri: hanya nomor antrean, tanpa No. RM dan tanpa rekam
+   * Tebus obat mandiri: hanya nomor antrean, tanpa No. RM dan tanpa rekam
    * medis. Pasien langsung check-in agar masuk antrean apotek.
    */
   const submitObatMandiri = () => {
@@ -793,7 +900,7 @@ export default function RegisterView() {
     setObatName('');
     setObatPhone('');
     setObatError('');
-    pushToast(`${booking.code} dibuat. Pasien tembus obat otomatis check-in.`);
+    pushToast(`${booking.code} dibuat. Pasien tebus obat otomatis check-in.`);
   };
 
   const { mounted, me, allowed } = useWorkspaceAccess(['register', 'dokter', 'superadmin']);
@@ -804,134 +911,138 @@ export default function RegisterView() {
 
   return (
     <div className="space-y-5">
-      <section className="anim-fade-up rounded-md border border-border bg-surface p-4 shadow-hairline">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">
-              Meja registrasi
-            </p>
-            <h2 className="mt-0.5 flex items-center gap-1.5 text-[15px] font-semibold text-ink">
-              <ShieldCheck size={14} strokeWidth={1.8} className="text-brand" aria-hidden="true" />
-              Verifikasi & antrean pasien
-            </h2>
-            <p className="mt-1 max-w-[620px] text-[12px] leading-relaxed text-muted">
-              Cari kode booking atau pindai QR tiket untuk check-in. Booking mandiri yang dibuat
-              pasien hari ini otomatis muncul pada tabel antrean di bawah.
-            </p>
-          </div>
-          <span className="rounded-sm border border-border bg-surface-alt px-2.5 py-1 text-[11px] text-muted">
-            {today.length} booking hari ini
-          </span>
+      <section className="anim-fade-up flex flex-col gap-3 rounded-md border border-border bg-surface p-3 shadow-hairline sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
+          <h2 className="text-[15px] font-semibold text-ink">Registrasi &amp; Antrean</h2>
+          <NetworkPing compact />
+          <span className="font-mono text-[11px] tabular-nums text-ink">{now} WIB</span>
         </div>
-        <ol className="mt-3 grid gap-2 text-[11px] leading-relaxed text-muted sm:grid-cols-3">
-          <li className="flex gap-2 rounded-sm border border-border bg-bg px-2.5 py-2">
-            <span className="font-mono text-brand">01</span>
-            Pindai QR / cari kode tiket pasien.
-          </li>
-          <li className="flex gap-2 rounded-sm border border-border bg-bg px-2.5 py-2">
-            <span className="font-mono text-brand">02</span>
-            Lengkapi data identitas bila ditandai belum verifikasi.
-          </li>
-          <li className="flex gap-2 rounded-sm border border-border bg-bg px-2.5 py-2">
-            <span className="font-mono text-brand">03</span>
-            Check-in agar pasien masuk ruang tunggu dokter.
-          </li>
-        </ol>
-      </section>
-
-      <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4 lg:gap-3">
-        <Kpi
-          label="Total Bookings Today"
-          value={today.length}
-          hint="Termasuk walk-in"
-          icon={<CalendarDays size={14} strokeWidth={1.7} />}
-          delay="anim-delay-1"
-        />
-        <Kpi
-          label="Checked-In / Waiting"
-          value={waiting}
-          hint="Menunggu di ruang tunggu"
-          icon={<Users size={14} strokeWidth={1.7} />}
-          delay="anim-delay-2"
-        />
-        <Kpi
-          label="In Consultation"
-          value={inRoom}
-          hint="Di ruang konsultasi"
-          icon={<Stethoscope size={14} strokeWidth={1.7} />}
-          delay="anim-delay-3"
-        />
-        <Kpi
-          label="Walk-In Slots Left"
-          value={slotsLeft}
-          hint="Slot 30 menit tersisa"
-          icon={<DoorOpen size={14} strokeWidth={1.7} />}
-          delay="anim-delay-4"
-        />
-      </div>
-
-      <div className="grid items-start gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-        <div className="flex flex-col justify-between gap-3 rounded-md border border-border bg-surface p-4 shadow-hairline sm:flex-row sm:items-center">
-          <div>
-            <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">Quick action</p>
-            <p className="mt-0.5 text-[13px] text-ink">
-              Daftarkan pasien baru atau buat antrean untuk pasien yang sudah terdaftar.
-            </p>
-          </div>
+        <div className="grid grid-cols-2 gap-2 sm:flex">
+          <button
+            type="button"
+            onClick={() => setScanOpen(true)}
+            className="inline-flex h-11 items-center justify-center gap-1.5 rounded-sm border border-brand bg-brand px-3 text-[13px] font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg sm:h-10"
+          >
+            <ScanLine size={15} strokeWidth={1.8} aria-hidden="true" />
+            Scan QR
+          </button>
           <button
             type="button"
             onClick={openWalkIn}
-            className="inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-sm border border-brand bg-brand px-4 text-[13px] font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg sm:h-10"
+            className="inline-flex h-11 items-center justify-center gap-1.5 rounded-sm border border-brand bg-brand px-3 text-[13px] font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg sm:h-10"
           >
             <UserPlus size={15} strokeWidth={1.7} aria-hidden="true" />
             Daftarkan Pasien
           </button>
         </div>
+      </section>
 
-        <form onSubmit={submitVerify} className="rounded-md border border-border bg-surface p-4 shadow-hairline">
-          <label className="block">
-            <span className="text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
-              Cari Booking / No. RM
-            </span>
-            <div className="mt-2 flex flex-col gap-2 sm:flex-row">
-              <div className="relative flex-1">
-                <Search
-                  size={15}
-                  strokeWidth={1.6}
-                  className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted"
-                  aria-hidden="true"
-                />
-                <input
-                  value={verify}
-                  onChange={(event) => setVerify(event.target.value.toUpperCase())}
-                  placeholder="DV-001 atau RM-081226-001"
-                  className={`${inputClass} h-11 pl-9 font-mono tabular-nums sm:h-10`}
-                />
-              </div>
-              <div className="grid grid-cols-2 gap-2 sm:flex">
-                <button
-                  type="button"
-                  onClick={() => setScanOpen(true)}
-                  className="inline-flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-sm border border-brand bg-brand px-3 text-[13px] font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg sm:h-10"
-                >
-                  <ScanLine size={15} strokeWidth={1.8} aria-hidden="true" />
-                  Scan QR
-                </button>
-                <button
-                  type="submit"
-                  className="h-11 shrink-0 rounded-sm border border-border bg-surface px-4 text-[13px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg sm:h-10"
-                >
-                  Verifikasi
-                </button>
-              </div>
-            </div>
-            <span className="mt-1.5 block text-[10px] leading-relaxed text-muted">
-              Pindai QR tiket untuk check-in, atau ketik kode antrean, No. RM, atau No. HP.
-            </span>
-          </label>
+      <button
+        type="button"
+        onClick={toggleGuide}
+        aria-expanded={guideOpen}
+        className="flex h-9 w-full items-center justify-between gap-2 rounded-md border border-border bg-surface px-3 text-left text-[11px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
+      >
+        Panduan singkat registrasi
+        <ChevronDown
+          size={14}
+          strokeWidth={1.8}
+          aria-hidden="true"
+          className={`shrink-0 text-muted transition-transform ${guideOpen ? 'rotate-180' : ''}`}
+        />
+      </button>
+      {guideOpen && (
+        <ol className="grid gap-2 text-[11px] leading-relaxed text-ink sm:grid-cols-3">
+          <li className="flex gap-2 rounded-sm border border-border bg-surface px-2.5 py-2">
+            <span className="font-mono text-brand">01</span>
+            Pindai QR / cari kode tiket pasien.
+          </li>
+          <li className="flex gap-2 rounded-sm border border-border bg-surface px-2.5 py-2">
+            <span className="font-mono text-brand">02</span>
+            Lengkapi data identitas bila ditandai belum verifikasi.
+          </li>
+          <li className="flex gap-2 rounded-sm border border-border bg-surface px-2.5 py-2">
+            <span className="font-mono text-brand">03</span>
+            Check-in agar pasien masuk ruang tunggu dokter.
+          </li>
+        </ol>
+      )}
 
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <Kpi label="Menunggu" value={waiting} delay="anim-delay-1" />
+        <Kpi label="Konsultasi" value={inRoom} delay="anim-delay-2" />
+        <Kpi label="Selesai" value={completed} delay="anim-delay-3" />
+        <Kpi label="Total Hari Ini" value={today.length} delay="anim-delay-4" />
+      </div>
+
+      <form onSubmit={submitOmni} className="rounded-md border border-border bg-surface p-3 shadow-hairline">
+        <div className="relative">
+          <Search
+            size={15}
+            strokeWidth={1.6}
+            className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted"
+            aria-hidden="true"
+          />
+          <input
+            ref={omniRef}
+            value={omniQuery}
+            onChange={(event) => changeOmni(event.target.value)}
+            placeholder="Cari nama, No. RM, No. HP, atau kode booking…"
+            aria-label="Cari nama, No. RM, No. HP, atau kode booking"
+            autoComplete="off"
+            className="h-11 w-full rounded-sm border border-border bg-surface pl-9 pr-16 text-sm text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
+          />
+          <div className="absolute right-2 top-1/2 flex -translate-y-1/2 items-center gap-1">
+            {searching && (
+              <span
+                className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-border border-t-brand"
+                aria-label="Mencari"
+              />
+            )}
+            {omniQuery && (
+              <button
+                type="button"
+                onClick={() => setOmniQuery('')}
+                aria-label="Bersihkan pencarian"
+                className="flex h-7 w-7 items-center justify-center rounded-sm text-muted hover:bg-surface-alt hover:text-ink"
+              >
+                <X size={14} strokeWidth={2} aria-hidden="true" />
+              </button>
+            )}
+          </div>
+        </div>
+        <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted">
+          <span>Ketik untuk memfilter antrean, tekan Enter untuk verifikasi kode/QR.</span>
           {verifyResult?.tone === 'ok' && (
-            <div className="mt-3 rounded-md border border-border bg-surface-alt p-3">
+            <button
+              type="button"
+              onClick={openFoundResult}
+              className="inline-flex items-center gap-1 rounded-sm border border-border bg-surface-alt px-2 py-0.5 font-medium text-ink hover:bg-sand"
+            >
+              Data ditemukan: {verifyResult.booking?.name ?? verifyResult.patient?.name ?? 'pasien'}
+            </button>
+          )}
+        </div>
+
+          {verifyResult?.tone === 'ok' && resultOpen && (
+            <aside
+              role="status"
+              onMouseEnter={() => setResultPaused(true)}
+              onMouseLeave={() => setResultPaused(false)}
+              onFocusCapture={() => setResultPaused(true)}
+              onBlurCapture={(event) => {
+                if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+                  setResultPaused(false);
+                }
+              }}
+              className="anim-fade-up fixed inset-x-3 bottom-3 z-[70] max-h-[80vh] overflow-y-auto rounded-md border border-border bg-surface p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] shadow-hairline sm:inset-x-auto sm:bottom-auto sm:right-6 sm:top-20 sm:max-h-[calc(100vh-7rem)] sm:w-[400px]"
+            >
+              <div className="mb-2 h-0.5 w-full overflow-hidden rounded-full bg-surface-alt" aria-hidden="true">
+                <span
+                  className="block h-full bg-brand transition-[width] duration-1000 ease-linear"
+                  style={{ width: `${(resultCountdown / 10) * 100}%` }}
+                />
+              </div>
               <div className="flex items-start justify-between gap-2">
                 <div className="flex min-w-0 items-center gap-2">
                   <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-ok-bg text-ok-ink">
@@ -942,16 +1053,29 @@ export default function RegisterView() {
                     <p className="text-[10px] leading-snug text-muted">
                       Cocokkan identitas, lalu check-in atau lengkapi data.
                     </p>
+                    <p className="mt-0.5 text-[10px] tabular-nums text-muted">
+                      {resultPaused ? 'Hitungan dijeda' : `Tutup dalam ${resultCountdown} detik`}
+                    </p>
                   </div>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setVerifyMasked((current) => !current)}
-                  aria-label={verifyMasked ? 'Tampilkan data pasien' : 'Sembunyikan data pasien'}
-                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-sm border border-border bg-surface text-muted hover:bg-sand hover:text-ink focus-visible:ring-2 focus-visible:ring-brand"
-                >
-                  {verifyMasked ? <EyeOff size={14} strokeWidth={1.7} /> : <Eye size={14} strokeWidth={1.7} />}
-                </button>
+                <div className="flex shrink-0 items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => setVerifyMasked((current) => !current)}
+                    aria-label={verifyMasked ? 'Tampilkan data pasien' : 'Sembunyikan data pasien'}
+                    className="flex h-8 w-8 items-center justify-center rounded-sm border border-border bg-surface text-muted hover:bg-sand hover:text-ink focus-visible:ring-2 focus-visible:ring-brand"
+                  >
+                    {verifyMasked ? <EyeOff size={14} strokeWidth={1.7} /> : <Eye size={14} strokeWidth={1.7} />}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setResultOpen(false)}
+                    aria-label="Tutup kartu data pasien"
+                    className="flex h-8 w-8 items-center justify-center rounded-sm border border-border bg-surface text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand"
+                  >
+                    <X size={14} strokeWidth={2} aria-hidden="true" />
+                  </button>
+                </div>
               </div>
 
               {(() => {
@@ -1104,7 +1228,6 @@ export default function RegisterView() {
                         type="button"
                         onClick={() => {
                           setVerifyResult(null);
-                          setVerify('');
                           setHighlight(null);
                           setScanOpen(true);
                         }}
@@ -1135,39 +1258,55 @@ export default function RegisterView() {
                   </div>
                 );
               })()}
-            </div>
+              <button
+                type="button"
+                onClick={() => setResultOpen(false)}
+                className="mt-2 h-8 w-full rounded-sm border border-border bg-surface text-[11px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand"
+              >
+                Tutup
+              </button>
+            </aside>
           )}
 
           {verifyResult?.tone === 'error' && (
             <p className="mt-2 flex items-center gap-1.5 text-[11px] text-danger-ink">{verifyResult.message}</p>
           )}
         </form>
-      </div>
 
       <div className="space-y-2">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
-            <ListOrdered size={13} strokeWidth={1.8} aria-hidden="true" /> Live queue
-          </p>
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="relative">
-              <Search
-                size={13}
-                strokeWidth={1.8}
-                className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-muted"
-                aria-hidden="true"
-              />
-              <input
-                value={queueQuery}
-                onChange={(event) => {
-                  setQueueQuery(event.target.value);
-                  queuePage.setPage(1);
-                }}
-                placeholder="Cari antrean…"
-                aria-label="Cari antrean hari ini"
-                className="h-8 w-[180px] rounded-sm border border-border bg-surface pl-8 pr-2 text-[11px] text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand"
-              />
+        <div className="flex flex-col gap-2 rounded-md border border-border bg-surface p-3 shadow-hairline sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <p className="flex items-center gap-1.5 text-[12px] font-semibold text-ink">
+              <ListOrdered size={14} strokeWidth={1.8} aria-hidden="true" /> Antrean Hari Ini
+            </p>
+            <div role="tablist" aria-label="Filter antrean" className="flex flex-wrap items-center gap-1">
+              {([
+                ['all', 'Semua'],
+                ['waiting', 'Menunggu'],
+                ['consulting', 'Konsultasi'],
+                ['done', 'Selesai'],
+              ] as Array<[QueueFilter, string]>).map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  role="tab"
+                  aria-selected={queueFilter === key}
+                  onClick={() => {
+                    setQueueFilter(key);
+                    queuePage.setPage(1);
+                  }}
+                  className={`h-8 rounded-sm border px-2.5 text-[11px] font-medium focus-visible:ring-2 focus-visible:ring-brand ${
+                    queueFilter === key
+                      ? 'border-brand bg-sand text-sand-ink'
+                      : 'border-border bg-surface text-ink hover:bg-surface-alt'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
             </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={() => {
@@ -1177,13 +1316,13 @@ export default function RegisterView() {
                 setObatTicket(null);
                 setObatOpen(true);
               }}
-              className="inline-flex h-8 items-center gap-1.5 rounded-sm border border-border bg-surface px-2.5 text-[11px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand"
+              className="inline-flex h-9 items-center gap-1.5 rounded-sm border border-border bg-surface px-2.5 text-[11px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand"
             >
               <FlaskConical size={12} strokeWidth={1.8} aria-hidden="true" />
-              Tembus Obat Mandiri
+              Tebus Obat Mandiri
             </button>
             <RefreshButton />
-            <span className="rounded-sm border border-border bg-surface px-2 py-0.5 font-mono text-[11px] tabular-nums text-muted">
+            <span className="rounded-sm border border-border bg-surface px-2 py-0.5 font-mono text-[11px] tabular-nums text-ink">
               {queue.length} pasien
             </span>
           </div>
@@ -1207,19 +1346,19 @@ export default function RegisterView() {
         <div className="scroll-slim hidden overflow-x-auto rounded-md border border-border bg-surface shadow-hairline md:block">
         <table className="w-full min-w-[820px] border-collapse text-left text-sm">
           <thead>
-            <tr className="border-b border-border text-[10px] font-semibold uppercase tracking-[0.1em] text-muted">
-              <th className="px-4 py-3 font-semibold">Queue ID</th>
-              <th className="px-4 py-3 font-semibold">Patient</th>
-              <th className="px-4 py-3 font-semibold">Phone</th>
-              <th className="px-4 py-3 font-semibold">Visit Type</th>
-              <th className="px-4 py-3 font-semibold">Time</th>
+            <tr className="border-b border-border text-[10px] font-semibold uppercase tracking-[0.1em] text-ink">
+              <th className="px-4 py-3 font-semibold">ID Antrean</th>
+              <th className="px-4 py-3 font-semibold">Pasien</th>
+              <th className="px-4 py-3 font-semibold">No. HP</th>
+              <th className="px-4 py-3 font-semibold">Jenis Kunjungan</th>
+              <th className="px-4 py-3 font-semibold">Jam</th>
               <th className="px-4 py-3 font-semibold">Status</th>
-              <th className="px-4 py-3 text-right font-semibold">Actions</th>
+              <th className="px-4 py-3 text-right font-semibold">Aksi</th>
             </tr>
           </thead>
           <tbody>
             {visibleQueue.map((booking) => {
-              const masked = maskOverrides[booking.code] ?? booking.category === 'Kelamin';
+              const masked = maskOverrides[booking.code] ?? false;
               const isHighlighted = highlight === booking.code;
               return (
                 <tr
@@ -1247,10 +1386,10 @@ export default function RegisterView() {
                       </button>
                     </div>
                   </td>
-                  <td className="px-4 py-3 font-mono text-[12px] tabular-nums text-muted">{booking.phone}</td>
+                  <td className="px-4 py-3 font-mono text-[12px] tabular-nums text-ink">{booking.phone}</td>
                   <td className="px-4 py-3">
                     <span className="rounded-sm border border-border bg-bg px-2 py-0.5 text-[11px] text-ink">
-                      {booking.category}
+                      {visitLabel(booking.category)}
                     </span>
                   </td>
                   <td className="px-4 py-3 font-mono text-[12px] tabular-nums text-ink">{booking.time}</td>
@@ -1298,11 +1437,7 @@ export default function RegisterView() {
                         <button
                           type="button"
                           onClick={() => checkInBooking(booking)}
-                          className={`h-8 rounded-sm border px-2.5 text-[11px] font-medium focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface ${
-                            booking.profileIncomplete
-                              ? 'border-brand bg-brand text-white hover:bg-brand-hover'
-                              : 'border-border bg-surface text-ink hover:bg-sand'
-                          }`}
+                          className="h-8 rounded-sm border border-brand bg-brand px-2.5 text-[11px] font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
                         >
                           {booking.profileIncomplete ? 'Verifikasi Data' : 'Check In'}
                         </button>
@@ -1339,9 +1474,9 @@ export default function RegisterView() {
                           <button
                             type="button"
                             onClick={() => setConfirmCode(booking.code)}
-                            className="h-7 rounded-sm px-2 text-[11px] text-muted hover:text-danger-ink"
+                            className="h-8 rounded-sm px-2 text-[11px] font-medium text-ink hover:bg-danger-bg hover:text-danger-ink"
                           >
-                            Cancel
+                            Batalkan
                           </button>
                         ))}
                     </div>
@@ -1355,7 +1490,7 @@ export default function RegisterView() {
 
         <ul className="space-y-2 md:hidden">
           {visibleQueue.map((booking) => {
-            const masked = maskOverrides[booking.code] ?? booking.category === 'Kelamin';
+            const masked = maskOverrides[booking.code] ?? false;
             return (
               <li
                 key={booking.code}
@@ -1405,7 +1540,7 @@ export default function RegisterView() {
                   )}
                   <span className="font-mono tabular-nums">{booking.phone}</span>
                   <span aria-hidden="true">·</span>
-                  <span>{booking.category}</span>
+                  <span>{visitLabel(booking.category)}</span>
                   <span aria-hidden="true">·</span>
                   <span className="font-mono tabular-nums">{booking.time}</span>
                 </p>
@@ -1433,11 +1568,7 @@ export default function RegisterView() {
                     <button
                       type="button"
                       onClick={() => checkInBooking(booking)}
-                      className={`h-9 rounded-sm border px-2.5 text-[11px] font-medium ${
-                        booking.profileIncomplete
-                          ? 'border-brand bg-brand text-white hover:bg-brand-hover'
-                          : 'border-border bg-surface text-ink hover:bg-sand'
-                      }`}
+                      className="h-9 rounded-sm border border-brand bg-brand px-2.5 text-[11px] font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
                     >
                       {booking.profileIncomplete ? 'Verifikasi Data' : 'Check In'}
                     </button>
@@ -1472,9 +1603,9 @@ export default function RegisterView() {
                       <button
                         type="button"
                         onClick={() => setConfirmCode(booking.code)}
-                        className="h-7 rounded-sm px-2 text-[11px] text-muted hover:text-danger-ink"
+                        className="h-8 rounded-sm px-2 text-[11px] font-medium text-ink hover:bg-danger-bg hover:text-danger-ink"
                       >
-                        Cancel
+                        Batalkan
                       </button>
                     ))}
                 </div>
@@ -1822,8 +1953,6 @@ export default function RegisterView() {
                 value={form.phone || null}
                 onChange={(value) => setField('phone', value ?? '')}
                 error={walkInvalidFields.includes('phone') ? 'Nomor HP belum valid.' : undefined}
-                placeholder="812 3456 7890"
-                showPreview={false}
               />
             </div>
 
@@ -1887,6 +2016,7 @@ export default function RegisterView() {
               value={walkCategory}
               onChange={(value) => {
                 setWalkCategory(value as VisitCategory);
+                setWalkError('');
                 setWalkInvalidFields((current) => current.filter((field) => field !== 'category'));
               }}
               options={VISIT_OPTIONS}
@@ -1909,6 +2039,7 @@ export default function RegisterView() {
               value={walkConcern}
               onChange={(event) => {
                 setWalkConcern(event.target.value);
+                setWalkError('');
                 setWalkInvalidFields((current) => current.filter((field) => field !== 'concern'));
               }}
               className="w-full rounded-sm border border-border bg-surface p-3 text-sm leading-relaxed text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
@@ -2064,8 +2195,6 @@ export default function RegisterView() {
                 className="sm:col-span-2"
                 value={completeForm.phone || null}
                 onChange={(value) => setCompleteField('phone', value ?? '')}
-                placeholder="812 3456 7890"
-                showPreview={false}
               />
 
               <label className="block sm:col-span-2">
@@ -2201,7 +2330,7 @@ export default function RegisterView() {
         open={obatOpen}
         onClose={() => setObatOpen(false)}
         eyebrow="Register"
-        title="Tembus Obat Mandiri"
+        title="Tebus Obat Mandiri"
         widthClass="sm:w-[420px]"
         footer={
           <div className="flex flex-wrap gap-2">
@@ -2272,8 +2401,6 @@ export default function RegisterView() {
                   setObatPhone(value ?? '');
                   setObatError('');
                 }}
-                placeholder="812 3456 7890"
-                showPreview={false}
               />
               {obatError && <p className="text-[11px] text-danger-ink">{obatError}</p>}
             </>
