@@ -1,5 +1,5 @@
 import express from 'express';
-import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { hashPassword, sanitizeStaff, sanitizeState, verifyPassword } from './auth.js';
 import { normalizePhone, phoneTaken } from './phone.js';
 
@@ -21,7 +21,10 @@ const uniqueTicketId = (bookings = []) => {
   return newTicketId();
 };
 const LOOKUP_SECRET = randomBytes(32);
-const LOOKUP_TTL_MS = 15 * 60 * 1000;
+const LOOKUP_TTL_MS = 10 * 60 * 1000;
+const LOOKUP_WINDOW_MS = 10 * 60 * 1000;
+const LOOKUP_MAX_ATTEMPTS = 5;
+const MIN_BIRTH_YEAR = 1906;
 const VISIT_CATEGORIES = new Set(['Kulit', 'Kelamin', 'Estetika', 'Resep']);
 // Batas isian dari endpoint publik: field ini disimpan ke state dan ikut
 // disiarkan ke semua klien, jadi ukurannya tidak boleh mengikuti body request.
@@ -55,19 +58,58 @@ const maskBirthDate = (value) => {
   return /^\d{4}$/.test(year) ? `**-**-${year}` : '—';
 };
 
-const signPatient = (rm) => {
-  const expires = Date.now() + LOOKUP_TTL_MS;
-  const mac = createHmac('sha256', LOOKUP_SECRET).update(`${rm}:${expires}`).digest('base64url');
-  return `${expires}.${mac}`;
+const hashIdentifier = (value) =>
+  createHash('sha256').update(String(value ?? '')).digest('base64url').slice(0, 24);
+
+/** Token verifikasi terikat pada RM + hash identifier, berlaku 10 menit. */
+const signLookupToken = (rm, identifierHash) => {
+  const payload = Buffer.from(
+    JSON.stringify({ rm, idh: identifierHash, exp: Date.now() + LOOKUP_TTL_MS }),
+  ).toString('base64url');
+  const mac = createHmac('sha256', LOOKUP_SECRET).update(payload).digest('base64url');
+  return `${payload}.${mac}`;
 };
 
-const verifyPatientToken = (token, rm) => {
-  if (!token || !rm) return false;
-  const [expires, mac] = String(token).split('.');
-  if (!expires || !mac || Number(expires) < Date.now()) return false;
-  const expected = createHmac('sha256', LOOKUP_SECRET).update(`${rm}:${expires}`).digest('base64url');
-  if (expected.length !== mac.length) return false;
-  return timingSafeEqual(Buffer.from(expected), Buffer.from(mac));
+const verifyLookupToken = (token) => {
+  if (!token) return null;
+  const [payload, mac] = String(token).split('.');
+  if (!payload || !mac) return null;
+  const expected = createHmac('sha256', LOOKUP_SECRET).update(payload).digest('base64url');
+  if (expected.length !== mac.length) return null;
+  if (!timingSafeEqual(Buffer.from(expected), Buffer.from(mac))) return null;
+  try {
+    const data = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
+    if (!data?.rm || !data?.idh || !Number.isFinite(data?.exp)) return null;
+    if (data.exp < Date.now()) return null;
+    return data;
+  } catch {
+    return null;
+  }
+};
+
+const normalizeRmLookup = (value) => {
+  const raw = String(value ?? '').trim().toUpperCase();
+  if (!raw) return '';
+  if (/^\d{9}$/.test(raw)) return `RM-${raw.slice(0, 6)}-${raw.slice(6)}`;
+  return raw.replace(/\s+/g, '');
+};
+
+const rmKey = (value) => String(value ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+const nikKey = (value) => String(value ?? '').replace(/\D/g, '');
+
+const maskRm = (value) => {
+  const key = String(value ?? '');
+  if (key.length <= 4) return '****';
+  return `${key.slice(0, 3)}${'*'.repeat(Math.max(2, key.length - 6))}${key.slice(-3)}`;
+};
+
+const isPlausibleDob = (dob) => {
+  if (!isIsoDate(dob)) return false;
+  const time = Date.parse(`${dob}T00:00:00Z`);
+  if (!Number.isFinite(time)) return false;
+  const now = new Date();
+  const oldest = Date.UTC(now.getUTCFullYear() - 120, now.getUTCMonth(), now.getUTCDate());
+  return time <= Date.now() && time >= oldest && now.getUTCFullYear() >= MIN_BIRTH_YEAR;
 };
 
 const displayStateOf = (state) => {
@@ -668,48 +710,90 @@ export function createApiRouter({ store, auth, keys, audit }) {
     }
   });
 
-  router.get('/public/patients/lookup', async (req, res, next) => {
+  const LOOKUP_FAILED = 'Data tidak ditemukan atau tanggal lahir tidak sesuai.';
+
+  // Lookup pasien lama untuk booking publik. Identitas tunggal + tanggal lahir
+  // (wajib untuk No. HP/NIK) menghasilkan token bertanda tangan yang dipakai
+  // saat membuat booking; respons hanya berisi data tersamarkan.
+  router.post('/booking/lookup', async (req, res, next) => {
     try {
-      if (limited(req, res, 'public-patient-lookup', 30, 10 * 60 * 1000)) return;
-      const type = String(req.query.type ?? 'rm');
-      const query = String(req.query.q ?? '').trim().toUpperCase();
-      const phone = normalizePhone(req.query.phone);
-      if (query.length < 4) {
-        bad(res, 'No. RM atau No. Member minimal 4 karakter.');
+      const identifierType = String(req.body?.identifierType ?? '').trim();
+      if (!['phone', 'nik', 'rm'].includes(identifierType)) {
+        bad(res, 'Jenis identitas tidak valid.');
         return;
       }
-      if (!phone) {
-        res.json({ found: false });
+      const rawIdentifier = String(req.body?.identifier ?? '').trim();
+      const normalized =
+        identifierType === 'phone'
+          ? (normalizePhone(rawIdentifier) ?? '')
+          : identifierType === 'nik'
+            ? nikKey(rawIdentifier)
+            : normalizeRmLookup(rawIdentifier);
+
+      const validFormat =
+        identifierType === 'phone'
+          ? Boolean(normalized)
+          : identifierType === 'nik'
+            ? normalized.length === 16
+            : normalized.length >= 6;
+      if (!validFormat) {
+        bad(res, 'Format identitas tidak valid.');
         return;
       }
+
+      // Batasi per IP + identifier tanpa menyimpan identifier mentah di bucket.
+      const now = Date.now();
+      pruneBuckets(LOOKUP_WINDOW_MS);
+      const bucket = bucketId(
+        req,
+        `booking-lookup:${identifierType}:${hashIdentifier(normalized)}`,
+      );
+      const hits = hitsWithin(bucket, LOOKUP_WINDOW_MS, now);
+      if (hits.length >= LOOKUP_MAX_ATTEMPTS) {
+        res.setHeader('Retry-After', String(Math.ceil(LOOKUP_WINDOW_MS / 1000)));
+        res.status(429).json({
+          error: {
+            code: 'rate_limited',
+            message: 'Terlalu banyak percobaan. Coba lagi nanti.',
+          },
+        });
+        return;
+      }
+      hits.push(now);
+      buckets.set(bucket, hits);
+
+      const dob = String(req.body?.dateOfBirth ?? '').trim();
+      if (identifierType !== 'rm' && !dob) {
+        bad(res, 'Tanggal lahir wajib diisi.');
+        return;
+      }
+      if (dob && !isPlausibleDob(dob)) {
+        bad(res, 'Tanggal lahir tidak valid.');
+        return;
+      }
+
       const state = await readState();
-      const patient =
-        type === 'member'
-          ? state.patients.find((row) => String(row.memberNo ?? '').toUpperCase() === query)
-          : state.patients.find((row) => String(row.rm ?? '').toUpperCase() === query);
-      if (!patient) {
-        res.json({ found: false });
+      const patient = state.patients.find((row) => {
+        if (identifierType === 'phone') return normalizePhone(row.phone) === normalized;
+        if (identifierType === 'nik') return nikKey(row.nik) === normalized;
+        return rmKey(row.rm) === rmKey(normalized);
+      });
+      const dobMatches = !dob || String(patient?.birthDate ?? '').slice(0, 10) === dob;
+      if (!patient || !dobMatches) {
+        res.status(404).json({ error: { code: 'lookup_failed', message: LOOKUP_FAILED } });
         return;
       }
-      // No. RM berurutan dan mudah ditebak. Token hanya diterbitkan setelah
-      // nomor HP terdaftar ikut cocok agar lookup tidak menjadi orakel data
-      // pasien atau jalan pintas booking atas nama orang lain. Pasien lama
-      // tanpa No. HP tetap bisa ditemukan lewat RM/member.
-      const registeredPhone = normalizePhone(patient.phone) ?? '';
-      if (registeredPhone && registeredPhone !== phone) {
-        res.json({ found: false });
-        return;
-      }
+
       res.json({
         found: true,
         patient: {
-          rm: patient.rm,
+          rm: maskRm(patient.rm),
           name: maskName(patient.name),
           phone: maskPhone(patient.phone),
           birthDate: maskBirthDate(patient.birthDate),
-          memberNo: patient.memberNo ?? null,
+          memberNo: patient.memberNo ? maskRm(patient.memberNo) : null,
         },
-        token: signPatient(patient.rm),
+        token: signLookupToken(patient.rm, hashIdentifier(normalized)),
       });
     } catch (error) {
       next(error);
@@ -729,9 +813,28 @@ export function createApiRouter({ store, auth, keys, audit }) {
       const category = String(body.category ?? 'Kulit');
       const date = String(body.date ?? '');
       const time = String(body.time ?? '');
-      const requestedRm = String(body.rm ?? '').trim();
-      const lookupVerified = verifyPatientToken(body.patientToken, requestedRm);
-      if (name.length < 3 || name.length > 120) {
+      const tokenSupplied = Boolean(body.patientToken);
+      const lookup = verifyLookupToken(body.patientToken);
+      // Booking pasien lama wajib membawa token hasil verifikasi lookup. Token
+      // kedaluwarsa/tidak sah gagal tertutup, bukan diperlakukan sebagai pasien baru.
+      if (tokenSupplied && !lookup) {
+        res.status(422).json({
+          error: { code: 'lookup_expired', message: 'Sesi verifikasi berakhir. Cari ulang data pasien.' },
+        });
+        return;
+      }
+      if (!lookup && String(body.rm ?? '').trim()) {
+        res.status(422).json({
+          error: {
+            code: 'verification_required',
+            message: 'Verifikasi data pasien diperlukan. Cari ulang data pasien.',
+          },
+        });
+        return;
+      }
+      const requestedRm = lookup?.rm ?? '';
+      const lookupVerified = Boolean(lookup);
+      if (!lookupVerified && (name.length < 3 || name.length > 120)) {
         bad(res, 'Nama minimal 3 karakter.');
         return;
       }

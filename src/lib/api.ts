@@ -302,7 +302,7 @@ export const fetchPublicAvailability = async (
   }
 };
 
-export type PatientLookupType = 'rm' | 'member';
+export type PatientLookupType = 'phone' | 'nik' | 'rm';
 
 export interface PublicPatientLookup {
   rm: string;
@@ -312,23 +312,43 @@ export interface PublicPatientLookup {
   memberNo?: string | null;
 }
 
+export interface BookingLookupInput {
+  identifierType: PatientLookupType;
+  identifier: string;
+  dateOfBirth?: string;
+}
+
 export type PublicPatientLookupResult =
   | { found: true; patient: PublicPatientLookup; token: string }
-  | { found: false }
+  | { found: false; status: number; code?: string; message?: string }
   | null;
 
-export const lookupPublicPatient = async (
-  type: PatientLookupType,
-  query: string,
-  phone: string,
+export const lookupBookingPatient = async (
+  input: BookingLookupInput,
 ): Promise<PublicPatientLookupResult> => {
   try {
-    const response = await fetch(
-      `${ENDPOINT}/public/patients/lookup?type=${encodeURIComponent(type)}&q=${encodeURIComponent(query)}&phone=${encodeURIComponent(phone)}`,
-      { cache: 'no-store' },
-    );
-    if (!response.ok) return null;
-    return (await response.json()) as PublicPatientLookupResult;
+    const response = await fetch(`${ENDPOINT}/booking/lookup`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+      cache: 'no-store',
+    });
+    const data = (await response.json().catch(() => ({}))) as {
+      found?: boolean;
+      patient?: PublicPatientLookup;
+      token?: string;
+      error?: { code?: string; message?: string };
+    };
+    if (!response.ok) {
+      return {
+        found: false,
+        status: response.status,
+        code: data.error?.code,
+        message: data.error?.message,
+      };
+    }
+    if (!data.found || !data.patient || !data.token) return null;
+    return { found: true, patient: data.patient, token: data.token };
   } catch {
     return null;
   }

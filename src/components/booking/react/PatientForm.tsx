@@ -1,24 +1,23 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, ShieldCheck } from 'lucide-react';
 import Segmented from '../../ui/react/Segmented';
 import PhoneInput from '../../forms/PhoneInput';
 import Skeleton, { SkeletonScreen } from '../../ui/react/Skeleton';
 import BookingSteps from './BookingSteps';
-import {
-  $bookings,
-  $slotDraft,
-  createBooking,
-  findPatientByMemberNo,
-  findPatientByRm,
-} from '../../../stores/clinic';
+import { $bookings, $slotDraft, createBooking } from '../../../stores/clinic';
 import { DOCTOR, dayKeyOfIso, type Booking, type VisitCategory } from '../../../stores/seed';
 import { $settings, timeSlotsOf } from '../../../stores/settings';
-import { formatDateLong, isBookable, isWithinBookingWindow } from '../../../lib/date';
+import {
+  formatDateLong,
+  isBookable,
+  isWithinBookingWindow,
+  todayIso,
+} from '../../../lib/date';
 import { categoryKey, useI18n, type TranslationKey } from '../../../lib/i18n';
-import { formatRmInput, formatTime, maskBirthDate, maskName, maskPhone } from '../../../lib/format';
+import { formatRmInput, formatTime } from '../../../lib/format';
 import {
   createPublicBooking,
-  lookupPublicPatient,
+  lookupBookingPatient,
   type PatientLookupType,
 } from '../../../lib/api';
 
@@ -33,7 +32,9 @@ interface FormState {
 
 const BLANK: FormState = { name: '', phone: '', category: 'Kulit', concern: '' };
 
-type Errors = Partial<Record<'name' | 'phone' | 'rm' | 'concern' | 'form', string>>;
+type Errors = Partial<
+  Record<'name' | 'phone' | 'concern' | 'form' | 'lookup' | 'dob', string>
+>;
 
 interface MatchedPatient {
   rm: string;
@@ -41,7 +42,7 @@ interface MatchedPatient {
   phone: string;
   birthDate: string;
   memberNo?: string | null;
-  token?: string;
+  token: string;
 }
 
 function RequiredMark() {
@@ -55,6 +56,14 @@ function RequiredMark() {
 const inputClass =
   'h-10 w-full rounded-sm border border-border bg-surface px-3 text-sm text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg';
 
+const primaryButton =
+  'tap inline-flex h-10 items-center justify-center gap-2 rounded-sm border border-brand bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-50';
+
+const isValidDob = (value: string): boolean =>
+  /^\d{4}-\d{2}-\d{2}$/.test(value) &&
+  value <= todayIso() &&
+  Number(value.slice(0, 4)) >= 1906;
+
 interface Slot {
   date: string;
   time: string;
@@ -65,17 +74,20 @@ export default function PatientForm() {
   const [slot, setSlot] = useState<Slot | null>(null);
   const [ready, setReady] = useState(false);
   const [mode, setMode] = useState<PatientMode>('new');
-  const [lookupType, setLookupType] = useState<PatientLookupType>('rm');
+  const [lookupType, setLookupType] = useState<PatientLookupType>('phone');
   const [identifier, setIdentifier] = useState('');
-  const [lookupPhone, setLookupPhone] = useState('');
   const [phoneValid, setPhoneValid] = useState(false);
-  const [lookupPhoneValid, setLookupPhoneValid] = useState(false);
+  const [dob, setDob] = useState('');
+  const [step, setStep] = useState<'idle' | 'dob' | 'verified'>('idle');
   const [matched, setMatched] = useState<MatchedPatient | null>(null);
   const [lookingUp, setLookingUp] = useState(false);
+  const [needsRelookup, setNeedsRelookup] = useState(false);
   const [website, setWebsite] = useState('');
   const [form, setForm] = useState<FormState>(BLANK);
+  const [phoneValidNew, setPhoneValidNew] = useState(false);
   const [errors, setErrors] = useState<Errors>({});
   const [submitting, setSubmitting] = useState(false);
+  const lookupSeq = useRef(0);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -109,74 +121,109 @@ export default function PatientForm() {
     setErrors((current) => ({ ...current, [key]: undefined }));
   };
 
+  const resetLookup = () => {
+    lookupSeq.current += 1;
+    setIdentifier('');
+    setPhoneValid(false);
+    setDob('');
+    setStep('idle');
+    setMatched(null);
+    setLookingUp(false);
+    setNeedsRelookup(false);
+  };
+
   const switchMode = (next: string) => {
     setMode(next === 'existing' ? 'existing' : 'new');
     setErrors({});
-    setIdentifier('');
-    setLookupPhone('');
-    setMatched(null);
+    resetLookup();
   };
+
+  const lookupTypeOf = (value: string): PatientLookupType =>
+    value === 'nik' ? 'nik' : value === 'rm' ? 'rm' : 'phone';
 
   const switchLookupType = (next: string) => {
-    setLookupType(next === 'member' ? 'member' : 'rm');
-    setIdentifier('');
-    setLookupPhone('');
-    setMatched(null);
-    setErrors((current) => ({ ...current, rm: undefined }));
+    setLookupType(lookupTypeOf(next));
+    resetLookup();
+    setErrors({});
   };
 
-  const identifierDigits = identifier.replace(/\D/g, '');
-  const lookupReady =
-    lookupType === 'member' ? identifier.trim().length >= 8 : identifierDigits.length >= 9;
-  const lookupPhoneReady = lookupPhoneValid;
+  const identifierValid =
+    lookupType === 'phone'
+      ? phoneValid
+      : lookupType === 'nik'
+        ? /^\d{16}$/.test(identifier.trim())
+        : /^RM-\d{6}-\d{3}$/.test(formatRmInput(identifier));
 
-  useEffect(() => {
-    if (mode !== 'existing' || !lookupReady || !lookupPhoneReady) {
-      setMatched(null);
-      setLookingUp(false);
+  const identifierError = () =>
+    lookupType === 'phone'
+      ? t('booking.lookupPhoneInvalid')
+      : lookupType === 'nik'
+        ? t('booking.lookupNikInvalid')
+        : t('booking.lookupRmInvalid');
+
+  const runLookup = async () => {
+    setErrors((current) => ({ ...current, lookup: undefined, dob: undefined }));
+    if (!identifierValid) {
+      setErrors((current) => ({ ...current, lookup: identifierError() }));
       return;
     }
-    let cancelled = false;
+    if (lookupType !== 'rm' && !dob) {
+      setErrors((current) => ({ ...current, dob: t('booking.lookupDobRequired') }));
+      return;
+    }
+    if (dob && !isValidDob(dob)) {
+      setErrors((current) => ({ ...current, dob: t('booking.lookupDobInvalid') }));
+      return;
+    }
     setLookingUp(true);
-    const timer = window.setTimeout(async () => {
-      const query = identifier.trim().toUpperCase();
-      const remote = await lookupPublicPatient(lookupType, query, lookupPhone);
-      if (cancelled) return;
-      if (remote?.found) {
-        setMatched({ ...remote.patient, token: remote.token });
-        setErrors((current) => ({ ...current, rm: undefined }));
-      } else if (remote) {
-        setMatched(null);
-      } else {
-        const local =
-          lookupType === 'member' ? findPatientByMemberNo(query) : findPatientByRm(query);
-        setMatched(
-          local
-            ? {
-                rm: local.rm,
-                name: maskName(local.name),
-                phone: maskPhone(local.phone),
-                birthDate: maskBirthDate(local.birthDate),
-                memberNo: local.memberNo,
-              }
-            : null,
-        );
-      }
-      setLookingUp(false);
-    }, 350);
-    return () => {
-      cancelled = true;
-      window.clearTimeout(timer);
-    };
-  }, [mode, lookupType, identifier, lookupReady, lookupPhone, lookupPhoneReady]);
+    const seq = lookupSeq.current + 1;
+    lookupSeq.current = seq;
+    const result = await lookupBookingPatient({
+      identifierType: lookupType,
+      identifier:
+        lookupType === 'rm' ? formatRmInput(identifier) : identifier.trim(),
+      dateOfBirth: dob || undefined,
+    });
+    // Abaikan hasil lookup lama bila pengguna sudah mengganti jenis identitas.
+    if (lookupSeq.current !== seq) return;
+    setLookingUp(false);
+    if (result?.found) {
+      setMatched({ ...result.patient, token: result.token });
+      setStep('verified');
+      return;
+    }
+    setMatched(null);
+    setStep(lookupType === 'rm' ? 'idle' : 'dob');
+    setErrors((current) => ({
+      ...current,
+      lookup: result
+        ? (result.message ?? t('booking.lookupFailed'))
+        : t('booking.lookupUnavailable'),
+    }));
+  };
+
+  const startLookup = () => {
+    setNeedsRelookup(false);
+    setErrors((current) => ({ ...current, lookup: undefined, dob: undefined, form: undefined }));
+    if (!identifierValid) {
+      setErrors((current) => ({ ...current, lookup: identifierError() }));
+      return;
+    }
+    // No. HP/NIK wajib tanggal lahir; MR boleh langsung tanpa DOB.
+    if (lookupType !== 'rm' && !dob) {
+      setStep('dob');
+      return;
+    }
+    void runLookup();
+  };
 
   const validate = (): boolean => {
     const next: Errors = {};
     if (mode === 'new') {
       if (form.name.trim().length < 3) next.name = t('booking.errName');
-      if (!phoneValid) next.phone = t('phone.invalid');
+      if (!phoneValidNew) next.phone = t('phone.invalid');
     } else if (!matched) {
-      next.rm = t('booking.rmNotFound');
+      next.lookup = t('booking.lookupFailed');
     }
     if (!form.concern.trim()) next.concern = t('booking.errConcern');
     setErrors(next);
@@ -187,13 +234,41 @@ export default function PatientForm() {
     event.preventDefault();
     if (!slot || !validate()) return;
     setSubmitting(true);
-    const existing = mode === 'existing' ? matched : null;
-    const localPatient = existing ? findPatientByRm(existing.rm) : undefined;
+
+    if (mode === 'existing' && matched) {
+      const remote = await createPublicBooking({
+        name: '',
+        phone: '',
+        patientToken: matched.token,
+        category: form.category,
+        concern: form.concern,
+        date: slot.date,
+        time: slot.time,
+        website,
+      });
+      if (!remote || !remote.ok) {
+        setSubmitting(false);
+        if (remote?.code === 'lookup_expired' || remote?.code === 'verification_required') {
+          setMatched(null);
+          setStep('idle');
+          setDob('');
+          setNeedsRelookup(true);
+        }
+        setErrors({
+          form: remote?.message ?? t('booking.lookupUnavailable'),
+        });
+        return;
+      }
+      const booking = remote.booking;
+      $bookings.set([...$bookings.get().filter((row) => row.code !== booking.code), booking]);
+      $slotDraft.set(null);
+      window.location.href = `/booking/tiket/${encodeURIComponent(booking.publicId ?? booking.code)}`;
+      return;
+    }
+
     const input = {
-      name: localPatient?.name ?? existing?.name ?? form.name,
-      phone: localPatient?.phone ?? (existing ? lookupPhone : form.phone),
-      rm: existing?.rm,
-      patientToken: existing?.token,
+      name: form.name,
+      phone: form.phone,
       category: form.category,
       concern: form.concern,
       date: slot.date,
@@ -217,7 +292,7 @@ export default function PatientForm() {
         ...input,
         day: dayKeyOfIso(slot.date) ?? 'week',
         online: true,
-        profileIncomplete: !existing,
+        profileIncomplete: true,
       });
     }
     $slotDraft.set(null);
@@ -271,8 +346,9 @@ export default function PatientForm() {
     );
   }
 
-  const lookupMissing =
-    mode === 'existing' && lookupReady && lookupPhoneReady && !matched && !lookingUp;
+  const showDobField = lookupType === 'rm' || step !== 'idle';
+  const dobLabel =
+    lookupType === 'rm' ? t('booking.lookupOptionalDob') : t('booking.dob');
 
   return (
     <div className="space-y-6">
@@ -314,39 +390,37 @@ export default function PatientForm() {
           </div>
 
           {mode === 'new' ? (
-            <>
-              <div className="grid gap-3 sm:grid-cols-2">
-                <label className="block">
-                  <span className="mb-1.5 block text-[13px] font-medium text-ink">
-                    {t('booking.name')} <RequiredMark />
-                  </span>
-                  <input
-                    value={form.name}
-                    onChange={(event) => update('name', event.target.value)}
-                    placeholder={t('booking.namePh')}
-                    className={inputClass}
-                  />
-                  {errors.name && <span className="mt-1 block text-[11px] text-danger-ink">{errors.name}</span>}
-                </label>
-
-                <PhoneInput
-                  name="booking-phone"
-                  label={t('booking.phone')}
-                  required
-                  value={form.phone || null}
-                  onChange={(value, meta) => {
-                    setPhoneValid(meta.isValid);
-                    update('phone', value ?? '');
-                    setErrors((current) => ({ ...current, phone: undefined }));
-                  }}
-                  error={errors.phone}
-                  placeholder="812 3456 7890"
-                  showPreview={false}
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="block">
+                <span className="mb-1.5 block text-[13px] font-medium text-ink">
+                  {t('booking.name')} <RequiredMark />
+                </span>
+                <input
+                  value={form.name}
+                  onChange={(event) => update('name', event.target.value)}
+                  placeholder={t('booking.namePh')}
+                  className={inputClass}
                 />
-              </div>
-            </>
+                {errors.name && <span className="mt-1 block text-[11px] text-danger-ink">{errors.name}</span>}
+              </label>
+
+              <PhoneInput
+                name="booking-phone"
+                label={t('booking.phone')}
+                required
+                value={form.phone || null}
+                onChange={(value, meta) => {
+                  setPhoneValidNew(meta.isValid);
+                  update('phone', value ?? '');
+                  setErrors((current) => ({ ...current, phone: undefined }));
+                }}
+                error={errors.phone}
+                placeholder="812 3456 7890"
+                showPreview={false}
+              />
+            </div>
           ) : (
-            <>
+            <div className="space-y-3">
               <div>
                 <span className="mb-1.5 block text-[13px] font-medium text-ink">{t('booking.lookupType')}</span>
                 <Segmented
@@ -354,55 +428,134 @@ export default function PatientForm() {
                   value={lookupType}
                   onChange={switchLookupType}
                   options={[
-                    { value: 'rm', label: t('booking.lookupRm') },
-                    { value: 'member', label: t('booking.lookupMember') },
+                    { value: 'phone', label: t('booking.lookupPhoneOption') },
+                    { value: 'nik', label: t('booking.lookupNikOption') },
+                    { value: 'rm', label: t('booking.lookupRmOption') },
                   ]}
                   className="w-full"
                 />
               </div>
 
-              <label className="block">
-                <span className="mb-1.5 block text-[13px] font-medium text-ink">
-                  {lookupType === 'member' ? t('booking.lookupMember') : t('booking.rm')} <RequiredMark />
-                </span>
-                <input
-                  value={identifier}
-                  onChange={(event) => {
-                    setIdentifier(
-                      lookupType === 'member'
-                        ? event.target.value.toUpperCase()
-                        : formatRmInput(event.target.value),
-                    );
-                    setErrors((current) => ({ ...current, rm: undefined }));
-                  }}
-                  placeholder={lookupType === 'member' ? t('booking.memberPh') : t('booking.rmPh')}
-                  inputMode={lookupType === 'member' ? undefined : 'numeric'}
-                  autoComplete="off"
-                  className={`${inputClass} font-mono uppercase tabular-nums`}
-                />
-                {lookingUp && <span className="mt-1 block text-[11px] text-muted">{t('booking.lookupBusy')}</span>}
-                {errors.rm && <span className="mt-1 block text-[11px] text-danger-ink">{errors.rm}</span>}
-              </label>
-
-              <div>
+              {lookupType === 'phone' ? (
                 <PhoneInput
                   name="booking-lookup-phone"
                   label={t('booking.lookupPhone')}
                   required
-                  value={lookupPhone || null}
+                  value={identifier || null}
+                  disabled={lookingUp}
                   onChange={(value, meta) => {
-                    setLookupPhone(value ?? '');
-                    setLookupPhoneValid(meta.isValid);
+                    setIdentifier(value ?? '');
+                    setPhoneValid(meta.isValid);
+                    setStep('idle');
                     setMatched(null);
-                    setErrors((current) => ({ ...current, rm: undefined }));
+                    setErrors((current) => ({ ...current, lookup: undefined, dob: undefined }));
                   }}
                   placeholder="812 3456 7890"
                   showPreview={false}
                 />
-                <span className="mt-1 block text-[11px] text-muted">{t('booking.lookupPhoneHint')}</span>
+              ) : lookupType === 'nik' ? (
+                <label className="block">
+                  <span className="mb-1.5 block text-[13px] font-medium text-ink">
+                    {t('booking.lookupNikOption')} <RequiredMark />
+                  </span>
+                  <input
+                    value={identifier}
+                    onChange={(event) => {
+                      setIdentifier(event.target.value.replace(/\D/g, '').slice(0, 16));
+                      setStep('idle');
+                      setMatched(null);
+                      setErrors((current) => ({ ...current, lookup: undefined, dob: undefined }));
+                    }}
+                    inputMode="numeric"
+                    maxLength={16}
+                    autoComplete="off"
+                    aria-label={t('booking.lookupNikOption')}
+                    placeholder="16 digit NIK"
+                    disabled={lookingUp}
+                    className={`${inputClass} font-mono tabular-nums`}
+                  />
+                </label>
+              ) : (
+                <label className="block">
+                  <span className="mb-1.5 block text-[13px] font-medium text-ink">
+                    {t('booking.lookupRmOption')} <RequiredMark />
+                  </span>
+                  <input
+                    value={identifier}
+                    onChange={(event) => {
+                      setIdentifier(formatRmInput(event.target.value));
+                      setStep('idle');
+                      setMatched(null);
+                      setErrors((current) => ({ ...current, lookup: undefined, dob: undefined }));
+                    }}
+                    inputMode="numeric"
+                    autoComplete="off"
+                    aria-label={t('booking.lookupRmOption')}
+                    placeholder={t('booking.rmPh')}
+                    disabled={lookingUp}
+                    className={`${inputClass} font-mono uppercase tabular-nums`}
+                  />
+                </label>
+              )}
+
+              {showDobField && (
+                <label className="block">
+                  <span className="mb-1.5 block text-[13px] font-medium text-ink">
+                    {dobLabel}
+                    {lookupType !== 'rm' && <RequiredMark />}
+                  </span>
+                  <input
+                    type="date"
+                    value={dob}
+                    min="1906-01-01"
+                    max={todayIso()}
+                    onChange={(event) => {
+                      setDob(event.target.value);
+                      setErrors((current) => ({ ...current, dob: undefined, lookup: undefined }));
+                    }}
+                    disabled={lookingUp}
+                    aria-label={dobLabel}
+                    className={`${inputClass} font-mono tabular-nums`}
+                  />
+                  {errors.dob && <span className="mt-1 block text-[11px] text-danger-ink">{errors.dob}</span>}
+                </label>
+              )}
+
+              <div className="flex flex-col gap-2 sm:flex-row">
+                {!matched && (
+                  <button
+                    type="button"
+                    onClick={step === 'dob' ? () => void runLookup() : startLookup}
+                    disabled={lookingUp || !identifier.trim()}
+                    className={`${primaryButton} w-full sm:w-auto sm:min-w-[120px]`}
+                  >
+                    {lookingUp
+                      ? t('booking.lookupBusy')
+                      : step === 'dob'
+                        ? t('booking.lookupVerify')
+                        : needsRelookup
+                          ? t('booking.lookupRetry')
+                          : t('booking.lookupFind')}
+                  </button>
+                )}
+                {matched && (
+                  <button
+                    type="button"
+                    onClick={resetLookup}
+                    className="tap inline-flex h-10 w-full items-center justify-center rounded-sm border border-border bg-surface px-4 text-sm font-medium text-ink hover:bg-sand sm:w-auto"
+                  >
+                    {t('booking.lookupRetry')}
+                  </button>
+                )}
               </div>
 
-              {matched ? (
+              {errors.lookup && (
+                <p role="alert" className="rounded-sm bg-danger-bg px-3 py-2 text-[12px] text-danger-ink">
+                  {errors.lookup}
+                </p>
+              )}
+
+              {matched && (
                 <div className="rounded-md border border-border bg-surface-alt p-3">
                   <p className="flex items-center gap-1.5 text-[11px] font-semibold text-ok-ink">
                     <ShieldCheck size={13} strokeWidth={1.8} aria-hidden="true" />
@@ -433,10 +586,8 @@ export default function PatientForm() {
                     </div>
                   </dl>
                 </div>
-              ) : (
-                lookupMissing && <p className="text-[11px] text-danger-ink">{t('booking.rmNotFound')}</p>
               )}
-            </>
+            </div>
           )}
 
           <div>

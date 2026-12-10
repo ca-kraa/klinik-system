@@ -820,7 +820,7 @@ npm start        # dist + API state
 | --- | --- | --- |
 | POST | `/api/auth/login` | Login staf |
 | GET | `/api/public/availability` | Ketersediaan slot |
-| GET | `/api/public/patients/lookup` | Cari pasien RM/member + verifikasi No. HP |
+| POST | `/api/booking/lookup` | Cari pasien via No. HP/NIK/No. RM + verifikasi tanggal lahir |
 | POST | `/api/public/bookings` | Buat booking publik/resep |
 | GET | `/api/state` | Sinkronisasi state |
 | POST | `/api/patients` | Tambah pasien |
