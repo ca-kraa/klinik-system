@@ -19,6 +19,7 @@ export default function SiteHeader() {
   }, []);
 
   const rescheduleActive = pathname.startsWith('/booking/reschedule');
+  const rxActive = pathname.startsWith('/booking/resep');
 
   return (
     <header className="sticky top-0 z-30 border-b border-border bg-bg">
@@ -44,7 +45,12 @@ export default function SiteHeader() {
           </a>
           <a
             href="/booking/resep"
-            className="hidden items-center gap-1.5 rounded-sm border border-border bg-surface px-2.5 py-1.5 text-[11px] font-medium text-ink hover:bg-sand sm:inline-flex"
+            aria-current={rxActive ? 'page' : undefined}
+            className={`hidden items-center gap-1.5 rounded-sm border px-2.5 py-1.5 text-[11px] font-medium hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg sm:inline-flex ${
+              rxActive
+                ? 'border-brand bg-sand text-sand-ink'
+                : 'border-border bg-surface text-ink'
+            }`}
           >
             <Pill size={12} strokeWidth={1.9} className="text-brand" aria-hidden="true" />
             {t('rx.entry')}

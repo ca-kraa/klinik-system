@@ -10,6 +10,8 @@ test('Ubah Jadwal tersedia publik di navbar dan tidak lagi di menu workspace', a
   assert.ok(header.includes('/booking/reschedule'));
   assert.ok(header.includes('aria-current'));
   assert.ok(header.includes('rescheduleActive'));
+  assert.ok(header.includes('/booking/resep'));
+  assert.ok(header.includes('rxActive'));
   assert.ok(!header.includes('RESCHEDULE_ROLES'));
   assert.ok(!header.includes('$sessionId'));
 
