@@ -96,8 +96,15 @@ test('lookup NIK + tanggal lahir benar berhasil', async () => {
   assert.equal(res.status, 200);
 });
 
-test('lookup No. RM tanpa tanggal lahir berhasil, dengan tanggal salah gagal', async () => {
-  const ok = await lookup({ identifierType: 'rm', identifier: '081226001' });
+test('lookup No. RM wajib tanggal lahir; tanggal salah gagal generik', async () => {
+  const withoutDob = await lookup({ identifierType: 'rm', identifier: '081226001' });
+  assert.equal(withoutDob.status, 400);
+
+  const ok = await lookup({
+    identifierType: 'rm',
+    identifier: '081226001',
+    dateOfBirth: '1990-01-01',
+  });
   assert.equal(ok.status, 200);
 
   const wrong = await lookup({
@@ -146,6 +153,7 @@ test('booking pasien lama memakai token dan menolak token tanpa verifikasi', asy
   const verified = await lookup({
     identifierType: 'rm',
     identifier: 'RM-081226-001',
+    dateOfBirth: '1990-01-01',
   });
   assert.equal(verified.status, 200);
   const { token } = await verified.json();

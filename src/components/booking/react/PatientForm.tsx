@@ -167,7 +167,7 @@ export default function PatientForm() {
       setErrors((current) => ({ ...current, lookup: identifierError() }));
       return;
     }
-    if (lookupType !== 'rm' && !dob) {
+    if (!dob) {
       setErrors((current) => ({ ...current, dob: t('booking.lookupDobRequired') }));
       return;
     }
@@ -209,8 +209,9 @@ export default function PatientForm() {
       setErrors((current) => ({ ...current, lookup: identifierError() }));
       return;
     }
-    // No. HP/NIK wajib tanggal lahir; MR boleh langsung tanpa DOB.
-    if (lookupType !== 'rm' && !dob) {
+    // Semua jenis identitas wajib diverifikasi dengan tanggal lahir,
+    // termasuk No. RM yang berurutan dan mudah ditebak.
+    if (!dob) {
       setStep('dob');
       return;
     }
@@ -346,9 +347,8 @@ export default function PatientForm() {
     );
   }
 
-  const showDobField = lookupType === 'rm' || step !== 'idle';
-  const dobLabel =
-    lookupType === 'rm' ? t('booking.lookupOptionalDob') : t('booking.dob');
+  const showDobField = step !== 'idle';
+  const dobLabel = t('booking.dob');
 
   return (
     <div className="space-y-6">
@@ -498,7 +498,7 @@ export default function PatientForm() {
                 <label className="block">
                   <span className="mb-1.5 block text-[13px] font-medium text-ink">
                     {dobLabel}
-                    {lookupType !== 'rm' && <RequiredMark />}
+                    <RequiredMark />
                   </span>
                   <input
                     type="date"
