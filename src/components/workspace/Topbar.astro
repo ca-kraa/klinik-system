@@ -1,5 +1,6 @@
 ---
 import NetworkPing from '../ui/react/NetworkPing';
+import LangSwitcher from '../ui/react/LangSwitcher';
 
 interface Props {
   title: string;
@@ -20,8 +21,9 @@ const { title, subtitle } = Astro.props;
         <h1 class="truncate text-[15px] font-semibold text-ink">{title}</h1>
       </div>
     </div>
-    <div class="flex shrink-0 items-center gap-3">
+    <div class="flex shrink-0 items-center gap-2 sm:gap-3">
       <NetworkPing client:load compact />
+      <LangSwitcher client:load />
       <span class="hidden items-center gap-1 font-mono text-[12px] tabular-nums text-muted sm:inline-flex">
         <span data-live-clock>--:--:--</span>
         <span class="text-[9px] uppercase tracking-[0.08em] text-muted">WIB</span>
