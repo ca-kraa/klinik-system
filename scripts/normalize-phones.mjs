@@ -15,7 +15,11 @@ if (!existsSync(file)) {
   process.exit(1);
 }
 
-const state = JSON.parse(readFileSync(file, 'utf8'));
+const parsed = JSON.parse(readFileSync(file, 'utf8'));
+// Store lokal membungkus data sebagai { version, state }. Migrasi harus
+// menyentuh state di dalam pembungkus itu, bukan menambah kunci di level atas.
+const wrapped = Boolean(parsed && typeof parsed.state === 'object' && parsed.state !== null);
+const state = wrapped ? parsed.state : parsed;
 const skipped = [];
 const duplicates = new Map();
 
@@ -42,9 +46,10 @@ const patients = migrate(state.patients ?? [], (row) => `pasien ${row.rm ?? '-'}
 const bookings = migrate(state.bookings ?? [], (row) => `booking ${row.code ?? '-'}`);
 const duplicateKeys = [...duplicates.entries()].filter(([, count]) => count > 1);
 
+const nextState = { ...state, patients: patients.next, bookings: bookings.next };
 writeFileSync(
   file,
-  JSON.stringify({ ...state, patients: patients.next, bookings: bookings.next }, null, 2),
+  JSON.stringify(wrapped ? { ...parsed, state: nextState } : nextState, null, 2),
 );
 
 console.log(
