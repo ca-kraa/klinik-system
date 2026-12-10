@@ -24,6 +24,9 @@ const LOOKUP_SECRET = randomBytes(32);
 const LOOKUP_TTL_MS = 10 * 60 * 1000;
 const LOOKUP_WINDOW_MS = 10 * 60 * 1000;
 const LOOKUP_MAX_ATTEMPTS = 5;
+// Batas tambahan per IP agar penyerang tidak bisa berputar-putar ke banyak
+// identifier (mis. menebak No. RM berurutan) tanpa pernah kena limit.
+const LOOKUP_IP_MAX_ATTEMPTS = 30;
 const MIN_BIRTH_YEAR = 1906;
 const VISIT_CATEGORIES = new Set(['Kulit', 'Kelamin', 'Estetika', 'Resep']);
 // Batas isian dari endpoint publik: field ini disimpan ke state dan ikut
@@ -684,7 +687,11 @@ export function createApiRouter({ store, auth, keys, audit }) {
         return;
       }
       const code = String(req.body?.code ?? '').trim();
-      if (!code || code !== expected) {
+      // Bandingkan digest berukuran tetap agar waktu respons tidak membocorkan
+      // panjang/awalan kode display.
+      const codeDigest = createHash('sha256').update(code).digest();
+      const expectedDigest = createHash('sha256').update(expected).digest();
+      if (!code || !timingSafeEqual(codeDigest, expectedDigest)) {
         res.status(401).json({ error: { code: 'invalid_code' } });
         return;
       }
@@ -748,8 +755,10 @@ export function createApiRouter({ store, auth, keys, audit }) {
         req,
         `booking-lookup:${identifierType}:${hashIdentifier(normalized)}`,
       );
+      const ipBucket = bucketId(req, 'booking-lookup-ip');
       const hits = hitsWithin(bucket, LOOKUP_WINDOW_MS, now);
-      if (hits.length >= LOOKUP_MAX_ATTEMPTS) {
+      const ipHits = hitsWithin(ipBucket, LOOKUP_WINDOW_MS, now);
+      if (hits.length >= LOOKUP_MAX_ATTEMPTS || ipHits.length >= LOOKUP_IP_MAX_ATTEMPTS) {
         res.setHeader('Retry-After', String(Math.ceil(LOOKUP_WINDOW_MS / 1000)));
         res.status(429).json({
           error: {
@@ -760,10 +769,15 @@ export function createApiRouter({ store, auth, keys, audit }) {
         return;
       }
       hits.push(now);
+      ipHits.push(now);
       buckets.set(bucket, hits);
+      buckets.set(ipBucket, ipHits);
 
       const dob = String(req.body?.dateOfBirth ?? '').trim();
-      if (identifierType !== 'rm' && !dob) {
+      // Semua jenis identitas, termasuk No. RM, wajib disertai tanggal lahir.
+      // No. RM berurutan dan mudah ditebak, jadi RM saja tidak cukup untuk
+      // menerbitkan token booking atau membuka data pasien.
+      if (!dob) {
         bad(res, 'Tanggal lahir wajib diisi.');
         return;
       }
@@ -1263,6 +1277,9 @@ export function createApiRouter({ store, auth, keys, audit }) {
         delete target.password;
         delete target.mustChangePassword;
       });
+      // Password berubah: sesi lain milik staf ini harus mati, sementara sesi
+      // yang sedang dipakai untuk mengganti password tetap aktif.
+      auth.revokeStaff(staffId, req.staff.token);
       res.locals.auditDetail = `Staff ID ${staffId} · ganti password`;
       res.json({ ok: true });
     } catch (error) {
@@ -1860,7 +1877,10 @@ export function createApiRouter({ store, auth, keys, audit }) {
     }
   });
 
-  router.post('/invoices', allow('dokter', 'apoteker', 'superadmin'), async (req, res, next) => {
+  // Tagihan dan pembayaran hanya dibuat/diubah di meja apotek. Dokter tetap
+  // boleh melihat invoice, tetapi tidak boleh membuat atau mengubah status
+  // pembayaran lewat API.
+  router.post('/invoices', allow('apoteker', 'superadmin'), async (req, res, next) => {
     try {
       const invoice = req.body?.invoice;
       if (!invoice?.id) {
@@ -1880,7 +1900,7 @@ export function createApiRouter({ store, auth, keys, audit }) {
     }
   });
 
-  router.patch('/invoices/:id', allow('dokter', 'apoteker', 'superadmin'), async (req, res, next) => {
+  router.patch('/invoices/:id', allow('apoteker', 'superadmin'), async (req, res, next) => {
     try {
       const patch = req.body?.patch ?? {};
       const state = await apply((draft) => {

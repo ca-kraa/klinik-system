@@ -101,9 +101,9 @@ export function createAuth({ trustProxy = false } = {}) {
       if (token) sessions.delete(token);
     },
 
-    revokeStaff(staffId) {
+    revokeStaff(staffId, exceptToken = null) {
       for (const [token, session] of sessions) {
-        if (session.staffId === staffId) sessions.delete(token);
+        if (session.staffId === staffId && token !== exceptToken) sessions.delete(token);
       }
     },
 

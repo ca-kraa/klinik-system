@@ -3,6 +3,7 @@ import { useStore } from '@nanostores/react';
 import { useMounted } from '../../workspace/WorkspaceGate';
 import { $sessionId, $staff, changePassword } from '../../../stores/clinic';
 import { ROLE_HOME } from '../../../stores/seed';
+import { safeNextPath } from '../../../lib/safeRedirect';
 import Skeleton from '../../ui/react/Skeleton';
 
 const inputClass =
@@ -19,10 +20,8 @@ export default function ChangePasswordCard() {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
-  const nextHref = (): string | null => {
-    const next = new URLSearchParams(window.location.search).get('next');
-    return next && next.startsWith('/') && !next.startsWith('//') ? next : null;
-  };
+  const nextHref = (): string | null =>
+    safeNextPath(new URLSearchParams(window.location.search).get('next'));
 
   useEffect(() => {
     if (!mounted || sessionId) return;

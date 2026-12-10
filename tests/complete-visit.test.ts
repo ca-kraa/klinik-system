@@ -65,7 +65,7 @@ before(async () => {
 
 after(async () => {
   await new Promise<void>((resolve) => server?.close(() => resolve()));
-  await rm(dir, { recursive: true, force: true });
+  await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
 });
 
 const login = async (staffId: string): Promise<string> => {
