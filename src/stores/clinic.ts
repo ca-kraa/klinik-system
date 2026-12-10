@@ -859,6 +859,12 @@ export const rescheduleBooking = (
   const bookings = $bookings.get();
   const target = bookings.find((booking) => booking.code === code);
   if (!target) return { ok: false, message: 'Booking tidak ditemukan.' };
+  if ((target.rescheduleCount ?? 0) >= 1) {
+    return {
+      ok: false,
+      message: 'Tiket ini sudah pernah dijadwalkan ulang. Silakan buat booking baru.',
+    };
+  }
   if (target.status !== 'Booked') {
     return { ok: false, message: 'Jadwal hanya bisa diubah selama status masih Booked.' };
   }
@@ -873,13 +879,17 @@ export const rescheduleBooking = (
   }
   const oldDate = dateOfBooking(target);
   const oldTime = target.time;
-  if (oldDate === date && oldTime === time) return { ok: true };
+  if (oldDate === date && oldTime === time) {
+    return { ok: false, message: 'Pilih jadwal yang berbeda dari jadwal sebelumnya.' };
+  }
 
   const next: Booking = {
     ...target,
     date,
     day: dayKeyOfIso(date) ?? target.day,
     time,
+    rescheduleCount: (target.rescheduleCount ?? 0) + 1,
+    rescheduledAt: new Date().toISOString(),
   };
   const nextBookings = bookings.map((booking) => (booking.code === code ? next : booking));
   $bookings.set(nextBookings);

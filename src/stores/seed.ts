@@ -91,6 +91,9 @@ export interface Booking {
   profileIncomplete?: boolean;
   needsPrescription?: boolean;
   prescriptionVerified?: boolean;
+  /** Jumlah ubah jadwal yang sudah dilakukan. Maksimum satu per tiket. */
+  rescheduleCount?: number;
+  rescheduledAt?: string;
   prescription?: {
     doctorName?: string;
     note?: string;

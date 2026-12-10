@@ -1,1 +1,2 @@
 /booking/tiket/:token /booking/tiket/ 200
+/booking/reschedule /booking/reschedule/ 200

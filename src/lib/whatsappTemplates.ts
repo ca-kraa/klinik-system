@@ -26,11 +26,10 @@ export const WHATSAPP_TEMPLATES: WhatsAppTemplate[] = [
     id: 'ticket',
     label: 'Konfirmasi tiket / booking',
     body:
-      'Halo {{patientName}}, booking Anda di {{clinicName}} sudah terkonfirmasi.\n\n' +
-      'ID Tiket: {{ticketId}}\n' +
-      'No. Antrean: {{queueNumber}}\n' +
-      'Jadwal: {{date}}, {{time}} WIB\n' +
-      'Dokter: {{doctor}}\n\n' +
+      '*{{clinicName}}*\n' +
+      'Halo *{{patientName}}*, tiket Anda *{{ticketId}}* dengan nomor antrean *{{queueNumber}}* telah terdaftar.\n\n' +
+      'Jadwal: *{{date}} {{time}}*\n' +
+      'Dokter: *{{doctor}}*\n\n' +
       'Mohon datang 15 menit sebelum jadwal dan tunjukkan tiket ini di resepsionis.\n' +
       '{{clinicAddress}}',
   },
@@ -38,28 +37,31 @@ export const WHATSAPP_TEMPLATES: WhatsAppTemplate[] = [
     id: 'call',
     label: 'Panggilan antrean',
     body:
-      'Halo {{patientName}}, giliran Anda sudah tiba.\n\n' +
-      'No. Antrean: {{queueNumber}}\n' +
-      'Silakan menuju {{room}} di {{clinicName}}.\n\n' +
+      '*{{clinicName}}*\n' +
+      'Halo *{{patientName}}*, giliran Anda sudah tiba.\n\n' +
+      'No. Antrean: *{{queueNumber}}*\n' +
+      'Silakan menuju *{{room}}*.\n\n' +
       'Terima kasih.',
   },
   {
     id: 'reschedule',
     label: 'Konfirmasi ubah jadwal',
     body:
-      'Halo {{patientName}}, jadwal kunjungan Anda di {{clinicName}} telah diubah.\n\n' +
-      'ID Tiket: {{ticketId}}\n' +
-      'Jadwal baru: {{date}}, {{time}} WIB\n' +
-      'Dokter: {{doctor}}\n\n' +
+      '*{{clinicName}}*\n' +
+      'Halo *{{patientName}}*, jadwal kunjungan Anda telah diubah.\n\n' +
+      'ID Tiket: *{{ticketId}}*\n' +
+      'Jadwal baru: *{{date}} {{time}}*\n' +
+      'Dokter: *{{doctor}}*\n\n' +
       'Silakan datang 15 menit sebelum jadwal.',
   },
   {
     id: 'prescription',
     label: 'Obat siap diambil',
     body:
-      'Halo {{patientName}}, obat Anda di {{clinicName}} sudah siap diambil.\n\n' +
-      'No. Antrean: {{queueNumber}}\n' +
-      'Waktu pengambilan: {{pickupTime}}\n' +
+      '*{{clinicName}}*\n' +
+      'Halo *{{patientName}}*, obat Anda sudah siap diambil.\n\n' +
+      'No. Antrean: *{{queueNumber}}*\n' +
+      'Waktu pengambilan: *{{pickupTime}}*\n' +
       'Silakan menuju apotek klinik dan tunjukkan tiket Anda.\n\n' +
       '{{clinicAddress}}',
   },
@@ -67,9 +69,10 @@ export const WHATSAPP_TEMPLATES: WhatsAppTemplate[] = [
     id: 'reminder',
     label: 'Pengingat jadwal',
     body:
-      'Halo {{patientName}}, ini pengingat jadwal kunjungan Anda.\n\n' +
-      'Jadwal: {{date}}, {{time}} WIB\n' +
-      'Dokter: {{doctor}}\n' +
+      '*{{clinicName}}*\n' +
+      'Halo *{{patientName}}*, ini pengingat jadwal kunjungan Anda.\n\n' +
+      'Jadwal: *{{date}} {{time}}*\n' +
+      'Dokter: *{{doctor}}*\n' +
       'Lokasi: {{clinicName}}, {{clinicAddress}}\n\n' +
       'Jika perlu mengubah jadwal, balas pesan ini.',
   },

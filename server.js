@@ -139,6 +139,12 @@ app.get('/booking/tiket/:token', (_req, res) => {
   res.sendFile(path.join(DIST, 'booking', 'tiket', 'index.html'));
 });
 
+// Tanpa garis miring di akhir agar /booking/reschedule?ticket=… tetap URL-nya
+// (bukan dialihkan 301 ke versi bertrailing slash).
+app.get('/booking/reschedule', (_req, res) => {
+  res.sendFile(path.join(DIST, 'booking', 'reschedule', 'index.html'));
+});
+
 app.use(
   express.static(DIST, {
     index: 'index.html',

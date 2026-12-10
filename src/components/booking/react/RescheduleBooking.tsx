@@ -1,8 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useStore } from '@nanostores/react';
-import { ArrowLeft, ArrowRight, CalendarClock, CheckCircle2, Clock, Search, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, ArrowRight, CalendarClock, Clock, Search, ShieldCheck } from 'lucide-react';
 import Calendar from '../../ui/react/Calendar';
-import WhatsAppActions from '../../ui/react/WhatsAppActions';
 import { $bookings, $slots, availableSlotsOn, rescheduleBooking } from '../../../stores/clinic';
 import { dateOfBooking, DOCTOR, type Booking } from '../../../stores/seed';
 import { $settings } from '../../../stores/settings';
@@ -41,7 +40,6 @@ export default function RescheduleBooking() {
   const [month, setMonth] = useState(() => monthOfIso(todayIso()));
   const [time, setTime] = useState<string | null>(null);
   const [error, setError] = useState('');
-  const [done, setDone] = useState<Booking | null>(null);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -57,18 +55,22 @@ export default function RescheduleBooking() {
     const current = dateOfBooking(found);
     setDate(current);
     setMonth(monthOfIso(current));
-    setTime(found.time);
+    // Slot lama tidak boleh dipilih lagi.
+    setTime(null);
   }, []);
 
   const maxDate = bookingWindowMax();
+  const originalDate = booking ? dateOfBooking(booking) : null;
   const available = useMemo(
-    () => availableSlotsOn(slots, bookings, date, settings),
-    [slots, bookings, date, settings],
+    () =>
+      availableSlotsOn(slots, bookings, date, settings).filter(
+        (slot) => !(booking && date === originalDate && slot === booking.time),
+      ),
+    [slots, bookings, date, settings, booking, originalDate],
   );
 
   const lookup = () => {
     setError('');
-    setDone(null);
     const found = findBooking(bookings, ticket);
     if (!found) {
       setBooking(null);
@@ -79,7 +81,7 @@ export default function RescheduleBooking() {
     const current = dateOfBooking(found);
     setDate(current < todayIso() ? todayIso() : current);
     setMonth(monthOfIso(current < todayIso() ? todayIso() : current));
-    setTime(found.time);
+    setTime(null);
   };
 
   const pickDate = (iso: string) => {
@@ -94,18 +96,24 @@ export default function RescheduleBooking() {
       setError('Pilih jam baru terlebih dahulu.');
       return;
     }
+    if (date === originalDate && time === booking.time) {
+      setError('Pilih jadwal yang berbeda dari jadwal sebelumnya.');
+      return;
+    }
     const result = rescheduleBooking(booking.code, date, time, settings);
     if (!result.ok) {
       setError(result.message ?? 'Jadwal gagal diubah.');
       return;
     }
-    const updated: Booking = { ...booking, date, day: booking.day, time };
-    setBooking(updated);
-    setDone(updated);
     setError('');
+    // Kembali ke tiket dengan penanda agar halaman tiket menampilkan toast.
+    window.location.href = `/booking/tiket/${encodeURIComponent(
+      booking.publicId ?? booking.code,
+    )}?rescheduled=1`;
   };
 
-  const canReschedule = booking?.status === 'Booked';
+  const alreadyRescheduled = (booking?.rescheduleCount ?? 0) >= 1;
+  const canReschedule = booking?.status === 'Booked' && !alreadyRescheduled;
 
   return (
     <div className="space-y-6">
@@ -218,11 +226,17 @@ export default function RescheduleBooking() {
                 </div>
               </dl>
 
-              {!canReschedule && (
+              {alreadyRescheduled ? (
                 <p className="mt-3 rounded-sm bg-warn-bg px-3 py-2 text-[11px] leading-relaxed text-warn-ink">
-                  Jadwal hanya bisa diubah selama status tiket masih Booked. Hubungi front desk untuk
-                  perubahan setelah check-in.
+                  Tiket ini sudah pernah dijadwalkan ulang. Silakan buat booking baru.
                 </p>
+              ) : (
+                !canReschedule && (
+                  <p className="mt-3 rounded-sm bg-warn-bg px-3 py-2 text-[11px] leading-relaxed text-warn-ink">
+                    Jadwal hanya bisa diubah selama status tiket masih Booked. Hubungi front desk untuk
+                    perubahan setelah check-in.
+                  </p>
+                )
               )}
             </section>
 
@@ -275,10 +289,17 @@ export default function RescheduleBooking() {
                   </p>
                 )}
 
+                {date === originalDate && (
+                  <p className="mt-3 text-[11px] leading-relaxed text-muted">
+                    Slot sebelumnya ({formatTime(booking.time, lang)}) tidak dapat dipilih. Pilih jadwal
+                    yang berbeda.
+                  </p>
+                )}
+
                 <button
                   type="button"
                   onClick={submit}
-                  disabled={!time || (date === dateOfBooking(booking) && time === booking.time)}
+                  disabled={!time || (date === originalDate && time === booking.time)}
                   className={`${primary} mt-4`}
                 >
                   Simpan Jadwal Baru
@@ -288,37 +309,6 @@ export default function RescheduleBooking() {
                   <ShieldCheck size={12} strokeWidth={1.8} className="mt-0.5 shrink-0 text-ok-ink" aria-hidden="true" />
                   Kursi pada jadwal lama otomatis dilepas setelah jadwal baru tersimpan.
                 </p>
-              </section>
-            )}
-
-            {done && (
-              <section className="anim-fade-up rounded-md border border-border bg-surface-alt p-4">
-                <p className="flex items-center gap-1.5 text-[12px] font-semibold text-ok-ink">
-                  <CheckCircle2 size={15} strokeWidth={1.9} aria-hidden="true" />
-                  Jadwal berhasil diubah
-                </p>
-                <p className="mt-1 text-[12px] text-ink">
-                  {formatDateLong(dateOfBooking(done), lang)} · {formatTime(done.time, lang)} WIB
-                </p>
-                <a
-                  href={`/booking/tiket/${encodeURIComponent(done.publicId ?? done.code)}`}
-                  className="tap mt-3 inline-flex h-11 items-center gap-1.5 rounded-sm border border-brand bg-brand px-4 text-[13px] font-medium text-white hover:bg-brand-hover"
-                >
-                  Lihat Tiket Baru
-                  <ArrowRight size={14} strokeWidth={1.9} aria-hidden="true" />
-                </a>
-                <WhatsAppActions
-                  className="mt-2"
-                  phone={done.phone}
-                  name={done.name}
-                  defaultTemplate="reschedule"
-                  vars={{
-                    ticketId: done.publicId ?? done.code,
-                    queueNumber: done.code,
-                    date: formatDateLong(dateOfBooking(done), lang),
-                    time: formatTime(done.time, lang),
-                  }}
-                />
               </section>
             )}
           </div>

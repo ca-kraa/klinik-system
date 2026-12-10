@@ -5,7 +5,7 @@ import { jsPDF } from 'jspdf';
 import QRCode from 'qrcode';
 import BookingSteps from './BookingSteps';
 import QrCode from './QrCode';
-import WhatsAppActions from '../../ui/react/WhatsAppActions';
+import { pushToast } from '../../ui/react/Toast';
 import Skeleton, { SkeletonScreen } from '../../ui/react/Skeleton';
 import { $bookings } from '../../../stores/clinic';
 import { CLINIC, DOCTOR, type Booking } from '../../../stores/seed';
@@ -31,6 +31,7 @@ export default function TicketCard() {
     const last = segments[segments.length - 1];
     const pathToken = last && last !== 'tiket' ? decodeURIComponent(last) : null;
     setCode(pathToken ?? params.get('code'));
+    if (params.get('rescheduled') === '1') pushToast(t('booking.rescheduleSuccess'), 'success');
     setReady(true);
   }, []);
 
@@ -96,6 +97,8 @@ export default function TicketCard() {
   }
 
   const date = booking.date ?? '';
+  const alreadyRescheduled = (booking.rescheduleCount ?? 0) >= 1;
+  const canReschedule = booking.status === 'Booked' && !alreadyRescheduled;
 
   const qrPayload = [
     `TVS|${CLINIC.name}`,
@@ -332,26 +335,30 @@ export default function TicketCard() {
               <Printer size={15} strokeWidth={1.8} aria-hidden="true" />
               {t('booking.print')}
             </button>
-            <a
-              href={`/booking/reschedule?ticket=${encodeURIComponent(booking.publicId ?? booking.code)}`}
-              className="tap flex h-11 items-center justify-center gap-2 rounded-sm border border-border bg-surface text-sm font-medium text-ink hover:bg-sand"
-            >
-              <CalendarClock size={15} strokeWidth={1.8} aria-hidden="true" />
-              {t('booking.reschedule')}
-            </a>
+            {canReschedule ? (
+              <a
+                href={`/booking/reschedule?ticket=${encodeURIComponent(booking.publicId ?? booking.code)}`}
+                className="tap flex h-11 items-center justify-center gap-2 rounded-sm border border-border bg-surface text-sm font-medium text-ink hover:bg-sand"
+              >
+                <CalendarClock size={15} strokeWidth={1.8} aria-hidden="true" />
+                {t('booking.reschedule')}
+              </a>
+            ) : (
+              <span
+                title={alreadyRescheduled ? t('booking.rescheduleOnce') : undefined}
+                className="flex h-11 cursor-not-allowed items-center justify-center gap-2 rounded-sm border border-border bg-surface-alt px-3 text-center text-[12px] font-medium text-muted"
+              >
+                <CalendarClock size={15} strokeWidth={1.8} aria-hidden="true" />
+                {t('booking.reschedule')}
+              </span>
+            )}
           </div>
           {pdfError && <p className="text-[11px] text-danger-ink">{pdfError}</p>}
-          <WhatsAppActions
-            phone={booking.phone}
-            name={booking.name}
-            defaultTemplate="ticket"
-            vars={{
-              ticketId: booking.publicId ?? booking.code,
-              queueNumber: booking.code,
-              date: formatDateLong(date, lang),
-              time: formatTime(booking.time, lang),
-            }}
-          />
+          {alreadyRescheduled && (
+            <p className="rounded-sm bg-warn-bg px-3 py-2 text-[11px] leading-relaxed text-warn-ink">
+              {t('booking.rescheduleOnce')}
+            </p>
+          )}
         </aside>
       </div>
 

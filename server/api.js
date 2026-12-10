@@ -1428,6 +1428,41 @@ export function createApiRouter({ store, auth, keys, audit }) {
     }
   });
 
+  const reject = (status, message) => {
+    const error = new Error(message);
+    error.status = status;
+    return error;
+  };
+
+  // Aturan ubah jadwal: hanya sekali per tiket dan slot tujuan harus kosong.
+  // Dipakai juga saat front desk menyimpan booking lewat API.
+  const guardSlotChange = (state, existing, next) => {
+    const nextDate = next.date ?? existing.date;
+    const nextTime = next.time ?? existing.time;
+    const changed = nextDate !== existing.date || nextTime !== existing.time;
+    if (!changed) return { ...existing, ...next };
+    if ((existing.rescheduleCount ?? 0) >= 1) {
+      throw reject(
+        422,
+        'Tiket ini sudah pernah dijadwalkan ulang. Silakan buat booking baru.',
+      );
+    }
+    const taken = state.bookings.filter(
+      (row) =>
+        row.code !== existing.code &&
+        row.date === nextDate &&
+        row.time === nextTime &&
+        row.status !== 'Completed',
+    ).length;
+    if (taken >= SLOT_CAPACITY) throw reject(422, 'Slot tujuan sudah penuh.');
+    return {
+      ...existing,
+      ...next,
+      rescheduleCount: (existing.rescheduleCount ?? 0) + 1,
+      rescheduledAt: new Date().toISOString(),
+    };
+  };
+
   router.post('/bookings', allow('register', 'dokter', 'apoteker', 'superadmin'), async (req, res, next) => {
     try {
       const booking = req.body?.booking;
@@ -1444,10 +1479,26 @@ export function createApiRouter({ store, auth, keys, audit }) {
         booking.phone = normalized;
       }
       await apply((state) => {
+        const existing = state.bookings.find((row) => row.code === booking.code);
+        if (
+          booking.status === 'Completed' &&
+          existing?.status !== 'Completed' &&
+          req.staff.role === 'register'
+        ) {
+          throw reject(403, 'Hanya dokter atau apoteker yang dapat menyelesaikan kunjungan.');
+        }
+        if (existing) {
+          const next = guardSlotChange(state, existing, booking);
+          Object.assign(booking, next);
+        }
         upsert(state.bookings, 'code', booking);
       });
       res.status(201).json({ booking });
     } catch (error) {
+      if (error?.status) {
+        res.status(error.status).json({ error: { code: 'rejected', message: error.message } });
+        return;
+      }
       if (error instanceof TypeError) {
         bad(res, error.message);
         return;
@@ -1462,12 +1513,25 @@ export function createApiRouter({ store, auth, keys, audit }) {
       const state = await apply((draft) => {
         const index = draft.bookings.findIndex((row) => row.code === req.params.code);
         if (index < 0) throw new Error('not_found');
-        draft.bookings[index] = { ...draft.bookings[index], ...patch, code: draft.bookings[index].code };
+        const existing = draft.bookings[index];
+        if (
+          patch.status === 'Completed' &&
+          existing.status !== 'Completed' &&
+          req.staff.role === 'register'
+        ) {
+          throw reject(403, 'Hanya dokter atau apoteker yang dapat menyelesaikan kunjungan.');
+        }
+        const merged = guardSlotChange(draft, existing, patch);
+        draft.bookings[index] = { ...merged, code: existing.code };
       });
       res.json({ booking: state.bookings.find((row) => row.code === req.params.code) });
     } catch (error) {
       if (error.message === 'not_found') {
         res.status(404).json({ error: { code: 'not_found' } });
+        return;
+      }
+      if (error?.status) {
+        res.status(error.status).json({ error: { code: 'rejected', message: error.message } });
         return;
       }
       next(error);

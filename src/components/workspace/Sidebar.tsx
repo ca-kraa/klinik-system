@@ -2,6 +2,7 @@ import { useStore } from '@nanostores/react';
 import {
   Banknote,
   Boxes,
+  CalendarClock,
   ClipboardList,
   ExternalLink,
   FlaskConical,
@@ -20,6 +21,7 @@ import { CLINIC, ROLE_LABEL, type StaffRole } from '../../stores/seed';
 type NavKey =
   | 'register'
   | 'panggilan'
+  | 'reschedule'
   | 'dokter'
   | 'pasien'
   | 'apoteker'
@@ -53,6 +55,13 @@ const ITEMS: NavItem[] = [
     roles: ['register', 'dokter', 'apoteker', 'superadmin'],
     icon: Megaphone,
     newTab: true,
+  },
+  {
+    key: 'reschedule',
+    label: 'Ubah Jadwal',
+    href: '/booking/reschedule',
+    roles: ['register', 'dokter', 'superadmin'],
+    icon: CalendarClock,
   },
   {
     key: 'dokter',
@@ -134,6 +143,7 @@ export default function Sidebar({ active }: { active: NavKey }) {
           (me.role !== 'dokter' ||
             item.key === 'dokter' ||
             item.key === 'pasien' ||
+            item.key === 'reschedule' ||
             item.key === 'pengaturan'),
       )
     : [];
