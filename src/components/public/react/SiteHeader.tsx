@@ -1,23 +1,14 @@
 import { useEffect, useState } from 'react';
 import { CalendarClock, Pill } from 'lucide-react';
-import { useStore } from '@nanostores/react';
 import { useI18n } from '../../../lib/i18n';
-import { useHydrated, useHydratedStore } from '../../../lib/useHydrated';
-import { CLINIC, type StaffRole } from '../../../stores/seed';
-import { $sessionId, $staff } from '../../../stores/clinic';
+import { useHydratedStore } from '../../../lib/useHydrated';
+import { CLINIC } from '../../../stores/seed';
 import { $settings } from '../../../stores/settings';
 import LangSwitcher from '../../ui/react/LangSwitcher';
-
-const RESCHEDULE_ROLES: StaffRole[] = ['register', 'dokter', 'superadmin'];
 
 export default function SiteHeader() {
   const { t } = useI18n();
   const settings = useHydratedStore($settings);
-  const hydrated = useHydrated();
-  const staff = useStore($staff);
-  const sessionId = useStore($sessionId);
-  const me = hydrated ? (staff.find((member) => member.id === sessionId) ?? null) : null;
-  const canReschedule = Boolean(me && RESCHEDULE_ROLES.includes(me.role));
   const [pathname, setPathname] = useState('');
 
   useEffect(() => {
@@ -38,22 +29,19 @@ export default function SiteHeader() {
         </a>
 
         <div className="flex shrink-0 items-center gap-2">
-          {canReschedule && (
-            <a
-              href="/booking/reschedule"
-              aria-current={rescheduleActive ? 'page' : undefined}
-              title="Ubah Jadwal"
-              className={`inline-flex items-center gap-1.5 rounded-sm border px-2.5 py-1.5 text-[11px] font-medium focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg ${
-                rescheduleActive
-                  ? 'border-brand bg-sand text-sand-ink'
-                  : 'border-border bg-surface text-ink hover:bg-sand'
-              }`}
-            >
-              <CalendarClock size={12} strokeWidth={1.9} className="text-brand" aria-hidden="true" />
-              <span className="hidden sm:inline">Ubah Jadwal</span>
-              <span className="sr-only sm:hidden">Ubah Jadwal</span>
-            </a>
-          )}
+          <a
+            href="/booking/reschedule"
+            aria-current={rescheduleActive ? 'page' : undefined}
+            className={`inline-flex items-center gap-1.5 rounded-sm border px-2.5 py-1.5 text-[11px] font-medium hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg ${
+              rescheduleActive
+                ? 'border-brand bg-sand text-sand-ink'
+                : 'border-border bg-surface text-ink'
+            }`}
+          >
+            <CalendarClock size={12} strokeWidth={1.9} className="text-brand" aria-hidden="true" />
+            <span className="hidden sm:inline">Ubah Jadwal</span>
+            <span className="sr-only sm:hidden">Ubah Jadwal</span>
+          </a>
           <a
             href="/booking/resep"
             className="hidden items-center gap-1.5 rounded-sm border border-border bg-surface px-2.5 py-1.5 text-[11px] font-medium text-ink hover:bg-sand sm:inline-flex"
