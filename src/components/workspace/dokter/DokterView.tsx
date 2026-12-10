@@ -2,7 +2,6 @@ import { useState, type ReactNode } from 'react';
 import { useStore } from '@nanostores/react';
 import {
   AlertTriangle,
-  CheckCircle2,
   ChevronDown,
   ClipboardList,
   Megaphone,
@@ -38,7 +37,6 @@ import {
   setNeedsPrescription,
   setRxDraft,
   syncTherapyToInvoice,
-  updateBookingStatus,
   type Soap,
 } from '../../../stores/clinic';
 import AccessDenied from '../AccessDenied';
@@ -157,6 +155,7 @@ export default function DokterView() {
     (booking) =>
       booking.category !== 'Resep' &&
       (booking.status === 'Checked-In' || booking.status === 'In Room') &&
+      !booking.consultationDone &&
       !booking.profileIncomplete,
   );
   const unverified = todayQueue.filter(
@@ -284,14 +283,6 @@ export default function DokterView() {
         : `Konsultasi ${active.code} selesai.`,
     );
     setHistoryOpen(false);
-  };
-
-  const finishPatient = () => {
-    if (!active) return;
-    updateBookingStatus(active.code, 'Completed');
-    $activePatient.set(null);
-    setHistoryOpen(false);
-    pushToast(`Kunjungan ${active.code} · ${active.name} diselesaikan.`);
   };
 
   /** Dokter memanggil pasien langsung; panggilan langsung tayang di layar antrean. */
@@ -509,14 +500,6 @@ export default function DokterView() {
                   defaultTemplate="call"
                   vars={{ queueNumber: active.code, room: 'ruang dokter' }}
                 />
-                <button
-                  type="button"
-                  onClick={finishPatient}
-                  className="inline-flex h-8 items-center gap-1.5 rounded-sm border border-border bg-surface px-2.5 text-[11px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
-                >
-                  <CheckCircle2 size={13} strokeWidth={1.8} aria-hidden="true" />
-                  Selesaikan Pasien
-                </button>
                 <button
                   type="button"
                   onClick={() => setRecordOpen(true)}

@@ -637,7 +637,7 @@ Kolom `Status` diisi tester. ID tidak boleh diubah agar mudah dirujuk di sheet B
 | DOK-14 | Tambah tindakan | Form resep | Tambah item tindakan | Item tersimpan bersama resep | P2 | |
 | DOK-15 | Riwayat | Pasien punya kunjungan lama | Buka detail pasien | Riwayat kunjungan tampil | P2 | |
 | DOK-16 | Cari pasien | Ada data pasien | Cari nama/RM/NIK/HP | Hasil sesuai kata kunci | P1 | |
-| DOK-17 | Selesaikan | Konsultasi selesai | Tandai selesai | Status selesai; rekam medis terarsip | P1 | |
+| DOK-17 | Serah ke apotek | Konsultasi selesai | Klik Selesaikan Konsultasi | Pasien keluar dari antrean dokter; resep masuk apoteker; status kunjungan belum selesai | P1 | |
 | DOK-18 | Akses menu | Login dokter | Cek sidebar | Tidak ada menu register/apoteker/staf | P1 | |
 
 ### 9.5 Sheet Apoteker
@@ -662,6 +662,7 @@ Kolom `Status` diisi tester. ID tidak boleh diubah agar mudah dirujuk di sheet B
 | APT-16 | Edit stok | Obat ada | Ubah jumlah/harga | Perubahan tersimpan | P2 | |
 | APT-17 | Stok menipis | Stok di bawah ambang | Amati status | Label menipis tampil | P2 | |
 | APT-18 | Akses menu | Login apoteker | Cek sidebar | Tidak ada menu register/dokter/staf | P1 | |
+| APT-19 | Selesaikan kunjungan | Obat diserahkan dan invoice lunas | Klik Selesaikan Pasien di drawer struk | Status selesai; rekam medis terarsip; hanya apoteker/Super Admin yang melihat tombol | P1 | |
 
 ### 9.6 Sheet Super Admin
 

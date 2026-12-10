@@ -56,9 +56,11 @@ function ReceiptLine({ label, qty, unit }: { label: string; qty: number; unit: n
 export default function PharmacyPayment({
   focusCode,
   embedded = false,
+  canComplete = false,
 }: {
   focusCode?: string;
   embedded?: boolean;
+  canComplete?: boolean;
 }) {
   const invoices = useStore($invoices);
   const prescriptions = useStore($prescriptions);
@@ -124,6 +126,10 @@ export default function PharmacyPayment({
 
   const finishVisit = () => {
     if (!receipt) return;
+    if (!canComplete) {
+      pushToast('Hanya apoteker atau Super Admin yang dapat menyelesaikan kunjungan.', 'error');
+      return;
+    }
     updateBookingStatus(receipt.code, 'Completed');
     pushToast(`Kunjungan ${receipt.code} · ${receipt.patient} diselesaikan.`);
     closeReceipt();
@@ -542,14 +548,16 @@ export default function PharmacyPayment({
         title="Struk Pembayaran"
         footer={
           <div className="space-y-2">
-            <button
-              type="button"
-              onClick={finishVisit}
-              className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-sm border border-brand bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
-            >
-              <CheckCircle2 size={15} strokeWidth={1.8} aria-hidden="true" />
-              Selesaikan Pasien
-            </button>
+            {canComplete && (
+              <button
+                type="button"
+                onClick={finishVisit}
+                className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-sm border border-brand bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
+              >
+                <CheckCircle2 size={15} strokeWidth={1.8} aria-hidden="true" />
+                Selesaikan Pasien
+              </button>
+            )}
             <div className="flex gap-2">
               <button
                 type="button"

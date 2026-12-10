@@ -365,7 +365,7 @@ export function createApiRouter({ store, auth, keys, audit }) {
         void audit
           .add({
             actor: actorOf(res.locals.auditActor ?? req.staff),
-            action: AUDIT_ACTIONS[key] ?? key,
+            action: res.locals.auditAction ?? AUDIT_ACTIONS[key] ?? key,
             detail: detail || null,
             method: req.method,
             status: res.statusCode,
@@ -1483,9 +1483,12 @@ export function createApiRouter({ store, auth, keys, audit }) {
         if (
           booking.status === 'Completed' &&
           existing?.status !== 'Completed' &&
-          req.staff.role === 'register'
+          !['apoteker', 'superadmin'].includes(req.staff.role)
         ) {
-          throw reject(403, 'Hanya dokter atau apoteker yang dapat menyelesaikan kunjungan.');
+          throw reject(403, 'Hanya apoteker atau Super Admin yang dapat menyelesaikan kunjungan.');
+        }
+        if (booking.status === 'Completed' && existing?.status !== 'Completed') {
+          res.locals.auditAction = 'Selesaikan kunjungan';
         }
         if (existing) {
           const next = guardSlotChange(state, existing, booking);
@@ -1517,9 +1520,12 @@ export function createApiRouter({ store, auth, keys, audit }) {
         if (
           patch.status === 'Completed' &&
           existing.status !== 'Completed' &&
-          req.staff.role === 'register'
+          !['apoteker', 'superadmin'].includes(req.staff.role)
         ) {
-          throw reject(403, 'Hanya dokter atau apoteker yang dapat menyelesaikan kunjungan.');
+          throw reject(403, 'Hanya apoteker atau Super Admin yang dapat menyelesaikan kunjungan.');
+        }
+        if (patch.status === 'Completed' && existing.status !== 'Completed') {
+          res.locals.auditAction = 'Selesaikan kunjungan';
         }
         const merged = guardSlotChange(draft, existing, patch);
         draft.bookings[index] = { ...merged, code: existing.code };

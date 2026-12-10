@@ -89,6 +89,8 @@ export interface Booking {
   concern?: string;
   history?: PastVisit[];
   profileIncomplete?: boolean;
+  /** Konsultasi dokter sudah diserahkan ke apotek; kunjungan belum selesai. */
+  consultationDone?: boolean;
   needsPrescription?: boolean;
   prescriptionVerified?: boolean;
   /** Jumlah ubah jadwal yang sudah dilakukan. Maksimum satu per tiket. */

@@ -957,7 +957,15 @@ export const setNeedsPrescription = (code: string, needed: boolean): void => {
 export const completeConsultation = (code: string, items: RxItem[]): Prescription | null => {
   const booking = $bookings.get().find((item) => item.code === code);
   const rxItems = booking?.needsPrescription === false ? [] : items;
-  updateBookingStatus(code, 'Completed');
+  // Dokter hanya menyerahkan pasien ke apotek. Kunjungan baru ditandai selesai
+  // oleh apoteker/Super Admin setelah obat diserahkan dan dibayar.
+  $bookings.set(
+    $bookings.get().map((row) =>
+      row.code === code ? { ...row, consultationDone: true } : row,
+    ),
+  );
+  const consulted = $bookings.get().find((row) => row.code === code);
+  if (consulted) void api.addBooking(consulted);
   setRxDraft(code, []);
   if (!booking || rxItems.length === 0) return null;
 

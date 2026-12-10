@@ -33,6 +33,7 @@ import { CLINIC, STOCK_THRESHOLD, dateOfBooking, etiketOf } from '../../../store
 import { todayIso } from '../../../lib/date';
 import { formatClock, formatIDR } from '../../../lib/format';
 import { escapeHtml, printReceipt } from '../../../lib/print';
+import { canCompleteVisit } from '../../../lib/permissions';
 
 const stickerStyles = `
 @page { size: 60mm 40mm; margin: 0; }
@@ -658,7 +659,13 @@ export default function ApotekerView() {
         title="Serah obat & pembayaran"
         widthClass="sm:w-[520px]"
       >
-        {selected && <PharmacyPayment focusCode={selected.code} embedded />}
+        {selected && (
+          <PharmacyPayment
+            focusCode={selected.code}
+            embedded
+            canComplete={canCompleteVisit(me.role)}
+          />
+        )}
       </Drawer>
 
       {finishOpen && selected && (
