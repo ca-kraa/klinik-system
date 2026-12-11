@@ -18,10 +18,12 @@ export const dokuMode = () => (envValue('DOKU_ENV', 'sandbox').toLowerCase() ===
 
 const clientId = () => envValue('DOKU_CLIENT_ID');
 const secretKey = () => envValue('DOKU_SECRET_KEY');
-// Private key dibaca dari file (default keys/private.pem) agar tidak perlu
-// menempelkan isi PEM panjang di .env. DOKU_PRIVATE_KEY tetap didukung.
+// Private key dibaca dari file agar tidak perlu menempelkan isi PEM panjang
+// di .env. DOKU_PRIVATE_KEY_FILE dan DOKU_PRIVATE_KEY_PATH sama-sama diterima.
+const privateKeyFile = () =>
+  envValue('DOKU_PRIVATE_KEY_FILE') || envValue('DOKU_PRIVATE_KEY_PATH', 'keys/private.pem');
 const privateKey = () => {
-  const file = envValue('DOKU_PRIVATE_KEY_FILE', 'keys/private.pem');
+  const file = privateKeyFile();
   if (file) {
     try {
       const pem = readFileSync(file, 'utf8').trim();
@@ -45,9 +47,9 @@ const hmacBase64 = (algorithm, key, value) =>
   createHmac(algorithm, key).update(value).digest('base64');
 
 const timestamp = () => new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
-const timestampWib = () => {
-  const now = new Date(Date.now() + 7 * 60 * 60 * 1000);
-  return `${now.toISOString().slice(0, 19)}+07:00`;
+const timestampWib = (date = new Date()) => {
+  const wib = new Date(date.getTime() + 7 * 60 * 60 * 1000);
+  return `${wib.toISOString().slice(0, 19)}+07:00`;
 };
 const numericId = () =>
   String(Date.now()) + String(Math.floor(Math.random() * 1_000_000)).padStart(6, '0');
@@ -58,12 +60,12 @@ export const newPaymentReference = () => {
   return `dv-trx-${stamp}-${suffix}`;
 };
 
-const jsonRequest = async (target, headers, body) => {
+const jsonRequest = async (target, headers, body, method = 'POST') => {
   try {
     const response = await fetch(`${baseUrl()}${target}`, {
-      method: 'POST',
+      method,
       headers: { 'Content-Type': 'application/json', ...headers },
-      body: JSON.stringify(body),
+      body: body === undefined ? undefined : JSON.stringify(body),
       signal: AbortSignal.timeout(25_000),
     });
     const data = await response.json().catch(() => ({}));
@@ -81,7 +83,22 @@ const jsonRequest = async (target, headers, body) => {
 
 const errorMessage = (data) => {
   const message = Array.isArray(data?.message) ? data.message.join(' ') : data?.message;
-  return String(data?.error?.message ?? message ?? 'Permintaan ke DOKU gagal.').slice(0, 240);
+  return String(
+    data?.error?.message ?? data?.responseMessage ?? message ?? 'Permintaan ke DOKU gagal.',
+  ).slice(0, 240);
+};
+
+// Non-SNAP memakai komponen signature yang dipisah newline, bukan titik dua.
+// GET tidak menyertakan baris Digest.
+const nonSnapSignature = (requestId, at, target, digest = '') => {
+  const lines = [
+    `Client-Id:${clientId()}`,
+    `Request-Id:${requestId}`,
+    `Request-Timestamp:${at}`,
+    `Request-Target:${target}`,
+  ];
+  if (digest) lines.push(`Digest:${digest}`);
+  return lines.join('\n');
 };
 
 /** Checkout hosted page (kartu). Signature non-SNAP HMAC-SHA256. */
@@ -118,7 +135,7 @@ export const createCheckoutPayment = async ({ invoiceNo, amount, customer, notif
   const requestId = randomUUID();
   const at = timestamp();
   const digest = sha256(raw).toString('base64');
-  const stringToSign = `${clientId()}:${requestId}:${at}:${CHECKOUT_TARGET}:${digest}`;
+  const stringToSign = nonSnapSignature(requestId, at, CHECKOUT_TARGET, digest);
   const signature = `HMACSHA256=${hmacBase64('sha256', secretKey(), stringToSign)}`;
   const result = await jsonRequest(CHECKOUT_TARGET, {
     'Client-Id': clientId(),
@@ -211,7 +228,7 @@ const getAccessToken = async () => {
     return {
       ok: false,
       code: 'doku_qris_not_configured',
-      message: `Private key DOKU belum ada di ${envValue('DOKU_PRIVATE_KEY_FILE', 'keys/private.pem')}.`,
+      message: `Private key DOKU belum ada di ${privateKeyFile()}.`,
     };
   }
   const key = tokenCacheKey();
@@ -257,7 +274,7 @@ const snapHeaders = (token, target, body, externalId) => {
     'X-TIMESTAMP': at,
     'X-SIGNATURE': hmacBase64('sha512', secretKey(), stringToSign),
     Authorization: `Bearer ${token}`,
-    'CHANNEL-ID': 'H2H',
+    'CHANNEL-ID': envValue('DOKU_CHANNEL_ID', 'H2H'),
   };
 };
 
@@ -280,7 +297,7 @@ export const createQrisPayment = async ({ referenceNo, amount }) => {
     amount: { value: `${Math.round(Number(amount))}.00`, currency: 'IDR' },
     merchantId: qrisMerchantId(),
     terminalId: qrisTerminalId().slice(0, 16),
-    validityPeriod: expiresAt.toISOString(),
+    validityPeriod: timestampWib(expiresAt),
     additionalInfo: { postalCode: envValue('DOKU_QRIS_POSTAL_CODE', '12190'), feeType: '1' },
   };
   const result = await jsonRequest(
@@ -337,33 +354,35 @@ export const queryCheckoutStatus = async (invoiceNo) => {
   if (!dokuCheckoutConfigured()) {
     return { ok: false, code: 'doku_not_configured', message: 'Konfigurasi DOKU belum lengkap.' };
   }
-  const body = { order: { invoice_number: invoiceNo } };
-  const raw = JSON.stringify(body);
+  const target = `${ORDER_STATUS_TARGET}/${encodeURIComponent(String(invoiceNo))}`;
   const requestId = randomUUID();
   const at = timestamp();
-  const digest = sha256(raw).toString('base64');
-  const stringToSign = `${clientId()}:${requestId}:${at}:${ORDER_STATUS_TARGET}:${digest}`;
-  const result = await jsonRequest(ORDER_STATUS_TARGET, {
-    'Client-Id': clientId(),
-    'Request-Id': requestId,
-    'Request-Timestamp': at,
-    'Request-Target': ORDER_STATUS_TARGET,
-    Digest: digest,
-    Signature: `HMACSHA256=${hmacBase64('sha256', secretKey(), stringToSign)}`,
-  }, body);
+  const stringToSign = nonSnapSignature(requestId, at, target);
+  const result = await jsonRequest(
+    target,
+    {
+      'Client-Id': clientId(),
+      'Request-Id': requestId,
+      'Request-Timestamp': at,
+      'Request-Target': target,
+      Signature: `HMACSHA256=${hmacBase64('sha256', secretKey(), stringToSign)}`,
+    },
+    undefined,
+    'GET',
+  );
   if (!result.ok) {
     return { ok: false, code: 'doku_status_failed', message: errorMessage(result.data) };
   }
+  const orderStatus = String(result.data?.order?.status ?? '').toUpperCase();
   const status = String(
-    result.data?.order?.status ?? result.data?.transaction?.status ?? result.data?.status ?? '',
+    result.data?.transaction?.status ?? result.data?.status ?? orderStatus,
   ).toUpperCase();
+  const paid = ['SUCCESS', 'PAID', 'SETTLEMENT'].includes(status) || orderStatus === 'PAID';
+  const closed = ['CANCEL', 'CANCELLED', 'FAILED', 'EXPIRED', 'ORDER_EXPIRED'].includes(status) ||
+    orderStatus === 'ORDER_EXPIRED';
   return {
     ok: true,
-    status: ['SUCCESS', 'PAID', 'SETTLEMENT'].includes(status)
-      ? 'paid'
-      : ['CANCEL', 'CANCELLED', 'FAILED', 'EXPIRED'].includes(status)
-        ? 'cancelled'
-        : 'pending',
+    status: paid ? 'paid' : closed ? 'cancelled' : 'pending',
     raw: result.data,
   };
 };

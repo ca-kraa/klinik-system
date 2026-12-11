@@ -30,6 +30,8 @@ Thumbs.db
 # kunci & token DOKU (private.pem, token otomatis)
 keys/*
 !keys/.gitkeep
+*.key
+public.pem
 
 # cloudflare (wrangler & variabel rahasia lokal)
 .wrangler/
