@@ -774,25 +774,39 @@ export function createApiRouter({ store, auth, keys, audit }) {
       buckets.set(ipBucket, ipHits);
 
       const dob = String(req.body?.dateOfBirth ?? '').trim();
-      // Semua jenis identitas, termasuk No. RM, wajib disertai tanggal lahir.
-      // No. RM berurutan dan mudah ditebak, jadi RM saja tidak cukup untuk
-      // menerbitkan token booking atau membuka data pasien.
-      if (!dob) {
-        bad(res, 'Tanggal lahir wajib diisi.');
-        return;
-      }
-      if (dob && !isPlausibleDob(dob)) {
-        bad(res, 'Tanggal lahir tidak valid.');
-        return;
-      }
-
       const state = await readState();
       const patient = state.patients.find((row) => {
         if (identifierType === 'phone') return normalizePhone(row.phone) === normalized;
         if (identifierType === 'nik') return nikKey(row.nik) === normalized;
         return rmKey(row.rm) === rmKey(normalized);
       });
-      const dobMatches = !dob || String(patient?.birthDate ?? '').slice(0, 10) === dob;
+
+      // Tahap pertama untuk No. HP/NIK: cek apakah pasien ada tanpa meminta
+      // tanggal lahir lebih dulu. Pasien tanpa nomor telepon tidak akan pernah
+      // cocok di sini, jadi hasilnya tetap pesan generik "tidak ditemukan"
+      // (bukan galat tanggal lahir). Tanggal lahir hanya diminta setelah ada
+      // kandidat pasien yang perlu diverifikasi.
+      if (!dob && identifierType !== 'rm') {
+        if (!patient) {
+          res.status(404).json({ error: { code: 'lookup_failed', message: LOOKUP_FAILED } });
+          return;
+        }
+        res.json({ found: true, requiresDob: true });
+        return;
+      }
+
+      // No. RM berurutan dan mudah ditebak, jadi RM saja tidak cukup untuk
+      // menerbitkan token booking atau membuka data pasien.
+      if (!dob) {
+        bad(res, 'Tanggal lahir wajib diisi.');
+        return;
+      }
+      if (!isPlausibleDob(dob)) {
+        bad(res, 'Tanggal lahir tidak valid.');
+        return;
+      }
+
+      const dobMatches = String(patient?.birthDate ?? '').slice(0, 10) === dob;
       if (!patient || !dobMatches) {
         res.status(404).json({ error: { code: 'lookup_failed', message: LOOKUP_FAILED } });
         return;

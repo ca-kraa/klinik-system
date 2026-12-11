@@ -320,6 +320,7 @@ export interface BookingLookupInput {
 
 export type PublicPatientLookupResult =
   | { found: true; patient: PublicPatientLookup; token: string }
+  | { found: true; requiresDob: true }
   | { found: false; status: number; code?: string; message?: string }
   | null;
 
@@ -335,6 +336,7 @@ export const lookupBookingPatient = async (
     });
     const data = (await response.json().catch(() => ({}))) as {
       found?: boolean;
+      requiresDob?: boolean;
       patient?: PublicPatientLookup;
       token?: string;
       error?: { code?: string; message?: string };
@@ -347,6 +349,7 @@ export const lookupBookingPatient = async (
         message: data.error?.message,
       };
     }
+    if (data.found && data.requiresDob) return { found: true, requiresDob: true };
     if (!data.found || !data.patient || !data.token) return null;
     return { found: true, patient: data.patient, token: data.token };
   } catch {

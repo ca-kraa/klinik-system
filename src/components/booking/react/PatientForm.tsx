@@ -56,8 +56,7 @@ function RequiredMark() {
 const inputClass =
   'h-10 w-full rounded-sm border border-border bg-surface px-3 text-sm text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg';
 
-const primaryButton =
-  'tap inline-flex h-10 items-center justify-center gap-2 rounded-sm border border-brand bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-50';
+const primaryButton = 'btn btn-primary';
 
 const isValidDob = (value: string): boolean =>
   /^\d{4}-\d{2}-\d{2}$/.test(value) &&
@@ -167,10 +166,6 @@ export default function PatientForm() {
       setErrors((current) => ({ ...current, lookup: identifierError() }));
       return;
     }
-    if (!dob) {
-      setErrors((current) => ({ ...current, dob: t('booking.lookupDobRequired') }));
-      return;
-    }
     if (dob && !isValidDob(dob)) {
       setErrors((current) => ({ ...current, dob: t('booking.lookupDobInvalid') }));
       return;
@@ -187,13 +182,18 @@ export default function PatientForm() {
     // Abaikan hasil lookup lama bila pengguna sudah mengganti jenis identitas.
     if (lookupSeq.current !== seq) return;
     setLookingUp(false);
-    if (result?.found) {
+    if (result && 'requiresDob' in result) {
+      setMatched(null);
+      setStep('dob');
+      return;
+    }
+    if (result?.found && 'patient' in result && 'token' in result) {
       setMatched({ ...result.patient, token: result.token });
       setStep('verified');
       return;
     }
     setMatched(null);
-    setStep(lookupType === 'rm' ? 'idle' : 'dob');
+    setStep('idle');
     setErrors((current) => ({
       ...current,
       lookup: result
@@ -209,10 +209,15 @@ export default function PatientForm() {
       setErrors((current) => ({ ...current, lookup: identifierError() }));
       return;
     }
-    // Semua jenis identitas wajib diverifikasi dengan tanggal lahir,
-    // termasuk No. RM yang berurutan dan mudah ditebak.
-    if (!dob) {
+    // No. RM berurutan dan mudah ditebak: selalu minta tanggal lahir sebelum
+    // permintaan verifikasi dikirim. No. HP/NIK dicek dulu; tanggal lahir baru
+    // diminta bila ada pasien yang cocok (lihat respons requiresDob).
+    if (lookupType === 'rm' && !dob) {
       setStep('dob');
+      return;
+    }
+    if (dob && !isValidDob(dob)) {
+      setErrors((current) => ({ ...current, dob: t('booking.lookupDobInvalid') }));
       return;
     }
     void runLookup();
@@ -338,7 +343,7 @@ export default function PatientForm() {
         <p className="mt-2 max-w-[440px] text-[13px] leading-relaxed text-muted">{t('booking.missingBody')}</p>
         <a
           href="/booking"
-          className="tap mt-5 inline-flex h-11 items-center gap-2 rounded-sm border border-brand bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover"
+          className="btn btn-primary mt-5"
         >
           {t('booking.startOver')}
           <ArrowRight size={15} strokeWidth={1.9} aria-hidden="true" />
@@ -347,7 +352,8 @@ export default function PatientForm() {
     );
   }
 
-  const showDobField = step !== 'idle';
+  const showDobField = step === 'dob';
+  const showBookingFields = mode === 'new' || Boolean(matched);
   const dobLabel = t('booking.dob');
 
   return (
@@ -432,6 +438,9 @@ export default function PatientForm() {
                   ]}
                   className="w-full"
                 />
+                <p className="mt-1.5 text-[11px] leading-relaxed text-muted">
+                  {t('booking.lookupNoPhoneHint')}
+                </p>
               </div>
 
               {lookupType === 'phone' ? (
@@ -521,7 +530,13 @@ export default function PatientForm() {
                 {!matched && (
                   <button
                     type="button"
-                    onClick={step === 'dob' ? () => void runLookup() : startLookup}
+                    onClick={() => {
+                      if (step === 'dob' && !dob) {
+                        setErrors((current) => ({ ...current, dob: t('booking.lookupDobRequired') }));
+                        return;
+                      }
+                      startLookup();
+                    }}
                     disabled={lookingUp || !identifier.trim()}
                     className={`${primaryButton} w-full sm:w-auto sm:min-w-[120px]`}
                   >
@@ -548,6 +563,12 @@ export default function PatientForm() {
               {errors.lookup && (
                 <p role="alert" className="rounded-sm bg-danger-bg px-3 py-2 text-[12px] text-danger-ink">
                   {errors.lookup}
+                </p>
+              )}
+
+              {step === 'dob' && !matched && !errors.lookup && (
+                <p className="rounded-sm bg-surface-alt px-3 py-2 text-[12px] text-muted">
+                  {t('booking.lookupFoundContinue')}
                 </p>
               )}
 
@@ -586,57 +607,63 @@ export default function PatientForm() {
             </div>
           )}
 
-          <div>
-            <span className="mb-1.5 block text-[13px] font-medium text-ink">{t('booking.visitType')}</span>
-            <Segmented
-              ariaLabel={t('booking.visitType')}
-              value={form.category}
-              onChange={(value) => update('category', value as VisitCategory)}
-              options={[
-                { value: 'Kulit', label: t('visit.skin') },
-                { value: 'Kelamin', label: t('visit.private') },
-                { value: 'Estetika', label: t('visit.aesthetic') },
-              ]}
-              className="w-full"
-            />
-          </div>
+          {showBookingFields && (
+            <>
+              <div>
+                <span className="mb-1.5 block text-[13px] font-medium text-ink">{t('booking.visitType')}</span>
+                <Segmented
+                  ariaLabel={t('booking.visitType')}
+                  value={form.category}
+                  onChange={(value) => update('category', value as VisitCategory)}
+                  options={[
+                    { value: 'Kulit', label: t('visit.skin') },
+                    { value: 'Kelamin', label: t('visit.private') },
+                    { value: 'Estetika', label: t('visit.aesthetic') },
+                  ]}
+                  className="w-full"
+                />
+              </div>
 
-          <label className="block">
-            <span className="mb-1.5 block text-[13px] font-medium text-ink">
-              {t('booking.concern')} <RequiredMark />
-            </span>
-            <textarea
-              rows={3}
-              value={form.concern}
-              onChange={(event) => update('concern', event.target.value)}
-              placeholder={t('booking.concernPh')}
-              className="w-full rounded-sm border border-border bg-surface p-3 text-sm leading-relaxed text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
-            />
-            {errors.concern && <span className="mt-1 block text-[11px] text-danger-ink">{errors.concern}</span>}
-          </label>
+              <label className="block">
+                <span className="mb-1.5 block text-[13px] font-medium text-ink">
+                  {t('booking.concern')} <RequiredMark />
+                </span>
+                <textarea
+                  rows={3}
+                  value={form.concern}
+                  onChange={(event) => update('concern', event.target.value)}
+                  placeholder={t('booking.concernPh')}
+                  className="w-full rounded-sm border border-border bg-surface p-3 text-sm leading-relaxed text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
+                />
+                {errors.concern && <span className="mt-1 block text-[11px] text-danger-ink">{errors.concern}</span>}
+              </label>
 
-          {errors.form && (
-            <p role="alert" className="rounded-sm bg-danger-bg px-3 py-2 text-[12px] text-danger-ink">
-              {errors.form}
-            </p>
+              {errors.form && (
+                <p role="alert" className="rounded-sm bg-danger-bg px-3 py-2 text-[12px] text-danger-ink">
+                  {errors.form}
+                </p>
+              )}
+            </>
           )}
 
           <div className="flex flex-col gap-2 border-t border-border pt-4 sm:flex-row">
             <a
               href={`/booking?date=${slot.date}`}
-              className="tap inline-flex h-11 items-center justify-center gap-1.5 rounded-sm border border-border bg-surface px-4 text-sm font-medium text-ink hover:bg-sand sm:h-10"
+              className="btn btn-secondary"
             >
               <ArrowLeft size={14} strokeWidth={1.9} aria-hidden="true" />
               {t('common.back')}
             </a>
-            <button
-              type="submit"
-              disabled={submitting}
-              className="tap inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-sm border border-brand bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover disabled:opacity-60 sm:h-10"
-            >
-              {t('booking.submit')}
-              <ArrowRight size={15} strokeWidth={1.9} aria-hidden="true" />
-            </button>
+            {showBookingFields && (
+              <button
+                type="submit"
+                disabled={submitting}
+                className="btn btn-primary flex-1"
+              >
+                {t('booking.submit')}
+                <ArrowRight size={15} strokeWidth={1.9} aria-hidden="true" />
+              </button>
+            )}
           </div>
         </form>
 
