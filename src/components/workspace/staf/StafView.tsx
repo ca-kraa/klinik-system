@@ -4,6 +4,7 @@ import { Copy, KeyRound, RefreshCw, ShieldCheck, Trash2, UserPlus, Users } from 
 import Drawer from '../../ui/react/Drawer';
 import Select from '../../ui/react/Select';
 import ToastHost, { pushToast } from '../../ui/react/Toast';
+import ConfirmDialog from '../../ui/react/ConfirmDialog';
 import AccessDenied from '../AccessDenied';
 import { SessionCheck, useWorkspaceAccess } from '../WorkspaceGate';
 import RefreshButton from '../../ui/react/RefreshButton';
@@ -65,6 +66,7 @@ export default function StafView() {
   const [keyBusy, setKeyBusy] = useState(false);
   const [keyError, setKeyError] = useState('');
   const [freshKey, setFreshKey] = useState('');
+  const [revokeTarget, setRevokeTarget] = useState<ApiKeyMeta | null>(null);
 
   const { mounted, allowed } = useWorkspaceAccess(['superadmin']);
 
@@ -123,7 +125,7 @@ export default function StafView() {
   };
 
   const revokeKey = async (item: ApiKeyMeta) => {
-    if (!window.confirm(`Cabut API key “${item.name}”? Integrasi yang memakainya langsung ditolak.`)) return;
+    setRevokeTarget(null);
     const ok = await revokeApiKey(item.id);
     if (!ok) {
       pushToast('Gagal mencabut API key.', 'error');
@@ -351,7 +353,7 @@ export default function StafView() {
                 </div>
                 <button
                   type="button"
-                  onClick={() => void revokeKey(item)}
+                  onClick={() => setRevokeTarget(item)}
                   className="tap inline-flex h-7 items-center gap-1 rounded-sm border border-border bg-surface px-2 text-[10px] font-medium text-danger-ink hover:bg-danger-bg"
                 >
                   <Trash2 size={11} strokeWidth={1.8} aria-hidden="true" /> Cabut
@@ -557,6 +559,17 @@ export default function StafView() {
           </p>
         </div>
       </Drawer>
+
+      <ConfirmDialog
+        open={revokeTarget !== null}
+        title="Cabut API key?"
+        body={`API key “${revokeTarget?.name ?? ''}” tidak bisa dipakai lagi oleh integrasi mana pun. Tindakan ini tidak dapat diurungkan.`}
+        confirmLabel="Ya, Cabut"
+        onCancel={() => setRevokeTarget(null)}
+        onConfirm={() => {
+          if (revokeTarget) void revokeKey(revokeTarget);
+        }}
+      />
 
       <ToastHost />
     </div>

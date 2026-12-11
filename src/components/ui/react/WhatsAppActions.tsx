@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronDown, MessageCircle, Send, X } from 'lucide-react';
 import { pushToast } from './Toast';
+import ConfirmDialog from './ConfirmDialog';
 import { useI18n } from '../../../lib/i18n';
 import { CLINIC, DOCTOR } from '../../../stores/seed';
 import { buildWhatsAppChatUrl, buildWhatsAppTemplateUrl, isE164 } from '../../../lib/whatsapp';
@@ -40,6 +41,7 @@ export default function WhatsAppActions({
   const [templateId, setTemplateId] = useState(defaultTemplate);
   const [message, setMessage] = useState('');
   const [edited, setEdited] = useState(false);
+  const [pendingTemplate, setPendingTemplate] = useState<string | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
 
   const filledVars = templateVars({
@@ -94,7 +96,10 @@ export default function WhatsAppActions({
   };
 
   const switchTemplate = (id: string) => {
-    if (edited && !window.confirm(t('whatsapp.replaceConfirm'))) return;
+    if (edited) {
+      setPendingTemplate(id);
+      return;
+    }
     setTemplateId(id);
     setMessage(buildMessage(id));
     setEdited(false);
@@ -258,6 +263,21 @@ export default function WhatsAppActions({
           </div>,
           document.body,
         )}
+
+      <ConfirmDialog
+        open={pendingTemplate !== null}
+        title={t('whatsapp.replaceTitle')}
+        body={t('whatsapp.replaceConfirm')}
+        confirmLabel={t('whatsapp.replaceAction')}
+        onCancel={() => setPendingTemplate(null)}
+        onConfirm={() => {
+          if (!pendingTemplate) return;
+          setTemplateId(pendingTemplate);
+          setMessage(buildMessage(pendingTemplate));
+          setEdited(false);
+          setPendingTemplate(null);
+        }}
+      />
     </div>
   );
 }

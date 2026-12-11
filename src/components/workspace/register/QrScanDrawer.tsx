@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import jsQR from 'jsqr';
-import { CameraOff, ScanLine } from 'lucide-react';
+import { CameraOff, RefreshCw, ScanLine } from 'lucide-react';
 import Drawer from '../../ui/react/Drawer';
 
 interface BarcodeResult {
@@ -34,6 +34,7 @@ export default function QrScanDrawer({ open, onClose, onDetected }: Props) {
 
   const [status, setStatus] = useState<'starting' | 'scanning' | 'denied'>('starting');
   const [manual, setManual] = useState('');
+  const [facing, setFacing] = useState<'environment' | 'user'>('environment');
 
   useEffect(() => {
     if (!open) return;
@@ -73,7 +74,7 @@ export default function QrScanDrawer({ open, onClose, onDetected }: Props) {
 
       try {
         const stream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 720 } },
+          video: { facingMode: facing, width: { ideal: 1280 }, height: { ideal: 720 } },
           audio: false,
         });
         if (cancelled) {
@@ -121,7 +122,7 @@ export default function QrScanDrawer({ open, onClose, onDetected }: Props) {
       cancelled = true;
       stop();
     };
-  }, [open]);
+  }, [open, facing]);
 
   const submitManual = (event: { preventDefault: () => void }) => {
     event.preventDefault();
@@ -159,6 +160,18 @@ export default function QrScanDrawer({ open, onClose, onDetected }: Props) {
           <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
             <div className="h-40 w-40 rounded-sm border-2 border-brand/70" aria-hidden="true" />
           </div>
+
+          {status === 'scanning' && (
+            <button
+              type="button"
+              onClick={() => setFacing((current) => (current === 'environment' ? 'user' : 'environment'))}
+              aria-label={facing === 'environment' ? 'Ganti ke kamera depan' : 'Ganti ke kamera belakang'}
+              title={facing === 'environment' ? 'Ganti ke kamera depan' : 'Ganti ke kamera belakang'}
+              className="tap absolute bottom-2 right-2 flex h-11 w-11 items-center justify-center rounded-sm border border-border bg-surface text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand"
+            >
+              <RefreshCw size={17} strokeWidth={1.8} aria-hidden="true" />
+            </button>
+          )}
 
           {status !== 'scanning' && (
             <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-surface-alt/90 p-5 text-center">

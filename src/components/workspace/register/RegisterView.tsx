@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useStore } from '@nanostores/react';
 import {
+  Check,
   CheckCircle2,
   FileImage,
   FlaskConical,
@@ -83,6 +84,9 @@ const stageOf = (booking: Booking): PatientStage => {
   }
   if (booking.status === 'Checked-In') {
     return { labelKey: 'register.stageWaitingDoctor', tone: 'bg-surface-alt text-ink' };
+  }
+  if (booking.online) {
+    return { labelKey: 'register.stageOnlineBooked', tone: 'bg-warn-bg text-warn-ink' };
   }
   return { labelKey: 'status.booked', tone: 'bg-surface-alt text-muted' };
 };
@@ -373,7 +377,9 @@ export default function RegisterView() {
   const [previewMemberNo, setPreviewMemberNo] = useState('');
   const [linkRm, setLinkRm] = useState('');
   const [linkError, setLinkError] = useState('');
-  const [walkCategory, setWalkCategory] = useState<VisitCategory | ''>('');
+  // Default tujuan registrasi adalah Poli/Dokter; Tebus Obat hanya bila dipilih
+  // eksplisit oleh petugas.
+  const [walkCategory, setWalkCategory] = useState<VisitCategory | ''>('Kulit');
   const [walkConcern, setWalkConcern] = useState('');
   const [walkError, setWalkError] = useState('');
   const [walkSexError, setWalkSexError] = useState('');
@@ -547,6 +553,8 @@ export default function RegisterView() {
     pushToast(`${booking.code} check-in.`);
     setHighlight(booking.code);
     applyBookingToResult(booking.code);
+    // Setelah antrean diambil, kartu data pasien langsung hilang.
+    setResultOpen(false);
   };
 
   const setCompleteField = (key: keyof typeof completeForm, value: string) => {
@@ -724,7 +732,7 @@ export default function RegisterView() {
     setWalkOpen(false);
     resetPatientDraft();
     setWalkConcern('');
-    setWalkCategory('');
+    setWalkCategory('Kulit');
     setWalkError('');
     setWalkSexError('');
     setWalkInvalidFields([]);
@@ -806,6 +814,7 @@ export default function RegisterView() {
   };
 
   const openWalkIn = () => {
+    setWalkCategory('Kulit');
     setWalkOpen(true);
   };
 
@@ -1210,6 +1219,7 @@ export default function RegisterView() {
                                 selectPatient(verifyResult.patient!);
                                 setPatientMode('existing');
                                 setWalkOpen(true);
+                                setResultOpen(false);
                               }}
                               className="h-9 rounded-sm border border-border bg-surface px-2.5 text-[11px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand"
                             >
@@ -1395,7 +1405,10 @@ export default function RegisterView() {
                           onClick={() => checkInBooking(booking)}
                           className="h-8 rounded-sm border border-brand bg-brand px-2.5 text-[11px] font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
                         >
-                          {booking.profileIncomplete ? t('register.verifyData') : t('register.checkIn')}
+                          <span className="inline-flex items-center gap-1">
+                            <Check size={11} strokeWidth={2.2} aria-hidden="true" />
+                            {booking.profileIncomplete ? t('register.verifyData') : t('register.checkIn')}
+                          </span>
                         </button>
                       )}
                       {booking.status === 'In Room' && (
@@ -1430,8 +1443,9 @@ export default function RegisterView() {
                           <button
                             type="button"
                             onClick={() => setConfirmCode(booking.code)}
-                            className="h-8 rounded-sm px-2 text-[11px] font-medium text-ink hover:bg-danger-bg hover:text-danger-ink"
+                            className="inline-flex h-8 items-center gap-1 rounded-sm px-2 text-[11px] font-medium text-ink hover:bg-danger-bg hover:text-danger-ink"
                           >
+                            <X size={11} strokeWidth={2} aria-hidden="true" />
                             {t('register.cancel')}
                           </button>
                         ))}

@@ -8,7 +8,7 @@ import BodyMap, { describeBodyMap, BodyFigure } from './BodyMap';
 import { $bookings, $catalog, $medicalRecords, $sessionId } from '../../../stores/clinic';
 import type { CurrentMedication, MedicalRecord, TherapyItem } from '../../../stores/clinic';
 import { CLINIC, DOCTOR, type Booking, type PastVisit } from '../../../stores/seed';
-import { confidentialMark, printDocument } from '../../../lib/print';
+import { buildDocumentHtml, confidentialMark, printDocument } from '../../../lib/print';
 import { buildVisitRecordBody } from '../../../lib/medicalRecordDoc';
 import { $settings } from '../../../stores/settings';
 import {
@@ -528,6 +528,7 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
   const [openedAt, setOpenedAt] = useState<number | null>(null);
   const [pendingDraft, setPendingDraft] = useState<DraftEnvelope<MedicalRecord> | null>(null);
   const [signOpen, setSignOpen] = useState(false);
+  const [viewOpen, setViewOpen] = useState(false);
   const printRef = useRef<HTMLDivElement>(null);
   const latestDraft = useRef<MedicalRecord>(draft);
   const dirty = useRef(false);
@@ -753,11 +754,13 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
   // Cetak: jendela popup baru, menutup sendiri setelah dialog cetak selesai.
   const printRecord = () => {
     const mark = settings.confidentialPrint !== false ? confidentialMark() : '';
+    // Jangan tutup drawer setelah mencetak: pengguna mungkin ingin lanjut
+    // melihat atau menyimpan rekam medis.
     const ok = printDocument(
       `${booking.name} - Rekam Medis`,
       `${mark}${clinicalBody()}`,
       '',
-      onClose,
+      () => {},
     );
     pushToast(
       ok
@@ -767,9 +770,13 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
     );
   };
 
-  // Lihat: dokumen HTML yang sama dengan cetak dikonversi menjadi PDF lalu
-  // dibuka di tab baru. Isi dokumen tidak diubah, hanya format tampilannya.
-  const viewRecord = async () => {
+  // Lihat: render dokumen HTML yang sama dengan cetak di dalam aplikasi,
+  // tanpa dialog cetak dan tanpa konversi PDF.
+  const viewRecord = () => {
+    setViewOpen(true);
+  };
+
+  const downloadRecordPdf = async () => {
     pushToast('Menyiapkan PDF rekam medis…', 'info');
     const mark = settings.confidentialPrint !== false ? confidentialMark() : '';
     const result = await openBodyPdf(
@@ -1731,6 +1738,67 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
         </div>,
         document.body,
       )}
+
+      {viewOpen &&
+        createPortal(
+          <div className="fixed inset-0 z-[85] flex items-center justify-center p-3 sm:p-6">
+            <div className="anim-fade absolute inset-0 bg-ink/45" aria-hidden="true" />
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="record-view-title"
+              className="anim-scale relative flex max-h-[calc(100dvh-1.5rem)] w-full max-w-[900px] flex-col overflow-hidden rounded-md border border-border bg-surface shadow-hairline"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-2.5">
+                <div>
+                  <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">
+                    Pratinjau rekam medis
+                  </p>
+                  <h2 id="record-view-title" className="text-[14px] font-semibold text-ink">
+                    {booking.name}
+                    <span className="ml-2 font-mono text-[11px] tabular-nums text-muted">
+                      {booking.rm ?? booking.code}
+                    </span>
+                  </h2>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button type="button" onClick={printRecord} className="btn btn-secondary btn-sm">
+                    <Printer size={13} strokeWidth={1.8} aria-hidden="true" />
+                    Cetak
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void downloadRecordPdf()}
+                    className="btn btn-secondary btn-sm"
+                  >
+                    <Save size={13} strokeWidth={1.8} aria-hidden="true" />
+                    Unduh PDF
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setViewOpen(false)}
+                    aria-label="Tutup pratinjau"
+                    className="flex h-8 w-8 items-center justify-center rounded-sm border border-border text-muted hover:bg-surface-alt hover:text-ink"
+                  >
+                    <X size={14} strokeWidth={1.7} aria-hidden="true" />
+                  </button>
+                </div>
+              </div>
+              <div className="scroll-slim flex-1 overflow-auto bg-bg p-3 sm:p-4">
+                <iframe
+                  title="Pratinjau rekam medis"
+                  srcDoc={buildDocumentHtml(
+                    'Rekam Medis',
+                    `${settings.confidentialPrint !== false ? confidentialMark() : ''}${clinicalBody()}`,
+                  )}
+                  className="mx-auto block w-full max-w-[794px] rounded-sm border border-border bg-white"
+                  style={{ aspectRatio: '210 / 297', minHeight: 480 }}
+                />
+              </div>
+            </div>
+          </div>,
+          document.body,
+        )}
 
       {signOpen &&
         createPortal(
