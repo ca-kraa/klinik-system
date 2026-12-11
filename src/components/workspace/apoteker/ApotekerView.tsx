@@ -245,6 +245,12 @@ export default function ApotekerView() {
   };
 
   const progress = Math.round((checkedCount / Math.max(1, selected?.items.length ?? 1)) * 100);
+  // Tombol Panggil/Bayar mengikuti state yang sama dengan progress bar.
+  // Status dari server bisa tertinggal, jadi checklist penuh juga dianggap siap.
+  const readyForPickup = selected
+    ? selected.status === 'Ready for Pickup' ||
+      (selected.items.length > 0 && checkedCount >= selected.items.length)
+    : false;
 
   return (
     <div className="space-y-4">
@@ -589,7 +595,7 @@ export default function ApotekerView() {
             </div>
 
             <div className="border-t border-border px-4 py-2.5">
-              {selected.status === 'Ready for Pickup' ? (
+              {readyForPickup ? (
                 <div className="flex flex-wrap items-center justify-between gap-2 rounded-sm bg-ok-bg px-3 py-2">
                   <p className="flex items-center gap-1.5 text-[11.5px] font-medium text-ok-ink">
                     <Check size={12} strokeWidth={2.4} aria-hidden="true" /> Ready for Pickup · siap
