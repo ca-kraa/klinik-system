@@ -1,0 +1,8 @@
+---
+import WorkspaceLayout from '../../layouts/WorkspaceLayout.astro';
+import PaymentView from '../../components/workspace/apoteker/PaymentView';
+---
+
+<WorkspaceLayout title="Pembayaran" subtitle="Workspace · Kasir Apotek" active="apoteker">
+  <PaymentView client:load />
+</WorkspaceLayout>

@@ -1,0 +1,88 @@
+export type DokuMethod = 'qris' | 'card';
+export type DokuStatus = 'pending' | 'paid' | 'expired' | 'cancelled' | 'failed';
+
+export interface DokuPayment {
+  id: string;
+  invoiceId: string;
+  invoiceNo: string;
+  code: string;
+  patient: string;
+  method: DokuMethod;
+  amount: number;
+  status: DokuStatus;
+  provider: 'doku';
+  mode: 'sandbox' | 'production';
+  customer: { name: string; phone: string; email: string };
+  createdAt: string;
+  expiresAt: string;
+  paidAt: string | null;
+  paymentUrl: string | null;
+  tokenId: string | null;
+  qrContent: string | null;
+  referenceNo: string | null;
+  partnerReferenceNo: string | null;
+  cashier: string | null;
+  configured: boolean;
+}
+
+interface Failure {
+  ok: false;
+  code?: string;
+  message: string;
+}
+
+type PaymentResult = { ok: true; payment: DokuPayment; warning?: string } | Failure;
+
+const parseError = async (response: Response): Promise<Failure> => {
+  const data = (await response.json().catch(() => ({}))) as {
+    error?: { code?: string; message?: string };
+  };
+  return {
+    ok: false,
+    code: data.error?.code,
+    message: data.error?.message ?? 'Permintaan pembayaran gagal.',
+  };
+};
+
+const request = async (
+  path: string,
+  init: RequestInit = {},
+): Promise<PaymentResult | null> => {
+  try {
+    const response = await fetch(`/api${path}`, {
+      credentials: 'same-origin',
+      cache: 'no-store',
+      ...init,
+    });
+    if (!response.ok) return parseError(response);
+    const data = (await response.json()) as { payment?: DokuPayment; warning?: string };
+    if (!data.payment) return { ok: false, message: 'Respons pembayaran tidak valid.' };
+    return { ok: true, payment: data.payment, warning: data.warning };
+  } catch {
+    return null;
+  }
+};
+
+export const createDokuPayment = async (input: {
+  invoiceId: string;
+  method: DokuMethod;
+  amount: number;
+  customer: { name: string; phone: string; email: string };
+}): Promise<PaymentResult | null> =>
+  request('/payments', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+
+export const getDokuPayment = (id: string): Promise<PaymentResult | null> =>
+  request(`/payments/${encodeURIComponent(id)}`);
+
+export const syncDokuPayment = (id: string): Promise<PaymentResult | null> =>
+  request(`/payments/${encodeURIComponent(id)}/sync`, { method: 'POST' });
+
+export const simulateDokuPayment = (id: string): Promise<PaymentResult | null> =>
+  request(`/payments/${encodeURIComponent(id)}/simulate`, { method: 'POST' });
+
+export const cancelDokuPayment = (id: string): Promise<PaymentResult | null> =>
+  request(`/payments/${encodeURIComponent(id)}/cancel`, { method: 'POST' });

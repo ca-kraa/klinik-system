@@ -2,6 +2,17 @@ import express from 'express';
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { hashPassword, sanitizeStaff, sanitizeState, verifyPassword } from './auth.js';
 import { normalizePhone, phoneTaken } from './phone.js';
+import { envValue } from './env.js';
+import { imgbbConfigured, uploadToImgbb } from './imgbb.js';
+import {
+  createCheckoutPayment,
+  createQrisPayment,
+  dokuCheckoutConfigured,
+  dokuMode,
+  dokuQrisConfigured,
+  queryCheckoutStatus,
+  queryQrisPayment,
+} from './doku.js';
 
 const SLOT_CAPACITY = 4;
 // Slot yang mulai kurang dari 15 menit lagi dianggap lewat (sama dengan klien).
@@ -35,7 +46,8 @@ const MAX_CONCERN_CHARS = 500;
 const MAX_RX_NOTE_CHARS = 1000;
 const MAX_RX_NAME_CHARS = 120;
 const MAX_PHOTO_DATA_URL_CHARS = 1_500_000;
-const PHOTO_DATA_URL = /^data:image\/(?:jpeg|png);base64,[A-Za-z0-9+/]+=*$/;
+// Foto resep boleh berupa data URL (fallback lokal) atau URL ImgBB (https).
+const PHOTO_VALUE = /^(?:data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+=*|https:\/\/i\.ibb\.co\/[\w./-]+)$/;
 
 const isIsoDate = (value) => /^\d{4}-\d{2}-\d{2}$/.test(String(value ?? ''));
 const isClock = (value) => /^\d{2}:\d{2}$/.test(String(value ?? ''));
@@ -365,7 +377,7 @@ const nextTransactionId = (invoices) => {
   return candidate;
 };
 
-export function createApiRouter({ store, auth, keys, audit }) {
+export function createApiRouter({ store, auth, keys, audit, payments }) {
   if (!store) throw new Error('createApiRouter: store wajib diisi');
   if (!auth) throw new Error('createApiRouter: auth wajib diisi');
 
@@ -582,6 +594,34 @@ export function createApiRouter({ store, auth, keys, audit }) {
     const data = await store.put(state);
     broadcast({ version: data.version, kind: result === 'call' ? 'call' : 'state' });
     return state;
+  };
+
+  /** Tandai invoice lunas saat pembayaran DOKU sukses (webhook/sync/simulasi). */
+  const markPaymentPaid = async (payment, paidAt = new Date().toISOString()) => {
+    const state = await apply((draft) => {
+      const invoice = draft.invoices.find(
+        (row) =>
+          row.id === payment.invoiceId ||
+          (row.invoiceNo === payment.invoiceNo && row.code === payment.code),
+      );
+      if (!invoice || invoice.status === 'Paid') return;
+      const subtotal = (invoice.items ?? []).reduce(
+        (sum, item) => sum + Number(item.qty ?? 0) * Number(item.unit ?? 0),
+        0,
+      );
+      const amount = Number(payment.amount ?? 0);
+      invoice.status = 'Paid';
+      invoice.method = payment.method === 'qris' ? 'QRIS' : 'Debit / Credit Card';
+      invoice.total = amount;
+      invoice.tendered = amount;
+      invoice.discountApplied = subtotal > 0 && amount < subtotal;
+      invoice.discountPercent =
+        subtotal > 0 && amount < subtotal ? Math.round(((subtotal - amount) / subtotal) * 100) : 0;
+      invoice.paidAt = paidAt;
+      invoice.transactionId = payment.id;
+      if (payment.cashier) invoice.cashier = payment.cashier;
+    });
+    return state.invoices?.find((row) => row.id === payment.invoiceId) ?? null;
   };
 
   const deviceOf = (req) => {
@@ -905,7 +945,7 @@ export function createApiRouter({ store, auth, keys, audit }) {
         rxPhoto !== undefined &&
         (typeof rxPhoto !== 'string' ||
           rxPhoto.length > MAX_PHOTO_DATA_URL_CHARS ||
-          !PHOTO_DATA_URL.test(rxPhoto))
+          !PHOTO_VALUE.test(rxPhoto))
       ) {
         bad(res, 'Format foto resep tidak valid.');
         return;
@@ -1232,6 +1272,100 @@ export function createApiRouter({ store, auth, keys, audit }) {
     auth.destroy(req);
     res.setHeader('Set-Cookie', auth.clearCookie(req));
     res.json({ ok: true });
+  });
+
+  // Unggah foto resep (publik untuk alur booking resep). Rate limit per IP
+  // mencegah endpoint ini dipakai sebagai proxy unggah bebas.
+  const uploadHits = new Map();
+  const uploadRateLimited = (req) => {
+    const key = String(req.ip ?? req.socket?.remoteAddress ?? '-');
+    const now = Date.now();
+    const windowMs = 15 * 60 * 1000;
+    const hits = (uploadHits.get(key) ?? []).filter((at) => now - at < windowMs);
+    if (hits.length >= 20) {
+      uploadHits.set(key, hits);
+      return true;
+    }
+    hits.push(now);
+    uploadHits.set(key, hits);
+    return false;
+  };
+
+  router.post('/uploads/image', async (req, res, next) => {
+    try {
+      if (!imgbbConfigured()) {
+        res.status(503).json({
+          error: { code: 'upload_not_configured', message: 'IMGBB_API_KEY belum diisi di .env.' },
+        });
+        return;
+      }
+      if (uploadRateLimited(req)) {
+        res.setHeader('Retry-After', '900');
+        res.status(429).json({
+          error: { code: 'upload_rate_limited', message: 'Terlalu banyak unggahan. Coba lagi nanti.' },
+        });
+        return;
+      }
+      const result = await uploadToImgbb(req.body?.image, req.body?.name);
+      if (!result.ok) {
+        res.status(result.code === 'image_too_large' ? 413 : 400).json({
+          error: { code: result.code, message: result.message },
+        });
+        return;
+      }
+      res.status(201).json({
+        url: result.url,
+        displayUrl: result.displayUrl,
+        mime: result.mime,
+      });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Notifikasi DOKU (tanpa sesi staf). Body checkout non-SNAP maupun QRIS SNAP
+  // diterima, lalu invoice ditandai lunas bila status sukses.
+  router.post('/doku/notification', async (req, res) => {
+    try {
+      if (!payments) {
+        res.status(503).json({ error: { code: 'payments_disabled' } });
+        return;
+      }
+      // Di production, notifikasi wajib membawa token bersama yang diisi di
+      // env agar endpoint publik ini tidak bisa dipakai menandai invoice lunas.
+      const notifyToken = envValue('DOKU_NOTIFY_TOKEN');
+      if (dokuMode() === 'production') {
+        if (!notifyToken || String(req.headers['x-notify-token'] ?? '') !== notifyToken) {
+          res.status(401).json({ error: { code: 'invalid_notification_token' } });
+          return;
+        }
+      }
+      const body = req.body ?? {};
+      const invoiceNo = String(
+        body.order?.invoice_number ?? body.invoice_number ?? body.INVOICE ?? '',
+      ).trim();
+      const partnerRef = String(
+        body.originalPartnerReferenceNo ?? body.partnerReferenceNo ?? body.invoice_number ?? '',
+      ).trim();
+      const statusRaw = String(
+        body.transaction_status ?? body.order?.status ?? body.latestTransactionStatus ?? body.TXNSTATUS ?? '',
+      ).toUpperCase();
+      const success = ['SUCCESS', 'PAID', 'SETTLEMENT', 'S', '00'].includes(statusRaw);
+      const list = await payments.list({ limit: 200 });
+      const payment = list.find(
+        (row) =>
+          (partnerRef && (row.id === partnerRef || row.partnerReferenceNo === partnerRef)) ||
+          (invoiceNo && row.invoiceNo === invoiceNo),
+      );
+      if (payment && success && payment.status !== 'paid') {
+        const paidAt = new Date().toISOString();
+        await payments.update(payment.id, { status: 'paid', paidAt });
+        await markPaymentPaid(payment, paidAt);
+      }
+      res.json({ ok: true });
+    } catch {
+      res.status(200).json({ ok: false });
+    }
   });
 
   router.use(authGate);
@@ -2087,6 +2221,252 @@ export function createApiRouter({ store, auth, keys, audit }) {
         if (displayCode !== undefined) state.displayCode = displayCode;
       });
       res.json({ ok: true });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // ── Pembayaran DOKU ───────────────────────────────────────────────────────
+  const requirePayments = (_req, res) => {
+    if (payments) return true;
+    res.status(503).json({ error: { code: 'payments_disabled', message: 'Penyimpanan pembayaran tidak aktif.' } });
+    return false;
+  };
+
+  const expireIfNeeded = async (payment) => {
+    if (!payment || payment.status !== 'pending') return payment;
+    if (!payment.expiresAt || Date.parse(payment.expiresAt) > Date.now()) return payment;
+    return (await payments.update(payment.id, { status: 'expired' })) ?? payment;
+  };
+
+  const serializePayment = (payment) =>
+    payment
+      ? {
+          ...payment,
+          configured: true,
+        }
+      : null;
+
+  router.get('/payments', allow('apoteker', 'superadmin'), async (req, res, next) => {
+    try {
+      if (!requirePayments(req, res)) return;
+      const items = await payments.list({
+        invoiceId: req.query.invoiceId ? String(req.query.invoiceId) : undefined,
+        status: req.query.status ? String(req.query.status) : undefined,
+        limit: Math.min(100, Number(req.query.limit) || 30),
+      });
+      const expired = [];
+      for (const item of items) {
+        const next = await expireIfNeeded(item);
+        if (next) expired.push(next);
+      }
+      res.json({ items: expired.map(serializePayment) });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  router.get('/payments/:id', allow('apoteker', 'superadmin'), async (req, res, next) => {
+    try {
+      if (!requirePayments(req, res)) return;
+      const payment = await expireIfNeeded(await payments.get(String(req.params.id)));
+      if (!payment) {
+        res.status(404).json({ error: { code: 'not_found' } });
+        return;
+      }
+      res.json({ payment: serializePayment(payment) });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  router.post('/payments', allow('apoteker', 'superadmin'), async (req, res, next) => {
+    try {
+      if (!requirePayments(req, res)) return;
+      const method = String(req.body?.method ?? '').toLowerCase();
+      if (!['qris', 'card'].includes(method)) {
+        bad(res, 'method harus qris atau card');
+        return;
+      }
+      const amount = Math.round(Number(req.body?.amount));
+      if (!Number.isFinite(amount) || amount <= 0) {
+        bad(res, 'Nominal pembayaran tidak valid.');
+        return;
+      }
+      const state = await readState();
+      const invoice = state.invoices.find((row) => row.id === String(req.body?.invoiceId ?? ''));
+      if (!invoice) {
+        res.status(404).json({ error: { code: 'invoice_not_found', message: 'Tagihan tidak ditemukan.' } });
+        return;
+      }
+      if (invoice.status === 'Paid') {
+        res.status(409).json({ error: { code: 'invoice_paid', message: 'Tagihan sudah lunas.' } });
+        return;
+      }
+      const customer = {
+        name: String(req.body?.customer?.name ?? invoice.patient ?? 'Pasien').trim(),
+        phone: normalizePhone(req.body?.customer?.phone ?? '') || '',
+        email: String(req.body?.customer?.email ?? 'customer@customer.com').trim(),
+      };
+      const reference = `dv-trx-${Date.now()}-${randomBytes(3).toString('hex').toUpperCase()}`;
+      const base = `${req.protocol}://${req.get('host')}`;
+      const notifyUrl = envValue('DOKU_NOTIFY_URL', `${base}/api/doku/notification`);
+      const returnUrl = `${base}/workspace/pembayaran?id=${encodeURIComponent(reference)}`;
+
+      if (method === 'qris' && !dokuQrisConfigured()) {
+        res.status(503).json({
+          error: {
+            code: 'doku_qris_not_configured',
+            message:
+              'QRIS DOKU belum dikonfigurasi. Isi DOKU_CLIENT_ID, DOKU_SECRET_KEY, DOKU_PRIVATE_KEY, dan DOKU_QRIS_MERCHANT_ID di .env.',
+          },
+        });
+        return;
+      }
+      if (method === 'card' && !dokuCheckoutConfigured()) {
+        res.status(503).json({
+          error: {
+            code: 'doku_not_configured',
+            message: 'Kartu DOKU belum dikonfigurasi. Isi DOKU_CLIENT_ID dan DOKU_SECRET_KEY di .env.',
+          },
+        });
+        return;
+      }
+
+      const gateway =
+        method === 'qris'
+          ? await createQrisPayment({ referenceNo: reference, amount })
+          : await createCheckoutPayment({
+              invoiceNo: invoice.invoiceNo,
+              amount,
+              customer,
+              notifyUrl,
+              returnUrl,
+            });
+
+      if (!gateway.ok) {
+        res.status(502).json({
+          error: { code: gateway.code ?? 'doku_failed', message: gateway.message },
+        });
+        return;
+      }
+
+      const record = {
+        id: reference,
+        invoiceId: invoice.id,
+        invoiceNo: invoice.invoiceNo,
+        code: invoice.code,
+        patient: invoice.patient,
+        method,
+        amount,
+        status: 'pending',
+        provider: 'doku',
+        mode: gateway.mode ?? dokuMode(),
+        customer,
+        createdAt: new Date().toISOString(),
+        expiresAt: gateway.expiresAt,
+        paidAt: null,
+        paymentUrl: gateway.paymentUrl ?? null,
+        tokenId: gateway.tokenId ?? null,
+        qrContent: gateway.qrContent ?? null,
+        referenceNo: gateway.referenceNo ?? null,
+        partnerReferenceNo: gateway.partnerReferenceNo ?? reference,
+        cashier: req.staff?.name ?? null,
+      };
+      await payments.create(record);
+      res.locals.auditDetail = `${invoice.invoiceNo} · ${method.toUpperCase()} · Rp${amount.toLocaleString('id-ID')}`;
+      res.status(201).json({ payment: serializePayment(record) });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  router.post('/payments/:id/sync', allow('apoteker', 'superadmin'), async (req, res, next) => {
+    try {
+      if (!requirePayments(req, res)) return;
+      const payment = await expireIfNeeded(await payments.get(String(req.params.id)));
+      if (!payment) {
+        res.status(404).json({ error: { code: 'not_found' } });
+        return;
+      }
+      if (payment.status !== 'pending') {
+        res.json({ payment: serializePayment(payment) });
+        return;
+      }
+      const check =
+        payment.method === 'qris'
+          ? await queryQrisPayment({
+              referenceNo: payment.referenceNo,
+              partnerReferenceNo: payment.partnerReferenceNo,
+            })
+          : await queryCheckoutStatus(payment.invoiceNo);
+      if (!check.ok) {
+        res.json({ payment: serializePayment(payment), warning: check.message });
+        return;
+      }
+      if (check.status === 'paid') {
+        const paidAt = check.paidAt ?? new Date().toISOString();
+        const updated = await payments.update(payment.id, { status: 'paid', paidAt });
+        await markPaymentPaid(updated ?? payment, paidAt);
+        res.json({ payment: serializePayment(updated ?? { ...payment, status: 'paid', paidAt }) });
+        return;
+      }
+      if (check.status === 'cancelled' || check.status === 'failed') {
+        const updated = await payments.update(payment.id, { status: check.status });
+        res.json({ payment: serializePayment(updated) });
+        return;
+      }
+      res.json({ payment: serializePayment(payment) });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Simulasi hanya untuk sandbox; berguna mengetes alur tanpa aplikasi bank.
+  router.post('/payments/:id/simulate', allow('apoteker', 'superadmin'), async (req, res, next) => {
+    try {
+      if (!requirePayments(req, res)) return;
+      if (dokuMode() === 'production') {
+        res.status(403).json({ error: { code: 'simulation_disabled', message: 'Simulasi hanya tersedia di sandbox.' } });
+        return;
+      }
+      const payment = await payments.get(String(req.params.id));
+      if (!payment) {
+        res.status(404).json({ error: { code: 'not_found' } });
+        return;
+      }
+      if (payment.status === 'paid') {
+        res.json({ payment: serializePayment(payment) });
+        return;
+      }
+      if (payment.status === 'expired' || payment.status === 'cancelled') {
+        res.status(409).json({ error: { code: 'payment_closed', message: 'Pembayaran sudah ditutup.' } });
+        return;
+      }
+      const paidAt = new Date().toISOString();
+      const updated = await payments.update(payment.id, { status: 'paid', paidAt });
+      await markPaymentPaid(updated ?? payment, paidAt);
+      res.locals.auditDetail = `${payment.invoiceNo} · simulasi sandbox`;
+      res.json({ payment: serializePayment(updated ?? { ...payment, status: 'paid', paidAt }) });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  router.post('/payments/:id/cancel', allow('apoteker', 'superadmin'), async (req, res, next) => {
+    try {
+      if (!requirePayments(req, res)) return;
+      const payment = await payments.get(String(req.params.id));
+      if (!payment) {
+        res.status(404).json({ error: { code: 'not_found' } });
+        return;
+      }
+      if (payment.status === 'paid') {
+        res.status(409).json({ error: { code: 'payment_paid', message: 'Pembayaran sudah lunas.' } });
+        return;
+      }
+      const updated = await payments.update(payment.id, { status: 'cancelled' });
+      res.json({ payment: serializePayment(updated) });
     } catch (error) {
       next(error);
     }

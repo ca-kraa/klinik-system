@@ -7,6 +7,7 @@ import { createAuth } from './server/auth.js';
 import { createKeyStore } from './server/keys.js';
 import { createSeedState, migrateState } from './server/seed.js';
 import { createAuditLog } from './server/audit.js';
+import { createPaymentStore } from './server/payments.js';
 
 const ROOT = process.cwd();
 const DIST = path.join(ROOT, 'dist');
@@ -23,8 +24,9 @@ const store = createStore({ file: STATE_FILE, seed: createSeedState, migrate: mi
 const auth = createAuth({ trustProxy: TRUST_PROXY });
 const keys = createKeyStore({ file: path.join(path.dirname(STATE_FILE), 'api-keys.json') });
 const audit = createAuditLog({ file: path.join(path.dirname(STATE_FILE), 'audit-log.json') });
+const payments = createPaymentStore({ file: path.join(path.dirname(STATE_FILE), 'payments.json') });
 
-app.use('/api', createApiRouter({ store, auth, keys, audit }));
+app.use('/api', createApiRouter({ store, auth, keys, audit, payments }));
 
 // Kompresi response statis tanpa dependency tambahan. Tanpa ini CSS/HTML/JS
 // dikirim apa adanya (CSS ~48 KB, HTML ~31 KB), yang terasa lambat lewat tunnel.
@@ -119,7 +121,7 @@ const securityHeaders = (_req, res, next) => {
       // googletagmanager: Google Tag Manager; *.clarity.ms & c.bing.com: Microsoft Clarity.
       "script-src 'self' 'unsafe-inline' https://www.googletagmanager.com https://*.clarity.ms",
       "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-      "img-src 'self' data: blob: https://www.googletagmanager.com https://*.google-analytics.com https://*.analytics.google.com https://*.clarity.ms https://c.bing.com",
+      "img-src 'self' data: blob: https://i.ibb.co https://*.ibb.co https://www.googletagmanager.com https://*.google-analytics.com https://*.analytics.google.com https://*.clarity.ms https://c.bing.com",
       "font-src 'self' data: https://fonts.gstatic.com",
       "connect-src 'self' https://www.googletagmanager.com https://*.google-analytics.com https://*.analytics.google.com https://*.clarity.ms https://c.bing.com",
       "frame-src https://maps.google.com https://www.google.com https://www.googletagmanager.com",

@@ -11,6 +11,7 @@ import { createAuth } from './server/auth.js';
 import { createKeyStore } from './server/keys.js';
 import { createSeedState, migrateState } from './server/seed.js';
 import { createAuditLog } from './server/audit.js';
+import { createPaymentStore } from './server/payments.js';
 
 const stateFile =
   process.env.CLINIC_STATE_FILE || path.resolve(process.cwd(), '.data', 'clinic-state.json');
@@ -19,10 +20,11 @@ const store = createStore({ file: stateFile, seed: createSeedState, migrate: mig
 const auth = createAuth({ trustProxy });
 const keys = createKeyStore({ file: path.join(path.dirname(stateFile), 'api-keys.json') });
 const audit = createAuditLog({ file: path.join(path.dirname(stateFile), 'audit-log.json') });
+const payments = createPaymentStore({ file: path.join(path.dirname(stateFile), 'payments.json') });
 
 const apiApp = express();
 apiApp.set('trust proxy', trustProxy ? 1 : false);
-apiApp.use('/api', createApiRouter({ store, auth, keys, audit }));
+apiApp.use('/api', createApiRouter({ store, auth, keys, audit, payments }));
 apiApp.use((_req, res) => res.status(404).json({ error: { code: 'not_found' } }));
 
 const handleApi = (req, res, next) => {

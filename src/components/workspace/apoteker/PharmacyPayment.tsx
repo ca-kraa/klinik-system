@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { navigate } from 'astro:transitions/client';
 import { useStore } from '@nanostores/react';
 import {
   Banknote,
@@ -14,6 +15,7 @@ import {
 import Drawer from '../../ui/react/Drawer';
 import { pushToast } from '../../ui/react/Toast';
 import {
+  $bookings,
   $invoices,
   $prescriptions,
   invoiceSubtotal,
@@ -25,6 +27,7 @@ import { CLINIC, DISCOUNT_RATE, PAYMENT_METHODS, type Invoice, type PaymentMetho
 import { formatIDR } from '../../../lib/format';
 import { useI18n } from '../../../lib/i18n';
 import { documentHead, escapeHtml, printDocument } from '../../../lib/print';
+import { createDokuPayment } from '../../../lib/doku';
 
 const idr = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 });
 
@@ -65,6 +68,7 @@ export default function PharmacyPayment({
 }) {
   const invoices = useStore($invoices);
   const prescriptions = useStore($prescriptions);
+  const bookings = useStore($bookings);
   const { t } = useI18n();
   const openInvoices = invoices.filter((invoice) => invoice.status === 'Open');
   const open = focusCode
@@ -86,6 +90,8 @@ export default function PharmacyPayment({
   const [receipt, setReceipt] = useState<Invoice | null>(null);
   const [emailTo, setEmailTo] = useState('');
   const [emailError, setEmailError] = useState('');
+  const [gatewayBusy, setGatewayBusy] = useState(false);
+  const [gatewayError, setGatewayError] = useState('');
 
   const subtotal = invoice ? invoiceSubtotal(invoice) : 0;
   const rawPercent = discountInput === '' ? 0 : Number(discountInput);
@@ -110,8 +116,40 @@ export default function PharmacyPayment({
       .forEach((rx) => updatePrescription(rx.id, { status: 'Completed' }));
   };
 
+  const isGateway = method === 'QRIS' || method === 'Debit / Credit Card';
+
+  const startGateway = async () => {
+    if (!invoice || gatewayBusy) return;
+    setGatewayBusy(true);
+    setGatewayError('');
+    const booking = bookings.find((row) => row.code === invoice.code);
+    const result = await createDokuPayment({
+      invoiceId: invoice.id,
+      method: method === 'QRIS' ? 'qris' : 'card',
+      amount: total,
+      customer: {
+        name: invoice.patient,
+        phone: booking?.phone ?? '',
+        email: 'customer@customer.com',
+      },
+    });
+    setGatewayBusy(false);
+    if (!result || !result.ok) {
+      setGatewayError(result?.message ?? 'Pembayaran DOKU gagal dibuat.');
+      return;
+    }
+    if (result.payment.method === 'card' && result.payment.paymentUrl) {
+      window.open(result.payment.paymentUrl, '_blank', 'noopener,noreferrer');
+    }
+    void navigate(`/workspace/pembayaran?id=${encodeURIComponent(result.payment.id)}`);
+  };
+
   const confirm = () => {
     if (!invoice || !canPay) return;
+    if (isGateway) {
+      void startGateway();
+      return;
+    }
     const paid = payInvoice(
       invoice.id,
       method,
@@ -519,13 +557,31 @@ export default function PharmacyPayment({
               </div>
             )}
 
+            {isGateway && (
+              <p className="mt-3 rounded-sm border border-border bg-surface-alt px-3 py-2 text-[11px] leading-relaxed text-muted">
+                {method === 'QRIS'
+                  ? 'QRIS dinamis DOKU dibuat dengan nominal tagihan dan berlaku 15 menit. QR bisa dibuka ulang dari halaman pembayaran.'
+                  : 'Kartu diproses di halaman checkout DOKU. Status lunas diperbarui otomatis atau lewat tombol cek status.'}
+              </p>
+            )}
+            {gatewayError && (
+              <p role="alert" className="mt-2 rounded-sm bg-danger-bg px-3 py-2 text-[11px] text-danger-ink">
+                {gatewayError}
+              </p>
+            )}
             <button
               type="button"
               onClick={confirm}
-              disabled={!canPay}
+              disabled={!canPay || gatewayBusy}
               className="btn btn-primary mt-4 w-full"
             >
-              Konfirmasi Pembayaran &amp; Terbitkan Struk
+              {gatewayBusy
+                ? 'Menyiapkan pembayaran…'
+                : method === 'QRIS'
+                  ? 'Buat QRIS & Buka Halaman'
+                  : method === 'Debit / Credit Card'
+                    ? 'Buka Checkout Kartu'
+                    : 'Konfirmasi Pembayaran & Terbitkan Struk'}
             </button>
             {!discountValid && (
               <p className="mt-2 text-[11px] text-danger-ink">
