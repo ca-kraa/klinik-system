@@ -3,7 +3,6 @@ import { useStore } from '@nanostores/react';
 import {
   Banknote,
   Check,
-  CheckCircle2,
   CreditCard,
   Landmark,
   Mail,
@@ -20,9 +19,11 @@ import {
   invoiceSubtotal,
   payInvoice,
   updateBookingStatus,
+  updatePrescription,
 } from '../../../stores/clinic';
 import { CLINIC, DISCOUNT_RATE, PAYMENT_METHODS, type Invoice, type PaymentMethod } from '../../../stores/seed';
 import { formatIDR } from '../../../lib/format';
+import { useI18n } from '../../../lib/i18n';
 import { documentHead, escapeHtml, printDocument } from '../../../lib/print';
 
 const idr = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 });
@@ -64,6 +65,7 @@ export default function PharmacyPayment({
 }) {
   const invoices = useStore($invoices);
   const prescriptions = useStore($prescriptions);
+  const { t } = useI18n();
   const openInvoices = invoices.filter((invoice) => invoice.status === 'Open');
   const open = focusCode
     ? [
@@ -98,6 +100,16 @@ export default function PharmacyPayment({
     discountValid &&
     (method !== 'Cash (Tunai)' || tenderedValue >= total);
 
+  const completeVisitAfterPayment = (paid: Invoice) => {
+    if (!canComplete) {
+      return;
+    }
+    updateBookingStatus(paid.code, 'Completed');
+    prescriptions
+      .filter((rx) => rx.code === paid.code && rx.status !== 'Completed')
+      .forEach((rx) => updatePrescription(rx.id, { status: 'Completed' }));
+  };
+
   const confirm = () => {
     if (!invoice || !canPay) return;
     const paid = payInvoice(
@@ -108,11 +120,18 @@ export default function PharmacyPayment({
       discountPercent,
     );
     if (!paid) return;
+    // Bayar sekaligus menyelesaikan kunjungan dan resep; tidak ada langkah
+    // "Selesai" terpisah yang bisa terlewat.
+    completeVisitAfterPayment(paid);
     setReceipt(paid);
     setSelectedId(null);
     setTendered('');
     setDiscountInput('');
-    pushToast(`Pembayaran ${invoice.invoiceNo} berhasil.`);
+    pushToast(
+      canComplete
+        ? `Pembayaran ${invoice.invoiceNo} berhasil · kunjungan selesai.`
+        : `Pembayaran ${invoice.invoiceNo} berhasil.`,
+    );
   };
 
   const stamp = receipt?.paidAt
@@ -122,18 +141,6 @@ export default function PharmacyPayment({
   const closeReceipt = () => {
     setReceipt(null);
     setEmailError('');
-  };
-
-  const finishVisit = () => {
-    if (!receipt) return;
-    if (!canComplete) {
-      pushToast('Hanya apoteker atau Super Admin yang dapat menyelesaikan kunjungan.', 'error');
-      return;
-    }
-    updateBookingStatus(receipt.code, 'Completed');
-    pushToast(`Kunjungan ${receipt.code} · ${receipt.patient} diselesaikan.`);
-    closeReceipt();
-    setEmailTo('');
   };
 
   const printReceipt = () => {
@@ -516,7 +523,7 @@ export default function PharmacyPayment({
               type="button"
               onClick={confirm}
               disabled={!canPay}
-              className="mt-4 h-11 w-full rounded-sm border border-brand bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg disabled:cursor-not-allowed disabled:opacity-50"
+              className="btn btn-primary mt-4 w-full"
             >
               Konfirmasi Pembayaran &amp; Terbitkan Struk
             </button>
@@ -549,14 +556,9 @@ export default function PharmacyPayment({
         footer={
           <div className="space-y-2">
             {canComplete && (
-              <button
-                type="button"
-                onClick={finishVisit}
-                className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-sm border border-brand bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
-              >
-                <CheckCircle2 size={15} strokeWidth={1.8} aria-hidden="true" />
-                Selesaikan Pasien
-              </button>
+              <p className="rounded-sm bg-ok-bg px-3 py-2 text-[11px] font-medium text-ok-ink">
+                {t('pharmacy.completedOnPay')}
+              </p>
             )}
             <div className="flex gap-2">
               <button

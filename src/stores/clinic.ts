@@ -20,6 +20,7 @@ import {
   type BookingStatus,
   type DayKey,
   type Invoice,
+  type InvoiceItem,
   type Patient,
   type Prescription,
   type RxItem,
@@ -1079,6 +1080,30 @@ export const payInvoice = (
   $invoices.set($invoices.get().map((item) => (item.id === id ? paid : item)));
   void api.payInvoice(paid);
   return paid;
+};
+
+/** Pastikan resep punya tagihan terbuka (nominal boleh 0) sebelum dibayar. */
+export const ensureInvoiceForCode = (
+  code: string,
+  patient: string,
+  items: InvoiceItem[],
+): Invoice => {
+  const existing = $invoices.get().find((invoice) => invoice.code === code && invoice.status === 'Open');
+  if (existing) return existing;
+  const invoices = $invoices.get();
+  const year = new Date().getFullYear();
+  const created: Invoice = {
+    id: `in-${Date.now()}`,
+    invoiceNo: `INV-${year}-${String(invoices.length + 1).padStart(4, '0')}`,
+    code,
+    patient,
+    items,
+    stage: 'Ready',
+    status: 'Open',
+  };
+  $invoices.set([created, ...invoices]);
+  void api.addInvoice(created);
+  return created;
 };
 
 export const invoiceTotal = (invoice: Invoice, discount: boolean): number => {

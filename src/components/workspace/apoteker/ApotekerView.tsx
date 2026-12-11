@@ -21,8 +21,11 @@ import {
   $catalog,
   $prescriptions,
   $stock,
+  ensureInvoiceForCode,
+  payInvoice,
   requestCall,
   toggleRxCheck,
+  updateBookingStatus,
   updatePrescription,
 } from '../../../stores/clinic';
 import AccessDenied from '../AccessDenied';
@@ -66,18 +69,19 @@ export default function ApotekerView() {
   const priceOf = (name: string) => catalog.find((drug) => drug.name === name)?.price ?? 0;
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [payOpen, setPayOpen] = useState(false);
-  const [finishOpen, setFinishOpen] = useState(false);
 
   const stockOf = (name: string) => stock.find((item) => item.name === name);
+  // Resep selesai tidak lagi tampil di antrean Resep Masuk.
+  const activePrescriptions = prescriptions.filter((rx) => rx.status !== 'Completed');
 
-  const selected = prescriptions.find((item) => item.id === selectedId) ?? prescriptions[0] ?? null;
+  const selected = activePrescriptions.find((item) => item.id === selectedId) ?? activePrescriptions[0] ?? null;
   const selectedBooking = selected
     ? bookings.find((booking) => booking.code === selected.code)
     : undefined;
   const checkedCount = selected
     ? selected.items.filter((item) => (selected.checked ?? []).includes(item.name)).length
     : 0;
-  const readyPrescriptions = prescriptions.filter((rx) => rx.status === 'Ready for Pickup');
+  const readyPrescriptions = activePrescriptions.filter((rx) => rx.status === 'Ready for Pickup');
   const onlineRx = bookings.filter(
     (booking) =>
       booking.category === 'Resep' &&
@@ -144,6 +148,30 @@ export default function ApotekerView() {
     win.onafterprint = () => win.close();
     win.setTimeout(() => win.print(), 300);
     pushToast('Sticker obat dikirim ke dialog cetak.');
+  };
+
+  /** Bayar = selesaikan transaksi. Nominal 0 langsung lunas tanpa dialog. */
+  const startPayment = () => {
+    if (!selected) return;
+    const items = selected.items.map((item) => ({
+      label: item.name,
+      qty: item.qty,
+      unit: priceOf(item.name),
+    }));
+    const invoice = ensureInvoiceForCode(selected.code, selected.patient, items);
+    const subtotal = invoice.items.reduce((sum, item) => sum + item.qty * item.unit, 0);
+    if (subtotal <= 0) {
+      payInvoice(invoice.id, 'Cash (Tunai)', 0, 0, 0);
+      if (canCompleteVisit(me.role)) {
+        updatePrescription(selected.id, { status: 'Completed' });
+        updateBookingStatus(selected.code, 'Completed');
+      }
+      setPayOpen(false);
+      setSelectedId(null);
+      pushToast('Transaksi selesai.');
+      return;
+    }
+    setPayOpen(true);
   };
 
   const toggleItem = (itemName: string) => {
@@ -229,7 +257,7 @@ export default function ApotekerView() {
             <div className="flex items-center gap-2">
               <RefreshButton />
               <span className="rounded-sm border border-border bg-surface-alt px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-muted">
-                {prescriptions.length}
+                {activePrescriptions.length}
               </span>
             </div>
           </div>
@@ -241,10 +269,10 @@ export default function ApotekerView() {
         </div>
 
         <ul className="scroll-slim flex-1 overflow-y-auto">
-          {prescriptions.length === 0 && (
+          {activePrescriptions.length === 0 && (
             <li className="px-3 py-8 text-center text-[11px] text-muted">Belum ada resep masuk.</li>
           )}
-          {prescriptions.map((rx) => {
+          {activePrescriptions.map((rx) => {
             const isSelected = selected?.id === rx.id;
             return (
               <li key={rx.id} className="border-b border-border last:border-b-0">
@@ -410,12 +438,12 @@ export default function ApotekerView() {
                   </span>
                 </div>
                 <ul className="mt-2 space-y-1.5">
-                  {selected.items.map((item) => {
+                  {selected.items.map((item, itemIndex) => {
                     const checked = (selected.checked ?? []).includes(item.name);
                     const itemStock = stockOf(item.name);
                     const low = itemStock ? itemStock.count < STOCK_THRESHOLD : false;
                     return (
-                      <li key={item.name} className="rounded-sm border border-border">
+                      <li key={`${item.name}-${itemIndex}`} className="rounded-sm border border-border">
                         <label className="flex cursor-pointer items-start gap-2 px-2.5 py-2">
                           <span
                             className={`mt-0.5 flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-sm border ${
@@ -584,8 +612,8 @@ export default function ApotekerView() {
                     </button>
                     <button
                       type="button"
-                      onClick={() => setPayOpen(true)}
-                      className="inline-flex h-8 items-center gap-1.5 rounded-sm border border-brand bg-brand px-3 text-[11.5px] font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
+                      onClick={startPayment}
+                      className="btn btn-primary btn-sm"
                     >
                       <Banknote size={12} strokeWidth={1.8} aria-hidden="true" />
                       Bayar
@@ -612,16 +640,6 @@ export default function ApotekerView() {
 
               <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap gap-2">
-                  {selected.status !== 'Completed' && (
-                    <button
-                      type="button"
-                      onClick={() => setFinishOpen(true)}
-                      className="inline-flex h-8 items-center gap-1.5 rounded-sm border border-brand bg-brand px-2.5 text-[11.5px] font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
-                    >
-                      <Check size={12} strokeWidth={2.2} aria-hidden="true" />
-                      Selesai
-                    </button>
-                  )}
                   <button
                     type="button"
                     onClick={printStickers}
@@ -667,54 +685,6 @@ export default function ApotekerView() {
           />
         )}
       </Drawer>
-
-      {finishOpen && selected && (
-        <div className="fixed inset-0 z-[65] flex items-center justify-center p-4">
-          <div
-            className="anim-fade absolute inset-0 bg-ink/25"
-            onClick={() => setFinishOpen(false)}
-            aria-hidden="true"
-          />
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="finish-rx-title"
-            className="anim-scale relative w-full max-w-[400px] rounded-md border border-border bg-surface p-5 shadow-hairline"
-          >
-            <h2 id="finish-rx-title" className="text-[17px] font-semibold text-ink">
-              Selesaikan penanganan resep?
-            </h2>
-            <p className="mt-1 text-[12px] leading-relaxed text-muted">
-              Pastikan obat sudah diserahkan dan pembayaran selesai sebelum menandai resep selesai.
-            </p>
-            <div className="mt-3 rounded-sm border border-border bg-surface-alt px-3 py-2">
-              <p className="font-mono text-[11px] tabular-nums text-muted">{selected.code}</p>
-              <p className="text-[13px] font-medium text-ink">{selected.patient}</p>
-            </div>
-            <div className="mt-4 flex flex-col gap-2 sm:flex-row">
-              <button
-                type="button"
-                onClick={() => setFinishOpen(false)}
-                className="tap h-11 flex-1 rounded-sm border border-border bg-surface px-3 text-sm font-medium text-ink hover:bg-sand"
-              >
-                Batal
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  updatePrescription(selected.id, { status: 'Completed' });
-                  setFinishOpen(false);
-                  pushToast(`Resep ${selected.code} selesai.`);
-                }}
-                className="tap inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-sm border border-brand bg-brand px-3 text-sm font-medium text-white hover:bg-brand-hover"
-              >
-                <Check size={14} strokeWidth={2.4} aria-hidden="true" />
-                Tandai selesai
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
 
       <ToastHost />
     </div>
