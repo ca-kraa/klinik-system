@@ -21,11 +21,12 @@ import {
   $invoices,
   $prescriptions,
   $services,
-  addInvoiceItem,
+  addVisitService,
   invoiceSubtotal,
   payInvoice,
   updateBookingStatus,
   updatePrescription,
+  updateVisitService,
 } from '../../../stores/clinic';
 import { CLINIC, DISCOUNT_RATE, PAYMENT_METHODS, type Invoice, type PaymentMethod } from '../../../stores/seed';
 import { formatIDR } from '../../../lib/format';
@@ -45,6 +46,49 @@ const METHOD_ICONS: Record<PaymentMethod, typeof Banknote> = {
 };
 
 const receiptTotal = (invoice: Invoice) => invoice.total ?? invoiceSubtotal(invoice);
+
+function ServiceLineInput({
+  code,
+  id,
+  label,
+  qty,
+  unit,
+  note,
+}: {
+  code: string;
+  id: string;
+  label: string;
+  qty: number;
+  unit: number;
+  note?: string;
+}) {
+  const [price, setPrice] = useState(String(unit));
+  return (
+    <div className="flex items-start justify-between gap-3 py-1.5">
+      <div className="min-w-0">
+        <p className="text-[12px] text-ink">{label}</p>
+        <p className="font-mono text-[10px] tabular-nums text-muted">
+          {qty} × {formatIDR(Math.max(0, Number(price) || 0))}
+        </p>
+        {note && <p className="text-[10px] italic text-muted">{note}</p>}
+      </div>
+      <div className="flex shrink-0 items-center gap-1.5">
+        <span className="text-[10px] text-muted">Rp</span>
+        <input
+          value={moneyOf(price)}
+          inputMode="numeric"
+          aria-label={`Harga satuan ${label}`}
+          onChange={(event) => {
+            const next = moneyDigits(event.target.value);
+            setPrice(next);
+            updateVisitService(code, id, { unit: Number(next) || 0 });
+          }}
+          className="h-8 w-[90px] rounded-sm border border-border bg-surface px-2 text-right font-mono text-[11px] tabular-nums text-ink focus:border-brand"
+        />
+      </div>
+    </div>
+  );
+}
 
 function ReceiptLine({ label, qty, unit }: { label: string; qty: number; unit: number }) {
   return (
@@ -139,11 +183,13 @@ export default function PharmacyPayment({
       setItemError('Harga layanan tidak valid.');
       return;
     }
-    const updated = addInvoiceItem(invoice.id, {
-      label,
+    const updated = addVisitService({
+      code: invoice.code,
+      patient: invoice.patient,
+      name: label,
       qty,
       unit: price,
-      ...(serviceId ? { serviceId } : {}),
+      serviceId: serviceId || undefined,
     });
     if (!updated) {
       setItemError('Tagihan sudah dibayar dan tidak bisa diubah.');
@@ -450,14 +496,26 @@ export default function PharmacyPayment({
             </div>
 
             <div className="divide-y divide-border">
-              {invoice.items.map((item, index) => (
-                <ReceiptLine
-                  key={`${item.label}-${index}`}
-                  label={item.label}
-                  qty={item.qty}
-                  unit={item.unit}
-                />
-              ))}
+              {invoice.items.map((item, index) =>
+                item.visitService && item.id ? (
+                  <ServiceLineInput
+                    key={item.id}
+                    code={invoice.code}
+                    id={item.id}
+                    label={item.label}
+                    qty={item.qty}
+                    unit={item.unit}
+                    note={item.note}
+                  />
+                ) : (
+                  <ReceiptLine
+                    key={`${item.label}-${index}`}
+                    label={item.label}
+                    qty={item.qty}
+                    unit={item.unit}
+                  />
+                ),
+              )}
             </div>
 
             {invoice.status === 'Open' && (
@@ -597,6 +655,26 @@ export default function PharmacyPayment({
             })()}
 
             <div className="mt-3 space-y-1.5 border-t border-border pt-3">
+              <div className="flex items-center justify-between text-[12px]">
+                <span className="text-muted">Subtotal Layanan</span>
+                <span className="font-mono tabular-nums text-ink">
+                  {formatIDR(
+                    invoice.items
+                      .filter((item) => item.visitService)
+                      .reduce((sum, item) => sum + item.qty * item.unit, 0),
+                  )}
+                </span>
+              </div>
+              <div className="flex items-center justify-between text-[12px]">
+                <span className="text-muted">Subtotal Obat</span>
+                <span className="font-mono tabular-nums text-ink">
+                  {formatIDR(
+                    invoice.items
+                      .filter((item) => !item.visitService)
+                      .reduce((sum, item) => sum + item.qty * item.unit, 0),
+                  )}
+                </span>
+              </div>
               <div className="flex items-center justify-between text-[12px]">
                 <span className="text-muted">Subtotal</span>
                 <span className="font-mono tabular-nums text-ink">{formatIDR(subtotal)}</span>

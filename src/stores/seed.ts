@@ -184,11 +184,18 @@ export interface Prescription {
 export const SEED_PRESCRIPTIONS: Prescription[] = [];
 
 export interface InvoiceItem {
+  /** ID baris untuk layanan kunjungan yang masih bisa diedit. */
+  id?: string;
   label: string;
   qty: number;
   unit: number;
   serviceId?: string;
   custom?: boolean;
+  /** Baris dari panel Tambah Layanan dokter/apoteker (bukan item obat). */
+  visitService?: boolean;
+  note?: string;
+  createdBy?: string;
+  createdAt?: string;
 }
 
 export type CheckoutStage = 'Waiting Pharmacy' | 'Ready';

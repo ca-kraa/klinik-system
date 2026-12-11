@@ -68,14 +68,6 @@ body {
 .foot { margin-top: 6mm; border-top: 0.25mm solid #E2DFD7; padding-top: 2mm; font-size: 7.6pt; color: #6E6A63; }
 `;
 
-/**
- * Tanda rahasia kecil di pojok kiri atas dokumen (bukan watermark dan tanpa
- * teks menyebar di halaman). Gaya ditulis inline supaya tampil sama di PDF,
- * cetak, dan pratinjau tanpa mengubah layout dokumen.
- */
-export const confidentialMark = (): string =>
-  '<div aria-hidden="true" style="display:inline-block;margin:0 0 3mm;padding:0.5mm 1.8mm;border:0.3mm solid #6B4C35;border-radius:1mm;font-family:\'Segoe UI\',system-ui,-apple-system,sans-serif;font-size:6.5pt;font-weight:700;letter-spacing:0.12em;line-height:1.5;color:#6B4C35;text-transform:uppercase;white-space:nowrap">RAHASIA · Dokumen Rekam Medis</div>';
-
 export const documentHead = (title: string, docNo: string, subtitle?: string): string => `
   <div class="head">
     <div>

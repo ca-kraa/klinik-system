@@ -15,6 +15,7 @@ import DateField from '../../ui/react/DateField';
 import Drawer from '../../ui/react/Drawer';
 import ToastHost, { pushToast } from '../../ui/react/Toast';
 import PharmacyPayment from './PharmacyPayment';
+import VisitServices from '../VisitServices';
 import { RxStatusPill } from '../../ui/react/StatusPill';
 import {
   $bookings,
@@ -576,6 +577,15 @@ export default function ApotekerView() {
                   </label>
                 )}
               </div>
+            </div>
+
+            <div className="border-t border-border px-4 py-3">
+              <VisitServices
+                code={selected.code}
+                patient={selected.patient}
+                createdBy={me.name}
+                canManage={['dokter', 'apoteker', 'superadmin'].includes(me.role)}
+              />
             </div>
 
             <div className="border-t border-border px-4 py-2.5">

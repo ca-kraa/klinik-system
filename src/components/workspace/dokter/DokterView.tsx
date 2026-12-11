@@ -15,7 +15,8 @@ import Select from '../../ui/react/Select';
 import ToastHost, { pushToast } from '../../ui/react/Toast';
 import MedicalRecordDrawer from './MedicalRecordDrawer';
 import AllergyEditor from '../AllergyEditor';
-import { openBodyPdf } from '../../../lib/htmlPdf';
+import VisitServices from '../VisitServices';
+import { downloadBodyPdf, recordPdfFilename } from '../../../lib/htmlPdf';
 import { buildVisitRecordBody } from '../../../lib/medicalRecordDoc';
 import {
   $activePatient,
@@ -362,19 +363,20 @@ export default function DokterView() {
     if (!active) return;
     const record = visit.code ? medicalRecords[visit.code] : undefined;
     pushToast('Menyiapkan PDF rekam medis…', 'info');
-    const result = await openBodyPdf(
+    const result = await downloadBodyPdf(
       `${active.name} - Rekam Medis`,
       buildVisitRecordBody(active, visit, record),
-      `${active.name}-Rekam-Medis-${active.rm ?? active.code}`,
-      { confidential: true, footer: active.rm ? `RM ${active.rm}` : undefined },
+      recordPdfFilename(active.rm ?? active.code, active.name),
+      {
+        footer: active.rm ? `RM ${active.rm}` : undefined,
+        footerNote: 'Dokumen rahasia medis — jaga kerahasiaan dan akses sesuai ketentuan.',
+      },
     );
     pushToast(
-      result === 'opened'
-        ? 'PDF rekam medis dibuka di tab baru (read-only).'
-        : result === 'downloaded'
-          ? 'Pop-up diblokir. PDF rekam medis diunduh.'
-          : 'PDF rekam medis gagal dibuat. Coba lagi.',
-      result === 'failed' ? 'error' : result === 'downloaded' ? 'warning' : 'info',
+      result === 'downloaded'
+        ? 'PDF rekam medis diunduh.'
+        : 'PDF rekam medis gagal dibuat. Coba lagi.',
+      result === 'failed' ? 'error' : 'success',
     );
   };
 
@@ -754,6 +756,13 @@ export default function DokterView() {
 
           </div>
         </Panel>
+
+        <VisitServices
+          code={active.code}
+          patient={active.name}
+          createdBy={me.name}
+          canManage={['dokter', 'apoteker', 'superadmin'].includes(me.role)}
+        />
 
         <div className="anim-fade-up space-y-2 pt-1">
           <button

@@ -511,9 +511,8 @@
   "error.504.title": "Layanan terlalu lama merespons",
   "error.504.lead": "Permintaan melewati batas waktu. Coba lagi beberapa saat lagi.",
   "rm.readonly": "RAHASIA · HANYA BACA",
-  "rm.readonlyNote": "PDF rekam medis bersifat read-only dengan watermark RAHASIA. Tidak bisa diedit, dianotasi, atau diisi.",
-  "rm.pdfOpened": "PDF rekam medis dibuka di tab baru (read-only + watermark RAHASIA).",
-  "rm.pdfDownloaded": "Pop-up diblokir. PDF rekam medis (read-only + RAHASIA) diunduh.",
+  "rm.readonlyNote": "Dokumen rekam medis bersifat rahasia dan hanya untuk keperluan klinis.",
+  "rm.pdfDownloaded": "PDF rekam medis diunduh.",
   "rm.pdfFailed": "PDF rekam medis gagal dibuat. Coba lagi.",
   "rm.draftFound": "Draft ditemukan. Lanjutkan mengisi?",
   "rm.draftSavedAt": "Tersimpan {time} WIB untuk kunjungan ini.",
@@ -559,7 +558,5 @@
   "whatsapp.replaceTitle": "Ganti template pesan?",
   "whatsapp.replaceAction": "Ya, Ganti",
   "settings.docHeading": "Dokumen Rekam Medis",
-  "settings.docBody": "PDF Lihat/unduh selalu read-only (tanpa form, anotasi, atau teks yang bisa diedit) dan selalu berwatermark RAHASIA. Pengaturan ini hanya mengatur jalur cetak.",
-  "settings.confidentialPrint": "Sertakan watermark RAHASIA saat cetak",
-  "settings.confidentialPrintHint": "Disarankan aktif. Matikan hanya bila operasional mewajibkan cetak tanpa watermark; PDF di aplikasi tetap berwatermark."
+  "settings.docBody": "Rekam medis memakai satu templat yang sama untuk pratinjau, cetak, dan PDF. Dokumen membawa badge DOKUMEN RAHASIA MEDIS dan catatan kerahasiaan di setiap halaman."
 }

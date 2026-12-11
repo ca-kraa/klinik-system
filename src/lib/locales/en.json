@@ -461,9 +461,8 @@
   "login.errPassword": "Incorrect password.",
   "login.errServer": "Server unreachable. Make sure the clinic service is running, then try again.",
   "rm.readonly": "CONFIDENTIAL · READ-ONLY",
-  "rm.readonlyNote": "Medical record PDFs are read-only and watermarked CONFIDENTIAL. They cannot be edited, annotated, or filled in.",
-  "rm.pdfOpened": "Medical record PDF opened in a new tab (read-only + CONFIDENTIAL watermark).",
-  "rm.pdfDownloaded": "Pop-up blocked. The medical record PDF (read-only + CONFIDENTIAL) was downloaded.",
+  "rm.readonlyNote": "Medical records are confidential and only for clinical use.",
+  "rm.pdfDownloaded": "Medical record PDF downloaded.",
   "rm.pdfFailed": "Could not create the medical record PDF. Try again.",
   "rm.draftFound": "A draft was found. Continue filling it in?",
   "rm.draftSavedAt": "Saved at {time} WIB for this visit.",
@@ -504,7 +503,5 @@
   "whatsapp.close": "Close preview",
   "whatsapp.replaceConfirm": "Switch template? Your edited message will be replaced.",
   "settings.docHeading": "Medical Record Documents",
-  "settings.docBody": "View/download PDFs are always read-only (no forms, annotations, or editable text) and always carry the CONFIDENTIAL watermark. This setting only controls printing.",
-  "settings.confidentialPrint": "Include the CONFIDENTIAL watermark when printing",
-  "settings.confidentialPrintHint": "Recommended. Turn it off only if operations require prints without a watermark; in-app PDFs keep the watermark."
+  "settings.docBody": "Medical records use the same template for preview, print, and PDF. Every page carries the DOKUMEN RAHASIA MEDIS badge and the confidentiality note."
 }

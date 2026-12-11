@@ -375,7 +375,8 @@ model Invoice {
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt
 
-  items InvoiceItem[]
+  items        InvoiceItem[]
+  visitServices VisitService[]
 
   @@index([status, stage])
   @@index([bookingCode])
@@ -390,6 +391,42 @@ model InvoiceItem {
   unitPrice Int
 
   @@index([invoiceId])
+}
+
+// Katalog layanan klinik (konsultasi, tindakan, estetika).
+model Service {
+  id           String   @id
+  name         String
+  category     String   @default("")
+  defaultPrice Int      @default(0)
+  note         String?
+  active       Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  lines VisitService[]
+
+  @@index([active])
+}
+
+// Layanan yang ditambahkan dokter/apoteker pada satu kunjungan; menjadi
+// bagian tagihan dan transaksi saat pembayaran.
+model VisitService {
+  id          String   @id
+  invoiceId   String
+  invoice     Invoice  @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  serviceId   String?
+  service     Service? @relation(fields: [serviceId], references: [id], onDelete: SetNull)
+  name        String
+  quantity    Int      @default(1)
+  unitPrice   Int      @default(0)
+  note        String?
+  createdBy   String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([invoiceId])
+  @@index([serviceId])
 }
 
 // ---------------------------------------------------------------------------

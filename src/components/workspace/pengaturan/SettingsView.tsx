@@ -54,8 +54,7 @@ const sameSettings = (a: ClinicSettings, b: ClinicSettings): boolean =>
   a.closedDays.length === b.closedDays.length &&
   [...a.closedDays].sort().every((day, index) => day === [...b.closedDays].sort()[index]) &&
   a.holidays.length === b.holidays.length &&
-  [...a.holidays].sort().every((iso, index) => iso === [...b.holidays].sort()[index]) &&
-  a.confidentialPrint === b.confidentialPrint;
+  [...a.holidays].sort().every((iso, index) => iso === [...b.holidays].sort()[index]);
 
 type PaymentConfig = {
   mode: string;
@@ -656,22 +655,6 @@ export default function SettingsView() {
           </div>
         </div>
 
-        <label className="mt-4 flex cursor-pointer items-start gap-2.5 rounded-sm border border-border bg-surface-alt px-3 py-2.5">
-          <input
-            type="checkbox"
-            checked={draft.confidentialPrint !== false}
-            onChange={(event) => update({ confidentialPrint: event.target.checked })}
-            className="mt-0.5 h-4 w-4 shrink-0 accent-[color:var(--color-brand)]"
-          />
-          <span>
-            <span className="block text-[13px] font-medium text-ink">
-              {t('settings.confidentialPrint')}
-            </span>
-            <span className="mt-0.5 block text-[11px] leading-relaxed text-muted">
-              {t('settings.confidentialPrintHint')}
-            </span>
-          </span>
-        </label>
       </section>
 
       {error && (

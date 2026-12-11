@@ -1,9 +1,6 @@
 import { buildDocumentHtml } from './print';
 
-export type PdfResult = 'opened' | 'downloaded' | 'failed';
-
-/** Teks penanda dokumen rahasia yang dicetak ke setiap halaman PDF. */
-export const CONFIDENTIAL_MARK = 'RAHASIA';
+export type PdfResult = 'downloaded' | 'failed';
 
 const A4_RATIO = 297 / 210;
 const RENDER_WIDTH_PX = 794; // 210 mm pada 96 dpi
@@ -15,13 +12,11 @@ const RENDER_SCALE = 1.5;
 const JPEG_QUALITY = 0.8;
 
 const safeName = (value: string): string =>
-  value.replace(/[^\w\s-]/g, '').trim().replace(/\s+/g, '-').slice(0, 80) || 'dokumen';
+  value.replace(/[\\/:*?"<>|]/g, '').trim().replace(/\s+/g, '-').slice(0, 80) || 'dokumen';
 
-const stamp = (): string => {
-  const now = new Date();
-  const pad = (value: number) => String(value).padStart(2, '0');
-  return `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}_${pad(now.getHours())}${pad(now.getMinutes())}`;
-};
+/** Nama file unduhan: Rekam-Medis_[NoRM]_[NamaPasien].pdf */
+export const recordPdfFilename = (rm: string | undefined, name: string): string =>
+  `Rekam-Medis_${safeName(rm || 'Tanpa-RM')}_${safeName(name)}.pdf`;
 
 /**
  * html2canvas sering menggambar SVG inline sebagai kotak kosong. SVG diubah
@@ -30,12 +25,11 @@ const stamp = (): string => {
 const inlineSvgImages = (html: string): string =>
   html.replace(/<svg\b[\s\S]*?<\/svg>/gi, (svg) => {
     try {
+      if (/\bxmlns=/.test(svg.split('>')[0] ?? '')) return svg;
       const width = svg.match(/\bwidth=["']([^"']+)["']/i)?.[1] ?? '';
       const height = svg.match(/\bheight=["']([^"']+)["']/i)?.[1] ?? '';
       const klass = svg.match(/\bclass=["']([^"']+)["']/i)?.[1] ?? '';
-      const source = /xmlns=/.test(svg)
-        ? svg
-        : svg.replace(/<svg\b/i, '<svg xmlns="http://www.w3.org/2000/svg"');
+      const source = svg.replace(/<svg\b/i, '<svg xmlns="http://www.w3.org/2000/svg"');
       const encoded = btoa(unescape(encodeURIComponent(source)));
       const size = [width && `width:${width}`, height && `height:${height}`]
         .filter(Boolean)
@@ -46,7 +40,8 @@ const inlineSvgImages = (html: string): string =>
     }
   });
 
-const download = (url: string, filename: string): void => {
+const downloadBlob = (blob: Blob, filename: string): void => {
+  const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
   link.download = filename;
@@ -54,14 +49,7 @@ const download = (url: string, filename: string): void => {
   document.body.appendChild(link);
   link.click();
   link.remove();
-};
-
-const ownerPassword = (): string => {
-  const bytes = new Uint8Array(24);
-  const cryptoApi = typeof crypto !== 'undefined' ? crypto : undefined;
-  if (cryptoApi?.getRandomValues) cryptoApi.getRandomValues(bytes);
-  else for (let index = 0; index < bytes.length; index += 1) bytes[index] = Math.floor(Math.random() * 256);
-  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
+  window.setTimeout(() => URL.revokeObjectURL(url), 5_000);
 };
 
 const waitForImages = async (doc: Document): Promise<void> => {
@@ -81,16 +69,12 @@ const waitForImages = async (doc: Document): Promise<void> => {
 };
 
 export interface PdfOptions {
-  /**
-   * PDF rekam medis selalu berupa gambar (raster) + terenkripsi dengan izin
-   * hanya cetak: tidak ada teks yang bisa dipilih, form field, komentar, atau
-   * anotasi untuk diedit di Acrobat/browser.
-   */
-  confidential?: boolean;
   /** Judul untuk metadata PDF (opsional). */
   title?: string;
   /** Penanda tambahan pada nomor halaman, mis. `RM RM-081226-001`. */
   footer?: string;
+  /** Teks catatan kecil yang diulang pada setiap halaman. */
+  footerNote?: string;
 }
 
 /**
@@ -132,6 +116,9 @@ export const htmlToPdfBlob = async (html: string, options: PdfOptions = {}): Pro
     } catch {
     }
     await waitForImages(doc);
+    // Footer dokumen digambar ulang oleh jsPDF di setiap halaman; elemen HTML-nya
+    // dilepas agar halaman terakhir tidak memuat footer ganda.
+    doc.querySelectorAll('.doc-foot').forEach((element) => element.remove());
     // Beri waktu dua frame agar font/layout/Gambar selesai sebelum dipotret.
     await new Promise((resolve) => win.requestAnimationFrame(() => win.requestAnimationFrame(() => resolve(null))));
     await new Promise((resolve) => window.setTimeout(resolve, 120));
@@ -168,28 +155,10 @@ export const htmlToPdfBlob = async (html: string, options: PdfOptions = {}): Pro
       .filter((top) => Number.isFinite(top) && top > 0)
       .sort((a, b) => a - b);
 
-    const pdf = new jsPDF({
-      unit: 'mm',
-      format: 'a4',
-      compress: true,
-      // Izin hanya "print": pengguna tidak bisa mengubah, menyalin teks, atau
-      // mengisi/menambah anotasi lewat pembaca PDF yang menghormati izin file.
-      ...(options.confidential
-        ? {
-            encryption: {
-              userPermissions: ['print'],
-              ownerPassword: ownerPassword(),
-            },
-          }
-        : {}),
-    });
-    if (options.confidential) {
-      pdf.setProperties({
-        title: options.title || 'Rekam Medis',
-        subject: `${CONFIDENTIAL_MARK} — dokumen medis, hanya untuk keperluan klinis`,
-        keywords: `${CONFIDENTIAL_MARK}, rekam medis, read-only`,
-        creator: 'Rekam Medis Elektronik',
-      });
+    // Tanpa password/izin terbatas: file harus terbuka bersih di semua pembaca PDF.
+    const pdf = new jsPDF({ unit: 'mm', format: 'a4', compress: true });
+    if (options.title) {
+      pdf.setProperties({ title: options.title, creator: 'Rekam Medis Elektronik' });
     }
     const scale = canvas.width / width;
     const pageHeightPx = width * A4_RATIO;
@@ -241,17 +210,18 @@ export const htmlToPdfBlob = async (html: string, options: PdfOptions = {}): Pro
       start = end;
     }
 
-    // Nomor halaman beserta No. RM, ditulis setelah jumlah halaman diketahui.
+    // Nomor halaman beserta No. RM dan catatan kerahasiaan, diulang tiap halaman.
     const totalPages = pdf.getNumberOfPages();
+    const note = options.footerNote?.trim();
     for (let index = 1; index <= totalPages; index += 1) {
       pdf.setPage(index);
       pdf.setFont('helvetica', 'normal');
       pdf.setFontSize(7);
-      pdf.setTextColor('#6E6A63');
-      const number = options.footer
-        ? `Halaman ${index} dari ${totalPages} · ${options.footer}`
-        : `Halaman ${index} dari ${totalPages}`;
-      pdf.text(number, PDF_WIDTH_MM / 2, 291, { align: 'center' });
+      pdf.setTextColor('#6E5D4F');
+      const parts = [`Halaman ${index} dari ${totalPages}`];
+      if (options.footer) parts.push(options.footer);
+      if (note) parts.push(note);
+      pdf.text(parts.join(' · '), PDF_WIDTH_MM / 2, 290, { align: 'center' });
     }
 
     return pdf.output('blob');
@@ -275,51 +245,15 @@ export const bodyToPdfBlob = (
   options: PdfOptions = {},
 ): Promise<Blob | null> => htmlToPdfBlob(buildDocumentHtml(title, bodyHtml), { title, ...options });
 
-/**
- * Tab kosong dibuka sinkron di dalam gesture klik, lalu diisi PDF setelah
- * konversi selesai. Kalau tab dibuka setelah await, browser memblokirnya
- * sebagai pop-up.
- */
-const openResult = (win: Window | null, blob: Blob | null, filename: string): PdfResult => {
-  if (!blob) {
-    try {
-      win?.close();
-    } catch {
-    }
-    return 'failed';
-  }
-  const url = URL.createObjectURL(blob);
-  if (!win || win.closed) {
-    download(url, filename);
-    window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
-    return 'downloaded';
-  }
-  win.opener = null;
-  win.location.href = url;
-  win.focus();
-  window.setTimeout(() => URL.revokeObjectURL(url), 120_000);
-  return 'opened';
-};
-
-/** Buka PDF hasil konversi di tab baru; unduh bila pop-up diblokir. */
-export const openHtmlPdf = async (
-  html: string,
-  filename: string,
-  options: PdfOptions = { confidential: true },
-): Promise<PdfResult> => {
-  const win = window.open('', '_blank');
-  const blob = await htmlToPdfBlob(html, { title: filename, ...options });
-  return openResult(win, blob, `${safeName(filename)}_${stamp()}.pdf`);
-};
-
-/** Buka PDF dari body dokumen standar di tab baru. */
-export const openBodyPdf = async (
+/** Unduh PDF dokumen langsung ke perangkat — tanpa tab baru dan tanpa preview. */
+export const downloadBodyPdf = async (
   title: string,
   bodyHtml: string,
   filename: string,
-  options: PdfOptions = { confidential: true },
+  options: PdfOptions = {},
 ): Promise<PdfResult> => {
-  const win = window.open('', '_blank');
   const blob = await bodyToPdfBlob(title, bodyHtml, { title, ...options });
-  return openResult(win, blob, `${safeName(filename)}_${stamp()}.pdf`);
+  if (!blob) return 'failed';
+  downloadBlob(blob, filename.endsWith('.pdf') ? filename : `${filename}.pdf`);
+  return 'downloaded';
 };

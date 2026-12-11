@@ -1,10 +1,8 @@
 import { useEffect } from 'react';
-import { useStore } from '@nanostores/react';
 import { Eye, Lock, Printer, X } from 'lucide-react';
-import { buildDocumentHtml, confidentialMark, printDocument } from '../../../lib/print';
-import { $settings } from '../../../stores/settings';
+import { buildDocumentHtml, printDocument } from '../../../lib/print';
 import { useI18n } from '../../../lib/i18n';
-import { openBodyPdf } from '../../../lib/htmlPdf';
+import { downloadBodyPdf, recordPdfFilename } from '../../../lib/htmlPdf';
 import { pushToast } from '../../ui/react/Toast';
 import { buildVisitRecordBody } from '../../../lib/medicalRecordDoc';
 import type { MedicalRecord } from '../../../stores/clinic';
@@ -19,7 +17,6 @@ interface VisitRecordModalProps {
 }
 
 export default function VisitRecordModal({ open, onClose, booking, visit, record }: VisitRecordModalProps) {
-  const settings = useStore($settings);
   const { t } = useI18n();
 
   useEffect(() => {
@@ -39,16 +36,12 @@ export default function VisitRecordModal({ open, onClose, booking, visit, record
   if (!open) return null;
 
   const buildBody = () => buildVisitRecordBody(booking, visit, record);
-  const mark = settings.confidentialPrint !== false ? confidentialMark() : '';
-  const previewHtml = buildDocumentHtml(
-    `${booking.name} - Rekam Medis`,
-    `${mark}${buildBody()}`,
-  );
+  const previewHtml = buildDocumentHtml(`${booking.name} - Rekam Medis`, buildBody());
 
   const print = () => {
     const ok = printDocument(
       `${booking.name} - Rekam Medis`,
-      `${mark}${buildBody()}`,
+      buildBody(),
       '',
       onClose,
     );
@@ -62,19 +55,18 @@ export default function VisitRecordModal({ open, onClose, booking, visit, record
 
   const view = async () => {
     pushToast('Menyiapkan PDF rekam medis…', 'info');
-    const result = await openBodyPdf(
+    const result = await downloadBodyPdf(
       `${booking.name} - Rekam Medis`,
-      `${confidentialMark()}${buildBody()}`,
-      `${booking.name}-Rekam-Medis-${booking.rm ?? booking.code}`,
-      { confidential: true, footer: booking.rm ? `RM ${booking.rm}` : undefined },
+      buildBody(),
+      recordPdfFilename(booking.rm ?? booking.code, booking.name),
+      {
+        footer: booking.rm ? `RM ${booking.rm}` : undefined,
+        footerNote: 'Dokumen rahasia medis — jaga kerahasiaan dan akses sesuai ketentuan.',
+      },
     );
     pushToast(
-      result === 'opened'
-        ? t('rm.pdfOpened')
-        : result === 'downloaded'
-          ? t('rm.pdfDownloaded')
-          : t('rm.pdfFailed'),
-      result === 'failed' ? 'error' : result === 'downloaded' ? 'warning' : 'info',
+      result === 'downloaded' ? t('rm.pdfDownloaded') : t('rm.pdfFailed'),
+      result === 'failed' ? 'error' : 'success',
     );
   };
 

@@ -1096,7 +1096,19 @@ export const ensureInvoiceForCode = (
   items: InvoiceItem[],
 ): Invoice => {
   const existing = $invoices.get().find((invoice) => invoice.code === code && invoice.status === 'Open');
-  if (existing) return existing;
+  if (existing) {
+    // Layanan yang sudah ditambahkan dokter dipertahankan; obat dari resep
+    // digabung agar pembayaran memuat layanan + obat dalam satu transaksi.
+    const additions = items.filter(
+      (item) => !existing.items.some((row) => row.label === item.label),
+    );
+    if (additions.length === 0) return existing;
+    const nextItems = [...existing.items, ...additions];
+    const updated = { ...existing, items: nextItems };
+    $invoices.set($invoices.get().map((row) => (row.id === existing.id ? updated : row)));
+    void api.updateInvoice(existing.id, { items: nextItems });
+    return updated;
+  }
   const invoices = $invoices.get();
   const year = new Date().getFullYear();
   const created: Invoice = {
@@ -1111,6 +1123,102 @@ export const ensureInvoiceForCode = (
   $invoices.set([created, ...invoices]);
   void api.addInvoice(created);
   return created;
+};
+
+const visitServiceId = (): string => `vs-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+
+/** Baris layanan kunjungan (dari dokter/apoteker) pada tagihan terakhir kunjungan. */
+export const visitServicesOf = (code: string): InvoiceItem[] => {
+  const invoices = $invoices.get().filter((invoice) => invoice.code === code);
+  const target = invoices.find((invoice) => invoice.status === 'Open') ?? invoices[0];
+  return (target?.items ?? []).filter((item) => item.visitService);
+};
+
+export interface VisitServiceInput {
+  code: string;
+  patient: string;
+  name: string;
+  qty: number;
+  unit: number;
+  note?: string;
+  serviceId?: string;
+  createdBy?: string;
+}
+
+/** Tambah layanan ke kunjungan; layanan yang sama menambah kuantitas baris. */
+export const addVisitService = (input: VisitServiceInput): Invoice | null => {
+  const name = input.name.trim();
+  if (!name) return null;
+  const invoice = ensureInvoiceForCode(input.code, input.patient, []);
+  if (invoice.status !== 'Open') return null;
+  const qty = Math.max(1, Math.round(Number(input.qty) || 1));
+  const unit = Math.max(0, Math.round(Number(input.unit) || 0));
+  const key = (value: string) => value.trim().toLowerCase();
+  const existingLine = invoice.items.find(
+    (item) =>
+      item.visitService &&
+      ((input.serviceId && item.serviceId === input.serviceId) || key(item.label) === key(name)),
+  );
+  const nextItems = existingLine
+    ? invoice.items.map((item) =>
+        item === existingLine
+          ? { ...item, qty: item.qty + qty, note: input.note?.trim() || item.note }
+          : item,
+      )
+    : [
+        ...invoice.items,
+        {
+          id: visitServiceId(),
+          label: name,
+          qty,
+          unit,
+          visitService: true,
+          ...(input.serviceId ? { serviceId: input.serviceId } : {}),
+          ...(input.note?.trim() ? { note: input.note.trim() } : {}),
+          ...(input.createdBy ? { createdBy: input.createdBy } : {}),
+          createdAt: new Date().toISOString(),
+        } satisfies InvoiceItem,
+      ];
+  const updated = { ...invoice, items: nextItems };
+  $invoices.set($invoices.get().map((row) => (row.id === invoice.id ? updated : row)));
+  void api.updateInvoice(invoice.id, { items: nextItems });
+  return updated;
+};
+
+/** Ubah kuantitas/harga/catatan satu baris layanan kunjungan. */
+export const updateVisitService = (
+  code: string,
+  itemId: string,
+  patch: { qty?: number; unit?: number; note?: string },
+): Invoice | null => {
+  const invoices = $invoices.get();
+  const invoice = invoices.find((row) => row.code === code && row.status === 'Open');
+  if (!invoice) return null;
+  const nextItems = invoice.items.map((item) => {
+    if (item.id !== itemId) return item;
+    return {
+      ...item,
+      ...(patch.qty !== undefined ? { qty: Math.max(1, Math.round(patch.qty) || 1) } : {}),
+      ...(patch.unit !== undefined ? { unit: Math.max(0, Math.round(patch.unit) || 0) } : {}),
+      ...(patch.note !== undefined ? { note: patch.note.trim() || undefined } : {}),
+    };
+  });
+  const updated = { ...invoice, items: nextItems };
+  $invoices.set(invoices.map((row) => (row.id === invoice.id ? updated : row)));
+  void api.updateInvoice(invoice.id, { items: nextItems });
+  return updated;
+};
+
+/** Hapus satu baris layanan kunjungan dari tagihan. */
+export const removeVisitService = (code: string, itemId: string): Invoice | null => {
+  const invoices = $invoices.get();
+  const invoice = invoices.find((row) => row.code === code && row.status === 'Open');
+  if (!invoice) return null;
+  const nextItems = invoice.items.filter((item) => item.id !== itemId);
+  const updated = { ...invoice, items: nextItems };
+  $invoices.set(invoices.map((row) => (row.id === invoice.id ? updated : row)));
+  void api.updateInvoice(invoice.id, { items: nextItems });
+  return updated;
 };
 
 export const invoiceTotal = (invoice: Invoice, discount: boolean): number => {
@@ -1174,19 +1282,6 @@ export const updateClinicService = (
 
 export const setClinicServiceActive = (id: string, active: boolean): void => {
   updateClinicService(id, { active });
-};
-
-/** Tambah satu baris manual (layanan atau nominal bebas) ke invoice yang masih terbuka. */
-export const addInvoiceItem = (invoiceId: string, item: InvoiceItem): Invoice | null => {
-  const invoice = $invoices.get().find((row) => row.id === invoiceId);
-  if (!invoice || invoice.status !== 'Open') return null;
-  const qty = Math.max(1, Math.round(Number(item.qty) || 1));
-  const unit = Math.max(0, Math.round(Number(item.unit) || 0));
-  const nextItems = [...invoice.items, { ...item, label: item.label.trim(), qty, unit }];
-  const updated = { ...invoice, items: nextItems };
-  $invoices.set($invoices.get().map((row) => (row.id === invoiceId ? updated : row)));
-  void api.updateInvoice(invoiceId, { items: nextItems });
-  return updated;
 };
 
 export const syncTherapyToInvoice = (

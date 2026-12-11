@@ -2,6 +2,14 @@ import { formatDateLong } from './date';
 import { escapeHtml } from './print';
 import { findPatientByRm, type MedicalRecord } from '../stores/clinic';
 import { CLINIC, DOCTOR, type Booking, type PastVisit } from '../stores/seed';
+import {
+  BODY_OUTLINE,
+  BODY_VIEW_ZONES,
+  bodyMapGroups,
+  bodyZoneLabel,
+  type BodyView,
+  type BodyZoneShape,
+} from './bodyMap';
 
 export type RecordRow = [label: string, value: string];
 
@@ -20,6 +28,14 @@ const lines = (value?: string): string =>
         .map((line) => escapeHtml(line))
         .join('<br />')
     : '';
+
+/** Alergi/alamat panjang dirangkum satu baris agar tidak memakan tinggi dokumen. */
+const compactList = (value: string): string =>
+  value
+    .split(/[\n;·]+/)
+    .map((part) => part.trim())
+    .filter(Boolean)
+    .join(', ');
 
 // Data obat/terapi bisa tersimpan di daftar item (formulir) atau di teks bebas.
 // Gabungkan keduanya agar dokumen riwayat tidak kehilangan isian formulir.
@@ -67,7 +83,7 @@ export const recordSections = (record: MedicalRecord): RecordSection[] => {
         [
           'Alergi',
           filled(record.allergies)
-            ? record.allergies
+            ? compactList(record.allergies)
             : 'Tidak ada riwayat alergi tercatat',
         ],
         ['Obat saat ini', medicationText(record)],
@@ -142,7 +158,11 @@ export const recordSections = (record: MedicalRecord): RecordSection[] => {
         ['Obat / tindakan', therapyText(record)],
         [
           'Resep elektronik',
-          record.prescriptionGiven === false ? 'Tidak perlu resep' : record.prescriptionGiven ? 'Resep diberikan' : '',
+          record.prescriptionGiven === false
+            ? 'Tidak perlu resep'
+            : record.prescriptionGiven
+              ? 'Resep diberikan'
+              : '',
         ],
         ['Edukasi', record.education],
       ]),
@@ -174,143 +194,188 @@ export const visitSections = (record: MedicalRecord | undefined, visit: PastVisi
         },
       ];
 
-const BODY_ZONES: Record<string, [number, number]> = {
-  'depan:kepala': [100, 34],
-  'depan:leher': [100, 60],
-  'depan:dada': [100, 86],
-  'depan:perut': [100, 128],
-  'depan:genital': [100, 152],
-  'depan:lengan-atas-kanan': [58, 96],
-  'depan:lengan-bawah-kanan': [45, 150],
-  'depan:tangan-kanan': [38, 186],
-  'depan:lengan-atas-kiri': [142, 96],
-  'depan:lengan-bawah-kiri': [155, 150],
-  'depan:tangan-kiri': [162, 186],
-  'depan:paha-kanan': [84, 190],
-  'depan:tungkai-kanan': [76, 260],
-  'depan:kaki-kanan': [72, 300],
-  'depan:paha-kiri': [116, 190],
-  'depan:tungkai-kiri': [124, 260],
-  'depan:kaki-kiri': [128, 300],
-  'belakang:kepala': [100, 34],
-  'belakang:tengkuk': [100, 60],
-  'belakang:punggung-atas': [100, 86],
-  'belakang:punggung-bawah': [100, 128],
-  'belakang:bokong': [100, 150],
-  'belakang:lengan-atas-kanan': [58, 96],
-  'belakang:lengan-bawah-kanan': [45, 150],
-  'belakang:tangan-kanan': [38, 186],
-  'belakang:lengan-atas-kiri': [142, 96],
-  'belakang:lengan-bawah-kiri': [155, 150],
-  'belakang:tangan-kiri': [162, 186],
-  'belakang:paha-kanan': [84, 190],
-  'belakang:tungkai-kanan': [76, 260],
-  'belakang:kaki-kanan': [72, 300],
-  'belakang:paha-kiri': [116, 190],
-  'belakang:tungkai-kiri': [124, 260],
-  'belakang:kaki-kiri': [128, 300],
+// ---------------------------------------------------------------------------
+// Peta lokasi lesi (inline SVG; sumber geometri sama dengan Body Map web)
+// ---------------------------------------------------------------------------
+
+const BODY_OFFSET_X = 80;
+const FIGURE_WIDTH = 360;
+const FIGURE_HEIGHT = 330;
+const SELECTED_FILL = '#C8B6A6';
+const UNSELECTED_FILL = '#FFFFFF';
+const ZONE_STROKE = '#D6CCC2';
+const SELECTED_STROKE = '#5C4033';
+const CALLOUT_COLOR = '#5C4033';
+const CALLOUT_DOT = '#8B3A2B';
+
+const shapeMarkup = (
+  shape: BodyZoneShape,
+  fill: string,
+  stroke: string,
+  strokeWidth = 1.2,
+): string => {
+  const attrs = Object.entries(shape.attrs)
+    .map(([key, value]) => `${key}="${value}"`)
+    .join(' ');
+  return `<${shape.element} ${attrs} fill="${fill}" stroke="${stroke}" stroke-width="${strokeWidth}" />`;
 };
 
-const BODY_OUTLINE = `
-  <g fill="#F1EDE4" stroke="#6B4C35" stroke-width="1.2">
-    <circle cx="100" cy="34" r="20" />
-    <rect x="92" y="54" width="16" height="12" rx="3" />
-    <path d="M64 66 Q100 56 136 66 L130 150 Q100 158 70 150 Z" />
-    <path d="M64 68 L48 126 L56 128 L72 78 Z" />
-    <path d="M48 126 L56 128 L44 178 L36 176 Z" />
-    <circle cx="38" cy="186" r="8" />
-    <path d="M136 68 L152 126 L144 128 L128 78 Z" />
-    <path d="M152 126 L144 128 L156 178 L164 176 Z" />
-    <circle cx="162" cy="186" r="8" />
-    <path d="M78 150 L72 226 L86 228 L94 155 Z" />
-    <path d="M72 226 L86 228 L80 292 L66 290 Z" />
-    <ellipse cx="72" cy="300" rx="12" ry="7" />
-    <path d="M122 150 L128 226 L114 228 L106 155 Z" />
-    <path d="M128 226 L114 228 L120 292 L134 290 Z" />
-    <ellipse cx="128" cy="300" rx="12" ry="7" />
-  </g>`;
+interface CalloutLabel {
+  text: string;
+  point: [number, number];
+  side: 'left' | 'right';
+  y: number;
+}
 
-const bodyFigure = (view: 'depan' | 'belakang', ids: string[]): string => {
-  const marks = ids
-    .filter((id) => id.startsWith(`${view}:`))
-    .map((id) => {
-      const point = BODY_ZONES[id];
-      if (!point) return '';
-      return `<circle cx="${point[0]}" cy="${point[1]}" r="7" fill="#6B4C35" fill-opacity="0.55" stroke="#543B28" stroke-width="1.4" />`;
+const layoutLabels = (labels: CalloutLabel[]): CalloutLabel[] => {
+  const gap = 15;
+  const minY = 12;
+  const maxY = FIGURE_HEIGHT - 10;
+  const sides: Array<'left' | 'right'> = ['left', 'right'];
+  const placed: CalloutLabel[] = [];
+
+  sides.forEach((side) => {
+    const group = labels
+      .filter((label) => label.side === side)
+      .sort((a, b) => a.point[1] - b.point[1]);
+    let cursor = minY;
+    group.forEach((label) => {
+      const y = Math.max(label.point[1], cursor);
+      placed.push({ ...label, y });
+      cursor = y + gap;
+    });
+    const overflow = placed
+      .filter((label) => label.side === side)
+      .reduce((max, label) => Math.max(max, label.y - maxY), 0);
+    if (overflow > 0) {
+      placed.forEach((label) => {
+        if (label.side === side) label.y -= overflow;
+      });
+    }
+  });
+
+  return placed;
+};
+
+const figureMarkup = (view: BodyView, ids: string[]): string => {
+  const zones = BODY_VIEW_ZONES[view];
+  const marks = zones.map((shape) => {
+    const selected = !!shape.id && ids.includes(shape.id);
+    return shapeMarkup(
+      shape,
+      selected ? SELECTED_FILL : UNSELECTED_FILL,
+      selected ? SELECTED_STROKE : ZONE_STROKE,
+      selected ? 1.6 : 1,
+    );
+  });
+
+  const labels: CalloutLabel[] = zones
+    .filter((shape) => shape.id && ids.includes(shape.id))
+    .map((shape) => {
+      const [x, y] = shape.point ?? [100, 160];
+      return {
+        text: bodyZoneLabel(shape.id!),
+        point: [x + BODY_OFFSET_X, y] as [number, number],
+        side: x < 100 ? ('left' as const) : ('right' as const),
+        y,
+      };
+    });
+
+  const callouts = layoutLabels(labels)
+    .map((label) => {
+      const edgeX = label.side === 'left' ? 112 : 248;
+      const textX = label.side === 'left' ? 108 : 252;
+      const anchor = label.side === 'left' ? 'end' : 'start';
+      const [px, py] = label.point;
+      return `<g class="callout">
+        <polyline points="${px},${py} ${edgeX},${py} ${edgeX},${label.y}" fill="none" stroke="${CALLOUT_COLOR}" stroke-width="0.9" />
+        <circle cx="${px}" cy="${py}" r="2.2" fill="${CALLOUT_DOT}" />
+        <text x="${textX}" y="${label.y + 2.6}" text-anchor="${anchor}" font-size="9" fill="#2C221B">${escapeHtml(label.text)}</text>
+      </g>`;
     })
     .join('');
-  return `<svg viewBox="0 0 200 320" role="img" aria-label="Peta lokasi lesi tampak ${view}" class="body-figure">
-    ${BODY_OUTLINE}${marks}
+
+  return `<svg viewBox="0 0 ${FIGURE_WIDTH} ${FIGURE_HEIGHT}" role="img" aria-label="Peta lokasi lesi tampak ${view}" class="body-figure">
+    <g transform="translate(${BODY_OFFSET_X} 0)">
+      <g fill="${UNSELECTED_FILL}" stroke="${ZONE_STROKE}" stroke-width="1.2">
+        ${BODY_OUTLINE.map((shape) => shapeMarkup(shape, UNSELECTED_FILL, ZONE_STROKE)).join('')}
+      </g>
+      <g>${marks.join('')}</g>
+    </g>
+    ${callouts}
   </svg>`;
 };
 
-const describeBodyMapIds = (ids: string[]): string =>
-  ids
-    .map((id) => {
-      const [view, zone = ''] = id.split(':');
-      return `${view === 'depan' ? 'Depan' : 'Belakang'}: ${zone.replace(/-/g, ' ')}`;
-    })
-    .join(', ');
-
 const bodyMapBlock = (record: MedicalRecord): string => {
-  if (!record.bodyMap || record.bodyMap.length === 0) return '';
-  const summary = describeBodyMapIds(record.bodyMap);
+  const ids = record.bodyMap ?? [];
+  const groups = bodyMapGroups(ids);
+  const pills = groups
+    .map((group) => `<span class="location-pill">${escapeHtml(group.label)}</span>`)
+    .join('');
   return `
-    <div class="section avoid-break">
+    <div class="section avoid-break body-map-section">
       <p class="section-title">F. PETA LOKASI LESI</p>
       <div class="body-map">
         <div class="body-map-item">
-          ${bodyFigure('depan', record.bodyMap)}
+          ${figureMarkup('depan', ids)}
           <p class="body-map-label">TAMPAK DEPAN</p>
         </div>
         <div class="body-map-item">
-          ${bodyFigure('belakang', record.bodyMap)}
+          ${figureMarkup('belakang', ids)}
           <p class="body-map-label">TAMPAK BELAKANG</p>
         </div>
       </div>
-      <p class="body-map-summary"><span>Lokasi ditandai:</span> ${escapeHtml(summary || '—')}</p>
+      <p class="body-map-summary">
+        ${
+          ids.length === 0
+            ? 'Tidak ada lokasi lesi ditandai.'
+            : `<span>Lokasi ditandai:</span> ${pills}`
+        }
+      </p>
     </div>`;
 };
 
 const clinicalStyles = `
 @page { size: A4; margin: 15mm; }
-html, body { background: #fff; color: #0F172A; }
-body { margin: 0; padding: 0; font-family: Inter, "Segoe UI", system-ui, -apple-system, sans-serif; font-size: 9.5pt; line-height: 1.4; }
-.clinical-doc { width: 100%; color: #0F172A; }
-.clinical-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8mm; border-bottom: 3pt double #0F172A; padding-bottom: 2.5mm; }
-.clinic-mark { display: flex; gap: 3mm; align-items: flex-start; }
-.clinic-logo { width: 12mm; height: 12mm; border: 1pt solid #6B4C35; border-radius: 2mm; color: #6B4C35; display: flex; align-items: center; justify-content: center; font-size: 12pt; font-weight: 700; }
-.clinic-name { margin: 0; font-size: 14pt; font-weight: 700; letter-spacing: 0.02em; color: #0F172A; }
-.clinic-meta { margin: 0.6mm 0 0; font-size: 8pt; color: #475569; }
-.doc-badge { border: 1px solid #B91C1C; background: #FEF2F2; color: #B91C1C; padding: 1.2mm 2mm; font-size: 8.5pt; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; white-space: nowrap; }
-.doc-title { margin: 3mm 0 2.5mm; text-align: center; font-size: 12pt; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #0F172A; }
-.doc-sub { text-align: center; color: #475569; font-size: 8pt; margin: -1.5mm 0 2.5mm; }
-.identity { display: grid; grid-template-columns: 1fr 1fr; gap: 1mm 6mm; border: 1px solid #E2E8F0; background: #F8FAFC; padding: 2.5mm 3mm; margin-bottom: 3mm; break-inside: avoid; }
-.identity .row { display: flex; gap: 2mm; font-size: 8.6pt; }
-.identity .label { color: #475569; min-width: 26mm; }
-.identity .value { color: #0F172A; font-weight: 500; }
+html, body { background: #fff; color: #2C221B; }
+body { margin: 0; padding: 0; font-family: Inter, "Segoe UI", system-ui, -apple-system, sans-serif; font-size: 9.5pt; line-height: 1.4; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.clinical-doc { width: 100%; color: #2C221B; }
+.clinical-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 6mm; border-bottom: 2pt solid #4A3525; padding-bottom: 2.5mm; }
+.clinic-mark { display: flex; gap: 3mm; align-items: flex-start; min-width: 0; }
+.clinic-logo { width: 12mm; height: 12mm; border-radius: 2mm; background: #5C4033; color: #FAF7F2; display: flex; align-items: center; justify-content: center; font-size: 12pt; font-weight: 700; flex-shrink: 0; }
+.clinic-name { margin: 0; font-size: 14pt; font-weight: 700; letter-spacing: 0.02em; color: #4A3525; }
+.clinic-meta { margin: 0.6mm 0 0; font-size: 8pt; color: #6E5D4F; }
+.doc-badge { border: 1px solid #DC2626; background: #FEF2F2; color: #991B1B; padding: 1.4mm 2.6mm; font-size: 8pt; font-weight: 700; letter-spacing: 0.07em; text-transform: uppercase; white-space: nowrap; flex-shrink: 0; }
+.doc-title { margin: 3mm 0 2.5mm; text-align: center; font-size: 12pt; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #4A3525; }
+.identity { display: grid; grid-template-columns: 1fr 1fr; gap: 1mm 6mm; border: 1px solid #E6DDD0; background: #FAF7F2; padding: 2.5mm 3mm; margin-bottom: 3mm; break-inside: avoid; }
+.identity .row { display: flex; gap: 2mm; font-size: 8.6pt; min-width: 0; }
+.identity .label { color: #6E5D4F; min-width: 26mm; flex-shrink: 0; }
+.identity .value { color: #2C221B; font-weight: 500; overflow-wrap: anywhere; min-width: 0; }
 .section { margin-top: 3.5mm; break-inside: avoid; page-break-inside: avoid; }
-.section-title { margin: 0 0 1.5mm; padding: 1.3mm 2mm; background: #F1F5F9; border-bottom: 1.5px solid #CBD5E1; font-size: 8.6pt; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #0F172A; }
+.section-title { margin: 0 0 1.5mm; padding: 1.4mm 2mm; background: #F5EFE6; border: 1px solid #E6DDD0; border-bottom: 1.5px solid #4A3525; font-size: 8.6pt; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #4A3525; }
 table.rows { width: 100%; border-collapse: collapse; }
-table.rows th, table.rows td { border: 0.6pt solid #E2E8F0; padding: 1.2mm 2mm; vertical-align: top; font-size: 8.8pt; text-align: left; }
+table.rows th, table.rows td { border: 0.6pt solid #E6DDD0; padding: 1.2mm 2mm; vertical-align: top; font-size: 8.8pt; text-align: left; }
 table.rows tr { break-inside: avoid; page-break-inside: avoid; }
-table.rows th { width: 42mm; color: #475569; background: #F8FAFC; font-weight: 600; }
-table.rows td { color: #0F172A; }
+table.rows th { width: 42mm; color: #6E5D4F; background: #FAF7F2; font-weight: 600; }
+table.rows td { color: #2C221B; }
 .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
-.body-map { display: grid; grid-template-columns: 1fr 1fr; gap: 4mm; align-items: end; }
-.body-map-item { text-align: center; }
-.body-figure { height: 58mm; width: auto; }
-.body-map-label { margin: 0.5mm 0 0; font-size: 7.5pt; font-weight: 700; letter-spacing: 0.08em; color: #475569; }
-.body-map-summary { margin: 1.5mm 0 0; font-size: 8.4pt; color: #0F172A; }
-.body-map-summary span { color: #475569; }
+.body-map-section { break-inside: avoid; page-break-inside: avoid; }
+.body-map { display: grid; grid-template-columns: 1fr 1fr; gap: 4mm; align-items: end; background: #FAF7F2; border: 1px solid #E6DDD0; padding: 3mm 2mm 2mm; break-inside: avoid; page-break-inside: avoid; }
+.body-map-item { text-align: center; break-inside: avoid; page-break-inside: avoid; }
+.body-figure { height: 74mm; width: auto; max-width: 100%; }
+.body-figure text { font-family: Inter, "Segoe UI", system-ui, -apple-system, sans-serif; }
+.body-map-label { margin: 0.8mm 0 0; font-size: 7.5pt; font-weight: 700; letter-spacing: 0.08em; color: #6E5D4F; }
+.body-map-summary { margin: 2mm 0 0; font-size: 8.4pt; color: #2C221B; display: flex; flex-wrap: wrap; align-items: center; gap: 1.2mm; }
+.body-map-summary span { color: #6E5D4F; }
+.location-pill { display: inline-block; border: 1px solid #E6DDD0; background: #F5EFE6; color: #4A3525; border-radius: 1mm; padding: 0.4mm 1.6mm; font-size: 7.8pt; }
 .endorse { margin-top: 6mm; display: flex; justify-content: flex-end; break-inside: avoid; }
-.endorse-box { width: 62mm; text-align: center; font-size: 8.4pt; color: #475569; }
+.endorse-box { width: 62mm; text-align: center; font-size: 8.4pt; color: #6E5D4F; }
 .endorse-place { margin: 0 0 1mm; }
 .signature-image { max-height: 16mm; max-width: 55mm; margin: 0 auto 1mm; }
 .signature-space { height: 15mm; }
-.endorse-name { margin: 1mm 0 0; font-size: 9pt; font-weight: 700; color: #0F172A; }
-.endorse-sip { margin: 0.4mm 0 0; font-size: 8pt; color: #475569; }
-.doc-foot { margin-top: 5mm; border-top: 0.6pt solid #E2E8F0; padding-top: 1.5mm; text-align: center; font-size: 8.5pt; color: #64748B; }
+.endorse-name { margin: 1mm 0 0; font-size: 9pt; font-weight: 700; color: #2C221B; }
+.endorse-sip { margin: 0.4mm 0 0; font-size: 8pt; color: #6E5D4F; }
+.doc-foot { margin-top: 5mm; border-top: 0.6pt solid #E6DDD0; padding-top: 1.5mm; text-align: center; font-size: 8pt; color: #6E5D4F; }
 @media print {
   .doc-foot { position: fixed; left: 0; right: 0; bottom: 0; margin: 0; background: #fff; }
 }
@@ -319,7 +384,22 @@ table.rows td { color: #0F172A; }
 const identityRow = (label: string, value?: string, mono = false): string =>
   `<div class="row"><span class="label">${escapeHtml(label)}</span><span class="value${mono ? ' mono' : ''}">${escapeHtml(value || '—')}</span></div>`;
 
-/** Body HTML dokumen rekam medis; dipakai sama persis oleh pratinjau dan cetak/PDF. */
+const sectionBlock = (section: RecordSection): string => `
+  <div class="section">
+    <p class="section-title">${escapeHtml(section.letter)}. ${escapeHtml(section.title)}</p>
+    <table class="rows">
+      <tbody>
+        ${section.rows
+          .map(
+            ([label, value]) =>
+              `<tr><th>${escapeHtml(label)}</th><td>${lines(value)}</td></tr>`,
+          )
+          .join('')}
+      </tbody>
+    </table>
+  </div>`;
+
+/** Body HTML dokumen rekam medis; dipakai sama persis oleh pratinjau, cetak, dan unduhan PDF. */
 export const buildVisitRecordBody = (
   booking: Booking,
   visit: PastVisit,
@@ -330,6 +410,20 @@ export const buildVisitRecordBody = (
   const doctorName = DOCTOR.name;
   const patient = booking.rm ? findPatientByRm(booking.rm) : undefined;
   const address = [patient?.address, booking.phone].filter(Boolean).join(' · ');
+  const map = record ? bodyMapBlock(record) : '';
+
+  // Peta lokasi lesi selalu tampil, tepat setelah pemeriksaan dermatologi.
+  let mapPlaced = false;
+  const sectionsHtml = sections
+    .map((section) => {
+      if (section.letter === 'D') {
+        mapPlaced = true;
+        return sectionBlock(section) + map;
+      }
+      return sectionBlock(section);
+    })
+    .join('');
+  const content = mapPlaced || !map ? sectionsHtml : sectionsHtml + map;
 
   return `
     <style>${clinicalStyles}</style>
@@ -350,7 +444,6 @@ export const buildVisitRecordBody = (
         <div class="doc-badge">Dokumen Rahasia Medis</div>
       </header>
       <p class="doc-title">REKAM MEDIS RAWAT JALAN</p>
-      <p class="doc-sub">${escapeHtml(visit.code ?? booking.code)} · ${escapeHtml(visitDate)}</p>
 
       <div class="identity">
         <div>
@@ -372,26 +465,7 @@ export const buildVisitRecordBody = (
         </div>
       </div>
 
-      ${sections
-        .map(
-          (section) => `
-            <div class="section">
-              <p class="section-title">${escapeHtml(section.letter)}. ${escapeHtml(section.title)}</p>
-              <table class="rows">
-                <tbody>
-                  ${section.rows
-                    .map(
-                      ([label, value]) =>
-                        `<tr><th>${escapeHtml(label)}</th><td>${lines(value)}</td></tr>`,
-                    )
-                    .join('')}
-                </tbody>
-              </table>
-            </div>`,
-        )
-        .join('')}
-
-      ${record ? bodyMapBlock(record) : ''}
+      ${content}
 
       <div class="endorse">
         <div class="endorse-box">

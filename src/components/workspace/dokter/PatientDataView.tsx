@@ -6,7 +6,7 @@ import Drawer from '../../ui/react/Drawer';
 import RefreshButton from '../../ui/react/RefreshButton';
 import TablePagination from '../../ui/react/TablePagination';
 import { usePagination } from '../../../lib/usePagination';
-import { openBodyPdf } from '../../../lib/htmlPdf';
+import { downloadBodyPdf, recordPdfFilename } from '../../../lib/htmlPdf';
 import { buildVisitRecordBody } from '../../../lib/medicalRecordDoc';
 import ToastHost, { pushToast } from '../../ui/react/Toast';
 import {
@@ -162,17 +162,15 @@ export default function PatientDataView() {
 
   const showRecordPdf = async (title: string, body: string, filename: string, rm?: string) => {
     pushToast('Menyiapkan PDF rekam medis…', 'info');
-    const result = await openBodyPdf(title, body, filename, {
-      confidential: true,
+    const result = await downloadBodyPdf(title, body, filename, {
       footer: rm ? `RM ${rm}` : undefined,
+      footerNote: 'Dokumen rahasia medis — jaga kerahasiaan dan akses sesuai ketentuan.',
     });
     pushToast(
-      result === 'opened'
-        ? 'PDF rekam medis dibuka di tab baru (read-only).'
-        : result === 'downloaded'
-          ? 'Pop-up diblokir. PDF rekam medis diunduh.'
-          : 'PDF rekam medis gagal dibuat. Coba lagi.',
-      result === 'failed' ? 'error' : result === 'downloaded' ? 'warning' : 'info',
+      result === 'downloaded'
+        ? 'PDF rekam medis diunduh.'
+        : 'PDF rekam medis gagal dibuat. Coba lagi.',
+      result === 'failed' ? 'error' : 'success',
     );
   };
 
@@ -190,7 +188,7 @@ export default function PatientDataView() {
       void showRecordPdf(
         `${latest.name} - Rekam Medis`,
         buildVisitRecordBody(latest, visit, medicalRecords[latest.code]),
-        `${latest.name}-Rekam-Medis-${latest.rm ?? latest.code}`,
+        recordPdfFilename(latest.rm ?? latest.code, latest.name),
         latest.rm,
       );
       return;
@@ -215,7 +213,7 @@ export default function PatientDataView() {
         diagnosis: 'Belum ada rekam medis',
         note: '',
       }, undefined),
-      `${patient.name}-Rekam-Medis-${patient.rm}`,
+      recordPdfFilename(patient.rm, patient.name),
       patient.rm,
     );
   };

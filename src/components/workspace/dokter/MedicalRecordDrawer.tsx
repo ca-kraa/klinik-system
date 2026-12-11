@@ -14,9 +14,8 @@ import {
 } from '../../../stores/clinic';
 import type { CurrentMedication, MedicalRecord, TherapyItem } from '../../../stores/clinic';
 import { CLINIC, DOCTOR, type Booking, type PastVisit } from '../../../stores/seed';
-import { buildDocumentHtml, confidentialMark, printDocument } from '../../../lib/print';
+import { buildDocumentHtml, printDocument } from '../../../lib/print';
 import { buildVisitRecordBody } from '../../../lib/medicalRecordDoc';
-import { $settings } from '../../../stores/settings';
 import {
   clearDraft,
   draftKey,
@@ -25,7 +24,7 @@ import {
   writeDraft,
   type DraftEnvelope,
 } from '../../../lib/draft';
-import { openBodyPdf } from '../../../lib/htmlPdf';
+import { downloadBodyPdf, recordPdfFilename } from '../../../lib/htmlPdf';
 import { useI18n } from '../../../lib/i18n';
 import AllergyEditor from '../AllergyEditor';
 import { pushToast } from '../../ui/react/Toast';
@@ -529,7 +528,6 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
   const latestDraft = useRef<MedicalRecord>(draft);
   const dirty = useRef(false);
   const sessionId = useStore($sessionId);
-  const settings = useStore($settings);
   const { t } = useI18n();
   const catalog = useStore($catalog);
   const services = useStore($services);
@@ -750,12 +748,11 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
 
   // Cetak: jendela popup baru, menutup sendiri setelah dialog cetak selesai.
   const printRecord = () => {
-    const mark = settings.confidentialPrint !== false ? confidentialMark() : '';
     // Jangan tutup drawer setelah mencetak: pengguna mungkin ingin lanjut
     // melihat atau menyimpan rekam medis.
     const ok = printDocument(
       `${booking.name} - Rekam Medis`,
-      `${mark}${clinicalBody()}`,
+      clinicalBody(),
       '',
       () => {},
     );
@@ -775,20 +772,18 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
 
   const downloadRecordPdf = async () => {
     pushToast('Menyiapkan PDF rekam medis…', 'info');
-    const mark = settings.confidentialPrint !== false ? confidentialMark() : '';
-    const result = await openBodyPdf(
+    const result = await downloadBodyPdf(
       `${booking.name} - Rekam Medis`,
-      `${mark}${clinicalBody()}`,
-      `${booking.name}-Rekam-Medis-${booking.rm ?? booking.code}`,
-      { confidential: true, footer: booking.rm ? `RM ${booking.rm}` : undefined },
+      clinicalBody(),
+      recordPdfFilename(booking.rm ?? booking.code, booking.name),
+      {
+        footer: booking.rm ? `RM ${booking.rm}` : undefined,
+        footerNote: 'Dokumen rahasia medis — jaga kerahasiaan dan akses sesuai ketentuan.',
+      },
     );
     pushToast(
-      result === 'opened'
-        ? t('rm.pdfOpened')
-        : result === 'downloaded'
-          ? t('rm.pdfDownloaded')
-          : t('rm.pdfFailed'),
-      result === 'failed' ? 'error' : result === 'downloaded' ? 'warning' : 'info',
+      result === 'downloaded' ? t('rm.pdfDownloaded') : t('rm.pdfFailed'),
+      result === 'failed' ? 'error' : 'success',
     );
   };
 
@@ -1694,26 +1689,21 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
                             onClick={() => {
                               void (async () => {
                                 pushToast('Menyiapkan PDF rekam medis…', 'info');
-                                const result = await openBodyPdf(
+                                const result = await downloadBodyPdf(
                                   `${booking.name} - Rekam Medis`,
                                   buildVisitRecordBody(booking, visit, saved),
-                                  `${booking.name}-Rekam-Medis-${booking.rm ?? booking.code}`,
+                                  recordPdfFilename(booking.rm ?? booking.code, booking.name),
                                   {
-                                    confidential: true,
                                     footer: booking.rm ? `RM ${booking.rm}` : undefined,
+                                    footerNote:
+                                      'Dokumen rahasia medis — jaga kerahasiaan dan akses sesuai ketentuan.',
                                   },
                                 );
                                 pushToast(
-                                  result === 'opened'
-                                    ? 'PDF rekam medis dibuka di tab baru (read-only).'
-                                    : result === 'downloaded'
-                                      ? 'Pop-up diblokir. PDF rekam medis diunduh.'
-                                      : 'PDF rekam medis gagal dibuat. Coba lagi.',
-                                  result === 'failed'
-                                    ? 'error'
-                                    : result === 'downloaded'
-                                      ? 'warning'
-                                      : 'info',
+                                  result === 'downloaded'
+                                    ? 'PDF rekam medis diunduh.'
+                                    : 'PDF rekam medis gagal dibuat. Coba lagi.',
+                                  result === 'failed' ? 'error' : 'success',
                                 );
                               })();
                             }}
@@ -1769,7 +1759,7 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
                     className="btn btn-secondary btn-sm"
                   >
                     <Save size={13} strokeWidth={1.8} aria-hidden="true" />
-                    Unduh PDF
+                    Simpan PDF
                   </button>
                   <button
                     type="button"
@@ -1784,10 +1774,7 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
               <div className="scroll-slim flex-1 overflow-auto bg-bg p-3 sm:p-4">
                 <iframe
                   title="Pratinjau rekam medis"
-                  srcDoc={buildDocumentHtml(
-                    'Rekam Medis',
-                    `${settings.confidentialPrint !== false ? confidentialMark() : ''}${clinicalBody()}`,
-                  )}
+                  srcDoc={buildDocumentHtml('Rekam Medis', clinicalBody())}
                   className="mx-auto block w-full max-w-[794px] rounded-sm border border-border bg-white"
                   style={{ aspectRatio: '210 / 297', minHeight: 480 }}
                 />

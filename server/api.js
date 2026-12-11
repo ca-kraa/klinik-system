@@ -363,9 +363,39 @@ const auditDetailFor = (key, req) => {
     }
     return body.displayCode ? 'Kode display antrean' : 'Pengaturan klinik';
   }
+  if (key === 'POST /invoices') {
+    const invoice = body.invoice ?? {};
+    const items = Array.isArray(invoice.items) ? invoice.items.length : 0;
+    const services = Array.isArray(invoice.items)
+      ? invoice.items.filter((item) => item?.visitService).length
+      : 0;
+    return [invoice.invoiceNo, invoice.code, `${items} item`, services ? `${services} layanan` : null]
+      .filter(Boolean)
+      .join(' · ') || null;
+  }
+  if (key === 'PATCH /invoices/:id') {
+    const patch = body.patch ?? {};
+    if (Array.isArray(patch.items)) {
+      const services = patch.items.filter((item) => item?.visitService).length;
+      return `Tagihan ${req.params?.id ?? '-'} · ${patch.items.length} item${
+        services ? ` · ${services} layanan` : ''
+      }`;
+    }
+    return `Tagihan ${req.params?.id ?? '-'}`;
+  }
   if (key === 'POST /invoices/:id/pay') {
     const payment = body.payment ?? {};
-    return [payment.id, payment.code, payment.total != null ? `Rp${Number(payment.total).toLocaleString('id-ID')}` : null]
+    const items = Array.isArray(payment.items) ? payment.items.length : 0;
+    const services = Array.isArray(payment.items)
+      ? payment.items.filter((item) => item?.visitService).length
+      : 0;
+    return [
+      payment.id,
+      payment.code,
+      payment.total != null ? `Rp${Number(payment.total).toLocaleString('id-ID')}` : null,
+      items ? `${items} item` : null,
+      services ? `${services} layanan` : null,
+    ]
       .filter(Boolean)
       .join(' · ') || null;
   }
