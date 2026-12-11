@@ -14,7 +14,6 @@ import Drawer from '../../ui/react/Drawer';
 import Select from '../../ui/react/Select';
 import ToastHost, { pushToast } from '../../ui/react/Toast';
 import MedicalRecordDrawer from './MedicalRecordDrawer';
-import WhatsAppActions from '../../ui/react/WhatsAppActions';
 import AllergyEditor from '../AllergyEditor';
 import { openBodyPdf } from '../../../lib/htmlPdf';
 import { buildVisitRecordBody } from '../../../lib/medicalRecordDoc';
@@ -38,6 +37,7 @@ import {
   setRxDraft,
   syncTherapyToInvoice,
   type Soap,
+  type TherapyItem,
 } from '../../../stores/clinic';
 import AccessDenied from '../AccessDenied';
 import { SessionCheck, useWorkspaceAccess } from '../WorkspaceGate';
@@ -91,37 +91,53 @@ interface PanelProps {
   onToggle: () => void;
   children: ReactNode;
   aside?: ReactNode;
+  /** Panel klinis penting (SOAP/resep) selalu terbuka, tanpa toggle. */
+  fixedOpen?: boolean;
 }
 
-function Panel({ eyebrow, title, icon, open, onToggle, children, aside }: PanelProps) {
+function Panel({ eyebrow, title, icon, open, onToggle, children, aside, fixedOpen = false }: PanelProps) {
   return (
     <section className="anim-fade-up overflow-hidden rounded-md border border-border bg-surface shadow-hairline">
       <div className="flex items-center gap-2 px-4 py-2.5">
-        <button
-          type="button"
-          onClick={onToggle}
-          aria-expanded={open}
-          className="flex min-w-0 flex-1 items-center justify-between gap-2 rounded-sm py-1 text-left focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
-        >
-          <span className="min-w-0">
-            <span className="block text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">
-              {eyebrow}
-            </span>
-            <span className="mt-0.5 flex items-center gap-1.5 text-[14px] font-semibold text-ink">
-              {icon}
-              {title}
+        {fixedOpen ? (
+          <span className="flex min-w-0 flex-1 items-center justify-between gap-2 py-1">
+            <span className="min-w-0">
+              <span className="block text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">
+                {eyebrow}
+              </span>
+              <span className="mt-0.5 flex items-center gap-1.5 text-[14px] font-semibold text-ink">
+                {icon}
+                {title}
+              </span>
             </span>
           </span>
-          <ChevronDown
-            size={15}
-            strokeWidth={1.8}
-            aria-hidden="true"
-            className={`shrink-0 text-muted transition-transform ${open ? 'rotate-180' : ''}`}
-          />
-        </button>
+        ) : (
+          <button
+            type="button"
+            onClick={onToggle}
+            aria-expanded={open}
+            className="flex min-w-0 flex-1 items-center justify-between gap-2 rounded-sm py-1 text-left focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
+          >
+            <span className="min-w-0">
+              <span className="block text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">
+                {eyebrow}
+              </span>
+              <span className="mt-0.5 flex items-center gap-1.5 text-[14px] font-semibold text-ink">
+                {icon}
+                {title}
+              </span>
+            </span>
+            <ChevronDown
+              size={15}
+              strokeWidth={1.8}
+              aria-hidden="true"
+              className={`shrink-0 text-muted transition-transform ${open ? 'rotate-180' : ''}`}
+            />
+          </button>
+        )}
         {aside}
       </div>
-      {open && <div className="border-t border-border">{children}</div>}
+      {(fixedOpen || open) && <div className="border-t border-border">{children}</div>}
     </section>
   );
 }
@@ -137,8 +153,8 @@ export default function DokterView() {
 
   const [panels, setPanels] = useState<Record<string, boolean>>({
     identitas: true,
-    soap: false,
-    farmasi: false,
+    soap: true,
+    farmasi: true,
   });
   const [historyOpen, setHistoryOpen] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -205,8 +221,33 @@ export default function DokterView() {
         dosage: drug.dosage,
         application: drug.application,
         qty: 1,
+        source: 'manual',
       },
     ]);
+  };
+
+  /** Terapi & Tatalaksana adalah sumber baris obat; resep mengikuti secara langsung. */
+  const syncRxFromTherapy = (therapyItems: TherapyItem[]) => {
+    if (!active) return;
+    const existing = $rxDrafts.get()[active.code] ?? [];
+    const manual = existing.filter((item) => item.source !== 'therapy');
+    const linked: RxItem[] = therapyItems
+      .filter((item) => item.kind === 'Obat' && item.name.trim())
+      .map((item) => {
+        const name = item.name.trim();
+        const drug = catalog.find((entry) => entry.name.toLowerCase() === name.toLowerCase());
+        return {
+          name: drug?.name ?? name,
+          route: drug?.route ?? 'oral',
+          dosage: item.instruction || drug?.dosage || '1 × sehari',
+          application: drug?.application ?? 'Sesuai instruksi dokter.',
+          qty: Math.max(1, item.qty || 1),
+          notes: item.instruction || undefined,
+          source: 'therapy',
+          therapyId: item.id,
+        };
+      });
+    setRxDraft(active.code, [...manual, ...linked]);
   };
 
   const setItemQty = (index: number, value: string) => {
@@ -493,13 +534,6 @@ export default function DokterView() {
                   <Megaphone size={13} strokeWidth={1.8} aria-hidden="true" />
                   Panggil
                 </button>
-                <WhatsAppActions
-                  compact
-                  phone={patient?.phone ?? active.phone}
-                  name={active.name}
-                  defaultTemplate="call"
-                  vars={{ queueNumber: active.code, room: 'ruang dokter' }}
-                />
                 <button
                   type="button"
                   onClick={() => setRecordOpen(true)}
@@ -527,8 +561,9 @@ export default function DokterView() {
           eyebrow="Catatan klinis"
           title="Catatan SOAP"
           icon={<ClipboardList size={14} strokeWidth={1.8} aria-hidden="true" />}
-          open={panels.soap ?? false}
-          onToggle={() => setPanels((current) => ({ ...current, soap: !current.soap }))}
+          open
+          fixedOpen
+          onToggle={() => undefined}
           aside={<span className="font-mono text-[11px] tabular-nums text-muted">{active.code}</span>}
         >
           <div className="space-y-3 p-4 sm:p-5">
@@ -579,8 +614,9 @@ export default function DokterView() {
           eyebrow="Farmasi"
           title="Resep Elektronik"
           icon={<Pill size={14} strokeWidth={1.8} aria-hidden="true" />}
-          open={panels.farmasi ?? false}
-          onToggle={() => setPanels((current) => ({ ...current, farmasi: !current.farmasi }))}
+          open
+          fixedOpen
+          onToggle={() => undefined}
           aside={
             needsRx ? (
               <button
@@ -724,7 +760,7 @@ export default function DokterView() {
             type="button"
             onClick={complete}
             disabled={needsRx && items.length === 0}
-            className="h-11 w-full rounded-sm border border-brand bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg disabled:cursor-not-allowed disabled:opacity-50"
+            className="btn btn-primary w-full"
           >
             Selesaikan Konsultasi
           </button>
@@ -746,34 +782,40 @@ export default function DokterView() {
           onClose={() => setRecordOpen(false)}
           booking={active}
           record={record}
+          onTherapyChange={syncRxFromTherapy}
           onSave={(next) => {
-            saveMedicalRecord(active.code, next);
+            // Rekonsiliasi dua arah: baris resep yang terhubung menjadi sumber
+            // nama/jumlah/aturan pakai terapi, dan baris yang dihapus dari
+            // resep ikut dihapus dari terapi.
+            const linkedRx = items.filter((item) => item.source === 'therapy');
+            const therapyItems = (next.therapyItems ?? []).flatMap((item) => {
+              if (item.kind !== 'Obat') return [item];
+              const rx = linkedRx.find(
+                (row) =>
+                  row.therapyId === item.id ||
+                  row.name.trim().toLowerCase() === item.name.trim().toLowerCase(),
+              );
+              if (!rx) return [];
+              return [
+                {
+                  ...item,
+                  name: rx.name.trim() || item.name,
+                  qty: Math.max(1, rx.qty || item.qty),
+                  instruction: rx.notes?.trim() || rx.dosage || item.instruction,
+                },
+              ];
+            });
+            const saved = { ...next, therapyItems };
+            saveMedicalRecord(active.code, saved);
             saveSoap(active.code, {
-              s: next.chiefComplaint || soap.s,
+              s: saved.chiefComplaint || soap.s,
               o: soap.o,
               a:
-                [next.primaryDiagnosis, next.icd10].filter(Boolean).join(' — ') || soap.a,
-              p: [next.therapy, next.education].filter(Boolean).join('\n') || soap.p,
+                [saved.primaryDiagnosis, saved.icd10].filter(Boolean).join(' — ') || soap.a,
+              p: [saved.therapy, saved.education].filter(Boolean).join('\n') || soap.p,
             });
-            const existingRx = $rxDrafts.get()[active.code] ?? [];
-            const additions: RxItem[] = (next.therapyItems ?? [])
-              .filter((item) => item.kind === 'Obat' && item.name.trim())
-              .filter((item) => !existingRx.some((rx) => rx.name === item.name.trim()))
-              .map((item) => {
-                const drug = catalog.find(
-                  (entry) => entry.name.toLowerCase() === item.name.trim().toLowerCase(),
-                );
-                return {
-                  name: drug?.name ?? item.name.trim(),
-                  route: drug?.route ?? 'topical',
-                  dosage: item.instruction || drug?.dosage || '1 × sehari',
-                  application: drug?.application ?? 'Sesuai instruksi dokter.',
-                  qty: item.qty,
-                  notes: item.instruction || undefined,
-                } as RxItem;
-              });
-            if (additions.length > 0) setRxDraft(active.code, [...existingRx, ...additions]);
-            syncTherapyToInvoice(active.code, active.name, next.therapyItems ?? []);
+            syncRxFromTherapy(therapyItems);
+            syncTherapyToInvoice(active.code, active.name, therapyItems);
             setRecordOpen(false);
             pushToast(`Rekam medis ${active.code} · ${active.name} tersimpan.`);
           }}
@@ -899,6 +941,7 @@ export default function DokterView() {
                     dosage: '1 × sehari',
                     application: '',
                     qty: 1,
+                    source: 'manual',
                   },
                 ]);
                 setDrugSearch('');
@@ -943,11 +986,7 @@ export default function DokterView() {
 
       {callOpen && active && (
         <div className="fixed inset-0 z-[65] flex items-center justify-center p-4">
-          <div
-            className="anim-fade absolute inset-0 bg-ink/25"
-            onClick={() => (callBusy ? undefined : setCallOpen(false))}
-            aria-hidden="true"
-          />
+          <div className="anim-fade absolute inset-0 bg-ink/25" aria-hidden="true" />
           <div
             role="dialog"
             aria-modal="true"

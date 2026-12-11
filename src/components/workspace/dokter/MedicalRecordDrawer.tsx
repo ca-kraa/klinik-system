@@ -8,7 +8,8 @@ import BodyMap, { describeBodyMap, BodyFigure } from './BodyMap';
 import { $bookings, $catalog, $medicalRecords, $sessionId } from '../../../stores/clinic';
 import type { CurrentMedication, MedicalRecord, TherapyItem } from '../../../stores/clinic';
 import { CLINIC, DOCTOR, type Booking, type PastVisit } from '../../../stores/seed';
-import { confidentialMark, escapeHtml, printHtmlWindow } from '../../../lib/print';
+import { confidentialMark, printDocument } from '../../../lib/print';
+import { buildVisitRecordBody } from '../../../lib/medicalRecordDoc';
 import { $settings } from '../../../stores/settings';
 import {
   clearDraft,
@@ -18,11 +19,10 @@ import {
   writeDraft,
   type DraftEnvelope,
 } from '../../../lib/draft';
-import { openBodyPdf, openHtmlPdf } from '../../../lib/htmlPdf';
+import { openBodyPdf } from '../../../lib/htmlPdf';
 import { useI18n } from '../../../lib/i18n';
 import AllergyEditor from '../AllergyEditor';
 import { pushToast } from '../../ui/react/Toast';
-import { buildVisitRecordBody } from '../../../lib/medicalRecordDoc';
 
 const inputClass =
   'h-10 w-full rounded-sm border border-border bg-surface px-3 text-sm text-ink placeholder:text-muted/70 focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg';
@@ -510,12 +510,14 @@ interface Props {
   booking: Booking;
   record: MedicalRecord;
   onSave: (record: MedicalRecord) => void;
+  /** Sinkronisasi langsung baris obat ke Resep Elektronik. */
+  onTherapyChange?: (items: TherapyItem[]) => void;
 }
 
 const AUTOSAVE_DEBOUNCE_MS = 2000;
 const AUTOSAVE_INTERVAL_MS = 10_000;
 
-export default function MedicalRecordDrawer({ open, onClose, booking, record, onSave }: Props) {
+export default function MedicalRecordDrawer({ open, onClose, booking, record, onSave, onTherapyChange }: Props) {
   const [draft, setDraft] = useState<MedicalRecord>(record);
   const [venerealOpen, setVenerealOpen] = useState(false);
   const [aestheticOpen, setAestheticOpen] = useState(false);
@@ -525,6 +527,7 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
   const [savedAt, setSavedAt] = useState<number | null>(null);
   const [openedAt, setOpenedAt] = useState<number | null>(null);
   const [pendingDraft, setPendingDraft] = useState<DraftEnvelope<MedicalRecord> | null>(null);
+  const [signOpen, setSignOpen] = useState(false);
   const printRef = useRef<HTMLDivElement>(null);
   const latestDraft = useRef<MedicalRecord>(draft);
   const dirty = useRef(false);
@@ -545,6 +548,7 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
     setHistoryOpen(false);
     setPhotos((record.clinicalPhotos ?? []).map((name) => ({ name })));
     setSavedAt(null);
+    setSignOpen(false);
     setOpenedAt(Date.now());
     dirty.current = false;
     latestDraft.current = record;
@@ -605,14 +609,27 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
   };
 
   const saveRecord = () => {
-    if (!draft.signature?.trim()) {
-      pushToast(t('rm.signatureRequired'), 'warning');
+    if (!draft.diagnosisType) {
+      pushToast(t('rm.diagnosisRequired'), 'warning');
+      setActiveTab('section-g');
+      window.setTimeout(() => {
+        document.getElementById('section-g')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 40);
       return;
     }
+    if (!draft.signature?.trim()) {
+      setSignOpen(true);
+      return;
+    }
+    commitSave();
+  };
+
+  const commitSave = (recordToSave: MedicalRecord = draft) => {
     clearDraft(draftKeyOfVisit);
     dirty.current = false;
     setSavedAt(null);
-    onSave(draft);
+    setSignOpen(false);
+    onSave(recordToSave);
   };
 
   const visitHistory: PastVisit[] = Array.from(
@@ -644,7 +661,10 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
     setMedications(medications.filter((_, itemIndex) => itemIndex !== index));
 
   const therapyItems: TherapyItem[] = draft.therapyItems ?? [];
-  const setTherapyItems = (next: TherapyItem[]) => set('therapyItems', next);
+  const setTherapyItems = (next: TherapyItem[]) => {
+    set('therapyItems', next);
+    onTherapyChange?.(next);
+  };
   const updateTherapy = (index: number, patch: Partial<TherapyItem>) =>
     setTherapyItems(
       therapyItems.map((item, itemIndex) => (itemIndex === index ? { ...item, ...patch } : item)),
@@ -716,83 +736,27 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
     }, 40);
   };
 
-  const buildRecordHtml = (withConfidential = false): string | null => {
-    const node = printRef.current;
-    if (!node) return null;
-    const styles = Array.from(document.querySelectorAll('link[rel="stylesheet"], style'))
-      .map((element) => {
-        if (element.tagName === 'LINK') {
-          const href = (element as HTMLLinkElement).href;
-          return href ? `<link rel="stylesheet" href="${href}" />` : '';
-        }
-        return element.outerHTML;
-      })
-      .join('');
-    const printStyles = `
-      @page { size: A4; margin: 13mm 14mm 15mm; }
-      html, body { margin: 0; padding: 0; background: #fff !important; color: #111; }
-      body {
-        font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
-        -webkit-print-color-adjust: exact;
-        print-color-adjust: exact;
-      }
-      .print-area {
-        display: block !important;
-        position: static !important;
-        inset: auto !important;
-        width: auto !important;
-        max-width: none !important;
-        margin: 0 !important;
-        padding: 0 !important;
-        border: 0 !important;
-        border-radius: 0 !important;
-        box-shadow: none !important;
-        background: #fff !important;
-      }
-      .print-area table { width: 100%; border-collapse: collapse; }
-      .print-area tr, .print-area .avoid-break { break-inside: avoid; page-break-inside: avoid; }
-      .print-area thead { display: table-header-group; }
-      .print-area .print-table { margin-top: 3mm; }
-      .print-area .print-table th,
-      .print-area .print-table td,
-      .print-area .print-identity th,
-      .print-area .print-identity td {
-        border: 0.2mm solid #b3ac9e !important;
-        padding: 1.1mm 1.8mm !important;
-        vertical-align: top;
-        text-align: left;
-      }
-      .print-area .print-table thead th {
-        background: #f1eee6 !important;
-        font-size: 8pt;
-        letter-spacing: 0.08em;
-        text-transform: uppercase;
-      }
-      .print-area .print-table th.print-label {
-        width: 36mm;
-        font-weight: 600;
-        color: #4a453b;
-      }
-      .print-area .print-identity th {
-        width: 27mm;
-        background: #f7f5ef !important;
-        font-weight: 600;
-        color: #4a453b;
-      }
-    `;
-    // Tanda rahasia kecil ikut tercetak/terekam ke PDF sesuai pemanggil.
-    const mark = withConfidential ? confidentialMark() : '';
-    return `<!doctype html><html lang="id"><head><meta charset="utf-8" /><title>${escapeHtml(booking.name)} - Rekam Medis</title>${styles}<style>${printStyles}</style></head><body>${mark}${node.outerHTML}</body></html>`;
-  };
+  // Sumber dokumen yang sama untuk pratinjau PDF dan cetak: template rekam
+  // medis klinis, bukan salinan DOM formulir.
+  const clinicalBody = (): string =>
+    buildVisitRecordBody(
+      booking,
+      {
+        date: recordDate,
+        diagnosis: draft.primaryDiagnosis,
+        note: draft.therapy,
+        code: booking.code,
+      },
+      draft,
+    );
 
   // Cetak: jendela popup baru, menutup sendiri setelah dialog cetak selesai.
   const printRecord = () => {
-    const html = buildRecordHtml(settings.confidentialPrint !== false);
-    if (!html) return;
-    const ok = printHtmlWindow(
+    const mark = settings.confidentialPrint !== false ? confidentialMark() : '';
+    const ok = printDocument(
       `${booking.name} - Rekam Medis`,
-      html,
-      'width=900,height=820',
+      `${mark}${clinicalBody()}`,
+      '',
       onClose,
     );
     pushToast(
@@ -803,13 +767,17 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
     );
   };
 
-  // Lihat: template HTML yang sama dengan cetak dikonversi menjadi PDF lalu
+  // Lihat: dokumen HTML yang sama dengan cetak dikonversi menjadi PDF lalu
   // dibuka di tab baru. Isi dokumen tidak diubah, hanya format tampilannya.
   const viewRecord = async () => {
-    const html = buildRecordHtml(true);
-    if (!html) return;
     pushToast('Menyiapkan PDF rekam medis…', 'info');
-    const result = await openHtmlPdf(html, `${booking.name}-Rekam-Medis-${booking.rm ?? booking.code}`);
+    const mark = settings.confidentialPrint !== false ? confidentialMark() : '';
+    const result = await openBodyPdf(
+      `${booking.name} - Rekam Medis`,
+      `${mark}${clinicalBody()}`,
+      `${booking.name}-Rekam-Medis-${booking.rm ?? booking.code}`,
+      { confidential: true, footer: booking.rm ? `RM ${booking.rm}` : undefined },
+    );
     pushToast(
       result === 'opened'
         ? t('rm.pdfOpened')
@@ -1676,11 +1644,7 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
       {historyOpen &&
         createPortal(
         <div className="fixed inset-0 z-[70] flex items-center justify-center p-4">
-          <div
-            className="anim-fade absolute inset-0 bg-ink/30"
-            onClick={() => setHistoryOpen(false)}
-            aria-hidden="true"
-          />
+          <div className="anim-fade absolute inset-0 bg-ink/30" aria-hidden="true" />
           <div
             role="dialog"
             aria-modal="true"
@@ -1767,6 +1731,67 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
         </div>,
         document.body,
       )}
+
+      {signOpen &&
+        createPortal(
+          <div className="fixed inset-0 z-[80] flex items-center justify-center p-4">
+            <div className="anim-fade absolute inset-0 bg-ink/35" aria-hidden="true" />
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="sign-title"
+              className="anim-scale relative flex max-h-[calc(100dvh-2rem)] w-full max-w-[560px] flex-col overflow-y-auto rounded-md border border-border bg-surface p-5 shadow-hairline"
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">
+                    Pengesahan dokter
+                  </p>
+                  <h2 id="sign-title" className="mt-0.5 text-[17px] font-semibold text-ink">
+                    Tanda tangan dokter
+                  </h2>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSignOpen(false)}
+                  aria-label="Tutup tanda tangan"
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-sm border border-border text-muted hover:bg-surface-alt hover:text-ink"
+                >
+                  <X size={14} strokeWidth={1.7} aria-hidden="true" />
+                </button>
+              </div>
+              <p className="mt-2 rounded-sm bg-warn-bg px-3 py-2 text-[12px] leading-relaxed text-warn-ink">
+                Tanda tangan dokter wajib diisi sebelum menyimpan rekam medis.
+              </p>
+              <div className="mt-3">
+                <SignaturePad value={draft.signature} onChange={(value) => set('signature', value)} />
+              </div>
+              <div className="mt-4 flex flex-col gap-2 border-t border-border pt-3 sm:flex-row sm:justify-end">
+                <button
+                  type="button"
+                  onClick={() => setSignOpen(false)}
+                  className="btn btn-secondary"
+                >
+                  Batal
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!draft.signature?.trim()) {
+                      pushToast(t('rm.signatureRequired'), 'warning');
+                      return;
+                    }
+                    commitSave({ ...draft });
+                  }}
+                  className="btn btn-primary"
+                >
+                  Simpan dengan tanda tangan
+                </button>
+              </div>
+            </div>
+          </div>,
+          document.body,
+        )}
     </Drawer>
   );
 }
