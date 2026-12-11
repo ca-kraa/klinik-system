@@ -2,9 +2,6 @@ import { useEffect, useRef, useState } from 'react';
 import { useStore } from '@nanostores/react';
 import {
   CheckCircle2,
-  ChevronDown,
-  Eye,
-  EyeOff,
   FileImage,
   FlaskConical,
   ListOrdered,
@@ -26,12 +23,10 @@ import ToastHost, { pushToast } from '../../ui/react/Toast';
 import { BookingStatusPill } from '../../ui/react/StatusPill';
 import QrScanDrawer, { parseQrPayload } from './QrScanDrawer';
 import RefreshButton from '../../ui/react/RefreshButton';
-import NetworkPing from '../../ui/react/NetworkPing';
 import TablePagination from '../../ui/react/TablePagination';
 import { usePagination } from '../../../lib/usePagination';
 import {
   $bookings,
-  $sessionId,
   $slots,
   addPatient,
   availableSlotsOn,
@@ -59,14 +54,38 @@ import {
   formatClock,
   formatRmInput,
   formatTime,
-  maskBirthDate,
-  maskName,
-  maskNik,
-  maskPhone,
 } from '../../../lib/format';
 import { queueOf } from '../../../lib/queue';
 import { formatDateLong, todayIso } from '../../../lib/date';
 import { translateNow, useI18n, type TranslationKey } from '../../../lib/i18n';
+
+interface PatientStage {
+  labelKey: TranslationKey;
+  tone: string;
+}
+
+/** Posisi pasien di alur layanan, diturunkan dari status + tahap kunjungan. */
+const stageOf = (booking: Booking): PatientStage => {
+  if (booking.status === 'Completed') {
+    return { labelKey: 'status.completed', tone: 'bg-ok-bg text-ok-ink' };
+  }
+  if (booking.consultationDone) {
+    return { labelKey: 'register.stageWaitingMedicine', tone: 'bg-violet-bg text-violet-ink' };
+  }
+  if (booking.category === 'Resep' && booking.prescriptionVerified) {
+    return { labelKey: 'register.stageWithPharmacy', tone: 'bg-violet-bg text-violet-ink' };
+  }
+  if (booking.category === 'Resep') {
+    return { labelKey: 'register.stageWaitingMedicine', tone: 'bg-warn-bg text-warn-ink' };
+  }
+  if (booking.status === 'In Room') {
+    return { labelKey: 'register.stageWithDoctor', tone: 'bg-info-bg text-info-ink' };
+  }
+  if (booking.status === 'Checked-In') {
+    return { labelKey: 'register.stageWaitingDoctor', tone: 'bg-surface-alt text-ink' };
+  }
+  return { labelKey: 'status.booked', tone: 'bg-surface-alt text-muted' };
+};
 
 const scanStatusLabel = (status: Booking['status']): string =>
   status === 'Booked'
@@ -252,7 +271,6 @@ export default function RegisterView() {
   const [searchTerm, setSearchTerm] = useState('');
   const [searching, setSearching] = useState(false);
   const [queueFilter, setQueueFilter] = useState<QueueFilter>('all');
-  const [guideOpen, setGuideOpen] = useState(false);
   const [now, setNow] = useState(() => formatClock(new Date()));
   const omniRef = useRef<HTMLInputElement>(null);
   const today = queueOf(bookings, 'today');
@@ -314,17 +332,7 @@ export default function RegisterView() {
     return () => window.removeEventListener('keydown', focusSearch);
   }, []);
 
-  useEffect(() => {
-    const staffId = $sessionId.get() ?? 'anon';
-    try {
-      setGuideOpen(window.localStorage.getItem(`dv_clinic:register-guide:${staffId}`) === 'open');
-    } catch {
-    }
-  }, []);
-
-  const [maskOverrides, setMaskOverrides] = useState<Record<string, boolean>>({});
   const [verifyResult, setVerifyResult] = useState<VerifyResult | null>(null);
-  const [verifyMasked, setVerifyMasked] = useState(false);
   const [resultOpen, setResultOpen] = useState(false);
   const [resultPaused, setResultPaused] = useState(false);
   const [resultCountdown, setResultCountdown] = useState(10);
@@ -407,7 +415,6 @@ export default function RegisterView() {
         : [match];
       setHighlight(match.code);
       setVerifyResult({ tone: 'ok', message: '', booking: match, patient, bookings: related });
-      setVerifyMasked(false);
       setResultCountdown(10);
       setResultPaused(false);
       setResultOpen(true);
@@ -445,7 +452,6 @@ export default function RegisterView() {
         booking: todayBooking,
         bookings: related,
       });
-      setVerifyMasked(false);
       setResultCountdown(10);
       setResultPaused(false);
       setResultOpen(true);
@@ -496,16 +502,6 @@ export default function RegisterView() {
         runVerify(value);
         setOmniQuery('');
       }
-    }
-  };
-
-  const toggleGuide = () => {
-    const next = !guideOpen;
-    setGuideOpen(next);
-    const staffId = $sessionId.get() ?? 'anon';
-    try {
-      window.localStorage.setItem(`dv_clinic:register-guide:${staffId}`, next ? 'open' : 'closed');
-    } catch {
     }
   };
 
@@ -923,14 +919,13 @@ export default function RegisterView() {
     <div className="space-y-5">
       <section className="anim-fade-up flex flex-col gap-3 rounded-md border border-border bg-surface p-3 shadow-hairline sm:flex-row sm:items-center sm:justify-between">
         <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
-          <NetworkPing compact />
           <span className="font-mono text-[11px] tabular-nums text-ink">{now} WIB</span>
         </div>
         <div className="grid grid-cols-2 gap-2 sm:flex">
           <button
             type="button"
             onClick={() => setScanOpen(true)}
-            className="inline-flex h-11 items-center justify-center gap-1.5 rounded-sm border border-brand bg-brand px-3 text-[13px] font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg sm:h-10"
+            className="btn btn-primary"
           >
             <ScanLine size={15} strokeWidth={1.8} aria-hidden="true" />
             {t('register.scanQr')}
@@ -938,44 +933,13 @@ export default function RegisterView() {
           <button
             type="button"
             onClick={openWalkIn}
-            className="inline-flex h-11 items-center justify-center gap-1.5 rounded-sm border border-brand bg-brand px-3 text-[13px] font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg sm:h-10"
+            className="btn btn-primary"
           >
             <UserPlus size={15} strokeWidth={1.7} aria-hidden="true" />
             {t('register.addPatient')}
           </button>
         </div>
       </section>
-
-      <button
-        type="button"
-        onClick={toggleGuide}
-        aria-expanded={guideOpen}
-        className="flex h-9 w-full items-center justify-between gap-2 rounded-md border border-border bg-surface px-3 text-left text-[11px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
-      >
-        {t('register.guideTitle')}
-        <ChevronDown
-          size={14}
-          strokeWidth={1.8}
-          aria-hidden="true"
-          className={`shrink-0 text-muted transition-transform ${guideOpen ? 'rotate-180' : ''}`}
-        />
-      </button>
-      {guideOpen && (
-        <ol className="grid gap-2 text-[11px] leading-relaxed text-ink sm:grid-cols-3">
-          <li className="flex gap-2 rounded-sm border border-border bg-surface px-2.5 py-2">
-            <span className="font-mono text-brand">01</span>
-            {t('register.guideStep1')}
-          </li>
-          <li className="flex gap-2 rounded-sm border border-border bg-surface px-2.5 py-2">
-            <span className="font-mono text-brand">02</span>
-            {t('register.guideStep2')}
-          </li>
-          <li className="flex gap-2 rounded-sm border border-border bg-surface px-2.5 py-2">
-            <span className="font-mono text-brand">03</span>
-            {t('register.guideStep3')}
-          </li>
-        </ol>
-      )}
 
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         <Kpi label={t('register.kpiWaiting')} value={waiting} delay="anim-delay-1" />
@@ -1073,14 +1037,6 @@ export default function RegisterView() {
                 <div className="flex shrink-0 items-center gap-1">
                   <button
                     type="button"
-                    onClick={() => setVerifyMasked((current) => !current)}
-                    aria-label={verifyMasked ? t('register.showData') : t('register.hideData')}
-                    className="flex h-8 w-8 items-center justify-center rounded-sm border border-border bg-surface text-muted hover:bg-sand hover:text-ink focus-visible:ring-2 focus-visible:ring-brand"
-                  >
-                    {verifyMasked ? <EyeOff size={14} strokeWidth={1.7} /> : <Eye size={14} strokeWidth={1.7} />}
-                  </button>
-                  <button
-                    type="button"
                     onClick={() => setResultOpen(false)}
                     aria-label={t('register.closeCard')}
                     className="flex h-8 w-8 items-center justify-center rounded-sm border border-border bg-surface text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand"
@@ -1102,7 +1058,7 @@ export default function RegisterView() {
                   <dl className="mt-1.5 grid gap-1 text-[11px] sm:grid-cols-2">
                     <div>
                       <dt className="text-muted">{t('register.labelName')}</dt>
-                      <dd className="text-ink">{verifyMasked ? maskName(name) : name}</dd>
+                      <dd className="text-ink">{name}</dd>
                     </div>
                     <div>
                       <dt className="text-muted">{t('register.labelRm')}</dt>
@@ -1110,15 +1066,11 @@ export default function RegisterView() {
                     </div>
                     <div>
                       <dt className="text-muted">{t('register.labelPhone')}</dt>
-                      <dd className="font-mono tabular-nums text-ink">
-                        {verifyMasked ? maskPhone(phone) : phone}
-                      </dd>
+                      <dd className="font-mono tabular-nums text-ink">{phone}</dd>
                     </div>
                     <div>
                       <dt className="text-muted">{t('register.labelDob')}</dt>
-                      <dd className="font-mono tabular-nums text-ink">
-                        {verifyMasked ? maskBirthDate(dob) : dob || '—'}
-                      </dd>
+                      <dd className="font-mono tabular-nums text-ink">{dob || '—'}</dd>
                     </div>
                     <div>
                       <dt className="text-muted">{t('register.labelAge')}</dt>
@@ -1127,7 +1079,7 @@ export default function RegisterView() {
                     {nik && (
                       <div>
                         <dt className="text-muted">{t('register.labelNik')}</dt>
-                        <dd className="font-mono tabular-nums text-ink">{verifyMasked ? maskNik(nik) : nik}</dd>
+                        <dd className="font-mono tabular-nums text-ink">{nik}</dd>
                       </div>
                     )}
                   </dl>
@@ -1368,8 +1320,8 @@ export default function RegisterView() {
           </thead>
           <tbody>
             {visibleQueue.map((booking) => {
-              const masked = maskOverrides[booking.code] ?? false;
               const isHighlighted = highlight === booking.code;
+              const stage = stageOf(booking);
               return (
                 <tr
                   key={booking.code}
@@ -1379,22 +1331,10 @@ export default function RegisterView() {
                 >
                   <td className="px-4 py-3 font-mono text-[12px] tabular-nums text-ink">{booking.code}</td>
                   <td className="px-4 py-3">
-                    <div className="flex items-center gap-2">
-                      <span className="text-[13px] text-ink">{masked ? maskName(booking.name) : booking.name}</span>
-                      {booking.rm && (
-                        <span className="font-mono text-[11px] tabular-nums text-muted">{booking.rm}</span>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setMaskOverrides((current) => ({ ...current, [booking.code]: !masked }))
-                        }
-                        aria-label={masked ? `Tampilkan nama ${booking.code}` : `Sembunyikan nama ${booking.code}`}
-                        className="flex h-6 w-6 shrink-0 items-center justify-center rounded-sm text-muted hover:bg-surface-alt hover:text-ink focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
-                      >
-                        {masked ? <EyeOff size={13} strokeWidth={1.7} /> : <Eye size={13} strokeWidth={1.7} />}
-                      </button>
-                    </div>
+                    <span className="block font-semibold text-[13px] text-ink">{booking.name}</span>
+                    <span className="mt-0.5 block font-mono text-[11px] tabular-nums text-muted">
+                      No. RM: {booking.rm ?? '—'}
+                    </span>
                   </td>
                   <td className="px-4 py-3 font-mono text-[12px] tabular-nums text-ink">{booking.phone}</td>
                   <td className="px-4 py-3">
@@ -1404,7 +1344,13 @@ export default function RegisterView() {
                   </td>
                   <td className="px-4 py-3 font-mono text-[12px] tabular-nums text-ink">{booking.time}</td>
                   <td className="px-4 py-3">
-                    <BookingStatusPill status={booking.status} />
+                    <span
+                      title={t(stage.labelKey)}
+                      className={`inline-flex items-center gap-1.5 rounded-sm px-2 py-0.5 text-[11px] font-medium ${stage.tone}`}
+                    >
+                      <span className="h-1.5 w-1.5 rounded-full bg-current" aria-hidden="true" />
+                      {t(stage.labelKey)}
+                    </span>
                     {booking.profileIncomplete && booking.category !== 'Resep' && (
                       <span className="mt-1 block rounded-sm bg-warn-bg px-1.5 py-0.5 text-center text-[9px] font-medium uppercase tracking-[0.05em] text-warn-ink">
                         {t('register.profileIncomplete')}
@@ -1500,7 +1446,7 @@ export default function RegisterView() {
 
         <ul className="space-y-2 md:hidden">
           {visibleQueue.map((booking) => {
-            const masked = maskOverrides[booking.code] ?? false;
+            const stage = stageOf(booking);
             return (
               <li
                 key={booking.code}
@@ -1527,27 +1473,22 @@ export default function RegisterView() {
                         {booking.prescriptionVerified ? t('register.rxAtPharmacy') : t('register.rxCheck')}
                       </span>
                     )}
-                    <BookingStatusPill status={booking.status} />
+                    <span
+                      title={t(stage.labelKey)}
+                      className={`inline-flex items-center gap-1.5 rounded-sm px-2 py-0.5 text-[11px] font-medium ${stage.tone}`}
+                    >
+                      <span className="h-1.5 w-1.5 rounded-full bg-current" aria-hidden="true" />
+                      {t(stage.labelKey)}
+                    </span>
                   </div>
                 </div>
-                <div className="mt-1.5 flex items-center gap-2">
-                  <span className="text-[13px] text-ink">{masked ? maskName(booking.name) : booking.name}</span>
-                  <button
-                    type="button"
-                    onClick={() => setMaskOverrides((current) => ({ ...current, [booking.code]: !masked }))}
-                    aria-label={masked ? `Tampilkan nama ${booking.code}` : `Sembunyikan nama ${booking.code}`}
-                    className="flex h-6 w-6 items-center justify-center rounded-sm text-muted hover:bg-surface-alt hover:text-ink"
-                  >
-                    {masked ? <EyeOff size={13} strokeWidth={1.7} /> : <Eye size={13} strokeWidth={1.7} />}
-                  </button>
+                <div className="mt-1.5">
+                  <span className="block font-semibold text-[13px] text-ink">{booking.name}</span>
+                  <span className="mt-0.5 block font-mono text-[11px] tabular-nums text-muted">
+                    No. RM: {booking.rm ?? '—'}
+                  </span>
                 </div>
                 <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-muted">
-                  {booking.rm && (
-                    <>
-                      <span className="font-mono tabular-nums">{booking.rm}</span>
-                      <span aria-hidden="true">·</span>
-                    </>
-                  )}
                   <span className="font-mono tabular-nums">{booking.phone}</span>
                   <span aria-hidden="true">·</span>
                   <span>{t(visitKey(booking.category))}</span>
