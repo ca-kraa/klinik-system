@@ -1022,13 +1022,6 @@ export function createApiRouter({ store, auth, keys, audit }) {
     }
   });
 
-  // Endpoint ping sangat ringan untuk indikator latensi. Tanpa auth dan tanpa
-  // baca state supaya tidak menambah beban atau membocorkan data.
-  router.get('/ping', (_req, res) => {
-    res.setHeader('Cache-Control', 'no-store');
-    res.json({ ok: true, t: Date.now() });
-  });
-
   router.get('/state', authGate, async (req, res, next) => {
     try {
       const data = await store.get();

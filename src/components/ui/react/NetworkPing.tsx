@@ -45,15 +45,17 @@ export default function NetworkPing({ compact = false, size = 'sm' }: Props) {
       : network.status === 'reconnecting'
         ? t('network.reconnecting')
         : t('network.offline');
+  // Latensi hanya ditampilkan bila perangkat benar-benar menyediakannya
+  // (Network Information API). Nilainya estimasi, bukan hasil ping.
   const latencyLabel =
     network.status === 'online' && network.latency !== null
-      ? `${network.latency} ms`
+      ? `≈ ${network.latency} ms`
       : network.status === 'offline'
         ? t('network.offline')
-        : '— ms';
+        : null;
   const detail =
     network.status === 'online' && network.latency !== null
-      ? t('network.label', { status: statusLabel, latency: latencyLabel })
+      ? t('network.label', { status: statusLabel, latency: `≈ ${network.latency} ms` })
       : t('network.labelNoLatency', { status: statusLabel });
 
   const barHeights = size === 'md' ? [5, 8, 11, 14] : [4, 6, 9, 12];
@@ -75,7 +77,7 @@ export default function NetworkPing({ compact = false, size = 'sm' }: Props) {
           />
         ))}
       </span>
-      <span className={`font-mono tabular-nums ${tone}`}>{latencyLabel}</span>
+      {latencyLabel && <span className={`font-mono tabular-nums ${tone}`}>{latencyLabel}</span>}
       {(!compact || network.status === 'offline') && (
         <span className={network.status === 'offline' ? tone : 'text-muted'}>
           <span className={network.status === 'offline' ? '' : 'max-[1100px]:hidden'}>
