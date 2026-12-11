@@ -23,25 +23,28 @@ export default function Drawer({
   bodyClass,
   closeLabel = 'Tutup',
 }: DrawerProps) {
-  const [mounted, setMounted] = useState(open);
-  const [visible, setVisible] = useState(open);
+  const [mounted, setMounted] = useState(false);
+  const [visible, setVisible] = useState(false);
   const panelRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
     if (open) {
       setMounted(true);
+      // Frame pertama dipakai agar panel sempat dirender dalam keadaan
+      // tersembunyi, sehingga transisi masuk ikut terlihat (bukan muncul
+      // mendadak) termasuk saat drawer dibuka pada render pertama.
       const frame = requestAnimationFrame(() => setVisible(true));
       return () => cancelAnimationFrame(frame);
     }
     setVisible(false);
-    // Samakan dengan durasi transisi panel (300ms) agar slide-out selesai
-    // sebelum drawer dilepas dari DOM.
-    const timer = window.setTimeout(() => setMounted(false), 320);
+    // Samakan dengan durasi transisi panel agar slide-out selesai sebelum
+    // drawer dilepas dari DOM.
+    const timer = window.setTimeout(() => setMounted(false), 200);
     return () => window.clearTimeout(timer);
   }, [open]);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open || !mounted) return;
     const panel = panelRef.current;
     const focusable = () =>
       Array.from(
@@ -51,7 +54,9 @@ export default function Drawer({
       ).filter((element) => element.offsetParent !== null);
     const focusFrame = requestAnimationFrame(() => {
       const target = focusable()[0];
-      target?.focus();
+      // Panel masih bergeser masuk pada frame ini; jangan biarkan fokus
+      // memicu gulir horizontal ke posisi di luar layar.
+      target?.focus({ preventScroll: true });
     });
     // Drawer berisi formulir: jangan tutup lewat Esc/klik luar. Hanya tombol
     // tutup eksplisit yang boleh menutup, dan fokus tetap terkurung di panel.
@@ -77,15 +82,15 @@ export default function Drawer({
       document.removeEventListener('keydown', onKey);
       document.body.style.overflow = previous;
     };
-  }, [open]);
+  }, [open, mounted]);
 
   if (!mounted) return null;
 
   return (
     <div className="fixed inset-0 z-50">
       <div
-        className={`absolute inset-0 bg-ink/25 transition-opacity duration-300 ease-out ${
-          visible ? 'opacity-100' : 'opacity-0'
+        className={`absolute inset-0 bg-ink/25 transition-opacity ${
+          visible ? 'opacity-100 duration-200 ease-out' : 'opacity-0 duration-150 ease-in'
         }`}
         aria-hidden="true"
       />
@@ -94,8 +99,8 @@ export default function Drawer({
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className={`absolute right-0 top-0 flex h-full w-full flex-col border-l border-border bg-surface shadow-hairline transition-transform duration-300 ease-out ${
-          visible ? 'translate-x-0' : 'translate-x-full'
+        className={`absolute right-0 top-0 flex h-full w-full flex-col border-l border-border bg-surface shadow-hairline transition-transform ${
+          visible ? 'translate-x-0 duration-200 ease-out' : 'translate-x-full duration-150 ease-in'
         } ${widthClass}`}
       >
         <div className="flex items-start justify-between gap-4 border-b border-border px-6 py-4">

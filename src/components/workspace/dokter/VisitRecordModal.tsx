@@ -1,5 +1,5 @@
-import { useEffect } from 'react';
 import { Eye, Lock, Printer, X } from 'lucide-react';
+import Modal from '../../ui/react/Modal';
 import { buildDocumentHtml, printDocument } from '../../../lib/print';
 import { useI18n } from '../../../lib/i18n';
 import { downloadBodyPdf, recordPdfFilename } from '../../../lib/htmlPdf';
@@ -18,22 +18,6 @@ interface VisitRecordModalProps {
 
 export default function VisitRecordModal({ open, onClose, booking, visit, record }: VisitRecordModalProps) {
   const { t } = useI18n();
-
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
-    };
-    document.addEventListener('keydown', onKey);
-    const previous = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => {
-      document.removeEventListener('keydown', onKey);
-      document.body.style.overflow = previous;
-    };
-  }, [open, onClose]);
-
-  if (!open) return null;
 
   const buildBody = () => buildVisitRecordBody(booking, visit, record);
   const previewHtml = buildDocumentHtml(`${booking.name} - Rekam Medis`, buildBody());
@@ -71,14 +55,13 @@ export default function VisitRecordModal({ open, onClose, booking, visit, record
   };
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center p-4">
-      <div className="anim-fade absolute inset-0 bg-ink/30" aria-hidden="true" />
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label="Rekam medis kunjungan"
-        className="anim-scale relative flex max-h-[88vh] w-full max-w-[720px] flex-col rounded-md border border-border bg-surface shadow-hairline"
-      >
+    <Modal
+      open={open}
+      onClose={onClose}
+      label="Rekam medis kunjungan"
+      zClass="z-[60]"
+      panelClassName="flex max-h-[88vh] w-full max-w-[720px] flex-col rounded-md border border-border bg-surface shadow-hairline"
+    >
         <div className="flex items-start justify-between gap-4 border-b border-border px-5 py-4">
           <div>
             <p className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted">
@@ -178,7 +161,6 @@ export default function VisitRecordModal({ open, onClose, booking, visit, record
             </button>
           </div>
         </div>
-      </div>
-    </div>
+    </Modal>
   );
 }

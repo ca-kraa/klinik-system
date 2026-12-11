@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
 import { ChevronDown, MessageCircle, Send, X } from 'lucide-react';
 import { pushToast } from './Toast';
 import ConfirmDialog from './ConfirmDialog';
+import Modal from './Modal';
 import { useI18n } from '../../../lib/i18n';
 import { CLINIC, DOCTOR } from '../../../stores/seed';
 import { buildWhatsAppChatUrl, buildWhatsAppTemplateUrl, isE164 } from '../../../lib/whatsapp';
@@ -181,16 +181,13 @@ export default function WhatsAppActions({
         </div>
       )}
 
-      {modalOpen &&
-        createPortal(
-          <div className="fixed inset-0 z-[75] flex items-center justify-center p-4">
-          <div className="anim-fade absolute inset-0 bg-ink/25" aria-hidden="true" />
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="wa-title"
-            className="anim-scale relative flex max-h-[calc(100dvh-2rem)] w-full max-w-[520px] flex-col overflow-y-auto rounded-md border border-border bg-surface p-5 shadow-hairline"
-          >
+      <Modal
+        open={modalOpen}
+        onClose={() => setModalOpen(false)}
+        labelledBy="wa-title"
+        zClass="z-[75]"
+        panelClassName="flex max-h-[calc(100dvh-2rem)] w-full max-w-[520px] flex-col overflow-y-auto rounded-md border border-border bg-surface p-5 shadow-hairline"
+      >
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
                 <h2 id="wa-title" className="text-[17px] font-semibold text-ink">
@@ -259,10 +256,7 @@ export default function WhatsAppActions({
                 {t('whatsapp.open')}
               </button>
             </div>
-          </div>
-          </div>,
-          document.body,
-        )}
+      </Modal>
 
       <ConfirmDialog
         open={pendingTemplate !== null}

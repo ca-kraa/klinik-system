@@ -11,6 +11,7 @@ import {
   UserRoundCheck,
 } from 'lucide-react';
 import Drawer from '../../ui/react/Drawer';
+import Modal from '../../ui/react/Modal';
 import Select from '../../ui/react/Select';
 import ToastHost, { pushToast } from '../../ui/react/Toast';
 import MedicalRecordDrawer from './MedicalRecordDrawer';
@@ -993,15 +994,15 @@ export default function DokterView() {
         </section>
       )}
 
-      {callOpen && active && (
-        <div className="fixed inset-0 z-[65] flex items-center justify-center p-4">
-          <div className="anim-fade absolute inset-0 bg-ink/25" aria-hidden="true" />
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="call-title"
-            className="anim-scale relative w-full max-w-[400px] rounded-md border border-border bg-surface p-5 shadow-hairline"
-          >
+      <Modal
+        open={callOpen && Boolean(active)}
+        onClose={() => setCallOpen(false)}
+        labelledBy="call-title"
+        zClass="z-[65]"
+        panelClassName="w-full max-w-[400px] rounded-md border border-border bg-surface p-5 shadow-hairline"
+      >
+        {active && (
+          <>
             <h2 id="call-title" className="text-[17px] font-semibold text-ink">
               Panggil pasien ke ruang dokter?
             </h2>
@@ -1033,9 +1034,9 @@ export default function DokterView() {
                 {callBusy ? 'Mengirim…' : 'Panggil sekarang'}
               </button>
             </div>
-          </div>
-        </div>
-      )}
+          </>
+        )}
+      </Modal>
 
       {prescriptions.length === 0 && null}
     </div>
