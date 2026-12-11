@@ -12,6 +12,7 @@ import AccessDenied from '../AccessDenied';
 import { SessionCheck, useWorkspaceAccess } from '../WorkspaceGate';
 import { STOCK_THRESHOLD, etiketOf, type DrugRoute } from '../../../stores/seed';
 import { formatIDR } from '../../../lib/format';
+import { focusFirstInvalid } from '../../../lib/formFocus';
 
 interface StockEdit {
   original: string;
@@ -44,6 +45,7 @@ export default function StockView() {
   const [pick, setPick] = useState('');
   const [amount, setAmount] = useState('');
   const [error, setError] = useState('');
+  const [invalidField, setInvalidField] = useState<'pick' | 'amount' | null>(null);
   const [stockOpen, setStockOpen] = useState(false);
   const [editing, setEditing] = useState<StockEdit | null>(null);
   const [editError, setEditError] = useState('');
@@ -79,10 +81,14 @@ export default function StockView() {
     const value = Number(amount.replace(/\D/g, ''));
     if (!name) {
       setError('Pilih obat yang akan ditambah stoknya.');
+      setInvalidField('pick');
+      focusFirstInvalid();
       return;
     }
     if (!Number.isFinite(value) || value <= 0) {
       setError('Jumlah stok harus lebih dari 0.');
+      setInvalidField('amount');
+      focusFirstInvalid();
       return;
     }
     const unit = stock.find((item) => item.name === name)?.unit ?? 'unit';
@@ -91,6 +97,7 @@ export default function StockView() {
     setPick('');
     setAmount('');
     setError('');
+    setInvalidField(null);
     setStockOpen(false);
   };
 
@@ -216,6 +223,7 @@ export default function StockView() {
             type="button"
             onClick={() => {
               setError('');
+              setInvalidField(null);
               setStockOpen(true);
             }}
             className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-sm border border-border bg-surface px-3 text-[12px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand"
@@ -315,6 +323,7 @@ export default function StockView() {
                               onClick={() => {
                                 setPick(item.name);
                                 setError('');
+                                setInvalidField(null);
                                 setStockOpen(true);
                               }}
                               className="inline-flex h-7 items-center gap-1 rounded-sm border border-border bg-surface px-2 text-[11px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
@@ -361,6 +370,7 @@ export default function StockView() {
                         onClick={() => {
                           setPick(item.name);
                           setError('');
+                          setInvalidField(null);
                           setStockOpen(true);
                         }}
                         aria-label={`Tambah stok ${item.name}`}
@@ -392,6 +402,7 @@ export default function StockView() {
         onClose={() => {
           setStockOpen(false);
           setError('');
+          setInvalidField(null);
         }}
         title="Tambah stok obat"
         eyebrow="Persediaan"
@@ -403,6 +414,7 @@ export default function StockView() {
               onClick={() => {
                 setStockOpen(false);
                 setError('');
+                setInvalidField(null);
               }}
               className="inline-flex h-9 items-center rounded-sm border border-border bg-surface px-3 text-[12px] font-medium text-ink hover:bg-sand"
             >
@@ -422,7 +434,7 @@ export default function StockView() {
           <p className="text-[11px] leading-relaxed text-muted">
             Pilih obat lalu masukkan jumlah masuk. Stok bertambah otomatis di checklist apoteker.
           </p>
-          <label className="block">
+          <label className="block" data-invalid={invalidField === 'pick' || undefined}>
             <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
               Obat
             </span>
@@ -434,10 +446,11 @@ export default function StockView() {
               onChange={(value) => {
                 setPick(value);
                 setError('');
+                setInvalidField(null);
               }}
             />
           </label>
-          <label className="block">
+          <label className="block" data-invalid={invalidField === 'amount' || undefined}>
             <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
               Jumlah masuk
             </span>
@@ -446,8 +459,10 @@ export default function StockView() {
               onChange={(event) => {
                 setAmount(event.target.value.replace(/\D/g, ''));
                 setError('');
+                setInvalidField(null);
               }}
               inputMode="numeric"
+              aria-invalid={invalidField === 'amount'}
               placeholder="0"
               className="h-9 w-full rounded-sm border border-border bg-surface px-3 font-mono text-[12px] tabular-nums text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand"
             />

@@ -9,6 +9,7 @@ import { $settings } from '../../../stores/settings';
 import { bookingWindowMax, formatDateLong, isSlotPast, monthOfIso, todayIso } from '../../../lib/date';
 import { formatTime } from '../../../lib/format';
 import { useI18n } from '../../../lib/i18n';
+import { focusFirstInvalid } from '../../../lib/formFocus';
 
 const primary =
   'tap inline-flex h-11 w-full items-center justify-center gap-2 rounded-sm border border-brand bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg disabled:cursor-not-allowed disabled:opacity-50';
@@ -41,6 +42,7 @@ export default function RescheduleBooking() {
   const [month, setMonth] = useState(() => monthOfIso(todayIso()));
   const [time, setTime] = useState<string | null>(null);
   const [error, setError] = useState('');
+  const [invalidField, setInvalidField] = useState<'ticket' | 'time' | null>(null);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -72,10 +74,13 @@ export default function RescheduleBooking() {
 
   const lookup = () => {
     setError('');
+    setInvalidField(null);
     const found = findBooking(bookings, ticket);
     if (!found) {
       setBooking(null);
       setError('ID tiket tidak ditemukan. Gunakan ID tiket acak dari PDF/tiket Anda.');
+      setInvalidField('ticket');
+      focusFirstInvalid();
       return;
     }
     setBooking(found);
@@ -89,24 +94,32 @@ export default function RescheduleBooking() {
     setDate(iso);
     setTime(null);
     setError('');
+    setInvalidField(null);
   };
 
   const submit = () => {
     if (!booking) return;
     if (!time) {
       setError('Pilih jam baru terlebih dahulu.');
+      setInvalidField('time');
+      focusFirstInvalid();
       return;
     }
     if (date === originalDate && time === booking.time) {
       setError('Pilih jadwal yang berbeda dari jadwal sebelumnya.');
+      setInvalidField('time');
+      focusFirstInvalid();
       return;
     }
     const result = rescheduleBooking(booking.code, date, time, settings);
     if (!result.ok) {
       setError(result.message ?? 'Jadwal gagal diubah.');
+      setInvalidField('time');
+      focusFirstInvalid();
       return;
     }
     setError('');
+    setInvalidField(null);
     // Kembali ke tiket dengan penanda agar halaman tiket menampilkan toast.
     void navigate(
       `/booking/tiket/${encodeURIComponent(booking.publicId ?? booking.code)}?rescheduled=1`,
@@ -160,9 +173,14 @@ export default function RescheduleBooking() {
               />
               <input
                 value={ticket}
-                onChange={(event) => setTicket(event.target.value)}
+                onChange={(event) => {
+                  setTicket(event.target.value);
+                  setError('');
+                  setInvalidField(null);
+                }}
                 placeholder="Contoh: A7K2Q"
                 aria-label="ID tiket"
+                aria-invalid={invalidField === 'ticket'}
                 className={`${inputClass} pl-9`}
               />
             </div>
@@ -242,7 +260,10 @@ export default function RescheduleBooking() {
             </section>
 
             {canReschedule && (
-              <section className="anim-fade-up anim-delay-3 rounded-md border border-border bg-surface p-4 shadow-hairline">
+              <section
+                data-invalid={invalidField === 'time' || undefined}
+                className="anim-fade-up anim-delay-3 rounded-md border border-border bg-surface p-4 shadow-hairline"
+              >
                 <div className="flex flex-wrap items-end justify-between gap-2">
                   <div>
                     <p className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">
@@ -269,6 +290,7 @@ export default function RescheduleBooking() {
                         onClick={() => {
                           setTime(slot);
                           setError('');
+                          setInvalidField(null);
                         }}
                         className={`tap flex min-h-11 items-center justify-center gap-1.5 rounded-sm border font-mono text-[13px] tabular-nums focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface ${
                           selected

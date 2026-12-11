@@ -173,6 +173,12 @@
     color: inherit;
   }
 
+  /* Field yang dituju auto-scroll tidak tertutup header/drawer yang sticky. */
+  :where(input, select, textarea, [data-field], [data-invalid='true']) {
+    scroll-margin-top: 7rem;
+    scroll-margin-bottom: 2rem;
+  }
+
   ::selection {
     background-color: var(--color-sand);
     color: var(--color-sand-ink);
@@ -186,6 +192,17 @@
   html {
     -webkit-tap-highlight-color: transparent;
   }
+}
+
+/* Di luar @layer agar menang atas utility border-* pada field yang tidak valid. */
+:where(input, select, textarea)[aria-invalid='true'] {
+  border-color: var(--color-danger-ink);
+}
+
+[data-invalid='true'] {
+  border-radius: var(--radius-sm);
+  outline: 1px solid var(--color-danger-ink);
+  outline-offset: 2px;
 }
 
 html {

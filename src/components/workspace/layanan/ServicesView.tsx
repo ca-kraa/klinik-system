@@ -12,6 +12,7 @@ import {
   updateClinicService,
 } from '../../../stores/clinic';
 import { formatIDR } from '../../../lib/format';
+import { focusFirstInvalid } from '../../../lib/formFocus';
 
 const moneyDigits = (value: string): string => value.replace(/\D/g, '');
 const moneyOf = (digits: string): string =>
@@ -31,6 +32,7 @@ export default function ServicesView() {
   const [query, setQuery] = useState('');
   const [editor, setEditor] = useState<ServiceEditor | null>(null);
   const [error, setError] = useState('');
+  const [invalidField, setInvalidField] = useState<'name' | 'category' | 'price' | null>(null);
 
   const categories = useMemo(
     () => [...new Set(services.map((service) => service.category))].sort(),
@@ -53,6 +55,7 @@ export default function ServicesView() {
   const openCreate = () => {
     setEditor({ id: null, name: '', category: '', price: '', note: '' });
     setError('');
+    setInvalidField(null);
   };
 
   const openEdit = (id: string) => {
@@ -66,6 +69,7 @@ export default function ServicesView() {
       note: service.note ?? '',
     });
     setError('');
+    setInvalidField(null);
   };
 
   const save = () => {
@@ -73,12 +77,22 @@ export default function ServicesView() {
     const name = editor.name.trim();
     const category = editor.category.trim();
     const price = Number(moneyDigits(editor.price));
-    if (!name || !category) {
-      setError('Nama layanan dan kategori wajib diisi.');
+    if (!name) {
+      setError('Nama layanan wajib diisi.');
+      setInvalidField('name');
+      focusFirstInvalid();
+      return;
+    }
+    if (!category) {
+      setError('Kategori layanan wajib diisi.');
+      setInvalidField('category');
+      focusFirstInvalid();
       return;
     }
     if (!Number.isFinite(price) || price < 0) {
       setError('Harga layanan tidak valid.');
+      setInvalidField('price');
+      focusFirstInvalid();
       return;
     }
     if (editor.id) {
@@ -95,6 +109,7 @@ export default function ServicesView() {
     }
     setEditor(null);
     setError('');
+    setInvalidField(null);
   };
 
   return (
@@ -199,6 +214,7 @@ export default function ServicesView() {
         onClose={() => {
           setEditor(null);
           setError('');
+          setInvalidField(null);
         }}
         eyebrow="Katalog layanan"
         title={editor?.id ? 'Edit layanan' : 'Tambah layanan'}
@@ -210,6 +226,7 @@ export default function ServicesView() {
               onClick={() => {
                 setEditor(null);
                 setError('');
+                setInvalidField(null);
               }}
               className="inline-flex h-9 items-center rounded-sm border border-border bg-surface px-3 text-[12px] font-medium text-ink hover:bg-sand"
             >
@@ -227,7 +244,7 @@ export default function ServicesView() {
       >
         {editor && (
           <div className="space-y-3">
-            <label className="block">
+            <label className="block" data-invalid={invalidField === 'name' || undefined}>
               <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
                 Nama layanan
               </span>
@@ -236,12 +253,14 @@ export default function ServicesView() {
                 onChange={(event) => {
                   setEditor({ ...editor, name: event.target.value });
                   setError('');
+                  setInvalidField(null);
                 }}
                 placeholder="Contoh: Facial Glow"
+                aria-invalid={invalidField === 'name'}
                 className="h-10 w-full rounded-sm border border-border bg-surface px-3 text-[12px] text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand"
               />
             </label>
-            <label className="block">
+            <label className="block" data-invalid={invalidField === 'category' || undefined}>
               <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
                 Kategori
               </span>
@@ -251,8 +270,10 @@ export default function ServicesView() {
                 onChange={(event) => {
                   setEditor({ ...editor, category: event.target.value });
                   setError('');
+                  setInvalidField(null);
                 }}
                 placeholder="Pilih atau ketik kategori"
+                aria-invalid={invalidField === 'category'}
                 className="h-10 w-full rounded-sm border border-border bg-surface px-3 text-[12px] text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand"
               />
               <datalist id="service-categories">
@@ -261,7 +282,7 @@ export default function ServicesView() {
                 ))}
               </datalist>
             </label>
-            <label className="block">
+            <label className="block" data-invalid={invalidField === 'price' || undefined}>
               <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
                 Harga
               </span>
@@ -274,9 +295,11 @@ export default function ServicesView() {
                   onChange={(event) => {
                     setEditor({ ...editor, price: moneyDigits(event.target.value) });
                     setError('');
+                    setInvalidField(null);
                   }}
                   inputMode="numeric"
                   placeholder="0"
+                  aria-invalid={invalidField === 'price'}
                   className="h-10 w-full rounded-sm border border-border bg-surface pl-9 pr-3 font-mono text-[12px] tabular-nums text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand"
                 />
               </div>

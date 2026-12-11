@@ -5,6 +5,7 @@ import { ROLE_HOME, type StaffRole } from '../../../stores/seed';
 import { loginRemote } from '../../../lib/api';
 import { useI18n, type TranslationKey } from '../../../lib/i18n';
 import { safeNextPath } from '../../../lib/safeRedirect';
+import { focusFirstInvalid } from '../../../lib/formFocus';
 
 const inputClass =
   'h-10 w-full rounded-sm border border-border bg-surface pl-9 pr-3 text-sm text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg';
@@ -26,9 +27,22 @@ export default function LoginCard() {
   const [password, setPassword] = useState('');
   const [visible, setVisible] = useState(false);
   const [error, setError] = useState('');
+  const [invalidField, setInvalidField] = useState<'id' | 'password' | null>(null);
 
   const submit = async (event: { preventDefault: () => void }) => {
     event.preventDefault();
+    if (!staffId.trim()) {
+      setError(t('login.errId'));
+      setInvalidField('id');
+      focusFirstInvalid();
+      return;
+    }
+    if (!password) {
+      setError(t('login.errPassword'));
+      setInvalidField('password');
+      focusFirstInvalid();
+      return;
+    }
     const remote = await loginRemote(staffId, password);
     if (remote?.ok && remote.id && remote.name && remote.role) {
       adoptSession({
@@ -89,9 +103,11 @@ export default function LoginCard() {
               onChange={(event) => {
                 setStaffId(event.target.value.toUpperCase());
                 setError('');
+                setInvalidField(null);
               }}
               placeholder="RG-K7M2Q"
               autoComplete="username"
+              aria-invalid={invalidField === 'id'}
               className={`${inputClass} font-mono uppercase tabular-nums`}
             />
           </div>
@@ -111,10 +127,12 @@ export default function LoginCard() {
               onChange={(event) => {
                 setPassword(event.target.value);
                 setError('');
+                setInvalidField(null);
               }}
               type={visible ? 'text' : 'password'}
               placeholder="••••••••"
               autoComplete="current-password"
+              aria-invalid={invalidField === 'password'}
               className={`${inputClass} pr-10`}
             />
             <button

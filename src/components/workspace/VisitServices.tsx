@@ -13,6 +13,7 @@ import {
   visitServicesOf,
 } from '../../stores/clinic';
 import { formatIDR } from '../../lib/format';
+import { focusFirstInvalid } from '../../lib/formFocus';
 import type { InvoiceItem } from '../../stores/seed';
 
 const idr = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 });
@@ -216,6 +217,7 @@ export default function VisitServices({ code, patient, createdBy, canManage }: P
   const [query, setQuery] = useState('');
   const [debouncedQuery, setDebouncedQuery] = useState('');
   const [error, setError] = useState('');
+  const [invalidField, setInvalidField] = useState<'name' | 'price' | null>(null);
   const [pendingDelete, setPendingDelete] = useState<InvoiceItem | null>(null);
 
   useEffect(() => {
@@ -244,6 +246,7 @@ export default function VisitServices({ code, patient, createdBy, canManage }: P
     setQuery('');
     setDebouncedQuery('');
     setError('');
+    setInvalidField(null);
     setOpen(false);
   };
 
@@ -256,18 +259,23 @@ export default function VisitServices({ code, patient, createdBy, canManage }: P
     }));
     setQuery(name);
     setError('');
+    setInvalidField(null);
   };
 
   const save = () => {
     const name = form.name.trim();
     if (!name) {
       setError('Nama layanan wajib diisi.');
+      setInvalidField('name');
+      focusFirstInvalid();
       return;
     }
     const qty = Math.max(1, Math.round(Number(form.qty) || 1));
     const unit = Number(moneyDigits(form.price)) || 0;
     if (!Number.isFinite(unit) || unit < 0) {
       setError('Harga satuan tidak valid.');
+      setInvalidField('price');
+      focusFirstInvalid();
       return;
     }
     const saved = addVisitService({
@@ -391,7 +399,7 @@ export default function VisitServices({ code, patient, createdBy, canManage }: P
         }
       >
         <div className="space-y-3">
-          <label className="block">
+          <label className="block" data-invalid={invalidField === 'name' || undefined}>
             <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
               Nama layanan
             </span>
@@ -408,8 +416,10 @@ export default function VisitServices({ code, patient, createdBy, canManage }: P
                   setForm({ ...form, name: event.target.value, serviceId: '' });
                   setQuery(event.target.value);
                   setError('');
+                  setInvalidField(null);
                 }}
                 placeholder="Cari layanan atau ketik nama bebas"
+                aria-invalid={invalidField === 'name'}
                 className="h-10 w-full rounded-sm border border-border bg-surface pl-8 pr-3 text-[12px] text-ink placeholder:text-muted focus:border-brand"
               />
             </div>
@@ -468,7 +478,7 @@ export default function VisitServices({ code, patient, createdBy, canManage }: P
                 className="h-10 w-full rounded-sm border border-border bg-surface px-2 font-mono text-[12px] tabular-nums text-ink focus:border-brand"
               />
             </label>
-            <label className="block">
+            <label className="block" data-invalid={invalidField === 'price' || undefined}>
               <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
                 Harga satuan
               </span>
@@ -482,8 +492,10 @@ export default function VisitServices({ code, patient, createdBy, canManage }: P
                   onChange={(event) => {
                     setForm({ ...form, price: moneyDigits(event.target.value) });
                     setError('');
+                    setInvalidField(null);
                   }}
                   placeholder="0"
+                  aria-invalid={invalidField === 'price'}
                   className="h-10 w-full rounded-sm border border-border bg-surface pl-8 pr-2 font-mono text-[12px] tabular-nums text-ink placeholder:text-muted focus:border-brand"
                 />
               </div>

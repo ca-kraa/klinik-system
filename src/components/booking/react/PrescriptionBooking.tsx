@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ChangeEvent, type ComponentProps } from 'react';
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type ComponentProps } from 'react';
 import { navigate } from 'astro:transitions/client';
 import { Camera, Clock, FileText, MapPin, Pill } from 'lucide-react';
 import Skeleton from '../../ui/react/Skeleton';
@@ -18,6 +18,7 @@ import { useI18n } from '../../../lib/i18n';
 import { useHydrated, useHydratedStore } from '../../../lib/useHydrated';
 import { createPublicBooking } from '../../../lib/api';
 import { preparePrescriptionPhoto } from '../../../lib/image';
+import { focusFirstInvalid } from '../../../lib/formFocus';
 
 type Field = 'name' | 'phone' | 'photo';
 
@@ -44,6 +45,7 @@ export default function PrescriptionBooking() {
   const [formError, setFormError] = useState('');
   const [website, setWebsite] = useState('');
   const [busy, setBusy] = useState(false);
+  const formRef = useRef<HTMLFormElement>(null);
 
   const pickup = useMemo(() => {
     if (!hydrated) return null;
@@ -90,7 +92,11 @@ export default function PrescriptionBooking() {
     if (photoBusy) nextErrors.photo = 'Foto sedang diunggah, tunggu sebentar.';
     setErrors(nextErrors);
     setFormError('');
-    if (Object.keys(nextErrors).length > 0 || !pickup) return;
+    if (Object.keys(nextErrors).length > 0) {
+      focusFirstInvalid(formRef.current);
+      return;
+    }
+    if (!pickup) return;
 
     setBusy(true);
     const input = {
@@ -139,7 +145,12 @@ export default function PrescriptionBooking() {
       <h1 className="mt-3 text-[26px] font-semibold leading-tight text-ink sm:text-[32px]">{t('rx.title')}</h1>
       <p className="mt-2 max-w-[560px] text-sm leading-relaxed text-muted">{t('rx.lead')}</p>
 
-      <form onSubmit={submit} noValidate className="mt-6 grid gap-5 lg:grid-cols-[1.35fr_0.9fr] lg:items-start">
+      <form
+        ref={formRef}
+        onSubmit={submit}
+        noValidate
+        className="mt-6 grid gap-5 lg:grid-cols-[1.35fr_0.9fr] lg:items-start"
+      >
         <input
           type="text"
           value={website}
@@ -180,7 +191,7 @@ export default function PrescriptionBooking() {
             />
           </div>
 
-          <div>
+          <div data-invalid={Boolean(errors.photo) || undefined}>
             <span className="mb-1.5 block text-[13px] font-medium text-ink">
               {t('rx.photo')} <span className="text-danger-ink">*</span>
             </span>

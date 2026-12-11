@@ -16,6 +16,7 @@ import {
 } from '../../../lib/date';
 import { categoryKey, useI18n, type TranslationKey } from '../../../lib/i18n';
 import { formatRmInput, formatTime } from '../../../lib/format';
+import { focusFirstInvalid } from '../../../lib/formFocus';
 import {
   createPublicBooking,
   lookupBookingPatient,
@@ -88,6 +89,7 @@ export default function PatientForm() {
   const [errors, setErrors] = useState<Errors>({});
   const [submitting, setSubmitting] = useState(false);
   const lookupSeq = useRef(0);
+  const formRef = useRef<HTMLFormElement>(null);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -239,7 +241,11 @@ export default function PatientForm() {
 
   const submit = async (event: { preventDefault: () => void }) => {
     event.preventDefault();
-    if (!slot || !validate()) return;
+    if (!slot) return;
+    if (!validate()) {
+      focusFirstInvalid(formRef.current);
+      return;
+    }
     setSubmitting(true);
 
     if (mode === 'existing' && matched) {
@@ -372,7 +378,11 @@ export default function PatientForm() {
       </header>
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
-        <form onSubmit={submit} className="anim-fade-up anim-delay-1 space-y-4 rounded-md border border-border bg-surface p-4 shadow-hairline sm:p-5">
+        <form
+          ref={formRef}
+          onSubmit={submit}
+          className="anim-fade-up anim-delay-1 space-y-4 rounded-md border border-border bg-surface p-4 shadow-hairline sm:p-5"
+        >
           <input
             type="text"
             value={website}
@@ -398,7 +408,7 @@ export default function PatientForm() {
 
           {mode === 'new' ? (
             <div className="grid gap-3 sm:grid-cols-2">
-              <label className="block">
+              <label className="block" data-invalid={Boolean(errors.name) || undefined}>
                 <span className="mb-1.5 block text-[13px] font-medium text-ink">
                   {t('booking.name')} <RequiredMark />
                 </span>
@@ -406,6 +416,7 @@ export default function PatientForm() {
                   value={form.name}
                   onChange={(event) => update('name', event.target.value)}
                   placeholder={t('booking.namePh')}
+                  aria-invalid={Boolean(errors.name)}
                   className={inputClass}
                 />
                 {errors.name && <span className="mt-1 block text-[11px] text-danger-ink">{errors.name}</span>}
@@ -445,22 +456,24 @@ export default function PatientForm() {
               </div>
 
               {lookupType === 'phone' ? (
-                <PhoneInput
-                  name="booking-lookup-phone"
-                  label={t('booking.lookupPhone')}
-                  required
-                  value={identifier || null}
-                  disabled={lookingUp}
-                  onChange={(value, meta) => {
-                    setIdentifier(value ?? '');
-                    setPhoneValid(meta.isValid);
-                    setStep('idle');
-                    setMatched(null);
-                    setErrors((current) => ({ ...current, lookup: undefined, dob: undefined }));
-                  }}
-                />
+                <div data-invalid={Boolean(errors.lookup) || undefined}>
+                  <PhoneInput
+                    name="booking-lookup-phone"
+                    label={t('booking.lookupPhone')}
+                    required
+                    value={identifier || null}
+                    disabled={lookingUp}
+                    onChange={(value, meta) => {
+                      setIdentifier(value ?? '');
+                      setPhoneValid(meta.isValid);
+                      setStep('idle');
+                      setMatched(null);
+                      setErrors((current) => ({ ...current, lookup: undefined, dob: undefined }));
+                    }}
+                  />
+                </div>
               ) : lookupType === 'nik' ? (
-                <label className="block">
+                <label className="block" data-invalid={Boolean(errors.lookup) || undefined}>
                   <span className="mb-1.5 block text-[13px] font-medium text-ink">
                     {t('booking.lookupNikOption')} <RequiredMark />
                   </span>
@@ -476,13 +489,14 @@ export default function PatientForm() {
                     maxLength={16}
                     autoComplete="off"
                     aria-label={t('booking.lookupNikOption')}
+                    aria-invalid={Boolean(errors.lookup)}
                     placeholder="16 digit NIK"
                     disabled={lookingUp}
                     className={`${inputClass} font-mono tabular-nums`}
                   />
                 </label>
               ) : (
-                <label className="block">
+                <label className="block" data-invalid={Boolean(errors.lookup) || undefined}>
                   <span className="mb-1.5 block text-[13px] font-medium text-ink">
                     {t('booking.lookupRmOption')} <RequiredMark />
                   </span>
@@ -497,6 +511,7 @@ export default function PatientForm() {
                     inputMode="numeric"
                     autoComplete="off"
                     aria-label={t('booking.lookupRmOption')}
+                    aria-invalid={Boolean(errors.lookup)}
                     placeholder={t('booking.rmPh')}
                     disabled={lookingUp}
                     className={`${inputClass} font-mono uppercase tabular-nums`}
@@ -505,7 +520,7 @@ export default function PatientForm() {
               )}
 
               {showDobField && (
-                <label className="block">
+                <label className="block" data-invalid={Boolean(errors.dob) || undefined}>
                   <span className="mb-1.5 block text-[13px] font-medium text-ink">
                     {dobLabel}
                     <RequiredMark />
@@ -521,6 +536,7 @@ export default function PatientForm() {
                     }}
                     disabled={lookingUp}
                     aria-label={dobLabel}
+                    aria-invalid={Boolean(errors.dob)}
                     className={`${inputClass} font-mono tabular-nums`}
                   />
                   {errors.dob && <span className="mt-1 block text-[11px] text-danger-ink">{errors.dob}</span>}
@@ -625,7 +641,7 @@ export default function PatientForm() {
                 />
               </div>
 
-              <label className="block">
+              <label className="block" data-invalid={Boolean(errors.concern) || undefined}>
                 <span className="mb-1.5 block text-[13px] font-medium text-ink">
                   {t('booking.concern')} <RequiredMark />
                 </span>
@@ -634,6 +650,7 @@ export default function PatientForm() {
                   value={form.concern}
                   onChange={(event) => update('concern', event.target.value)}
                   placeholder={t('booking.concernPh')}
+                  aria-invalid={Boolean(errors.concern)}
                   className="w-full rounded-sm border border-border bg-surface p-3 text-sm leading-relaxed text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
                 />
                 {errors.concern && <span className="mt-1 block text-[11px] text-danger-ink">{errors.concern}</span>}

@@ -17,6 +17,7 @@ import {
   toggleStaffActive,
 } from '../../../stores/clinic';
 import { ROLE_LABEL, type StaffMember, type StaffRole } from '../../../stores/seed';
+import { focusFirstInvalid } from '../../../lib/formFocus';
 import {
   createApiKey,
   listApiKeys,
@@ -55,6 +56,7 @@ export default function StafView() {
   const [name, setName] = useState('');
   const [role, setRole] = useState<StaffRole | null>(null);
   const [error, setError] = useState('');
+  const [invalidField, setInvalidField] = useState<'role' | 'name' | null>(null);
 
   const [credentials, setCredentials] = useState<{ id: string; password: string; title: string } | null>(
     null,
@@ -84,10 +86,14 @@ export default function StafView() {
   const submit = async () => {
     if (!role) {
       setError('Pilih peran staf terlebih dahulu.');
+      setInvalidField('role');
+      focusFirstInvalid();
       return;
     }
     if (name.trim().length < 3) {
       setError('Nama staf minimal 3 karakter.');
+      setInvalidField('name');
+      focusFirstInvalid();
       return;
     }
     const result = await addStaff({ id: staffId || undefined, name, role });
@@ -102,11 +108,13 @@ export default function StafView() {
     setName('');
     setRole(null);
     setError('');
+    setInvalidField(null);
   };
 
   const submitKey = async () => {
     if (keyName.trim().length < 3) {
       setKeyError('Nama integrasi minimal 3 karakter.');
+      focusFirstInvalid();
       return;
     }
     setKeyBusy(true);
@@ -193,6 +201,8 @@ export default function StafView() {
             type="button"
             onClick={() => {
               setStaffId(role ? generateStaffId(role) : '');
+              setError('');
+              setInvalidField(null);
               setOpen(true);
             }}
             className="tap inline-flex h-9 items-center gap-1.5 rounded-sm border border-brand bg-brand px-3 text-[12px] font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
@@ -428,13 +438,15 @@ export default function StafView() {
               onChange={(event) => {
                 setName(event.target.value);
                 setError('');
+                setInvalidField(null);
               }}
               placeholder="Nama staf"
+              aria-invalid={invalidField === 'name'}
               className={inputClass}
             />
           </label>
 
-          <div>
+          <div data-invalid={invalidField === 'role' || undefined}>
             <span className="mb-1.5 block text-[13px] font-medium text-ink">Peran</span>
             <Select
               value={role}
@@ -446,6 +458,7 @@ export default function StafView() {
                 setRole(nextRole);
                 setStaffId(generateStaffId(nextRole));
                 setError('');
+                setInvalidField(null);
               }}
             />
           </div>
@@ -486,6 +499,7 @@ export default function StafView() {
                 setKeyError('');
               }}
               placeholder="cth. Display Antrean Cabang"
+              aria-invalid={Boolean(keyError)}
               className={inputClass}
             />
           </label>

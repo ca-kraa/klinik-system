@@ -4,6 +4,7 @@ import { useMounted } from '../../workspace/WorkspaceGate';
 import { $sessionId, $staff, changePassword } from '../../../stores/clinic';
 import { ROLE_HOME } from '../../../stores/seed';
 import { safeNextPath } from '../../../lib/safeRedirect';
+import { focusFirstInvalid } from '../../../lib/formFocus';
 import Skeleton from '../../ui/react/Skeleton';
 
 const inputClass =
@@ -18,6 +19,7 @@ export default function ChangePasswordCard() {
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
   const [error, setError] = useState('');
+  const [invalidField, setInvalidField] = useState<'password' | 'confirm' | null>(null);
   const [busy, setBusy] = useState(false);
 
   const nextHref = (): string | null =>
@@ -43,10 +45,14 @@ export default function ChangePasswordCard() {
     event.preventDefault();
     if (password.length < 6) {
       setError('Password baru minimal 6 karakter.');
+      setInvalidField('password');
+      focusFirstInvalid();
       return;
     }
     if (password !== confirm) {
       setError('Ulangi password baru dengan tepat.');
+      setInvalidField('confirm');
+      focusFirstInvalid();
       return;
     }
     setBusy(true);
@@ -80,10 +86,12 @@ export default function ChangePasswordCard() {
             onChange={(event) => {
               setPassword(event.target.value);
               setError('');
+              setInvalidField(null);
             }}
             type="password"
             placeholder="Minimal 6 karakter"
             autoComplete="new-password"
+            aria-invalid={invalidField === 'password'}
             className={inputClass}
           />
         </label>
@@ -95,10 +103,12 @@ export default function ChangePasswordCard() {
             onChange={(event) => {
               setConfirm(event.target.value);
               setError('');
+              setInvalidField(null);
             }}
             type="password"
             placeholder="Ketik ulang password baru"
             autoComplete="new-password"
+            aria-invalid={invalidField === 'confirm'}
             className={inputClass}
           />
         </label>

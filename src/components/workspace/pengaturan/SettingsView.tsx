@@ -21,6 +21,7 @@ import {
 } from '../../../lib/announce';
 import { formatDateLong, todayIso } from '../../../lib/date';
 import { useI18n } from '../../../lib/i18n';
+import { focusFirstInvalid } from '../../../lib/formFocus';
 import {
   $displayCode,
   $settings,
@@ -74,6 +75,7 @@ export default function SettingsView() {
   const [draft, setDraft] = useState<ClinicSettings>(settings);
   const [holidayDraft, setHolidayDraft] = useState<string | null>(null);
   const [error, setError] = useState('');
+  const [invalidField, setInvalidField] = useState<'closeTime' | 'closedDays' | null>(null);
   const [callPrefs, setCallPrefs] = useState<CallPreferences>(() => readCallPreferences());
   const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
   const displayCode = useStore($displayCode);
@@ -178,6 +180,7 @@ export default function SettingsView() {
   const update = (patch: Partial<ClinicSettings>) => {
     setDraft((current) => ({ ...current, ...patch }));
     setError('');
+    setInvalidField(null);
   };
 
   const toggleDay = (day: number) => {
@@ -209,12 +212,18 @@ export default function SettingsView() {
   const submit = () => {
     if (closeMinutes <= openMinutes) {
       setError('Jam tutup harus lebih lambat dari jam buka.');
+      setInvalidField('closeTime');
+      focusFirstInvalid();
       return;
     }
     if (draft.closedDays.length === 7) {
       setError('Minimal satu hari harus buka agar pasien bisa memesan.');
+      setInvalidField('closedDays');
+      focusFirstInvalid();
       return;
     }
+    setError('');
+    setInvalidField(null);
     saveSettings(draft);
     pushToast('Pengaturan jam praktik disimpan.');
   };
@@ -222,6 +231,7 @@ export default function SettingsView() {
   const reset = () => {
     setDraft(DEFAULT_SETTINGS);
     setError('');
+    setInvalidField(null);
     pushToast('Form dikembalikan ke pengaturan awal.');
   };
 
@@ -262,7 +272,7 @@ export default function SettingsView() {
             onChange={(value) => update({ openTime: value })}
           />
         </div>
-        <div>
+        <div data-invalid={invalidField === 'closeTime' || undefined}>
           <span className="mb-1.5 flex items-center gap-1.5 text-[13px] font-medium text-ink">
             <Clock3 size={12} strokeWidth={1.8} className="text-muted" aria-hidden="true" /> Jam tutup
           </span>
@@ -272,6 +282,11 @@ export default function SettingsView() {
             options={hourOptions}
             onChange={(value) => update({ closeTime: value })}
           />
+          {error && invalidField === 'closeTime' && (
+            <p role="alert" className="mt-1 text-[11px] text-danger-ink">
+              {error}
+            </p>
+          )}
         </div>
         <div>
           <span className="mb-1.5 block text-[13px] font-medium text-ink">Durasi per sesi</span>
@@ -284,7 +299,10 @@ export default function SettingsView() {
         </div>
       </section>
 
-      <section className="anim-fade-up anim-delay-2 rounded-md border border-border bg-surface p-4 shadow-hairline">
+      <section
+        data-invalid={invalidField === 'closedDays' || undefined}
+        className="anim-fade-up anim-delay-2 rounded-md border border-border bg-surface p-4 shadow-hairline"
+      >
         <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">Hari buka</p>
         <p className="mt-1 text-[12px] text-muted">
           Hari yang tidak dipilih dianggap tutup dan tidak muncul di kalender booking.
@@ -312,6 +330,11 @@ export default function SettingsView() {
         <p className="mt-2 font-mono text-[11px] tabular-nums text-muted">
           Buka: {openDaysLabel(draft, 'id')}
         </p>
+        {error && invalidField === 'closedDays' && (
+          <p role="alert" className="mt-2 text-[11px] text-danger-ink">
+            {error}
+          </p>
+        )}
       </section>
 
       <section className="anim-fade-up anim-delay-2 rounded-md border border-border bg-surface p-4 shadow-hairline">
@@ -657,7 +680,7 @@ export default function SettingsView() {
 
       </section>
 
-      {error && (
+      {error && invalidField === null && (
         <p className="rounded-sm bg-danger-bg px-3 py-2 text-[12px] text-danger-ink">{error}</p>
       )}
 
