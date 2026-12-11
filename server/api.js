@@ -4,6 +4,7 @@ import { hashPassword, sanitizeStaff, sanitizeState, verifyPassword } from './au
 import { normalizePhone, phoneTaken } from './phone.js';
 import { envValue } from './env.js';
 import { imgbbConfigured, uploadToImgbb } from './imgbb.js';
+import { discordConfigured, notifyCashPayment, notifyPayment } from './discord.js';
 import {
   createCheckoutPayment,
   createQrisPayment,
@@ -621,7 +622,15 @@ export function createApiRouter({ store, auth, keys, audit, payments }) {
       invoice.transactionId = payment.id;
       if (payment.cashier) invoice.cashier = payment.cashier;
     });
-    return state.invoices?.find((row) => row.id === payment.invoiceId) ?? null;
+    const invoice = state.invoices?.find((row) => row.id === payment.invoiceId) ?? null;
+    // Hanya kirim sekali saat transisi ke lunas (webhook + sync bisa balapan).
+    if (invoice && invoice.paidAt === paidAt) {
+      void notifyPayment(
+        { ...payment, status: 'paid', paidAt, cashier: invoice.cashier ?? payment.cashier },
+        'paid',
+      );
+    }
+    return invoice;
   };
 
   const deviceOf = (req) => {
@@ -2114,8 +2123,12 @@ export function createApiRouter({ store, auth, keys, audit, payments }) {
         if (!merged.cashier && req.staff?.name) merged.cashier = req.staff.name;
         draft.invoices[index] = merged;
       });
+      const settled = state.invoices.find((row) => row.id === req.params.id);
+      if (settled?.status === 'Paid') {
+        void notifyCashPayment(settled, req.staff?.name ?? '');
+      }
       res.locals.auditDetail = `ID: ${req.params.id} · Rp${Number(payment.total ?? 0).toLocaleString('id-ID')}`;
-      res.json({ invoice: state.invoices.find((row) => row.id === req.params.id) });
+      res.json({ invoice: settled });
     } catch (error) {
       if (error.message === 'not_found') {
         res.status(404).json({ error: { code: 'not_found' } });
@@ -2236,7 +2249,9 @@ export function createApiRouter({ store, auth, keys, audit, payments }) {
   const expireIfNeeded = async (payment) => {
     if (!payment || payment.status !== 'pending') return payment;
     if (!payment.expiresAt || Date.parse(payment.expiresAt) > Date.now()) return payment;
-    return (await payments.update(payment.id, { status: 'expired' })) ?? payment;
+    const expired = (await payments.update(payment.id, { status: 'expired' })) ?? payment;
+    void notifyPayment(expired, 'expired');
+    return expired;
   };
 
   const serializePayment = (payment) =>
@@ -2246,6 +2261,20 @@ export function createApiRouter({ store, auth, keys, audit, payments }) {
           configured: true,
         }
       : null;
+
+  // URL callback untuk dashboard DOKU + status integrasi (tanpa membocorkan secret).
+  router.get('/payments/config', allow('superadmin'), (req, res) => {
+    const base = envValue('APP_URL', `${req.protocol}://${req.get('host')}`).replace(/\/$/, '');
+    res.json({
+      mode: dokuMode(),
+      callbackUrl: envValue('DOKU_NOTIFY_URL', `${base}/api/doku/notification`),
+      returnUrl: `${base}/workspace/pembayaran`,
+      checkoutConfigured: dokuCheckoutConfigured(),
+      qrisConfigured: dokuQrisConfigured(),
+      discordConfigured: discordConfigured(),
+      notifyTokenConfigured: Boolean(envValue('DOKU_NOTIFY_TOKEN')),
+    });
+  });
 
   router.get('/payments', allow('apoteker', 'superadmin'), async (req, res, next) => {
     try {
@@ -2309,7 +2338,7 @@ export function createApiRouter({ store, auth, keys, audit, payments }) {
         email: String(req.body?.customer?.email ?? 'customer@customer.com').trim(),
       };
       const reference = `dv-trx-${Date.now()}-${randomBytes(3).toString('hex').toUpperCase()}`;
-      const base = `${req.protocol}://${req.get('host')}`;
+      const base = envValue('APP_URL', `${req.protocol}://${req.get('host')}`).replace(/\/$/, '');
       const notifyUrl = envValue('DOKU_NOTIFY_URL', `${base}/api/doku/notification`);
       const returnUrl = `${base}/workspace/pembayaran?id=${encodeURIComponent(reference)}`;
 
@@ -2374,6 +2403,7 @@ export function createApiRouter({ store, auth, keys, audit, payments }) {
         cashier: req.staff?.name ?? null,
       };
       await payments.create(record);
+      void notifyPayment(record, 'created');
       res.locals.auditDetail = `${invoice.invoiceNo} · ${method.toUpperCase()} · Rp${amount.toLocaleString('id-ID')}`;
       res.status(201).json({ payment: serializePayment(record) });
     } catch (error) {
@@ -2413,6 +2443,7 @@ export function createApiRouter({ store, auth, keys, audit, payments }) {
       }
       if (check.status === 'cancelled' || check.status === 'failed') {
         const updated = await payments.update(payment.id, { status: check.status });
+        void notifyPayment(updated ?? { ...payment, status: check.status }, 'cancelled');
         res.json({ payment: serializePayment(updated) });
         return;
       }
@@ -2466,6 +2497,7 @@ export function createApiRouter({ store, auth, keys, audit, payments }) {
         return;
       }
       const updated = await payments.update(payment.id, { status: 'cancelled' });
+      void notifyPayment(updated ?? { ...payment, status: 'cancelled' }, 'cancelled');
       res.json({ payment: serializePayment(updated) });
     } catch (error) {
       next(error);

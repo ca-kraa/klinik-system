@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useStore } from '@nanostores/react';
-import { CalendarDays, Clock3, KeyRound, Lock, Megaphone, RotateCcw, Save, Settings2, ShieldCheck, Trash2 } from 'lucide-react';
+import { CalendarDays, Clock3, Copy, KeyRound, Lock, Megaphone, RotateCcw, Save, Settings2, ShieldCheck, Trash2, Webhook } from 'lucide-react';
 import DateField from '../../ui/react/DateField';
 import Select from '../../ui/react/Select';
 import ToastHost, { pushToast } from '../../ui/react/Toast';
@@ -57,6 +57,16 @@ const sameSettings = (a: ClinicSettings, b: ClinicSettings): boolean =>
   [...a.holidays].sort().every((iso, index) => iso === [...b.holidays].sort()[index]) &&
   a.confidentialPrint === b.confidentialPrint;
 
+type PaymentConfig = {
+  mode: string;
+  callbackUrl: string;
+  returnUrl: string;
+  checkoutConfigured: boolean;
+  qrisConfigured: boolean;
+  discordConfigured: boolean;
+  notifyTokenConfigured: boolean;
+};
+
 export default function SettingsView() {
   const settings = useStore($settings);
   const { t } = useI18n();
@@ -70,10 +80,25 @@ export default function SettingsView() {
   const displayCode = useStore($displayCode);
   const [codeDraft, setCodeDraft] = useState(displayCode);
   const [codeError, setCodeError] = useState('');
+  const [paymentConfig, setPaymentConfig] = useState<PaymentConfig | null>(null);
 
   useEffect(() => {
     setCodeDraft(displayCode);
   }, [displayCode]);
+
+  useEffect(() => {
+    if (!mounted || me?.role !== 'superadmin') return;
+    let active = true;
+    fetch('/api/payments/config')
+      .then((response) => (response.ok ? response.json() : null))
+      .then((data: PaymentConfig | null) => {
+        if (active && data) setPaymentConfig(data);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [mounted, me?.role]);
 
   useEffect(() => {
     if (!canSpeak()) return;
@@ -524,6 +549,98 @@ export default function SettingsView() {
         </p>
         {codeError && <p className="mt-2 text-[11px] text-danger-ink">{codeError}</p>}
       </section>
+
+      {me.role === 'superadmin' && (
+        <section className="anim-fade-up anim-delay-2 rounded-md border border-border bg-surface p-4 shadow-hairline">
+          <div className="flex items-start gap-3">
+            <span
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-sm bg-sand text-sand-ink"
+              aria-hidden="true"
+            >
+              <Webhook size={16} strokeWidth={1.7} />
+            </span>
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
+                Integrasi Pembayaran
+              </p>
+              <p className="mt-1 text-[12px] leading-relaxed text-muted">
+                Salin URL callback ke dashboard DOKU (Notification URL). Notifikasi pembayaran juga
+                dikirim ke Discord lewat <code className="font-mono">DISCORD_WEBHOOK_URL</code>.
+              </p>
+            </div>
+          </div>
+
+          {!paymentConfig ? (
+            <p className="mt-4 rounded-sm border border-dashed border-border px-3 py-2 text-[11px] text-muted">
+              Memuat konfigurasi pembayaran…
+            </p>
+          ) : (
+            <>
+              <div className="mt-4">
+                <label className="mb-1.5 block text-[13px] font-medium text-ink">
+                  URL callback DOKU
+                </label>
+                <div className="flex flex-col gap-2 sm:flex-row">
+                  <input
+                    readOnly
+                    value={paymentConfig.callbackUrl}
+                    onFocus={(event) => event.currentTarget.select()}
+                    aria-label="URL callback DOKU"
+                    className="h-10 min-w-0 flex-1 rounded-sm border border-border bg-bg px-3 font-mono text-[11px] text-ink"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const value = paymentConfig.callbackUrl;
+                      const done = navigator.clipboard?.writeText(value);
+                      if (done) {
+                        done
+                          .then(() => pushToast('URL callback disalin.'))
+                          .catch(() => pushToast('Gagal menyalin URL.'));
+                      } else {
+                        const area = document.createElement('textarea');
+                        area.value = value;
+                        document.body.appendChild(area);
+                        area.select();
+                        document.execCommand('copy');
+                        area.remove();
+                        pushToast('URL callback disalin.');
+                      }
+                    }}
+                    className="tap inline-flex h-10 items-center justify-center gap-1.5 rounded-sm border border-border bg-surface px-3 text-[12px] font-medium text-ink hover:bg-sand"
+                  >
+                    <Copy size={13} strokeWidth={1.8} aria-hidden="true" />
+                    Salin
+                  </button>
+                </div>
+                <p className="mt-1 text-[11px] text-muted">
+                  Mode {paymentConfig.mode} · pastikan <code className="font-mono">APP_URL</code>{' '}
+                  sudah berisi domain deploy. Return URL:{' '}
+                  <span className="font-mono">{paymentConfig.returnUrl}</span>
+                </p>
+              </div>
+
+              <div className="mt-3 flex flex-wrap gap-2 text-[11px]">
+                {[
+                  ['QRIS', paymentConfig.qrisConfigured],
+                  ['Kartu', paymentConfig.checkoutConfigured],
+                  ['Discord', paymentConfig.discordConfigured],
+                  ['Notify token', paymentConfig.notifyTokenConfigured],
+                ].map(([label, ok]) => (
+                  <span
+                    key={String(label)}
+                    className={`rounded-sm px-2 py-1 font-medium ${
+                      ok ? 'bg-ok-bg text-ok-ink' : 'bg-warn-bg text-warn-ink'
+                    }`}
+                  >
+                    {String(label)}: {ok ? 'aktif' : 'belum diisi'}
+                  </span>
+                ))}
+              </div>
+            </>
+          )}
+        </section>
+      )}
 
       <section className="anim-fade-up anim-delay-2 rounded-md border border-border bg-surface p-4 shadow-hairline">
         <div className="flex items-start gap-3">
