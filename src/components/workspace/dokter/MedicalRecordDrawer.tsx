@@ -4,6 +4,7 @@ import { useStore } from '@nanostores/react';
 import { AlertTriangle, Check, Eye, History, Lock, Plus, Printer, Save, Trash2, Upload, X } from 'lucide-react';
 import DateField from '../../ui/react/DateField';
 import Drawer from '../../ui/react/Drawer';
+import Modal from '../../ui/react/Modal';
 import BodyMap, { describeBodyMap, BodyFigure } from './BodyMap';
 import {
   $bookings,
@@ -26,6 +27,7 @@ import {
 } from '../../../lib/draft';
 import { downloadBodyPdf, recordPdfFilename } from '../../../lib/htmlPdf';
 import { useI18n } from '../../../lib/i18n';
+import { focusFirstInvalid } from '../../../lib/formFocus';
 import AllergyEditor from '../AllergyEditor';
 import { pushToast } from '../../ui/react/Toast';
 
@@ -451,7 +453,7 @@ function SignaturePad({ value, onChange }: { value?: string; onChange: (value: s
           className="inline-flex h-7 shrink-0 items-center gap-1 rounded-sm border border-border bg-surface px-2 text-[10px] font-medium text-muted hover:bg-sand hover:text-ink"
         >
           <X size={10} strokeWidth={2} aria-hidden="true" />
-          Hapus
+          Hapus Tanda Tangan
         </button>
       </div>
     </div>
@@ -524,6 +526,7 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
   const [pendingDraft, setPendingDraft] = useState<DraftEnvelope<MedicalRecord> | null>(null);
   const [signOpen, setSignOpen] = useState(false);
   const [viewOpen, setViewOpen] = useState(false);
+  const [missingDiagnosis, setMissingDiagnosis] = useState(false);
   const printRef = useRef<HTMLDivElement>(null);
   const latestDraft = useRef<MedicalRecord>(draft);
   const dirty = useRef(false);
@@ -545,6 +548,7 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
     setPhotos((record.clinicalPhotos ?? []).map((name) => ({ name })));
     setSavedAt(null);
     setSignOpen(false);
+    setMissingDiagnosis(false);
     setOpenedAt(Date.now());
     dirty.current = false;
     latestDraft.current = record;
@@ -608,16 +612,13 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
     if (!draft.diagnosisType) {
       pushToast(t('rm.diagnosisRequired'), 'warning');
       setActiveTab('section-g');
-      window.setTimeout(() => {
-        document.getElementById('section-g')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      }, 40);
+      setMissingDiagnosis(true);
+      focusFirstInvalid();
       return;
     }
-    if (!draft.signature?.trim()) {
-      setSignOpen(true);
-      return;
-    }
-    commitSave();
+    // Tanda tangan selalu diminta saat menyimpan, bukan di dalam formulir.
+    // Rekam medis baru tersimpan setelah dokter menggambar dan mengonfirmasi.
+    setSignOpen(true);
   };
 
   const commitSave = (recordToSave: MedicalRecord = draft) => {
@@ -625,7 +626,11 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
     dirty.current = false;
     setSavedAt(null);
     setSignOpen(false);
-    onSave(recordToSave);
+    onSave({
+      ...recordToSave,
+      signatureBy: $sessionId.get() ?? recordToSave.signatureBy,
+      signatureAt: new Date().toISOString(),
+    });
   };
 
   const visitHistory: PastVisit[] = Array.from(
@@ -640,6 +645,7 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
 
   const set = <K extends keyof MedicalRecord>(key: K, value: MedicalRecord[K]) => {
     dirty.current = true;
+    if (key === 'diagnosisType') setMissingDiagnosis(false);
     setDraft((current) => ({ ...current, [key]: value }));
   };
 
@@ -1333,13 +1339,20 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
           />
           <div className="grid gap-3 sm:grid-cols-2">
             <Icd10Field value={draft.icd10} onChange={(value) => set('icd10', value)} />
-            <ChipGroup
-              label="Diagnosis kerja / final"
-              options={['Kerja', 'Final']}
-              value={draft.diagnosisType ? [draft.diagnosisType] : []}
-              onChange={(next) => set('diagnosisType', (next[0] as MedicalRecord['diagnosisType']) ?? '')}
-              single
-            />
+            <div data-invalid={missingDiagnosis || undefined}>
+              <ChipGroup
+                label="Diagnosis kerja / final"
+                options={['Kerja', 'Final']}
+                value={draft.diagnosisType ? [draft.diagnosisType] : []}
+                onChange={(next) => set('diagnosisType', (next[0] as MedicalRecord['diagnosisType']) ?? '')}
+                single
+              />
+              {missingDiagnosis && (
+                <p role="alert" className="mt-1 text-[11px] text-danger-ink">
+                  {t('rm.diagnosisRequired')}
+                </p>
+              )}
+            </div>
           </div>
         </Section>
 
@@ -1467,7 +1480,10 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
             onChange={(value) => set('followUpPlan', value)}
             rows={2}
           />
-          <SignaturePad value={draft.signature} onChange={(value) => set('signature', value)} />
+          <p className="rounded-sm border border-dashed border-border bg-surface-alt px-3 py-2 text-[11px] leading-relaxed text-muted">
+            Tanda tangan dokter diminta saat menekan <span className="font-medium text-ink">Simpan
+            Rekam Medis</span>. Rekam medis belum tersimpan sebelum tanda tangan dikonfirmasi.
+          </p>
           {record.updatedAt && (
             <p className="text-[11px] text-muted">
               Terakhir disimpan {new Date(record.updatedAt).toLocaleString('id-ID')}.
@@ -1640,16 +1656,13 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
         </div>
       </div>
 
-      {historyOpen &&
-        createPortal(
-        <div className="fixed inset-0 z-[70] flex items-center justify-center p-4">
-          <div className="anim-fade absolute inset-0 bg-ink/30" aria-hidden="true" />
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-label="Riwayat rekam medis pasien"
-            className="anim-scale relative flex max-h-[80vh] w-full max-w-[560px] flex-col rounded-md border border-border bg-surface shadow-hairline"
-          >
+      <Modal
+        open={historyOpen}
+        onClose={() => setHistoryOpen(false)}
+        label="Riwayat rekam medis pasien"
+        zClass="z-[70]"
+        panelClassName="flex max-h-[80vh] w-full max-w-[560px] flex-col rounded-md border border-border bg-surface shadow-hairline"
+      >
             <div className="flex items-start justify-between gap-3 border-b border-border px-4 py-3">
               <div>
                 <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">
@@ -1721,21 +1734,15 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
                 </ol>
               )}
             </div>
-          </div>
-        </div>,
-        document.body,
-      )}
+      </Modal>
 
-      {viewOpen &&
-        createPortal(
-          <div className="fixed inset-0 z-[85] flex items-center justify-center p-3 sm:p-6">
-            <div className="anim-fade absolute inset-0 bg-ink/45" aria-hidden="true" />
-            <div
-              role="dialog"
-              aria-modal="true"
-              aria-labelledby="record-view-title"
-              className="anim-scale relative flex max-h-[calc(100dvh-1.5rem)] w-full max-w-[900px] flex-col overflow-hidden rounded-md border border-border bg-surface shadow-hairline"
-            >
+      <Modal
+        open={viewOpen}
+        onClose={() => setViewOpen(false)}
+        labelledBy="record-view-title"
+        zClass="z-[85]"
+        panelClassName="flex max-h-[calc(100dvh-1.5rem)] w-full max-w-[900px] flex-col overflow-hidden rounded-md border border-border bg-surface shadow-hairline"
+      >
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-2.5">
                 <div>
                   <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">
@@ -1779,21 +1786,15 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
                   style={{ aspectRatio: '210 / 297', minHeight: 480 }}
                 />
               </div>
-            </div>
-          </div>,
-          document.body,
-        )}
+      </Modal>
 
-      {signOpen &&
-        createPortal(
-          <div className="fixed inset-0 z-[80] flex items-center justify-center p-4">
-            <div className="anim-fade absolute inset-0 bg-ink/35" aria-hidden="true" />
-            <div
-              role="dialog"
-              aria-modal="true"
-              aria-labelledby="sign-title"
-              className="anim-scale relative flex max-h-[calc(100dvh-2rem)] w-full max-w-[560px] flex-col overflow-y-auto rounded-md border border-border bg-surface p-5 shadow-hairline"
-            >
+      <Modal
+        open={signOpen}
+        onClose={() => setSignOpen(false)}
+        labelledBy="sign-title"
+        zClass="z-[80]"
+        panelClassName="flex max-h-[calc(100dvh-2rem)] w-full max-w-[560px] flex-col overflow-y-auto rounded-md border border-border bg-surface p-5 shadow-hairline"
+      >
               <div className="flex items-start justify-between gap-3">
                 <div>
                   <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">
@@ -1840,10 +1841,7 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
                   Simpan dengan tanda tangan
                 </button>
               </div>
-            </div>
-          </div>,
-          document.body,
-        )}
+      </Modal>
     </Drawer>
   );
 }

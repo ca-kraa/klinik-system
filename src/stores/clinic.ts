@@ -211,6 +211,10 @@ export interface MedicalRecord {
   followUpPlan: string;
   prescriptionGiven?: boolean;
   signature?: string;
+  /** Staff ID dokter yang mengesahkan rekam medis. */
+  signatureBy?: string;
+  /** Waktu pengesahan tanda tangan (ISO). */
+  signatureAt?: string;
   updatedAt?: string;
 }
 
