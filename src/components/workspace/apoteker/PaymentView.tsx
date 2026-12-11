@@ -317,11 +317,11 @@ export default function PaymentView() {
                   className="btn btn-primary mt-3 inline-flex"
                 >
                   <ExternalLink size={14} strokeWidth={1.8} aria-hidden="true" />
-                  Buka checkout DOKU
+                  Buka halaman pembayaran
                 </a>
               ) : (
                 <p className="mt-2 text-[12px] text-danger-ink">
-                  URL checkout tidak tersedia. Periksa konfigurasi DOKU.
+                  Halaman pembayaran tidak tersedia.
                 </p>
               )}
             </section>
@@ -424,7 +424,7 @@ export default function PaymentView() {
         title={confirmAction === 'simulate' ? 'Simulasikan pembayaran lunas?' : 'Batalkan pembayaran?'}
         body={
           confirmAction === 'simulate'
-            ? 'Hanya untuk sandbox. Invoice akan ditandai lunas dan kunjungan diselesaikan.'
+            ? 'Invoice akan ditandai lunas dan kunjungan diselesaikan.'
             : 'QR/checkout tidak bisa dipakai lagi. Invoice tetap terbuka dan bisa dibuat pembayaran baru.'
         }
         confirmLabel={confirmAction === 'simulate' ? 'Ya, Lunasi' : 'Ya, Batalkan'}

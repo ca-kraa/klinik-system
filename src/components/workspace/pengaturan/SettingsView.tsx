@@ -614,9 +614,7 @@ export default function SettingsView() {
                   </button>
                 </div>
                 <p className="mt-1 text-[11px] text-muted">
-                  Mode {paymentConfig.mode} · pastikan <code className="font-mono">APP_URL</code>{' '}
-                  sudah berisi domain deploy. Return URL:{' '}
-                  <span className="font-mono">{paymentConfig.returnUrl}</span>
+                  Pastikan <code className="font-mono">APP_URL</code> sudah berisi domain deploy.
                 </p>
               </div>
 

@@ -134,7 +134,7 @@ export default function PharmacyPayment({
     });
     setGatewayBusy(false);
     if (!result || !result.ok) {
-      setGatewayError(result?.message ?? 'Pembayaran DOKU gagal dibuat.');
+      setGatewayError(result?.message ?? 'Pembayaran gagal dibuat.');
       return;
     }
     if (result.payment.method === 'card' && result.payment.paymentUrl) {
@@ -559,8 +559,8 @@ export default function PharmacyPayment({
             {isGateway && (
               <p className="mt-3 rounded-sm border border-border bg-surface-alt px-3 py-2 text-[11px] leading-relaxed text-muted">
                 {method === 'QRIS'
-                  ? 'QRIS dinamis DOKU dibuat dengan nominal tagihan dan berlaku 15 menit. QR bisa dibuka ulang dari halaman pembayaran.'
-                  : 'Kartu diproses di halaman checkout DOKU. Status lunas diperbarui otomatis atau lewat tombol cek status.'}
+                  ? 'QRIS dinamis berlaku 15 menit dan bisa dibuka ulang dari halaman pembayaran.'
+                  : 'Kartu diproses di halaman checkout. Status lunas diperbarui otomatis.'}
               </p>
             )}
             {gatewayError && (
