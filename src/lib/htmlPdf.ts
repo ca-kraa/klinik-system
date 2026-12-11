@@ -17,6 +17,35 @@ const JPEG_QUALITY = 0.8;
 const safeName = (value: string): string =>
   value.replace(/[^\w\s-]/g, '').trim().replace(/\s+/g, '-').slice(0, 80) || 'dokumen';
 
+const stamp = (): string => {
+  const now = new Date();
+  const pad = (value: number) => String(value).padStart(2, '0');
+  return `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}_${pad(now.getHours())}${pad(now.getMinutes())}`;
+};
+
+/**
+ * html2canvas sering menggambar SVG inline sebagai kotak kosong. SVG diubah
+ * menjadi data URL <img> agar logo, peta tubuh, dan tanda tangan tetap utuh.
+ */
+const inlineSvgImages = (html: string): string =>
+  html.replace(/<svg\b[\s\S]*?<\/svg>/gi, (svg) => {
+    try {
+      const width = svg.match(/\bwidth=["']([^"']+)["']/i)?.[1] ?? '';
+      const height = svg.match(/\bheight=["']([^"']+)["']/i)?.[1] ?? '';
+      const klass = svg.match(/\bclass=["']([^"']+)["']/i)?.[1] ?? '';
+      const source = /xmlns=/.test(svg)
+        ? svg
+        : svg.replace(/<svg\b/i, '<svg xmlns="http://www.w3.org/2000/svg"');
+      const encoded = btoa(unescape(encodeURIComponent(source)));
+      const size = [width && `width:${width}`, height && `height:${height}`]
+        .filter(Boolean)
+        .join(';');
+      return `<img alt="" src="data:image/svg+xml;base64,${encoded}"${klass ? ` class="${klass}"` : ''}${size ? ` style="${size}"` : ''} />`;
+    } catch {
+      return svg;
+    }
+  });
+
 const download = (url: string, filename: string): void => {
   const link = document.createElement('a');
   link.href = url;
@@ -85,7 +114,7 @@ export const htmlToPdfBlob = async (html: string, options: PdfOptions = {}): Pro
     'opacity:0',
     'pointer-events:none',
   ].join(';');
-  frame.srcdoc = html;
+  frame.srcdoc = inlineSvgImages(html);
 
   const loaded = new Promise<void>((resolve) => {
     frame.addEventListener('load', () => resolve(), { once: true });
@@ -103,7 +132,8 @@ export const htmlToPdfBlob = async (html: string, options: PdfOptions = {}): Pro
     } catch {
     }
     await waitForImages(doc);
-    // Beri waktu satu frame agar font/layout selesai sebelum dipotret.
+    // Beri waktu dua frame agar font/layout/Gambar selesai sebelum dipotret.
+    await new Promise((resolve) => win.requestAnimationFrame(() => win.requestAnimationFrame(() => resolve(null))));
     await new Promise((resolve) => window.setTimeout(resolve, 120));
 
     const [{ default: html2canvas }, { jsPDF }] = await Promise.all([
@@ -279,7 +309,7 @@ export const openHtmlPdf = async (
 ): Promise<PdfResult> => {
   const win = window.open('', '_blank');
   const blob = await htmlToPdfBlob(html, { title: filename, ...options });
-  return openResult(win, blob, `${safeName(filename)}.pdf`);
+  return openResult(win, blob, `${safeName(filename)}_${stamp()}.pdf`);
 };
 
 /** Buka PDF dari body dokumen standar di tab baru. */
@@ -291,5 +321,5 @@ export const openBodyPdf = async (
 ): Promise<PdfResult> => {
   const win = window.open('', '_blank');
   const blob = await bodyToPdfBlob(title, bodyHtml, { title, ...options });
-  return openResult(win, blob, `${safeName(filename)}.pdf`);
+  return openResult(win, blob, `${safeName(filename)}_${stamp()}.pdf`);
 };

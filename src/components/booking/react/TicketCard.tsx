@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useStore } from '@nanostores/react';
-import { ArrowRight, CalendarClock, Download, Printer } from 'lucide-react';
+import { ArrowRight, CalendarClock, Check, Copy, Download, Printer } from 'lucide-react';
 import { jsPDF } from 'jspdf';
 import QRCode from 'qrcode';
 import BookingSteps from './BookingSteps';
@@ -20,6 +20,7 @@ export default function TicketCard() {
   const [ready, setReady] = useState(false);
   const [downloading, setDownloading] = useState(false);
   const [pdfError, setPdfError] = useState('');
+  const [copied, setCopied] = useState(false);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -204,7 +205,8 @@ export default function TicketCard() {
       doc.setTextColor('#6E6A63');
       doc.text(doc.splitTextToSize(`Ubah jadwal: ${rescheduleUrl}`, width - margin * 2), margin, y + 42);
 
-      doc.save(`Derma_VE - Tiket ${booking.code}.pdf`);
+      const stamp = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '');
+      doc.save(`Tiket_${booking.publicId ?? booking.code}_${stamp}.pdf`);
     } catch {
       setPdfError(t('booking.pdfError'));
     } finally {
@@ -212,8 +214,35 @@ export default function TicketCard() {
     }
   };
 
+  const copyTicketId = async () => {
+    const value = booking.publicId ?? booking.code;
+    try {
+      await navigator.clipboard.writeText(value);
+    } catch {
+      const area = document.createElement('textarea');
+      area.value = value;
+      area.setAttribute('readonly', '');
+      area.style.position = 'fixed';
+      area.style.opacity = '0';
+      document.body.appendChild(area);
+      area.select();
+      document.execCommand('copy');
+      area.remove();
+    }
+    setCopied(true);
+    pushToast(t('booking.idCopied'), 'success');
+    window.setTimeout(() => setCopied(false), 1600);
+  };
+
   return (
     <div className="space-y-6">
+      <a
+        href="/"
+        className="no-print inline-flex items-center gap-1.5 text-[12px] font-medium text-muted hover:text-ink focus-visible:ring-2 focus-visible:ring-brand"
+      >
+        <ArrowRight size={13} strokeWidth={1.9} className="rotate-180" aria-hidden="true" />
+        {t('common.backHome')}
+      </a>
       <header className="anim-fade-up no-print">
         <p className="flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-muted">
           <span className="h-1.5 w-1.5 rounded-full bg-brand" aria-hidden="true" />
@@ -233,8 +262,21 @@ export default function TicketCard() {
             <div>
               <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted">{t('booking.ticketEyebrow')}</p>
               <p className="mt-1 font-mono text-[26px] font-semibold tabular-nums leading-none text-ink">{booking.code}</p>
-              <p className="mt-1 break-all font-mono text-[10px] text-muted">
+              <p className="mt-1 flex items-center gap-1.5 break-all font-mono text-[10px] text-muted">
                 ID tiket: {booking.publicId ?? booking.code}
+                <button
+                  type="button"
+                  onClick={() => void copyTicketId()}
+                  aria-label={t('booking.copyId')}
+                  title={t('booking.copyId')}
+                  className="tap inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-sm border border-border bg-surface text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand"
+                >
+                  {copied ? (
+                    <Check size={11} strokeWidth={2.2} className="text-ok-ink" aria-hidden="true" />
+                  ) : (
+                    <Copy size={11} strokeWidth={1.9} aria-hidden="true" />
+                  )}
+                </button>
               </p>
             </div>
             <span className="rounded-sm bg-ok-bg px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.1em] text-ok-ink">

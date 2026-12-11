@@ -212,7 +212,7 @@ const BODY_ZONES: Record<string, [number, number]> = {
 };
 
 const BODY_OUTLINE = `
-  <g fill="#F8FAFC" stroke="#94A3B8" stroke-width="1.2">
+  <g fill="#F1EDE4" stroke="#6B4C35" stroke-width="1.2">
     <circle cx="100" cy="34" r="20" />
     <rect x="92" y="54" width="16" height="12" rx="3" />
     <path d="M64 66 Q100 56 136 66 L130 150 Q100 158 70 150 Z" />

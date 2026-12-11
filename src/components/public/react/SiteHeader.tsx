@@ -46,14 +46,16 @@ export default function SiteHeader() {
           <a
             href="/booking/resep"
             aria-current={rxActive ? 'page' : undefined}
-            className={`hidden items-center gap-1.5 rounded-sm border px-2.5 py-1.5 text-[11px] font-medium hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg sm:inline-flex ${
+            aria-label={t('rx.entry')}
+            className={`inline-flex items-center gap-1.5 rounded-sm border px-2 py-1.5 text-[11px] font-medium hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg sm:px-2.5 ${
               rxActive
                 ? 'border-brand bg-sand text-sand-ink'
                 : 'border-border bg-surface text-ink'
             }`}
           >
             <Pill size={12} strokeWidth={1.9} className="text-brand" aria-hidden="true" />
-            {t('rx.entry')}
+            <span className="sm:hidden">{t('header.rx')}</span>
+            <span className="hidden sm:inline">{t('rx.entry')}</span>
           </a>
           <span className="hidden items-center gap-2 rounded-sm bg-ok-bg px-2.5 py-1 text-[11px] font-medium text-ok-ink lg:inline-flex">
             <span className="live-dot h-1.5 w-1.5 rounded-full bg-current" aria-hidden="true" />
