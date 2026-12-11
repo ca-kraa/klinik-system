@@ -211,7 +211,7 @@ export interface Invoice {
 
 export const SEED_INVOICES: Invoice[] = [];
 
-export const PAYMENT_METHODS = ['Cash (Tunai)', 'QRIS', 'Debit / Credit Card', 'Bank Transfer'] as const;
+export const PAYMENT_METHODS = ['Cash (Tunai)', 'QRIS', 'Debit / Credit Card'] as const;
 export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
 
 export const DISCOUNT_RATE = 0.1;

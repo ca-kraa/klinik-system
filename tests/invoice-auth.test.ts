@@ -20,6 +20,16 @@ const invoice = {
   status: 'Open',
 };
 
+const invoiceB = {
+  id: 'INV-003',
+  invoiceNo: 'INV-003',
+  code: 'DV-003',
+  patient: 'Pasien Uji',
+  items: [{ label: 'Tindakan', qty: 1, unit: 200000 }],
+  stage: 'Ready',
+  status: 'Open',
+};
+
 let base = '';
 let server: any = null;
 let dir = '';
@@ -36,7 +46,7 @@ before(async () => {
   ];
   const store = createStore({
     file: path.join(dir, 'state.json'),
-    seed: () => ({ ...seed, staff, invoices: [invoice] }),
+    seed: () => ({ ...seed, staff, invoices: [invoice, invoiceB] }),
     logger: { warn() {} },
   });
 
@@ -103,5 +113,44 @@ test('apoteker tetap dapat memproses pembayaran', async () => {
   });
   assert.equal(paid.status, 200);
   const data = await paid.json();
+  assert.equal(data.invoice.status, 'Paid');
+});
+
+test('pembayaran menolak nominal berlebih dan tidak bisa menimpa identitas tagihan', async () => {
+  const cookie = await login('AP-0001');
+  const overpaid = await fetch(`${base}/invoices/INV-003/pay`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', cookie },
+    body: JSON.stringify({
+      payment: { status: 'Paid', total: 999999, method: 'Cash (Tunai)', tendered: 999999 },
+    }),
+  });
+  assert.equal(overpaid.status, 400);
+
+  const unknownMethod = await fetch(`${base}/invoices/INV-003/pay`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', cookie },
+    body: JSON.stringify({ payment: { status: 'Paid', total: 200000, method: 'Bank Transfer' } }),
+  });
+  assert.equal(unknownMethod.status, 400);
+
+  const tampered = await fetch(`${base}/invoices/INV-003/pay`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', cookie },
+    body: JSON.stringify({
+      payment: {
+        status: 'Paid',
+        total: 200000,
+        tendered: 200000,
+        method: 'Cash (Tunai)',
+        patient: 'Nama Palsu',
+        items: [],
+      },
+    }),
+  });
+  assert.equal(tampered.status, 200);
+  const data = await tampered.json();
+  assert.equal(data.invoice.patient, 'Pasien Uji');
+  assert.equal(data.invoice.items.length, 1);
   assert.equal(data.invoice.status, 'Paid');
 });

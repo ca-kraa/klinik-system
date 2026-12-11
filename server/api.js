@@ -15,6 +15,13 @@ import {
   queryQrisPayment,
 } from './doku.js';
 
+const PAYMENT_METHODS = ['Cash (Tunai)', 'QRIS', 'Debit / Credit Card'];
+const invoiceSubtotalOf = (invoice) =>
+  (invoice?.items ?? []).reduce(
+    (sum, item) => sum + Number(item.qty ?? 0) * Number(item.unit ?? 0),
+    0,
+  );
+
 const SLOT_CAPACITY = 4;
 // Slot yang mulai kurang dari 15 menit lagi dianggap lewat (sama dengan klien).
 const SLOT_PAST_BUFFER_MINUTES = 15;
@@ -606,10 +613,7 @@ export function createApiRouter({ store, auth, keys, audit, payments }) {
           (row.invoiceNo === payment.invoiceNo && row.code === payment.code),
       );
       if (!invoice || invoice.status === 'Paid') return;
-      const subtotal = (invoice.items ?? []).reduce(
-        (sum, item) => sum + Number(item.qty ?? 0) * Number(item.unit ?? 0),
-        0,
-      );
+      const subtotal = invoiceSubtotalOf(invoice);
       const amount = Number(payment.amount ?? 0);
       invoice.status = 'Paid';
       invoice.method = payment.method === 'qris' ? 'QRIS' : 'Debit / Credit Card';
@@ -621,6 +625,15 @@ export function createApiRouter({ store, auth, keys, audit, payments }) {
       invoice.paidAt = paidAt;
       invoice.transactionId = payment.id;
       if (payment.cashier) invoice.cashier = payment.cashier;
+      // Pembayaran lunas = kunjungan selesai; lakukan di server agar tetap
+      // terjadi walau halaman kasir sudah ditutup saat webhook DOKU masuk.
+      const booking = draft.bookings?.find((row) => row.code === invoice.code);
+      if (booking && booking.status !== 'Completed') booking.status = 'Completed';
+      (draft.prescriptions ?? [])
+        .filter((rx) => rx.code === invoice.code && rx.status !== 'Completed')
+        .forEach((rx) => {
+          rx.status = 'Completed';
+        });
     });
     const invoice = state.invoices?.find((row) => row.id === payment.invoiceId) ?? null;
     // Hanya kirim sekali saat transisi ke lunas (webhook + sync bisa balapan).
@@ -1344,7 +1357,8 @@ export function createApiRouter({ store, auth, keys, audit, payments }) {
       // env agar endpoint publik ini tidak bisa dipakai menandai invoice lunas.
       const notifyToken = envValue('DOKU_NOTIFY_TOKEN');
       if (dokuMode() === 'production') {
-        if (!notifyToken || String(req.headers['x-notify-token'] ?? '') !== notifyToken) {
+        const received = String(req.query.token ?? req.headers['x-notify-token'] ?? '');
+        if (!notifyToken || received !== notifyToken) {
           res.status(401).json({ error: { code: 'invalid_notification_token' } });
           return;
         }
@@ -1360,13 +1374,19 @@ export function createApiRouter({ store, auth, keys, audit, payments }) {
         body.transaction_status ?? body.order?.status ?? body.latestTransactionStatus ?? body.TXNSTATUS ?? '',
       ).toUpperCase();
       const success = ['SUCCESS', 'PAID', 'SETTLEMENT', 'S', '00'].includes(statusRaw);
+      const notifiedAmount = Number(
+        body.order?.amount ?? body.amount ?? body.total_amount ?? body.gross_amount ?? NaN,
+      );
       const list = await payments.list({ limit: 200 });
       const payment = list.find(
         (row) =>
           (partnerRef && (row.id === partnerRef || row.partnerReferenceNo === partnerRef)) ||
           (invoiceNo && row.invoiceNo === invoiceNo),
       );
-      if (payment && success && payment.status !== 'paid') {
+      const amountMatches =
+        !Number.isFinite(notifiedAmount) ||
+        Math.round(notifiedAmount) === Math.round(Number(payment?.amount ?? 0));
+      if (payment && success && amountMatches && payment.status !== 'paid') {
         const paidAt = new Date().toISOString();
         await payments.update(payment.id, { status: 'paid', paidAt });
         await markPaymentPaid(payment, paidAt);
@@ -2108,7 +2128,42 @@ export function createApiRouter({ store, auth, keys, audit, payments }) {
       const state = await apply((draft) => {
         const index = draft.invoices.findIndex((row) => row.id === req.params.id);
         if (index < 0) throw new Error('not_found');
-        const merged = { ...draft.invoices[index], ...payment, id: draft.invoices[index].id };
+        const existing = draft.invoices[index];
+        // Hanya field pembayaran yang boleh diubah klien; field identitas dan
+        // item tagihan tidak boleh ditimpa lewat endpoint ini.
+        const allowed = [
+          'status',
+          'method',
+          'total',
+          'tendered',
+          'discountApplied',
+          'discountPercent',
+          'paidAt',
+          'transactionId',
+        ];
+        const patch = Object.fromEntries(
+          Object.entries(payment).filter(([key]) => allowed.includes(key)),
+        );
+        if (patch.status !== 'Paid') {
+          throw reject(400, 'Status pembayaran harus Paid.');
+        }
+        if (patch.method !== undefined && !PAYMENT_METHODS.includes(patch.method)) {
+          throw reject(400, 'Metode pembayaran tidak dikenal.');
+        }
+        const subtotal = invoiceSubtotalOf(existing);
+        const total = Number(patch.total ?? existing.total ?? subtotal);
+        if (!Number.isFinite(total) || total < 0 || total > subtotal) {
+          throw reject(400, 'Nominal pembayaran tidak valid.');
+        }
+        patch.total = total;
+        if (patch.tendered !== undefined) {
+          const tendered = Number(patch.tendered);
+          if (!Number.isFinite(tendered) || tendered < total) {
+            throw reject(400, 'Uang diterima kurang dari total tagihan.');
+          }
+          patch.tendered = tendered;
+        }
+        const merged = { ...existing, ...patch, id: existing.id };
         const taken = new Set(
           draft.invoices
             .filter((row) => row.id !== req.params.id)
@@ -2132,6 +2187,10 @@ export function createApiRouter({ store, auth, keys, audit, payments }) {
     } catch (error) {
       if (error.message === 'not_found') {
         res.status(404).json({ error: { code: 'not_found' } });
+        return;
+      }
+      if (error?.status) {
+        res.status(error.status).json({ error: { code: 'rejected', message: error.message } });
         return;
       }
       next(error);
@@ -2265,9 +2324,13 @@ export function createApiRouter({ store, auth, keys, audit, payments }) {
   // URL callback untuk dashboard DOKU + status integrasi (tanpa membocorkan secret).
   router.get('/payments/config', allow('superadmin'), (req, res) => {
     const base = envValue('APP_URL', `${req.protocol}://${req.get('host')}`).replace(/\/$/, '');
+    const notifyBase = envValue('DOKU_NOTIFY_URL', `${base}/api/doku/notification`);
+    const notifyToken = envValue('DOKU_NOTIFY_TOKEN');
     res.json({
       mode: dokuMode(),
-      callbackUrl: envValue('DOKU_NOTIFY_URL', `${base}/api/doku/notification`),
+      callbackUrl: notifyToken
+        ? `${notifyBase}${notifyBase.includes('?') ? '&' : '?'}token=${encodeURIComponent(notifyToken)}`
+        : notifyBase,
       returnUrl: `${base}/workspace/pembayaran`,
       checkoutConfigured: dokuCheckoutConfigured(),
       qrisConfigured: dokuQrisConfigured(),
@@ -2332,6 +2395,11 @@ export function createApiRouter({ store, auth, keys, audit, payments }) {
         res.status(409).json({ error: { code: 'invoice_paid', message: 'Tagihan sudah lunas.' } });
         return;
       }
+      const subtotal = invoiceSubtotalOf(invoice);
+      if (amount > subtotal) {
+        bad(res, 'Nominal pembayaran melebihi subtotal tagihan.');
+        return;
+      }
       const customer = {
         name: String(req.body?.customer?.name ?? invoice.patient ?? 'Pasien').trim(),
         phone: normalizePhone(req.body?.customer?.phone ?? '') || '',
@@ -2339,7 +2407,11 @@ export function createApiRouter({ store, auth, keys, audit, payments }) {
       };
       const reference = `dv-trx-${Date.now()}-${randomBytes(3).toString('hex').toUpperCase()}`;
       const base = envValue('APP_URL', `${req.protocol}://${req.get('host')}`).replace(/\/$/, '');
-      const notifyUrl = envValue('DOKU_NOTIFY_URL', `${base}/api/doku/notification`);
+      const notifyBase = envValue('DOKU_NOTIFY_URL', `${base}/api/doku/notification`);
+      const notifyToken = envValue('DOKU_NOTIFY_TOKEN');
+      const notifyUrl = notifyToken
+        ? `${notifyBase}${notifyBase.includes('?') ? '&' : '?'}token=${encodeURIComponent(notifyToken)}`
+        : notifyBase;
       const returnUrl = `${base}/workspace/pembayaran?id=${encodeURIComponent(reference)}`;
 
       if (method === 'qris' && !dokuQrisConfigured()) {
@@ -2347,7 +2419,7 @@ export function createApiRouter({ store, auth, keys, audit, payments }) {
           error: {
             code: 'doku_qris_not_configured',
             message:
-              'QRIS DOKU belum dikonfigurasi. Isi DOKU_CLIENT_ID, DOKU_SECRET_KEY, DOKU_PRIVATE_KEY, dan DOKU_QRIS_MERCHANT_ID di .env.',
+              'QRIS DOKU belum dikonfigurasi. Isi DOKU_CLIENT_ID, DOKU_SECRET_KEY, DOKU_QRIS_MERCHANT_ID, dan taruh private.pem di keys/.',
           },
         });
         return;

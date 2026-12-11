@@ -5,12 +5,12 @@ import {
   Banknote,
   Check,
   CreditCard,
-  Landmark,
   Mail,
   Percent,
   Printer,
   QrCode,
   ReceiptText,
+  RefreshCw,
 } from 'lucide-react';
 import Drawer from '../../ui/react/Drawer';
 import { pushToast } from '../../ui/react/Toast';
@@ -38,7 +38,6 @@ const METHOD_ICONS: Record<PaymentMethod, typeof Banknote> = {
   'Cash (Tunai)': Banknote,
   QRIS: QrCode,
   'Debit / Credit Card': CreditCard,
-  'Bank Transfer': Landmark,
 };
 
 const receiptTotal = (invoice: Invoice) => invoice.total ?? invoiceSubtotal(invoice);
@@ -575,6 +574,15 @@ export default function PharmacyPayment({
               disabled={!canPay || gatewayBusy}
               className="btn btn-primary mt-4 w-full"
             >
+              {gatewayBusy ? (
+                <RefreshCw size={14} strokeWidth={1.8} className="animate-spin" aria-hidden="true" />
+              ) : method === 'QRIS' ? (
+                <QrCode size={14} strokeWidth={1.8} aria-hidden="true" />
+              ) : method === 'Debit / Credit Card' ? (
+                <CreditCard size={14} strokeWidth={1.8} aria-hidden="true" />
+              ) : (
+                <Banknote size={14} strokeWidth={1.8} aria-hidden="true" />
+              )}
               {gatewayBusy
                 ? 'Menyiapkan pembayaran…'
                 : method === 'QRIS'
