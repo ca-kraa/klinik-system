@@ -17,7 +17,7 @@ import { formatTime } from '../../../lib/format';
 import { useI18n } from '../../../lib/i18n';
 import { useHydrated, useHydratedStore } from '../../../lib/useHydrated';
 import { createPublicBooking } from '../../../lib/api';
-import { fileToDataUrl } from '../../../lib/image';
+import { preparePrescriptionPhoto } from '../../../lib/image';
 
 type Field = 'name' | 'phone' | 'photo';
 
@@ -39,6 +39,7 @@ export default function PrescriptionBooking() {
   const [photoName, setPhotoName] = useState('');
   const [photoUrl, setPhotoUrl] = useState('');
   const [photoData, setPhotoData] = useState('');
+  const [photoBusy, setPhotoBusy] = useState(false);
   const [errors, setErrors] = useState<Partial<Record<Field, string>>>({});
   const [formError, setFormError] = useState('');
   const [website, setWebsite] = useState('');
@@ -62,11 +63,22 @@ export default function PrescriptionBooking() {
   const pickPhoto = (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     if (!file) return;
+    if (file.size > 5 * 1024 * 1024) {
+      setPhotoName('');
+      setPhotoData('');
+      setErrors((current) => ({ ...current, photo: t('rx.photoTooLarge') }));
+      return;
+    }
     setPhotoName(file.name);
     setPhotoUrl(URL.createObjectURL(file));
     setPhotoData('');
+    setPhotoBusy(true);
     setErrors((current) => ({ ...current, photo: undefined }));
-    void fileToDataUrl(file).then(setPhotoData);
+    // WebP + ImgBB; bila layanan belum dikonfigurasi, helper mengembalikan
+    // data URL lokal sehingga booking resep tetap bisa dikirim.
+    void preparePrescriptionPhoto(file)
+      .then((prepared) => setPhotoData(prepared.url))
+      .finally(() => setPhotoBusy(false));
   };
 
   const submit: NonNullable<ComponentProps<'form'>['onSubmit']> = async (event) => {
@@ -75,6 +87,7 @@ export default function PrescriptionBooking() {
     if (name.trim().length < 3) nextErrors.name = t('rx.errName');
     if (!phoneValid) nextErrors.phone = t('phone.invalid');
     if (!photoName || !photoData) nextErrors.photo = t('rx.errPhoto');
+    if (photoBusy) nextErrors.photo = 'Foto sedang diunggah, tunggu sebentar.';
     setErrors(nextErrors);
     setFormError('');
     if (Object.keys(nextErrors).length > 0 || !pickup) return;
@@ -175,7 +188,9 @@ export default function PrescriptionBooking() {
               <div className="overflow-hidden rounded-sm border border-border">
                 <img src={photoUrl} alt={t('rx.photo')} className="max-h-[260px] w-full object-contain bg-surface-alt" />
                 <div className="flex items-center justify-between gap-2 border-t border-border px-2.5 py-2">
-                  <span className="min-w-0 truncate text-[11px] text-muted">{photoName}</span>
+                  <span className="min-w-0 truncate text-[11px] text-muted">
+                    {photoName}
+                  </span>
                   <label className="inline-flex min-h-9 shrink-0 cursor-pointer items-center px-1 text-[11px] font-medium text-brand hover:text-brand-hover">
                     {t('rx.photo')}
                     <input type="file" accept="image/*" capture="environment" onChange={pickPhoto} className="hidden" />

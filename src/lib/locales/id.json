@@ -437,6 +437,7 @@
   "rx.errPhone": "Nomor WhatsApp tidak valid.",
   "rx.errNote": "Tulis nama obat atau catatan resep.",
   "rx.errPhoto": "Pilih foto resep terlebih dahulu.",
+  "rx.photoTooLarge": "Ukuran foto maksimal 5 MB.",
   "rx.slotMissing": "Belum ada slot pengambilan. Coba lagi nanti.",
   "rx.entry": "Tebus resep dokter",
   "rx.entryQuestion": "Apakah Anda mau tebus resep obat?",
