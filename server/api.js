@@ -54,6 +54,27 @@ const MAX_CONCERN_CHARS = 500;
 const MAX_RX_NOTE_CHARS = 1000;
 const MAX_RX_NAME_CHARS = 120;
 const MAX_PHOTO_DATA_URL_CHARS = 1_500_000;
+const MAX_INVOICE_ITEMS = 100;
+
+const normalizeInvoiceItems = (value) => {
+  if (!Array.isArray(value) || value.length === 0 || value.length > MAX_INVOICE_ITEMS) return null;
+  const items = [];
+  for (const row of value) {
+    const label = String(row?.label ?? '').trim().slice(0, 160);
+    const qty = Math.round(Number(row?.qty));
+    const unit = Math.round(Number(row?.unit));
+    if (!label || !Number.isFinite(qty) || qty < 1 || qty > 999) return null;
+    if (!Number.isFinite(unit) || unit < 0 || unit > 100_000_000) return null;
+    items.push({
+      ...row,
+      label,
+      qty,
+      unit,
+      ...(row?.serviceId ? { serviceId: String(row.serviceId).slice(0, 80) } : {}),
+    });
+  }
+  return items;
+};
 // Foto resep boleh berupa data URL (fallback lokal) atau URL ImgBB (https).
 const PHOTO_VALUE = /^(?:data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+=*|https:\/\/i\.ibb\.co\/[\w./-]+)$/;
 
@@ -191,6 +212,7 @@ const emptyState = () => ({
   staff: [],
   stock: [],
   catalog: [],
+  services: [],
   activeCall: null,
   callHistory: [],
   calledCodes: [],
@@ -282,6 +304,9 @@ const AUDIT_ACTIONS = {
   'POST /stock': 'Ubah stok obat',
   'POST /stock-entry': 'Ubah data obat',
   'POST /drugs': 'Tambah obat',
+  'GET /services': 'Buka katalog layanan',
+  'POST /services': 'Tambah layanan',
+  'PATCH /services/:id': 'Ubah layanan',
   'POST /keys': 'Buat API key',
   'DELETE /keys/:id': 'Cabut API key',
 };
@@ -466,6 +491,7 @@ export function createApiRouter({ store, auth, keys, audit, payments }) {
       'medicalRecords',
       'rxDrafts',
       'catalog',
+      'services',
       'staff',
       'activeCall',
       'callHistory',
@@ -480,6 +506,7 @@ export function createApiRouter({ store, auth, keys, audit, payments }) {
       'invoices',
       'stock',
       'catalog',
+      'services',
       'staff',
       'activeCall',
       'callHistory',
@@ -2050,17 +2077,36 @@ export function createApiRouter({ store, auth, keys, audit, payments }) {
   // Tagihan dan pembayaran hanya dibuat/diubah di meja apotek. Dokter tetap
   // boleh melihat invoice, tetapi tidak boleh membuat atau mengubah status
   // pembayaran lewat API.
-  router.post('/invoices', allow('apoteker', 'superadmin'), async (req, res, next) => {
+  router.post('/invoices', allow('dokter', 'apoteker', 'superadmin'), async (req, res, next) => {
     try {
       const invoice = req.body?.invoice;
       if (!invoice?.id) {
         bad(res, 'invoice.id wajib diisi');
         return;
       }
+      let entry = invoice;
+      if (req.staff?.role === 'dokter') {
+        const items = normalizeInvoiceItems(invoice.items);
+        if (!items) {
+          bad(res, 'items invoice tidak valid');
+          return;
+        }
+        // Dokter hanya boleh menerbitkan tagihan terbuka; status pembayaran
+        // tetap wewenang apoteker/superadmin.
+        entry = {
+          id: String(invoice.id).slice(0, 80),
+          invoiceNo: String(invoice.invoiceNo ?? '').slice(0, 40),
+          code: String(invoice.code ?? '').slice(0, 40),
+          patient: String(invoice.patient ?? '').slice(0, 160),
+          items,
+          stage: 'Waiting Pharmacy',
+          status: 'Open',
+        };
+      }
       await apply((state) => {
-        upsert(state.invoices, 'id', invoice);
+        upsert(state.invoices, 'id', entry);
       });
-      res.status(201).json({ invoice });
+      res.status(201).json({ invoice: entry });
     } catch (error) {
       if (error instanceof TypeError) {
         bad(res, error.message);
@@ -2070,9 +2116,24 @@ export function createApiRouter({ store, auth, keys, audit, payments }) {
     }
   });
 
-  router.patch('/invoices/:id', allow('apoteker', 'superadmin'), async (req, res, next) => {
+  router.patch('/invoices/:id', allow('dokter', 'apoteker', 'superadmin'), async (req, res, next) => {
     try {
-      const patch = req.body?.patch ?? {};
+      let patch = req.body?.patch ?? {};
+      if (req.staff?.role === 'dokter') {
+        const keys = Object.keys(patch);
+        if (keys.some((key) => key !== 'items')) {
+          bad(res, 'Dokter hanya boleh menambah item layanan.');
+          return;
+        }
+      }
+      if ('items' in patch) {
+        const items = normalizeInvoiceItems(patch.items);
+        if (!items) {
+          bad(res, 'items invoice tidak valid');
+          return;
+        }
+        patch = { ...patch, items };
+      }
       const state = await apply((draft) => {
         const index = draft.invoices.findIndex((row) => row.id === req.params.id);
         if (index < 0) throw new Error('not_found');
@@ -2659,6 +2720,86 @@ export function createApiRouter({ store, auth, keys, audit, payments }) {
     } catch (error) {
       if (error instanceof TypeError) {
         bad(res, error.message);
+        return;
+      }
+      next(error);
+    }
+  });
+
+  router.get('/services', allow('dokter', 'apoteker', 'superadmin'), async (_req, res, next) => {
+    try {
+      res.json({ items: (await readState()).services ?? [] });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  router.post('/services', allow('dokter', 'superadmin'), async (req, res, next) => {
+    try {
+      const input = req.body?.service;
+      if (!input?.name || !input?.category) {
+        bad(res, 'service.name dan service.category wajib diisi');
+        return;
+      }
+      const price = Math.round(Number(input.price));
+      if (!Number.isFinite(price) || price < 0 || price > 100_000_000) {
+        bad(res, 'Harga layanan tidak valid');
+        return;
+      }
+      const service = {
+        id: String(input.id || `svc-${Date.now()}`).slice(0, 80),
+        name: String(input.name).trim().slice(0, 160),
+        category: String(input.category).trim().slice(0, 80),
+        price,
+        note: String(input.note ?? '').trim().slice(0, 300) || undefined,
+        active: input.active !== false,
+      };
+      await apply((state) => {
+        state.services = Array.isArray(state.services) ? state.services : [];
+        upsert(state.services, 'id', service);
+      });
+      res.status(201).json({ service });
+    } catch (error) {
+      if (error instanceof TypeError) {
+        bad(res, error.message);
+        return;
+      }
+      next(error);
+    }
+  });
+
+  router.patch('/services/:id', allow('dokter', 'superadmin'), async (req, res, next) => {
+    try {
+      const patch = req.body?.patch ?? {};
+      const allowed = ['name', 'category', 'price', 'note', 'active'];
+      const clean = Object.fromEntries(
+        Object.entries(patch).filter(([key]) => allowed.includes(key)),
+      );
+      if (Object.keys(clean).length === 0) {
+        bad(res, 'Tidak ada perubahan layanan');
+        return;
+      }
+      if ('name' in clean) clean.name = String(clean.name).trim().slice(0, 160);
+      if ('category' in clean) clean.category = String(clean.category).trim().slice(0, 80);
+      if ('note' in clean) clean.note = String(clean.note ?? '').trim().slice(0, 300) || undefined;
+      if ('price' in clean) {
+        const price = Math.round(Number(clean.price));
+        if (!Number.isFinite(price) || price < 0 || price > 100_000_000) {
+          bad(res, 'Harga layanan tidak valid');
+          return;
+        }
+        clean.price = price;
+      }
+      if ('active' in clean) clean.active = clean.active !== false;
+      const state = await apply((draft) => {
+        const index = (draft.services ?? []).findIndex((row) => row.id === req.params.id);
+        if (index < 0) throw new Error('not_found');
+        draft.services[index] = { ...draft.services[index], ...clean, id: req.params.id };
+      });
+      res.json({ service: state.services.find((row) => row.id === req.params.id) });
+    } catch (error) {
+      if (error.message === 'not_found') {
+        res.status(404).json({ error: { code: 'not_found' } });
         return;
       }
       next(error);

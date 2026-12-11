@@ -6,6 +6,7 @@ import {
   ExternalLink,
   FlaskConical,
   IdCard,
+  Layers3,
   LogOut,
   Megaphone,
   ScrollText,
@@ -24,6 +25,7 @@ type NavKey =
   | 'pasien'
   | 'apoteker'
   | 'kasir'
+  | 'layanan'
   | 'stok'
   | 'staf'
   | 'log'
@@ -83,6 +85,13 @@ const ITEMS: NavItem[] = [
     icon: Banknote,
   },
   {
+    key: 'layanan',
+    label: 'Layanan & Tarif',
+    href: '/workspace/layanan',
+    roles: ['dokter', 'superadmin'],
+    icon: Layers3,
+  },
+  {
     key: 'stok',
     label: 'Stok Obat',
     href: '/workspace/stok',
@@ -134,6 +143,7 @@ export default function Sidebar({ active }: { active: NavKey }) {
           (me.role !== 'dokter' ||
             item.key === 'dokter' ||
             item.key === 'pasien' ||
+            item.key === 'layanan' ||
             item.key === 'pengaturan'),
       )
     : [];

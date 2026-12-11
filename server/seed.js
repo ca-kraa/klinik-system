@@ -1,5 +1,21 @@
+import { readFileSync } from 'node:fs';
 import { hashPassword, verifyPassword } from './auth.js';
 import { normalizePhone } from './phone.js';
+
+const loadServiceSeed = () => {
+  try {
+    const rows = JSON.parse(
+      readFileSync(new URL('../src/stores/services.seed.json', import.meta.url), 'utf8'),
+    );
+    return Array.isArray(rows)
+      ? rows.map((row) => ({ ...row, active: row.active !== false }))
+      : [];
+  } catch {
+    return [];
+  }
+};
+
+export const SEED_SERVICES = loadServiceSeed();
 
 export const SEED_ADMIN_ID = 'admin';
 export const SEED_ADMIN_PASSWORD = process.env.SEED_ADMIN_PASSWORD || 'admin';
@@ -31,6 +47,7 @@ export const createSeedState = () => ({
   staff: seedStaff(),
   stock: [],
   catalog: [],
+  services: SEED_SERVICES.map((service) => ({ ...service })),
   activeCall: null,
   callHistory: [],
   calledCodes: [],
@@ -94,5 +111,9 @@ export const migrateState = (state) => {
     // Revisi 5 membersihkan data lama: mulai dari state bersih berisi satu akun admin.
     return createSeedState();
   }
-  return normalizePhones(flagDefaultAdminPassword(state));
+  // State lama belum punya katalog layanan; isi sekali tanpa menghapus data lain.
+  const withServices = Array.isArray(state.services)
+    ? state
+    : { ...state, services: SEED_SERVICES.map((service) => ({ ...service })) };
+  return normalizePhones(flagDefaultAdminPassword(withServices));
 };

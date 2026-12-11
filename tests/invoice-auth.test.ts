@@ -79,7 +79,7 @@ const login = async (staffId: string): Promise<string> => {
   return cookie;
 };
 
-test('dokter tidak dapat membuat tagihan atau menandainya lunas lewat PATCH', async () => {
+test('dokter hanya dapat membuat tagihan terbuka dan menambah item layanan', async () => {
   const cookie = await login('DK-0001');
 
   const created = await fetch(`${base}/invoices`, {
@@ -87,19 +87,66 @@ test('dokter tidak dapat membuat tagihan atau menandainya lunas lewat PATCH', as
     headers: { 'content-type': 'application/json', cookie },
     body: JSON.stringify({ invoice: { ...invoice, id: 'INV-002', status: 'Paid' } }),
   });
-  assert.equal(created.status, 403);
+  assert.equal(created.status, 201);
+  const createdData = await created.json();
+  assert.equal(createdData.invoice.status, 'Open');
+  assert.equal(createdData.invoice.stage, 'Waiting Pharmacy');
 
   const patched = await fetch(`${base}/invoices/INV-001`, {
     method: 'PATCH',
     headers: { 'content-type': 'application/json', cookie },
     body: JSON.stringify({ patch: { status: 'Paid', total: 0 } }),
   });
-  assert.equal(patched.status, 403);
+  assert.equal(patched.status, 400);
+
+  const added = await fetch(`${base}/invoices/INV-001`, {
+    method: 'PATCH',
+    headers: { 'content-type': 'application/json', cookie },
+    body: JSON.stringify({
+      patch: { items: [...invoice.items, { label: 'Facial Glow', qty: 1, unit: 125000 }] },
+    }),
+  });
+  assert.equal(added.status, 200);
+  const addedData = await added.json();
+  assert.equal(addedData.invoice.items.length, 2);
+  assert.equal(addedData.invoice.status, 'Open');
 
   const list = await fetch(`${base}/invoices`, { headers: { cookie } });
   assert.equal(list.status, 200);
   const data = await list.json();
-  assert.equal(data.items[0].status, 'Open');
+  assert.equal(data.items.find((row: { id: string }) => row.id === 'INV-001').status, 'Open');
+});
+
+test('dokter dapat menambah layanan katalog, apoteker hanya membaca', async () => {
+  const doctor = await login('DK-0001');
+  const created = await fetch(`${base}/services`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', cookie: doctor },
+    body: JSON.stringify({
+      service: {
+        id: 'svc-uji',
+        name: 'Facial Uji',
+        category: 'Perawatan Uji',
+        price: 125000,
+      },
+    }),
+  });
+  assert.equal(created.status, 201);
+
+  const pharmacist = await login('AP-0001');
+  const forbidden = await fetch(`${base}/services`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', cookie: pharmacist },
+    body: JSON.stringify({
+      service: { id: 'svc-tolak', name: 'Tidak Boleh', category: 'Uji', price: 1000 },
+    }),
+  });
+  assert.equal(forbidden.status, 403);
+
+  const list = await fetch(`${base}/services`, { headers: { cookie: pharmacist } });
+  assert.equal(list.status, 200);
+  const data = await list.json();
+  assert.equal(data.items.some((row: { id: string }) => row.id === 'svc-uji'), true);
 });
 
 test('apoteker tetap dapat memproses pembayaran', async () => {

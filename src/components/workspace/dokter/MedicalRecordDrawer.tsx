@@ -5,7 +5,13 @@ import { AlertTriangle, Check, Eye, History, Lock, Plus, Printer, Save, Trash2, 
 import DateField from '../../ui/react/DateField';
 import Drawer from '../../ui/react/Drawer';
 import BodyMap, { describeBodyMap, BodyFigure } from './BodyMap';
-import { $bookings, $catalog, $medicalRecords, $sessionId } from '../../../stores/clinic';
+import {
+  $bookings,
+  $catalog,
+  $medicalRecords,
+  $services,
+  $sessionId,
+} from '../../../stores/clinic';
 import type { CurrentMedication, MedicalRecord, TherapyItem } from '../../../stores/clinic';
 import { CLINIC, DOCTOR, type Booking, type PastVisit } from '../../../stores/seed';
 import { buildDocumentHtml, confidentialMark, printDocument } from '../../../lib/print';
@@ -69,16 +75,6 @@ const ICD10: { code: string; label: string }[] = [
   { code: 'Q82.5', label: 'Congenital non-neoplastic naevus' },
   { code: 'R23.8', label: 'Other skin changes' },
   { code: 'T78.4', label: 'Allergy, unspecified' },
-];
-
-const SERVICE_OPTIONS = [
-  'Chemical Peeling',
-  'Laser Nd:YAG',
-  'Laser Toning',
-  'Kauterisasi',
-  'Injeksi Intralesi',
-  'Ekstraksi Komedo',
-  'Krioterapi',
 ];
 
 function Section({
@@ -536,6 +532,7 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
   const settings = useStore($settings);
   const { t } = useI18n();
   const catalog = useStore($catalog);
+  const services = useStore($services);
   const bookings = useStore($bookings);
   const medicalRecords = useStore($medicalRecords);
   const draftKeyOfVisit = draftKey({ sessionId, bookingCode: booking.code, rm: booking.rm });
@@ -1437,7 +1434,7 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
             <datalist id="therapy-options">
               {(therapyItems.some((item) => item.kind === 'Obat')
                 ? catalog.map((drug) => drug.name)
-                : SERVICE_OPTIONS
+                : services.filter((service) => service.active).map((service) => service.name)
               ).map((option) => (
                 <option key={option} value={option} />
               ))}

@@ -1,4 +1,5 @@
 import { formatDateLong, formatDateShort, upcomingOpenDates } from '../lib/date';
+import serviceSeed from './services.seed.json';
 
 export type VisitCategory = 'Kulit' | 'Kelamin' | 'Estetika' | 'Resep';
 export type BookingStatus = 'Booked' | 'Checked-In' | 'In Room' | 'Completed';
@@ -186,6 +187,8 @@ export interface InvoiceItem {
   label: string;
   qty: number;
   unit: number;
+  serviceId?: string;
+  custom?: boolean;
 }
 
 export type CheckoutStage = 'Waiting Pharmacy' | 'Ready';
@@ -210,6 +213,20 @@ export interface Invoice {
 }
 
 export const SEED_INVOICES: Invoice[] = [];
+
+export interface ClinicService {
+  id: string;
+  name: string;
+  category: string;
+  price: number;
+  note?: string;
+  active: boolean;
+}
+
+export const SEED_SERVICES: ClinicService[] = serviceSeed.map((service) => ({
+  ...service,
+  active: true,
+}));
 
 export const PAYMENT_METHODS = ['Cash (Tunai)', 'QRIS', 'Debit / Credit Card'] as const;
 export type PaymentMethod = (typeof PAYMENT_METHODS)[number];

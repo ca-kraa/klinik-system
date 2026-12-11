@@ -1,6 +1,7 @@
 import type { ActiveCall, MedicalRecord, Soap } from '../stores/clinic';
 import type {
   Booking,
+  ClinicService,
   Drug,
   Invoice,
   Patient,
@@ -149,6 +150,9 @@ export const api = {
   saveStockEntry: (originalName: string, drug: Drug | undefined, item: StockItem | undefined) =>
     void send('POST', '/stock-entry', { originalName, drug, item }),
   addDrug: (drug: Drug, item: StockItem) => void send('POST', '/drugs', { drug, item }),
+  addService: (service: ClinicService) => void send('POST', '/services', { service }),
+  updateService: (id: string, patch: Partial<ClinicService>) =>
+    void send('PATCH', `/services/${segment(id)}`, { patch }),
 
   logout: () => send('POST', '/auth/logout'),
 

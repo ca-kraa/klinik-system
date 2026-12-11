@@ -1,0 +1,8 @@
+---
+import WorkspaceLayout from '../../layouts/WorkspaceLayout.astro';
+import ServicesView from '../../components/workspace/layanan/ServicesView';
+---
+
+<WorkspaceLayout title="Layanan & Tarif" subtitle="Workspace · Katalog Layanan" active="layanan">
+  <ServicesView client:load />
+</WorkspaceLayout>

@@ -1,0 +1,429 @@
+[
+  {
+    "id": "svc-001",
+    "category": "Konsultasi & Administrasi",
+    "name": "Konsultasi Dokter Spesialis (Baru / Kontrol)",
+    "price": 100000,
+    "note": "Pemeriksaan & rencana terapi langsung oleh Dokter Sp.DVE"
+  },
+  {
+    "id": "svc-002",
+    "category": "Konsultasi & Administrasi",
+    "name": "Biaya Administrasi & Rekam Medis",
+    "price": 20000,
+    "note": "Pendaftaran pasien & pencatatan rekam medis"
+  },
+  {
+    "id": "svc-003",
+    "category": "Perawatan Dasar, Totok Aura & Facial",
+    "name": "Totok Aura Express",
+    "price": 125000,
+    "note": "Pijat akupresur wajah untuk relaksasi & sirkulasi"
+  },
+  {
+    "id": "svc-004",
+    "category": "Perawatan Dasar, Totok Aura & Facial",
+    "name": "Totok Aura + Basic Facial",
+    "price": 210000,
+    "note": "Paket pembersihan komedo dasar & totok aura"
+  },
+  {
+    "id": "svc-005",
+    "category": "Perawatan Dasar, Totok Aura & Facial",
+    "name": "Add-On Totok Aura",
+    "price": 65000,
+    "note": "Tambahan totok aura pada paket facial / tindakan"
+  },
+  {
+    "id": "svc-006",
+    "category": "Perawatan Dasar, Totok Aura & Facial",
+    "name": "Diamond Microdermabrasi",
+    "price": 250000,
+    "note": "Eksfoliasi fisik halus untuk mengangkat sel kulit mati"
+  },
+  {
+    "id": "svc-007",
+    "category": "Perawatan Dasar, Totok Aura & Facial",
+    "name": "Hydra Touch Glow Facial",
+    "price": 395000,
+    "note": "Pembersihan pori mendalam & hidrasi intensif (Hydra Touch)"
+  },
+  {
+    "id": "svc-008",
+    "category": "Perawatan Dasar, Totok Aura & Facial",
+    "name": "Hydra Touch Deluxe + PDT Therapy",
+    "price": 475000,
+    "note": "Hydra Touch lengkap dengan terapi sinar LED PDT"
+  },
+  {
+    "id": "svc-009",
+    "category": "Chemical Peeling",
+    "name": "Chemical Peeling Acne",
+    "price": 250000,
+    "note": "Mengontrol minyak berlebih & meredakan jerawat aktif"
+  },
+  {
+    "id": "svc-010",
+    "category": "Chemical Peeling",
+    "name": "Chemical Peeling Rejuvenation",
+    "price": 300000,
+    "note": "Peremajaan kulit kusam & menghaluskan tekstur wajah"
+  },
+  {
+    "id": "svc-011",
+    "category": "Chemical Peeling",
+    "name": "Chemical Peeling Hyperpigmentasi",
+    "price": 350000,
+    "note": "Membantu memudarkan flek hitam & bekas jerawat"
+  },
+  {
+    "id": "svc-012",
+    "category": "Terapi IPL (Intense Pulsed Light)",
+    "name": "IPL Acne / Vascular Therapy",
+    "price": 395000,
+    "note": "Meredakan jerawat meradang & kemerahan (PIE)"
+  },
+  {
+    "id": "svc-013",
+    "category": "Terapi IPL (Intense Pulsed Light)",
+    "name": "IPL Underarm / Bikini Brightening",
+    "price": 400000,
+    "note": "Mencerahkan area lipatan ketiak atau bikini"
+  },
+  {
+    "id": "svc-014",
+    "category": "Terapi IPL (Intense Pulsed Light)",
+    "name": "IPL Rejuvenation / Hair Removal",
+    "price": 450000,
+    "note": "Peremajaan wajah atau penghilangan bulu area spesifik"
+  },
+  {
+    "id": "svc-015",
+    "category": "Terapi IPL (Intense Pulsed Light)",
+    "name": "IPL Stretch Mark Redness",
+    "price": 500000,
+    "note": "Mengurangi kemerahan pada stretch mark fase awal"
+  },
+  {
+    "id": "svc-016",
+    "category": "Terapi Pico Laser",
+    "name": "Pico Laser Lip / Neck Brightening",
+    "price": 650000,
+    "note": "Mencerahkan pigmentasi gelap pada area bibir atau leher"
+  },
+  {
+    "id": "svc-017",
+    "category": "Terapi Pico Laser",
+    "name": "Pico Laser Sulam Alis / Bibir Removal",
+    "price": 650000,
+    "note": "Mulai dari Rp650.000; menyesuaikan ketebalan tinta"
+  },
+  {
+    "id": "svc-018",
+    "category": "Terapi Pico Laser",
+    "name": "Pico Laser Toning (Brightening)",
+    "price": 750000,
+    "note": "Pencerahan menyeluruh, meratakan warna kulit & mengecilkan pori"
+  },
+  {
+    "id": "svc-019",
+    "category": "Terapi Pico Laser",
+    "name": "Pico Laser Melasma / Flek Membandel",
+    "price": 900000,
+    "note": "Mulai dari Rp900.000; penanganan pigmen dalam & melasma"
+  },
+  {
+    "id": "svc-020",
+    "category": "Terapi Pico Laser",
+    "name": "Pico Laser Tattoo Removal — Kecil (≤ 5×5 cm)",
+    "price": 800000,
+    "note": "Mulai dari Rp800.000 per sesi; menyesuaikan warna & kepadatan tinta"
+  },
+  {
+    "id": "svc-021",
+    "category": "Terapi Pico Laser",
+    "name": "Pico Laser Tattoo Removal — Sedang (5–10 cm)",
+    "price": 1250000,
+    "note": "Mulai dari Rp1.250.000 per sesi; membutuhkan beberapa kali pengulangan"
+  },
+  {
+    "id": "svc-022",
+    "category": "Terapi Pico Laser",
+    "name": "Pico Laser Tattoo Removal — Besar (10–20 cm)",
+    "price": 1750000,
+    "note": "Mulai dari Rp1.750.000 per sesi; termasuk anastesi topikal"
+  },
+  {
+    "id": "svc-023",
+    "category": "Terapi Pico Laser",
+    "name": "Pico Laser Tattoo Removal — Extra Large (> 20 cm)",
+    "price": 2850000,
+    "note": "Mulai dari Rp2.850.000; evaluasi luas area oleh dokter sebelum tindakan"
+  },
+  {
+    "id": "svc-024",
+    "category": "Terapi Laser CO2",
+    "name": "Laser CO2 Ablative (Minor Surgery)",
+    "price": 450000,
+    "note": "Mulai dari Rp450.000; pengangkatan kutil, skin tag, keratosis, milia"
+  },
+  {
+    "id": "svc-025",
+    "category": "Terapi Laser CO2",
+    "name": "Laser CO2 Xanthelasma / Syringoma",
+    "price": 750000,
+    "note": "Mulai dari Rp750.000; tindakan presisi area kelopak mata"
+  },
+  {
+    "id": "svc-026",
+    "category": "Terapi Laser CO2",
+    "name": "Laser CO2 Fractional (Bopeng / Acne Scar)",
+    "price": 950000,
+    "note": "Perbaikan tekstur bopeng jerawat & stimulasi kolagen dalam"
+  },
+  {
+    "id": "svc-027",
+    "category": "Terapi Laser CO2",
+    "name": "Laser CO2 Fractional Stretch Mark",
+    "price": 1000000,
+    "note": "Perbaikan tekstur & garis stretch mark"
+  },
+  {
+    "id": "svc-028",
+    "category": "Microneedling EPN, PRP & PDT Therapy",
+    "name": "Red PDT Light Therapy (Alopecia / Rambut)",
+    "price": 175000,
+    "note": "Stimulasi folikel rambut dengan sinar LED merah medis"
+  },
+  {
+    "id": "svc-029",
+    "category": "Microneedling EPN, PRP & PDT Therapy",
+    "name": "PDT Light Therapy (Ulkus / Penyembuhan Luka)",
+    "price": 200000,
+    "note": "Mempercepat regenerasi jaringan & penyembuhan luka"
+  },
+  {
+    "id": "svc-030",
+    "category": "Microneedling EPN, PRP & PDT Therapy",
+    "name": "Dermaroller Wajah / Scalp",
+    "price": 385000,
+    "note": "Rp385.000–Rp425.000; induksi kolagen manual untuk wajah atau kulit kepala"
+  },
+  {
+    "id": "svc-031",
+    "category": "Microneedling EPN, PRP & PDT Therapy",
+    "name": "Dermaroller Terapi Acne Scar (Bopeng)",
+    "price": 450000,
+    "note": "Induksi kolagen mekanis terfokus untuk perbaikan bopeng jerawat + serum"
+  },
+  {
+    "id": "svc-032",
+    "category": "Microneedling EPN, PRP & PDT Therapy",
+    "name": "Microneedling EPN + Serum Standar",
+    "price": 495000,
+    "note": "Jarum mikro elektroporasi (EPN) + serum pencerah/perbaikan pori"
+  },
+  {
+    "id": "svc-033",
+    "category": "Microneedling EPN, PRP & PDT Therapy",
+    "name": "Dermaroller / Microneedling EPN Stretch Mark",
+    "price": 500000,
+    "note": "Perbaikan jaringan parut stretch mark area tubuh"
+  },
+  {
+    "id": "svc-034",
+    "category": "Microneedling EPN, PRP & PDT Therapy",
+    "name": "PRP Under-Eye (Injeksi Manual Presisi)",
+    "price": 650000,
+    "note": "Peremajaan area bawah mata & lingkaran hitam dengan PRP"
+  },
+  {
+    "id": "svc-035",
+    "category": "Microneedling EPN, PRP & PDT Therapy",
+    "name": "PRP Wajah + Microneedling EPN",
+    "price": 950000,
+    "note": "Serum PRP darah sendiri + teknologi jarum elektroporasi EPN"
+  },
+  {
+    "id": "svc-036",
+    "category": "Microneedling EPN, PRP & PDT Therapy",
+    "name": "PRP Rambut (Scalp) + Microneedling EPN",
+    "price": 1000000,
+    "note": "Terapi kebotakan/kerontokan dengan PRP + Microneedling EPN"
+  },
+  {
+    "id": "svc-037",
+    "category": "Microneedling EPN, PRP & PDT Therapy",
+    "name": "PRP Wajah + Vital Injector Gen 3",
+    "price": 1200000,
+    "note": "Injeksi intradermal vakum multi-needle presisi tinggi"
+  },
+  {
+    "id": "svc-038",
+    "category": "Microneedling EPN, PRP & PDT Therapy",
+    "name": "PRP Rambut (Scalp) + Vital Injector Gen 3",
+    "price": 1250000,
+    "note": "Injeksi PRP kulit kepala merata & minim nyeri dengan Vital Injector"
+  },
+  {
+    "id": "svc-039",
+    "category": "Microneedling EPN, PRP & PDT Therapy",
+    "name": "PRP + Laser CO2 Fractional",
+    "price": 1750000,
+    "note": "Kombinasi maksimal untuk bopeng dalam & mempercepat pemulihan"
+  },
+  {
+    "id": "svc-040",
+    "category": "Vital Injector Gen 3, Skin Booster, Botox & Filler",
+    "name": "Meso Glowing / Brightening Cocktail (Vital Injector)",
+    "price": 1150000,
+    "note": "Injeksi koktail pencerah & antioksidan dengan Vital Injector Gen 3"
+  },
+  {
+    "id": "svc-041",
+    "category": "Vital Injector Gen 3, Skin Booster, Botox & Filler",
+    "name": "Skin Booster Standar — HA / Salmon DNA (Vital Injector)",
+    "price": 1650000,
+    "note": "Hidrasi mendalam & perbaikan skin barrier via Vital Injector Gen 3"
+  },
+  {
+    "id": "svc-042",
+    "category": "Vital Injector Gen 3, Skin Booster, Botox & Filler",
+    "name": "Skin Booster Menengah — PN / Booster Plus (Vital Injector)",
+    "price": 1950000,
+    "note": "Regenerasi seluler intensif & elastisitas kulit (pre-order H-1)"
+  },
+  {
+    "id": "svc-043",
+    "category": "Vital Injector Gen 3, Skin Booster, Botox & Filler",
+    "name": "Skin Booster Premium — Rejuran / PN 2 cc (Vital Injector)",
+    "price": 2550000,
+    "note": "Perbaikan jaringan kulit menyeluruh dengan polynucleotide 2 cc (pre-order H-1)"
+  },
+  {
+    "id": "svc-044",
+    "category": "Vital Injector Gen 3, Skin Booster, Botox & Filler",
+    "name": "Collagen Stimulator (Juvelook / Gouri)",
+    "price": 2950000,
+    "note": "Mulai dari Rp2.950.000; stimulasi kolagen jangka panjang (pre-order H-1)"
+  },
+  {
+    "id": "svc-045",
+    "category": "Vital Injector Gen 3, Skin Booster, Botox & Filler",
+    "name": "Hybrid HA Bioremodeling (Profhilo 2 cc)",
+    "price": 4200000,
+    "note": "Teknik injeksi BAP 5 titik untuk kekencangan & kelembapan ekstra (pre-order H-1)"
+  },
+  {
+    "id": "svc-046",
+    "category": "Vital Injector Gen 3, Skin Booster, Botox & Filler",
+    "name": "Botox Eceran (Per Unit)",
+    "price": 80000,
+    "note": "Rp80.000 per unit; penyesuaian titik kerutan sesuai kebutuhan otot"
+  },
+  {
+    "id": "svc-047",
+    "category": "Vital Injector Gen 3, Skin Booster, Botox & Filler",
+    "name": "Botox 1 Area (± 20 Unit)",
+    "price": 1350000,
+    "note": "Area dahi, kerutan antar alis (glabella), atau sudut mata (crow's feet)"
+  },
+  {
+    "id": "svc-048",
+    "category": "Vital Injector Gen 3, Skin Booster, Botox & Filler",
+    "name": "Botox Full Upper Face (± 40 Unit)",
+    "price": 2750000,
+    "note": "Paket 3 area wajah bagian atas (pre-order H-1)"
+  },
+  {
+    "id": "svc-049",
+    "category": "Vital Injector Gen 3, Skin Booster, Botox & Filler",
+    "name": "Botox Jaw / Masseter (Tirus Rahang)",
+    "price": 3150000,
+    "note": "Relaksasi otot pengunyah untuk kontur rahang lebih tirus (pre-order H-1)"
+  },
+  {
+    "id": "svc-050",
+    "category": "Vital Injector Gen 3, Skin Booster, Botox & Filler",
+    "name": "Botox Underarm (Hiperhidrosis Ketiak)",
+    "price": 3950000,
+    "note": "Mengurangi keringat berlebih pada kedua ketiak (pre-order H-1)"
+  },
+  {
+    "id": "svc-051",
+    "category": "Vital Injector Gen 3, Skin Booster, Botox & Filler",
+    "name": "Dermal Filler Nasolabial / Kontur (1 cc)",
+    "price": 3500000,
+    "note": "Mengisi garis senyum dalam atau koreksi volume wajah (pre-order H-1)"
+  },
+  {
+    "id": "svc-052",
+    "category": "Bedah Kulit Minor, Injeksi Medis & Vaksinasi",
+    "name": "Injeksi Jerawat Batu / Keloid",
+    "price": 200000,
+    "note": "Mulai dari Rp200.000 per injeksi / area kecil; menyesuaikan luas & jumlah keloid"
+  },
+  {
+    "id": "svc-053",
+    "category": "Bedah Kulit Minor, Injeksi Medis & Vaksinasi",
+    "name": "TCA CROSS (Terapi Acne Scar / Bopeng Dalam)",
+    "price": 350000,
+    "note": "Mulai dari Rp350.000; rekonstruksi kimia fokal presisi pada bopeng ice-pick / boxcar"
+  },
+  {
+    "id": "svc-054",
+    "category": "Bedah Kulit Minor, Injeksi Medis & Vaksinasi",
+    "name": "Krioterapi (Bedah Beku Nitrogen Cair)",
+    "price": 400000,
+    "note": "Penanganan kutil, veruka, atau lesi kulit jinak tertentu"
+  },
+  {
+    "id": "svc-055",
+    "category": "Bedah Kulit Minor, Injeksi Medis & Vaksinasi",
+    "name": "Injeksi Terapi Gonore",
+    "price": 400000,
+    "note": "Mulai dari Rp400.000; tatalaksana medis infeksi menular seksual sesuai protokol klinis"
+  },
+  {
+    "id": "svc-056",
+    "category": "Bedah Kulit Minor, Injeksi Medis & Vaksinasi",
+    "name": "Mesoterapi Rambut / + Red PDT",
+    "price": 500000,
+    "note": "Rp500.000–Rp600.000; injeksi nutrisi pertumbuhan rambut (opsional kombinasi sinar PDT)"
+  },
+  {
+    "id": "svc-057",
+    "category": "Bedah Kulit Minor, Injeksi Medis & Vaksinasi",
+    "name": "Injeksi Terapi Sifilis",
+    "price": 800000,
+    "note": "Tatalaksana injeksi antibiotik spesifik sesuai stadium klinis"
+  },
+  {
+    "id": "svc-058",
+    "category": "Bedah Kulit Minor, Injeksi Medis & Vaksinasi",
+    "name": "Bedah Kulit Minor (Eksisi Tumor Jinak / Biopsi / Ekstraksi Kuku)",
+    "price": 850000,
+    "note": "Mulai dari Rp850.000; belum termasuk biaya Patologi Anatomi (PA) bila diperlukan"
+  },
+  {
+    "id": "svc-059",
+    "category": "Bedah Kulit Minor, Injeksi Medis & Vaksinasi",
+    "name": "Skleroterapi Vaskular (Varises Halus / Spider Vein)",
+    "price": 850000,
+    "note": "Mulai dari Rp850.000; injeksi penutup pembuluh darah halus pada tungkai"
+  },
+  {
+    "id": "svc-060",
+    "category": "Bedah Kulit Minor, Injeksi Medis & Vaksinasi",
+    "name": "Vaksinasi HPV — 4 Strain (Per Dosis)",
+    "price": 2700000,
+    "note": "Pencegahan kutil kelamin & kanker serviks 4 tipe HPV (pre-order H-1)"
+  },
+  {
+    "id": "svc-061",
+    "category": "Bedah Kulit Minor, Injeksi Medis & Vaksinasi",
+    "name": "Vaksinasi HPV — 9 Strain (Per Dosis)",
+    "price": 3200000,
+    "note": "Perlindungan lebih luas terhadap 9 tipe HPV (pre-order H-1)"
+  }
+]

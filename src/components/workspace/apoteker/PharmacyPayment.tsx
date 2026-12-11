@@ -1,12 +1,14 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { navigate } from 'astro:transitions/client';
 import { useStore } from '@nanostores/react';
 import {
   Banknote,
   Check,
   CreditCard,
+  Layers3,
   Mail,
   Percent,
+  Plus,
   Printer,
   QrCode,
   ReceiptText,
@@ -18,6 +20,8 @@ import {
   $bookings,
   $invoices,
   $prescriptions,
+  $services,
+  addInvoiceItem,
   invoiceSubtotal,
   payInvoice,
   updateBookingStatus,
@@ -68,6 +72,7 @@ export default function PharmacyPayment({
   const invoices = useStore($invoices);
   const prescriptions = useStore($prescriptions);
   const bookings = useStore($bookings);
+  const services = useStore($services);
   const { t } = useI18n();
   const openInvoices = invoices.filter((invoice) => invoice.status === 'Open');
   const open = focusCode
@@ -91,6 +96,21 @@ export default function PharmacyPayment({
   const [emailError, setEmailError] = useState('');
   const [gatewayBusy, setGatewayBusy] = useState(false);
   const [gatewayError, setGatewayError] = useState('');
+  const [addOpen, setAddOpen] = useState(false);
+  const [serviceId, setServiceId] = useState('');
+  const [itemLabel, setItemLabel] = useState('');
+  const [itemQty, setItemQty] = useState('1');
+  const [itemPrice, setItemPrice] = useState('');
+  const [itemError, setItemError] = useState('');
+
+  const resetItemForm = () => {
+    setServiceId('');
+    setItemLabel('');
+    setItemQty('1');
+    setItemPrice('');
+    setItemError('');
+    setAddOpen(false);
+  };
 
   const subtotal = invoice ? invoiceSubtotal(invoice) : 0;
   const rawPercent = discountInput === '' ? 0 : Number(discountInput);
@@ -104,6 +124,34 @@ export default function PharmacyPayment({
     invoice !== null &&
     discountValid &&
     (method !== 'Cash (Tunai)' || tenderedValue >= total);
+
+  useEffect(() => {
+    resetItemForm();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [invoice?.id]);
+
+  const addServiceLine = () => {
+    if (!invoice) return;
+    const label = itemLabel.trim() || 'Layanan tambahan';
+    const price = Number(moneyDigits(itemPrice));
+    const qty = Math.max(1, Number(itemQty) || 1);
+    if (!Number.isFinite(price) || price < 0) {
+      setItemError('Harga layanan tidak valid.');
+      return;
+    }
+    const updated = addInvoiceItem(invoice.id, {
+      label,
+      qty,
+      unit: price,
+      ...(serviceId ? { serviceId } : {}),
+    });
+    if (!updated) {
+      setItemError('Tagihan sudah dibayar dan tidak bisa diubah.');
+      return;
+    }
+    pushToast(`${label} ditambahkan ke tagihan.`);
+    resetItemForm();
+  };
 
   const completeVisitAfterPayment = (paid: Invoice) => {
     if (!canComplete) {
@@ -402,10 +450,126 @@ export default function PharmacyPayment({
             </div>
 
             <div className="divide-y divide-border">
-              {invoice.items.map((item) => (
-                <ReceiptLine key={item.label} label={item.label} qty={item.qty} unit={item.unit} />
+              {invoice.items.map((item, index) => (
+                <ReceiptLine
+                  key={`${item.label}-${index}`}
+                  label={item.label}
+                  qty={item.qty}
+                  unit={item.unit}
+                />
               ))}
             </div>
+
+            {invoice.status === 'Open' && (
+              <div className="mt-3 border-t border-border pt-3">
+                {!addOpen ? (
+                  <button
+                    type="button"
+                    onClick={() => setAddOpen(true)}
+                    className="btn btn-secondary btn-sm"
+                  >
+                    <Plus size={13} strokeWidth={2} aria-hidden="true" /> Tambah layanan
+                  </button>
+                ) : (
+                  <div className="rounded-sm border border-border bg-surface-alt p-3">
+                    <p className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.1em] text-muted">
+                      <Layers3 size={11} strokeWidth={1.9} aria-hidden="true" /> Tambah ke tagihan
+                    </p>
+                    <label className="mt-2 block">
+                      <span className="mb-1 block text-[10px] font-medium text-muted">
+                        Layanan dari katalog
+                      </span>
+                      <select
+                        value={serviceId}
+                        onChange={(event) => {
+                          const nextId = event.target.value;
+                          setServiceId(nextId);
+                          const service = services.find((row) => row.id === nextId);
+                          if (service) {
+                            setItemLabel(service.name);
+                            setItemPrice(String(service.price));
+                            setItemQty('1');
+                          } else {
+                            setItemLabel('');
+                            setItemPrice('');
+                          }
+                          setItemError('');
+                        }}
+                        className="h-9 w-full rounded-sm border border-border bg-surface px-2.5 text-[12px] text-ink focus:border-brand focus-visible:ring-2 focus-visible:ring-brand"
+                      >
+                        <option value="">Nominal / layanan bebas</option>
+                        {[...new Set(services.filter((row) => row.active).map((row) => row.category))].map(
+                          (category) => (
+                            <optgroup key={category} label={category}>
+                              {services
+                                .filter((row) => row.active && row.category === category)
+                                .map((row) => (
+                                  <option key={row.id} value={row.id}>
+                                    {row.name} — {formatIDR(row.price)}
+                                  </option>
+                                ))}
+                            </optgroup>
+                          ),
+                        )}
+                      </select>
+                    </label>
+                    <div className="mt-2 grid gap-2 sm:grid-cols-[minmax(0,1fr)_64px_130px]">
+                      <label className="block">
+                        <span className="mb-1 block text-[10px] font-medium text-muted">Nama item</span>
+                        <input
+                          value={itemLabel}
+                          onChange={(event) => {
+                            setItemLabel(event.target.value);
+                            setServiceId('');
+                            setItemError('');
+                          }}
+                          placeholder="Nama layanan / nominal"
+                          className="h-9 w-full rounded-sm border border-border bg-surface px-2.5 text-[12px] text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand"
+                        />
+                      </label>
+                      <label className="block">
+                        <span className="mb-1 block text-[10px] font-medium text-muted">Qty</span>
+                        <input
+                          type="number"
+                          min={1}
+                          value={itemQty}
+                          onChange={(event) => setItemQty(event.target.value)}
+                          className="h-9 w-full rounded-sm border border-border bg-surface px-2.5 font-mono text-[12px] tabular-nums text-ink focus:border-brand focus-visible:ring-2 focus-visible:ring-brand"
+                        />
+                      </label>
+                      <label className="block">
+                        <span className="mb-1 block text-[10px] font-medium text-muted">Harga satuan</span>
+                        <div className="relative">
+                          <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-[11px] text-muted">
+                            Rp
+                          </span>
+                          <input
+                            value={moneyOf(moneyDigits(itemPrice))}
+                            onChange={(event) => setItemPrice(moneyDigits(event.target.value))}
+                            inputMode="numeric"
+                            placeholder="0"
+                            className="h-9 w-full rounded-sm border border-border bg-surface pl-8 pr-2.5 font-mono text-[12px] tabular-nums text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand"
+                          />
+                        </div>
+                      </label>
+                    </div>
+                    {itemError && <p className="mt-1.5 text-[11px] text-danger-ink">{itemError}</p>}
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      <button type="button" onClick={addServiceLine} className="btn btn-primary btn-sm">
+                        <Plus size={12} strokeWidth={2} aria-hidden="true" /> Tambahkan
+                      </button>
+                      <button
+                        type="button"
+                        onClick={resetItemForm}
+                        className="btn btn-ghost btn-sm"
+                      >
+                        Batal
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
 
             {(() => {
               const rx = prescriptions.filter((item) => item.code === invoice.code);
@@ -680,8 +844,13 @@ export default function PharmacyPayment({
             </div>
 
             <div className="mt-3 divide-y divide-border border-y border-border">
-              {receipt.items.map((item) => (
-                <ReceiptLine key={item.label} label={item.label} qty={item.qty} unit={item.unit} />
+              {receipt.items.map((item, index) => (
+                <ReceiptLine
+                  key={`${item.label}-${index}`}
+                  label={item.label}
+                  qty={item.qty}
+                  unit={item.unit}
+                />
               ))}
             </div>
 

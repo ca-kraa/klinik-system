@@ -6,6 +6,7 @@ import {
   SEED_INVOICES,
   SEED_PATIENTS,
   SEED_PRESCRIPTIONS,
+  SEED_SERVICES,
   SEED_SLOTS,
   SEED_STAFF,
   STOCK_WATCHLIST,
@@ -18,6 +19,7 @@ import {
   dayKeyOfIso,
   type Booking,
   type BookingStatus,
+  type ClinicService,
   type DayKey,
   type Invoice,
   type InvoiceItem,
@@ -72,6 +74,11 @@ export const $rxDrafts = persistentStore<Record<string, RxItem[]>>('dv_clinic:rx
 export const $staff = persistentStore<StaffMember[]>('dv_clinic:staff', SEED_STAFF, codec);
 export const $stock = persistentStore<StockItem[]>('dv_clinic:stock', STOCK_WATCHLIST, codec);
 export const $catalog = persistentStore<Drug[]>('dv_clinic:drug-catalog', DRUG_CATALOG, codec);
+export const $services = persistentStore<ClinicService[]>(
+  'dv_clinic:services',
+  SEED_SERVICES,
+  codec,
+);
 export const $sessionId = persistentStore<string | null>('dv_clinic:session', null, codec);
 
 const DATA_REVISION = '3';
@@ -1124,6 +1131,57 @@ export const THERAPY_SERVICE_PRICES: Record<string, number> = {
   Krioterapi: 250000,
 };
 
+const normalizeServiceName = (name: string): string => name.trim().toLowerCase();
+
+export const servicePriceOf = (name: string): number => {
+  const key = normalizeServiceName(name);
+  return (
+    $services.get().find((service) => service.active && normalizeServiceName(service.name) === key)
+      ?.price ??
+    THERAPY_SERVICE_PRICES[name.trim()] ??
+    0
+  );
+};
+
+export const addClinicService = (input: {
+  name: string;
+  category: string;
+  price: number;
+  note?: string;
+}): ClinicService => {
+  const service: ClinicService = {
+    id: `svc-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    name: input.name.trim(),
+    category: input.category.trim(),
+    price: Math.max(0, Math.round(input.price)),
+    note: input.note?.trim() || undefined,
+    active: true,
+  };
+  $services.set([...$services.get(), service]);
+  void api.addService(service);
+  return service;
+};
+
+export const setClinicServiceActive = (id: string, active: boolean): void => {
+  $services.set(
+    $services.get().map((service) => (service.id === id ? { ...service, active } : service)),
+  );
+  void api.updateService(id, { active });
+};
+
+/** Tambah satu baris manual (layanan atau nominal bebas) ke invoice yang masih terbuka. */
+export const addInvoiceItem = (invoiceId: string, item: InvoiceItem): Invoice | null => {
+  const invoice = $invoices.get().find((row) => row.id === invoiceId);
+  if (!invoice || invoice.status !== 'Open') return null;
+  const qty = Math.max(1, Math.round(Number(item.qty) || 1));
+  const unit = Math.max(0, Math.round(Number(item.unit) || 0));
+  const nextItems = [...invoice.items, { ...item, label: item.label.trim(), qty, unit }];
+  const updated = { ...invoice, items: nextItems };
+  $invoices.set($invoices.get().map((row) => (row.id === invoiceId ? updated : row)));
+  void api.updateInvoice(invoiceId, { items: nextItems });
+  return updated;
+};
+
 export const syncTherapyToInvoice = (
   code: string,
   patient: string,
@@ -1134,7 +1192,7 @@ export const syncTherapyToInvoice = (
     .map((item) => ({
       label: item.name.trim(),
       qty: Math.max(1, item.qty),
-      unit: THERAPY_SERVICE_PRICES[item.name.trim()] ?? 0,
+      unit: servicePriceOf(item.name),
     }));
   if (tindakan.length === 0) return;
 
@@ -1150,9 +1208,17 @@ export const syncTherapyToInvoice = (
       code,
       patient,
       items: [
-        { label: 'Konsultasi Spesialis', qty: 1, unit: 250000 },
+        {
+          label: 'Konsultasi Dokter Spesialis (Baru / Kontrol)',
+          qty: 1,
+          unit: servicePriceOf('Konsultasi Dokter Spesialis (Baru / Kontrol)') || 100000,
+        },
         ...tindakan,
-        { label: 'Biaya Admin', qty: 1, unit: 25000 },
+        {
+          label: 'Biaya Administrasi & Rekam Medis',
+          qty: 1,
+          unit: servicePriceOf('Biaya Administrasi & Rekam Medis') || 20000,
+        },
       ],
       stage: 'Waiting Pharmacy',
       status: 'Open',
