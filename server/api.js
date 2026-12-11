@@ -1388,7 +1388,7 @@ export function createApiRouter({ store, auth, keys, audit, payments }) {
         Math.round(notifiedAmount) === Math.round(Number(payment?.amount ?? 0));
       if (payment && success && amountMatches && payment.status !== 'paid') {
         const paidAt = new Date().toISOString();
-        await payments.update(payment.id, { status: 'paid', paidAt });
+        await payments.update(payment.id, { status: 'paid', paidAt, source: 'webhook' });
         await markPaymentPaid(payment, paidAt);
       }
       res.json({ ok: true });
@@ -2308,7 +2308,7 @@ export function createApiRouter({ store, auth, keys, audit, payments }) {
   const expireIfNeeded = async (payment) => {
     if (!payment || payment.status !== 'pending') return payment;
     if (!payment.expiresAt || Date.parse(payment.expiresAt) > Date.now()) return payment;
-    const expired = (await payments.update(payment.id, { status: 'expired' })) ?? payment;
+    const expired = (await payments.update(payment.id, { status: 'expired', source: 'expiry' })) ?? payment;
     void notifyPayment(expired, 'expired');
     return expired;
   };
@@ -2474,6 +2474,7 @@ export function createApiRouter({ store, auth, keys, audit, payments }) {
         partnerReferenceNo: gateway.partnerReferenceNo ?? reference,
         cashier: req.staff?.name ?? null,
       };
+      record.events = [{ status: 'pending', at: record.createdAt, source: 'create' }];
       await payments.create(record);
       void notifyPayment(record, 'created');
       res.locals.auditDetail = `${invoice.invoiceNo} · ${method.toUpperCase()} · Rp${amount.toLocaleString('id-ID')}`;
@@ -2508,13 +2509,13 @@ export function createApiRouter({ store, auth, keys, audit, payments }) {
       }
       if (check.status === 'paid') {
         const paidAt = check.paidAt ?? new Date().toISOString();
-        const updated = await payments.update(payment.id, { status: 'paid', paidAt });
+        const updated = await payments.update(payment.id, { status: 'paid', paidAt, source: 'sync' });
         await markPaymentPaid(updated ?? payment, paidAt);
         res.json({ payment: serializePayment(updated ?? { ...payment, status: 'paid', paidAt }) });
         return;
       }
       if (check.status === 'cancelled' || check.status === 'failed') {
-        const updated = await payments.update(payment.id, { status: check.status });
+        const updated = await payments.update(payment.id, { status: check.status, source: 'sync' });
         void notifyPayment(updated ?? { ...payment, status: check.status }, 'cancelled');
         res.json({ payment: serializePayment(updated) });
         return;
@@ -2547,7 +2548,7 @@ export function createApiRouter({ store, auth, keys, audit, payments }) {
         return;
       }
       const paidAt = new Date().toISOString();
-      const updated = await payments.update(payment.id, { status: 'paid', paidAt });
+      const updated = await payments.update(payment.id, { status: 'paid', paidAt, source: 'simulate' });
       await markPaymentPaid(updated ?? payment, paidAt);
       res.locals.auditDetail = `${payment.invoiceNo} · simulasi sandbox`;
       res.json({ payment: serializePayment(updated ?? { ...payment, status: 'paid', paidAt }) });
@@ -2568,7 +2569,7 @@ export function createApiRouter({ store, auth, keys, audit, payments }) {
         res.status(409).json({ error: { code: 'payment_paid', message: 'Pembayaran sudah lunas.' } });
         return;
       }
-      const updated = await payments.update(payment.id, { status: 'cancelled' });
+      const updated = await payments.update(payment.id, { status: 'cancelled', source: 'cancel' });
       void notifyPayment(updated ?? { ...payment, status: 'cancelled' }, 'cancelled');
       res.json({ payment: serializePayment(updated) });
     } catch (error) {

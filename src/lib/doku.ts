@@ -22,6 +22,7 @@ export interface DokuPayment {
   referenceNo: string | null;
   partnerReferenceNo: string | null;
   cashier: string | null;
+  events?: { status: DokuStatus; at: string; source?: string }[];
   configured: boolean;
 }
 

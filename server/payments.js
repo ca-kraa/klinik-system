@@ -67,7 +67,18 @@ export function createPaymentStore({ file, logger = console } = {}) {
       await load();
       const index = records.findIndex((row) => row.id === id);
       if (index < 0) return null;
-      records[index] = { ...records[index], ...patch, id };
+      const current = records[index];
+      const { source = 'system', ...rest } = patch ?? {};
+      const next = { ...current, ...rest, id };
+      // Log transisi status (pending → paid/expired/cancelled) supaya perubahan
+      // dari webhook, polling, atau simulasi bisa ditelusuri.
+      if (rest.status && rest.status !== current.status) {
+        next.events = [
+          ...(current.events ?? []),
+          { status: rest.status, at: new Date().toISOString(), source },
+        ];
+      }
+      records[index] = next;
       queue = queue.then(persist, persist);
       await queue;
       return records[index];

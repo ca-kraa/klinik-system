@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react';
-import { useStore } from '@nanostores/react';
 import QRCode from 'qrcode';
 import {
   ArrowLeft,
@@ -7,8 +6,10 @@ import {
   Copy,
   CreditCard,
   ExternalLink,
+  History,
   QrCode,
   RefreshCw,
+  Timer,
   X,
 } from 'lucide-react';
 import AccessDenied from '../AccessDenied';
@@ -16,12 +17,6 @@ import { SessionCheck, useWorkspaceAccess } from '../WorkspaceGate';
 import ConfirmDialog from '../../ui/react/ConfirmDialog';
 import ToastHost, { pushToast } from '../../ui/react/Toast';
 import RefreshButton from '../../ui/react/RefreshButton';
-import {
-  $bookings,
-  $prescriptions,
-  updateBookingStatus,
-  updatePrescription,
-} from '../../../stores/clinic';
 import { formatIDR } from '../../../lib/format';
 import {
   cancelDokuPayment,
@@ -60,8 +55,6 @@ const clockOf = (ms: number): string => {
 
 export default function PaymentView() {
   const { mounted, me, allowed } = useWorkspaceAccess(['apoteker', 'superadmin']);
-  const bookings = useStore($bookings);
-  const prescriptions = useStore($prescriptions);
   const [id, setId] = useState('');
   const [payment, setPayment] = useState<DokuPayment | null>(null);
   const [error, setError] = useState('');
@@ -69,13 +62,14 @@ export default function PaymentView() {
   const [qrImage, setQrImage] = useState('');
   const [remaining, setRemaining] = useState(0);
   const [confirmAction, setConfirmAction] = useState<'simulate' | 'cancel' | null>(null);
-  const appliedRef = useRef(false);
+  const pollBusy = useRef(false);
 
   const load = async () => {
     if (!id) return;
     const result = await getDokuPayment(id);
     if (result?.ok) {
       setPayment(result.payment);
+      setRemaining(remainingOf(result.payment.expiresAt));
       setError('');
     } else {
       setError(result && !result.ok ? result.message : 'Pembayaran tidak ditemukan.');
@@ -109,7 +103,18 @@ export default function PaymentView() {
 
   useEffect(() => {
     if (!payment || payment.status !== 'pending') return;
-    const timer = window.setInterval(() => void load(), 5000);
+    // Tanya status ke DOKU tiap 10 detik; kasir tetap bisa cek manual.
+    const poll = async () => {
+      if (pollBusy.current) return;
+      pollBusy.current = true;
+      try {
+        const result = await syncDokuPayment(payment.id);
+        if (result?.ok) setPayment(result.payment);
+      } finally {
+        pollBusy.current = false;
+      }
+    };
+    const timer = window.setInterval(() => void poll(), 10_000);
     return () => window.clearInterval(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [payment?.id, payment?.status]);
@@ -129,21 +134,14 @@ export default function PaymentView() {
       .catch(() => setQrImage(''));
   }, [payment?.qrContent]);
 
-  useEffect(() => {
-    if (!payment || payment.status !== 'paid' || appliedRef.current) return;
-    appliedRef.current = true;
-    const booking = bookings.find((row) => row.code === payment.code);
-    if (booking && booking.status !== 'Completed') {
-      updateBookingStatus(booking.code, 'Completed');
-    }
-    prescriptions
-      .filter((rx) => rx.code === payment.code && rx.status !== 'Completed')
-      .forEach((rx) => updatePrescription(rx.id, { status: 'Completed' }));
-  }, [payment, bookings, prescriptions]);
-
   if (!mounted) return <SessionCheck />;
   if (!me) return <AccessDenied signedIn={false} />;
   if (!allowed) return <AccessDenied signedIn role={me.role} />;
+
+  const paymentWindow = payment
+    ? Math.max(1, Date.parse(payment.expiresAt) - Date.parse(payment.createdAt))
+    : 1;
+  const paymentPercent = payment ? (remaining / paymentWindow) * 100 : 0;
 
   const statusTone =
     payment?.status === 'paid'
@@ -228,12 +226,10 @@ export default function PaymentView() {
               <div>
                 <dt className="text-muted">Batas bayar</dt>
                 <dd className="font-mono tabular-nums text-ink">
-                  {payment.status === 'pending'
-                    ? `${clockOf(remaining)} lagi`
-                    : new Date(payment.expiresAt).toLocaleString('id-ID', {
-                        dateStyle: 'short',
-                        timeStyle: 'short',
-                      })}
+                  {new Date(payment.expiresAt).toLocaleString('id-ID', {
+                    dateStyle: 'short',
+                    timeStyle: 'short',
+                  })}
                 </dd>
               </div>
               <div>
@@ -247,6 +243,32 @@ export default function PaymentView() {
                 </dd>
               </div>
             </dl>
+
+            {payment.status === 'pending' && (
+              <div className="mt-4 rounded-sm border border-border bg-surface-alt px-3 py-2.5">
+                <div className="flex items-center justify-between gap-3">
+                  <span className="flex items-center gap-1.5 text-[11px] font-medium text-muted">
+                    <Timer size={13} strokeWidth={1.8} aria-hidden="true" />
+                    Sisa waktu pembayaran
+                  </span>
+                  <span
+                    className={`font-mono text-[17px] font-semibold tabular-nums ${
+                      remaining <= 120_000 ? 'text-danger-ink' : 'text-ink'
+                    }`}
+                  >
+                    {clockOf(remaining)}
+                  </span>
+                </div>
+                <div className="mt-2 h-1 overflow-hidden rounded-full bg-border">
+                  <div
+                    className={`h-full transition-[width] duration-1000 ${
+                      remaining <= 120_000 ? 'bg-danger-ink' : 'bg-brand'
+                    }`}
+                    style={{ width: `${Math.max(0, Math.min(100, paymentPercent))}%` }}
+                  />
+                </div>
+              </div>
+            )}
           </section>
 
           {payment.status === 'pending' && payment.method === 'qris' && (
@@ -285,8 +307,7 @@ export default function PaymentView() {
                 Halaman checkout kartu
               </p>
               <p className="mt-1 text-[12px] leading-relaxed text-muted">
-                Lanjutkan di halaman DOKU. Status akan diperbarui otomatis lewat notifikasi atau
-                tombol cek status.
+                Lanjutkan di halaman checkout. Status diperbarui otomatis.
               </p>
               {payment.paymentUrl ? (
                 <a
@@ -316,6 +337,41 @@ export default function PaymentView() {
                 Dibayar {payment.paidAt ? new Date(payment.paidAt).toLocaleString('id-ID') : '—'} ·
                 invoice ditandai lunas dan kunjungan diselesaikan.
               </p>
+            </section>
+          )}
+
+          {payment.events && payment.events.length > 0 && (
+            <section className="anim-fade-up rounded-md border border-border bg-surface p-4 shadow-hairline">
+              <p className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">
+                <History size={11} strokeWidth={1.9} aria-hidden="true" /> Riwayat transaksi
+              </p>
+              <ol className="mt-2 space-y-1.5">
+                {payment.events.map((event, index) => (
+                  <li
+                    key={`${event.at}-${index}`}
+                    className="flex items-center justify-between gap-3 border-b border-border pb-1.5 text-[11px] last:border-b-0 last:pb-0"
+                  >
+                    <span className="text-ink">
+                      {event.status === 'paid'
+                        ? 'Lunas'
+                        : event.status === 'pending'
+                          ? 'Menunggu pembayaran'
+                          : event.status === 'expired'
+                            ? 'Kedaluwarsa'
+                            : event.status === 'cancelled'
+                              ? 'Dibatalkan'
+                              : 'Gagal'}
+                      <span className="ml-1.5 text-muted">· {event.source ?? 'sistem'}</span>
+                    </span>
+                    <span className="shrink-0 font-mono text-[10px] tabular-nums text-muted">
+                      {new Date(event.at).toLocaleString('id-ID', {
+                        dateStyle: 'short',
+                        timeStyle: 'short',
+                      })}
+                    </span>
+                  </li>
+                ))}
+              </ol>
             </section>
           )}
 
@@ -358,9 +414,7 @@ export default function PaymentView() {
                 </button>
               </>
             )}
-            <span className="ml-auto text-[10px] uppercase tracking-[0.08em] text-muted">
-              Mode {payment.mode} · DOKU
-            </span>
+
           </section>
         </>
       )}
