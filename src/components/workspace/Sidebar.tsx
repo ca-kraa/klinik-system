@@ -67,7 +67,7 @@ const ITEMS: NavItem[] = [
     key: 'pasien',
     label: 'Data Pasien',
     href: '/workspace/pasien',
-    roles: ['dokter', 'superadmin'],
+    roles: ['register', 'dokter', 'superadmin'],
     icon: IdCard,
   },
   {

@@ -1,6 +1,7 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { useStore } from '@nanostores/react';
-import { CalendarDays, ClipboardList, Eye, IdCard, Search, Users } from 'lucide-react';
+import { CalendarDays, ClipboardList, Eye, IdCard, Pencil, Search, Users } from 'lucide-react';
+import DateField from '../../ui/react/DateField';
 import Drawer from '../../ui/react/Drawer';
 import RefreshButton from '../../ui/react/RefreshButton';
 import TablePagination from '../../ui/react/TablePagination';
@@ -12,6 +13,9 @@ import {
   $bookings,
   $medicalRecords,
   $patients,
+  findPatientByNik,
+  findPatientByPhone,
+  updatePatient,
 } from '../../../stores/clinic';
 import AccessDenied from '../AccessDenied';
 import { SessionCheck, useWorkspaceAccess } from '../WorkspaceGate';
@@ -60,6 +64,82 @@ export default function PatientDataView() {
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState<Patient | null>(null);
   const [historyFor, setHistoryFor] = useState<Patient | null>(null);
+  const [editTarget, setEditTarget] = useState<Patient | null>(null);
+  const [editForm, setEditForm] = useState({
+    name: '',
+    phone: '',
+    nik: '',
+    birthPlace: '',
+    birthDate: '',
+    sex: '' as Patient['sex'],
+    address: '',
+    occupation: '',
+    maritalStatus: '',
+  });
+  const [editError, setEditError] = useState('');
+
+  const openEdit = (patient: Patient) => {
+    setEditTarget(patient);
+    setEditForm({
+      name: patient.name,
+      phone: patient.phone,
+      nik: patient.nik ?? '',
+      birthPlace: patient.birthPlace,
+      birthDate: patient.birthDate,
+      sex: patient.sex,
+      address: patient.address,
+      occupation: patient.occupation,
+      maritalStatus: patient.maritalStatus,
+    });
+    setEditError('');
+  };
+
+  const saveEdit = () => {
+    if (!editTarget) return;
+    const name = editForm.name.trim();
+    const phone = editForm.phone.replace(/\D/g, '');
+    if (name.length < 3) {
+      setEditError('Nama pasien minimal 3 karakter.');
+      return;
+    }
+    if (phone.length < 9 || phone.length > 15) {
+      setEditError('Nomor HP tidak valid.');
+      return;
+    }
+    const phoneOwner = findPatientByPhone(editForm.phone);
+    if (phoneOwner && phoneOwner.rm !== editTarget.rm) {
+      setEditError('Nomor HP sudah dipakai pasien lain.');
+      return;
+    }
+    const nik = editForm.nik.replace(/\D/g, '');
+    if (nik && nik.length !== 16) {
+      setEditError('NIK harus 16 digit.');
+      return;
+    }
+    const nikOwner = nik ? findPatientByNik(nik) : undefined;
+    if (nikOwner && nikOwner.rm !== editTarget.rm) {
+      setEditError('NIK sudah dipakai pasien lain.');
+      return;
+    }
+    const saved = updatePatient(editTarget.rm, {
+      name,
+      phone,
+      nik,
+      birthPlace: editForm.birthPlace.trim(),
+      birthDate: editForm.birthDate,
+      sex: editForm.sex === 'L' || editForm.sex === 'P' ? editForm.sex : undefined,
+      address: editForm.address.trim(),
+      occupation: editForm.occupation.trim(),
+      maritalStatus: editForm.maritalStatus.trim(),
+    });
+    if (!saved) {
+      setEditError('Data pasien gagal diperbarui.');
+      return;
+    }
+    setSelected(saved);
+    setEditTarget(null);
+    pushToast(`Data ${saved.name} diperbarui.`);
+  };
 
   const q = query.trim().toLowerCase();
   const results = useMemo(() => {
@@ -140,17 +220,22 @@ export default function PatientDataView() {
     );
   };
 
-  const { mounted, me, allowed } = useWorkspaceAccess(['dokter', 'superadmin']);
+  const { mounted, me, allowed } = useWorkspaceAccess(['register', 'dokter', 'superadmin']);
 
   if (!mounted) return <SessionCheck />;
   if (!me) return <AccessDenied signedIn={false} />;
   if (!allowed) return <AccessDenied signedIn role={me.role} />;
 
+  // Front desk hanya mengelola identitas pasien, bukan isi rekam medis.
+  const canViewRecords = me.role !== 'register';
+
   return (
     <div className="space-y-4">
       <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-3 lg:gap-3">
         <Stat label="Total pasien" value={patients.length} icon={<Users size={14} strokeWidth={1.7} />} />
-        <Stat label="Rekam medis tersimpan" value={savedRecords} icon={<ClipboardList size={14} strokeWidth={1.7} />} />
+        {canViewRecords && (
+          <Stat label="Rekam medis tersimpan" value={savedRecords} icon={<ClipboardList size={14} strokeWidth={1.7} />} />
+        )}
         <Stat
           label="Total kunjungan"
           value={bookings.length}
@@ -248,11 +333,21 @@ export default function PatientDataView() {
                         <div className="flex justify-end gap-1.5">
                           <button
                             type="button"
-                            onClick={() => setHistoryFor(patient)}
+                            onClick={() => openEdit(patient)}
                             className="h-7 rounded-sm border border-border bg-surface px-2.5 text-[11px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
                           >
-                            Riwayat RM
+                            <Pencil size={11} strokeWidth={1.8} className="mr-1 inline" aria-hidden="true" />
+                            Edit
                           </button>
+                          {canViewRecords && (
+                            <button
+                              type="button"
+                              onClick={() => setHistoryFor(patient)}
+                              className="h-7 rounded-sm border border-border bg-surface px-2.5 text-[11px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
+                            >
+                              Riwayat RM
+                            </button>
+                          )}
                           <button
                             type="button"
                             onClick={() => setSelected(patient)}
@@ -283,11 +378,20 @@ export default function PatientDataView() {
                   <div className="mt-2 flex gap-1.5">
                     <button
                       type="button"
-                      onClick={() => setHistoryFor(patient)}
+                      onClick={() => openEdit(patient)}
                       className="h-7 rounded-sm border border-border bg-surface px-2.5 text-[11px] font-medium text-ink hover:bg-sand"
                     >
-                      Riwayat RM
+                      Edit
                     </button>
+                    {canViewRecords && (
+                      <button
+                        type="button"
+                        onClick={() => setHistoryFor(patient)}
+                        className="h-7 rounded-sm border border-border bg-surface px-2.5 text-[11px] font-medium text-ink hover:bg-sand"
+                      >
+                        Riwayat RM
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => setSelected(patient)}
@@ -311,17 +415,29 @@ export default function PatientDataView() {
         widthClass="sm:w-[520px]"
         footer={
           selected ? (
-            <button
-              type="button"
-              onClick={() => {
-                setHistoryFor(selected);
-                setSelected(null);
-              }}
-              className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-sm border border-border bg-surface px-4 text-sm font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
-            >
-              <ClipboardList size={15} strokeWidth={1.8} aria-hidden="true" />
-              Riwayat Rekam Medis
-            </button>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => openEdit(selected)}
+                className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-sm border border-brand bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
+              >
+                <Pencil size={14} strokeWidth={1.8} aria-hidden="true" />
+                Edit data
+              </button>
+              {canViewRecords && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setHistoryFor(selected);
+                    setSelected(null);
+                  }}
+                  className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-sm border border-border bg-surface px-4 text-sm font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
+                >
+                  <ClipboardList size={15} strokeWidth={1.8} aria-hidden="true" />
+                  Riwayat Rekam Medis
+                </button>
+              )}
+            </div>
           ) : undefined
         }
       >
@@ -381,6 +497,172 @@ export default function PatientDataView() {
                 melihat daftar kunjungan dan dokumen rekam medis (read-only).
               </p>
             </div>
+          </div>
+        )}
+      </Drawer>
+
+      <Drawer
+        open={editTarget !== null}
+        onClose={() => {
+          setEditTarget(null);
+          setEditError('');
+        }}
+        eyebrow="Data pasien"
+        title={editTarget ? `Edit ${editTarget.name}` : 'Edit data pasien'}
+        widthClass="sm:w-[500px]"
+        footer={
+          <div className="flex items-center justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setEditTarget(null);
+                setEditError('');
+              }}
+              className="inline-flex h-9 items-center rounded-sm border border-border bg-surface px-3 text-[12px] font-medium text-ink hover:bg-sand"
+            >
+              Batal
+            </button>
+            <button
+              type="button"
+              onClick={saveEdit}
+              className="inline-flex h-9 items-center rounded-sm border border-brand bg-brand px-3 text-[12px] font-medium text-white hover:bg-brand-hover"
+            >
+              Simpan Perubahan
+            </button>
+          </div>
+        }
+      >
+        {editTarget && (
+          <div className="space-y-3">
+            <div className="grid grid-cols-2 gap-2">
+              <label className="col-span-2 block">
+                <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
+                  No. RM
+                </span>
+                <input
+                  value={editTarget.rm}
+                  readOnly
+                  className="h-9 w-full rounded-sm border border-border bg-surface-alt px-3 font-mono text-[12px] tabular-nums text-muted"
+                />
+              </label>
+              <label className="col-span-2 block">
+                <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
+                  Nama lengkap
+                </span>
+                <input
+                  value={editForm.name}
+                  onChange={(event) => {
+                    setEditForm({ ...editForm, name: event.target.value });
+                    setEditError('');
+                  }}
+                  className="h-9 w-full rounded-sm border border-border bg-surface px-3 text-[12px] text-ink focus:border-brand focus-visible:ring-2 focus-visible:ring-brand"
+                />
+              </label>
+              <label className="block">
+                <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
+                  No. HP
+                </span>
+                <input
+                  value={editForm.phone}
+                  onChange={(event) => {
+                    setEditForm({ ...editForm, phone: event.target.value });
+                    setEditError('');
+                  }}
+                  inputMode="tel"
+                  className="h-9 w-full rounded-sm border border-border bg-surface px-3 font-mono text-[12px] tabular-nums text-ink focus:border-brand focus-visible:ring-2 focus-visible:ring-brand"
+                />
+              </label>
+              <label className="block">
+                <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
+                  NIK
+                </span>
+                <input
+                  value={editForm.nik}
+                  onChange={(event) => {
+                    setEditForm({ ...editForm, nik: event.target.value.replace(/\D/g, '').slice(0, 16) });
+                    setEditError('');
+                  }}
+                  inputMode="numeric"
+                  className="h-9 w-full rounded-sm border border-border bg-surface px-3 font-mono text-[12px] tabular-nums text-ink focus:border-brand focus-visible:ring-2 focus-visible:ring-brand"
+                />
+              </label>
+              <label className="block">
+                <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
+                  Tempat lahir
+                </span>
+                <input
+                  value={editForm.birthPlace}
+                  onChange={(event) => setEditForm({ ...editForm, birthPlace: event.target.value })}
+                  className="h-9 w-full rounded-sm border border-border bg-surface px-3 text-[12px] text-ink focus:border-brand focus-visible:ring-2 focus-visible:ring-brand"
+                />
+              </label>
+              <label className="block">
+                <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
+                  Tanggal lahir
+                </span>
+                <DateField
+                  value={editForm.birthDate || null}
+                  onChange={(value) => setEditForm({ ...editForm, birthDate: value ?? '' })}
+                  max={new Date().toISOString().slice(0, 10)}
+                  ariaLabel="Tanggal lahir pasien"
+                />
+              </label>
+              <label className="block">
+                <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
+                  Jenis kelamin
+                </span>
+                <select
+                  value={editForm.sex}
+                  onChange={(event) => setEditForm({ ...editForm, sex: event.target.value as Patient['sex'] })}
+                  className="h-9 w-full rounded-sm border border-border bg-surface px-2.5 text-[12px] text-ink focus:border-brand focus-visible:ring-2 focus-visible:ring-brand"
+                >
+                  <option value="">—</option>
+                  <option value="P">Perempuan</option>
+                  <option value="L">Laki-laki</option>
+                </select>
+              </label>
+              <label className="block">
+                <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
+                  Pekerjaan
+                </span>
+                <input
+                  value={editForm.occupation}
+                  onChange={(event) => setEditForm({ ...editForm, occupation: event.target.value })}
+                  className="h-9 w-full rounded-sm border border-border bg-surface px-3 text-[12px] text-ink focus:border-brand focus-visible:ring-2 focus-visible:ring-brand"
+                />
+              </label>
+              <label className="col-span-2 block">
+                <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
+                  Status perkawinan
+                </span>
+                <select
+                  value={editForm.maritalStatus}
+                  onChange={(event) => setEditForm({ ...editForm, maritalStatus: event.target.value })}
+                  className="h-9 w-full rounded-sm border border-border bg-surface px-2.5 text-[12px] text-ink focus:border-brand focus-visible:ring-2 focus-visible:ring-brand"
+                >
+                  <option value="">—</option>
+                  <option value="Belum menikah">Belum menikah</option>
+                  <option value="Menikah">Menikah</option>
+                  <option value="Cerai">Cerai</option>
+                </select>
+              </label>
+              <label className="col-span-2 block">
+                <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
+                  Alamat
+                </span>
+                <textarea
+                  value={editForm.address}
+                  onChange={(event) => setEditForm({ ...editForm, address: event.target.value })}
+                  rows={3}
+                  className="w-full rounded-sm border border-border bg-surface px-3 py-2 text-[12px] leading-relaxed text-ink focus:border-brand focus-visible:ring-2 focus-visible:ring-brand"
+                />
+              </label>
+            </div>
+            {editError && <p className="text-[11px] text-danger-ink">{editError}</p>}
+            <p className="text-[10.5px] leading-relaxed text-muted">
+              Perubahan identitas dipakai untuk kunjungan berikutnya. Riwayat rekam medis tidak
+              diubah.
+            </p>
           </div>
         )}
       </Drawer>

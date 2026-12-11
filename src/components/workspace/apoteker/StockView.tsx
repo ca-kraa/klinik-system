@@ -44,6 +44,7 @@ export default function StockView() {
   const [pick, setPick] = useState('');
   const [amount, setAmount] = useState('');
   const [error, setError] = useState('');
+  const [stockOpen, setStockOpen] = useState(false);
   const [editing, setEditing] = useState<StockEdit | null>(null);
   const [editError, setEditError] = useState('');
   const [draft, setDraft] = useState<DrugDraft | null>(null);
@@ -90,6 +91,7 @@ export default function StockView() {
     setPick('');
     setAmount('');
     setError('');
+    setStockOpen(false);
   };
 
   const openEdit = (name: string) => {
@@ -202,51 +204,6 @@ export default function StockView() {
         </div>
       </section>
 
-      <section className="anim-fade-up anim-delay-1 rounded-md border border-border bg-surface p-4 shadow-hairline">
-        <p className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">
-          <PackagePlus size={12} strokeWidth={1.8} aria-hidden="true" /> Tambah stok obat
-        </p>
-        <p className="mt-1 text-[12px] leading-relaxed text-muted">
-          Pilih obat lalu masukkan jumlah masuk. Stok obat bertambah otomatis di checklist apoteker.
-        </p>
-        <div className="mt-3 grid gap-2 sm:grid-cols-[minmax(0,1fr)_140px_auto]">
-          <Select
-            value={pick || null}
-            ariaLabel="Pilih obat untuk tambah stok"
-            placeholder="Pilih obat…"
-            options={catalog.map((drug) => ({ value: drug.name, label: drug.name }))}
-            onChange={(value) => {
-              setPick(value);
-              setError('');
-            }}
-          />
-          <input
-            value={amount}
-            onChange={(event) => {
-              setAmount(event.target.value.replace(/\D/g, ''));
-              setError('');
-            }}
-            inputMode="numeric"
-            placeholder="Jumlah"
-            aria-label="Jumlah stok masuk"
-            className="h-10 w-full rounded-sm border border-border bg-surface px-3 font-mono text-[12px] tabular-nums text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
-          />
-          <button
-            type="button"
-            onClick={submit}
-            className="inline-flex h-10 items-center justify-center gap-1.5 rounded-sm border border-brand bg-brand px-4 text-[12px] font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
-          >
-            <Plus size={14} strokeWidth={2} aria-hidden="true" />
-            Tambah Stok
-          </button>
-        </div>
-        {error && <p className="mt-2 text-[11px] text-danger-ink">{error}</p>}
-        <p className="mt-2 text-[10px] leading-relaxed text-muted">
-          Ambang minimum <span className="font-mono tabular-nums">{STOCK_THRESHOLD}</span> unit per
-          item. Dosis dan jadwal minum obat tetap ditentukan dokter pada resep.
-        </p>
-      </section>
-
       <section className="anim-fade-up anim-delay-2 rounded-md border border-border bg-surface shadow-hairline">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3">
           <div>
@@ -255,6 +212,17 @@ export default function StockView() {
           </div>
           <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
           <RefreshButton />
+          <button
+            type="button"
+            onClick={() => {
+              setError('');
+              setStockOpen(true);
+            }}
+            className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-sm border border-border bg-surface px-3 text-[12px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand"
+          >
+            <PackagePlus size={13} strokeWidth={1.8} aria-hidden="true" />
+            Tambah Stok
+          </button>
           <div className="relative w-full sm:w-[260px]">
             <Search
               size={14}
@@ -347,6 +315,7 @@ export default function StockView() {
                               onClick={() => {
                                 setPick(item.name);
                                 setError('');
+                                setStockOpen(true);
                               }}
                               className="inline-flex h-7 items-center gap-1 rounded-sm border border-border bg-surface px-2 text-[11px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
                             >
@@ -392,6 +361,7 @@ export default function StockView() {
                         onClick={() => {
                           setPick(item.name);
                           setError('');
+                          setStockOpen(true);
                         }}
                         aria-label={`Tambah stok ${item.name}`}
                         className="flex h-8 items-center gap-1 rounded-sm border border-border bg-surface px-2 text-[11px] font-medium text-ink hover:bg-sand"
@@ -416,6 +386,79 @@ export default function StockView() {
           noun="obat"
         />
       </section>
+
+      <Drawer
+        open={stockOpen}
+        onClose={() => {
+          setStockOpen(false);
+          setError('');
+        }}
+        title="Tambah stok obat"
+        eyebrow="Persediaan"
+        widthClass="sm:w-[400px]"
+        footer={
+          <div className="flex items-center justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setStockOpen(false);
+                setError('');
+              }}
+              className="inline-flex h-9 items-center rounded-sm border border-border bg-surface px-3 text-[12px] font-medium text-ink hover:bg-sand"
+            >
+              Batal
+            </button>
+            <button
+              type="button"
+              onClick={submit}
+              className="inline-flex h-9 items-center rounded-sm border border-brand bg-brand px-3 text-[12px] font-medium text-white hover:bg-brand-hover"
+            >
+              Tambah Stok
+            </button>
+          </div>
+        }
+      >
+        <div className="space-y-3">
+          <p className="text-[11px] leading-relaxed text-muted">
+            Pilih obat lalu masukkan jumlah masuk. Stok bertambah otomatis di checklist apoteker.
+          </p>
+          <label className="block">
+            <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
+              Obat
+            </span>
+            <Select
+              value={pick || null}
+              ariaLabel="Pilih obat untuk tambah stok"
+              placeholder="Pilih obat…"
+              options={catalog.map((drug) => ({ value: drug.name, label: drug.name }))}
+              onChange={(value) => {
+                setPick(value);
+                setError('');
+              }}
+            />
+          </label>
+          <label className="block">
+            <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
+              Jumlah masuk
+            </span>
+            <input
+              value={amount}
+              onChange={(event) => {
+                setAmount(event.target.value.replace(/\D/g, ''));
+                setError('');
+              }}
+              inputMode="numeric"
+              placeholder="0"
+              className="h-9 w-full rounded-sm border border-border bg-surface px-3 font-mono text-[12px] tabular-nums text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand"
+            />
+          </label>
+          {error && <p className="text-[11px] text-danger-ink">{error}</p>}
+          <p className="text-[10.5px] leading-relaxed text-muted">
+            Ambang minimum <span className="font-mono tabular-nums">{STOCK_THRESHOLD}</span> unit per
+            item.
+          </p>
+        </div>
+      </Drawer>
 
       <Drawer
         open={draft !== null}

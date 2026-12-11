@@ -52,7 +52,6 @@ import { dateOfBooking, type Booking, type Patient, type VisitCategory } from '.
 import {
   ageDetail,
   digitsOnly,
-  formatClock,
   formatRmInput,
   formatTime,
 } from '../../../lib/format';
@@ -275,7 +274,6 @@ export default function RegisterView() {
   const [searchTerm, setSearchTerm] = useState('');
   const [searching, setSearching] = useState(false);
   const [queueFilter, setQueueFilter] = useState<QueueFilter>('all');
-  const [now, setNow] = useState(() => formatClock(new Date()));
   const omniRef = useRef<HTMLInputElement>(null);
   const today = queueOf(bookings, 'today');
   const byFilter = today.filter((booking) => {
@@ -316,11 +314,6 @@ export default function RegisterView() {
     // queuePage.setPage stabil dari hook pagination.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [omniQuery]);
-
-  useEffect(() => {
-    const timer = window.setInterval(() => setNow(formatClock(new Date())), 30_000);
-    return () => window.clearInterval(timer);
-  }, []);
 
   useEffect(() => {
     const focusSearch = (event: KeyboardEvent) => {
@@ -927,8 +920,13 @@ export default function RegisterView() {
   return (
     <div className="space-y-5">
       <section className="anim-fade-up flex flex-col gap-3 rounded-md border border-border bg-surface p-3 shadow-hairline sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
-          <span className="font-mono text-[11px] tabular-nums text-ink">{now} WIB</span>
+        <div className="min-w-0">
+          <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">
+            Aksi cepat
+          </p>
+          <p className="mt-0.5 text-[12px] text-ink">
+            Pindai QR atau daftarkan pasien baru.
+          </p>
         </div>
         <div className="grid grid-cols-2 gap-2 sm:flex">
           <button
@@ -1301,11 +1299,6 @@ export default function RegisterView() {
             </span>
           </div>
         </div>
-        {queue.length === 0 ? (
-          <p className="px-4 py-8 text-center text-[12px] text-muted">
-            {today.length === 0 ? t('register.emptyNoBooking') : t('register.emptyNoMatch')}
-          </p>
-        ) : null}
         <TablePagination
           page={queuePage.page}
           pageCount={queuePage.pageCount}
@@ -1329,6 +1322,13 @@ export default function RegisterView() {
             </tr>
           </thead>
           <tbody>
+            {queue.length === 0 && (
+              <tr>
+                <td colSpan={7} className="px-4 py-10 text-center text-[12px] text-muted">
+                  {today.length === 0 ? t('register.noQueueToday') : t('register.emptyNoMatch')}
+                </td>
+              </tr>
+            )}
             {visibleQueue.map((booking) => {
               const isHighlighted = highlight === booking.code;
               const stage = stageOf(booking);
@@ -1459,6 +1459,11 @@ export default function RegisterView() {
         </div>
 
         <ul className="space-y-2 md:hidden">
+          {queue.length === 0 && (
+            <li className="rounded-md border border-dashed border-border bg-surface px-4 py-8 text-center text-[12px] text-muted">
+              {today.length === 0 ? t('register.noQueueToday') : t('register.emptyNoMatch')}
+            </li>
+          )}
           {visibleQueue.map((booking) => {
             const stage = stageOf(booking);
             return (

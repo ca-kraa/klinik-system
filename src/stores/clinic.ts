@@ -1162,11 +1162,18 @@ export const addClinicService = (input: {
   return service;
 };
 
-export const setClinicServiceActive = (id: string, active: boolean): void => {
+export const updateClinicService = (
+  id: string,
+  patch: Partial<Pick<ClinicService, 'name' | 'category' | 'price' | 'note' | 'active'>>,
+): void => {
   $services.set(
-    $services.get().map((service) => (service.id === id ? { ...service, active } : service)),
+    $services.get().map((service) => (service.id === id ? { ...service, ...patch, id } : service)),
   );
-  void api.updateService(id, { active });
+  void api.updateService(id, patch);
+};
+
+export const setClinicServiceActive = (id: string, active: boolean): void => {
+  updateClinicService(id, { active });
 };
 
 /** Tambah satu baris manual (layanan atau nominal bebas) ke invoice yang masih terbuka. */

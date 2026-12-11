@@ -1,24 +1,35 @@
 import { useMemo, useState } from 'react';
 import { useStore } from '@nanostores/react';
-import { Layers3, Plus, Search } from 'lucide-react';
+import { Layers3, Pencil, Plus, Search } from 'lucide-react';
+import Drawer from '../../ui/react/Drawer';
 import ToastHost, { pushToast } from '../../ui/react/Toast';
 import AccessDenied from '../AccessDenied';
 import { SessionCheck, useWorkspaceAccess } from '../WorkspaceGate';
-import { $services, addClinicService, setClinicServiceActive } from '../../../stores/clinic';
+import {
+  $services,
+  addClinicService,
+  setClinicServiceActive,
+  updateClinicService,
+} from '../../../stores/clinic';
 import { formatIDR } from '../../../lib/format';
 
 const moneyDigits = (value: string): string => value.replace(/\D/g, '');
 const moneyOf = (digits: string): string =>
   digits ? new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 }).format(Number(digits)) : '';
 
+interface ServiceEditor {
+  id: string | null;
+  name: string;
+  category: string;
+  price: string;
+  note: string;
+}
+
 export default function ServicesView() {
   const services = useStore($services);
   const { mounted, me, allowed } = useWorkspaceAccess(['dokter', 'superadmin']);
   const [query, setQuery] = useState('');
-  const [name, setName] = useState('');
-  const [category, setCategory] = useState('');
-  const [price, setPrice] = useState('');
-  const [note, setNote] = useState('');
+  const [editor, setEditor] = useState<ServiceEditor | null>(null);
   const [error, setError] = useState('');
 
   const categories = useMemo(
@@ -39,21 +50,50 @@ export default function ServicesView() {
   if (!me) return <AccessDenied signedIn={false} />;
   if (!allowed) return <AccessDenied signedIn role={me.role} />;
 
-  const submit = () => {
-    const value = Number(moneyDigits(price));
-    if (!name.trim() || !category.trim()) {
+  const openCreate = () => {
+    setEditor({ id: null, name: '', category: '', price: '', note: '' });
+    setError('');
+  };
+
+  const openEdit = (id: string) => {
+    const service = services.find((row) => row.id === id);
+    if (!service) return;
+    setEditor({
+      id: service.id,
+      name: service.name,
+      category: service.category,
+      price: String(service.price),
+      note: service.note ?? '',
+    });
+    setError('');
+  };
+
+  const save = () => {
+    if (!editor) return;
+    const name = editor.name.trim();
+    const category = editor.category.trim();
+    const price = Number(moneyDigits(editor.price));
+    if (!name || !category) {
       setError('Nama layanan dan kategori wajib diisi.');
       return;
     }
-    if (!Number.isFinite(value) || value < 0) {
+    if (!Number.isFinite(price) || price < 0) {
       setError('Harga layanan tidak valid.');
       return;
     }
-    addClinicService({ name, category, price: value, note });
-    pushToast(`Layanan ${name.trim()} ditambahkan.`);
-    setName('');
-    setPrice('');
-    setNote('');
+    if (editor.id) {
+      updateClinicService(editor.id, {
+        name,
+        category,
+        price,
+        note: editor.note.trim() || undefined,
+      });
+      pushToast(`Layanan ${name} diperbarui.`);
+    } else {
+      addClinicService({ name, category, price, note: editor.note });
+      pushToast(`Layanan ${name} ditambahkan.`);
+    }
+    setEditor(null);
     setError('');
   };
 
@@ -71,85 +111,27 @@ export default function ServicesView() {
               dokter dan kasir.
             </p>
           </div>
-          <label className="relative w-full sm:w-[280px]">
-            <span className="sr-only">Cari layanan</span>
-            <Search
-              size={14}
-              strokeWidth={1.8}
-              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted"
-              aria-hidden="true"
-            />
-            <input
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder="Cari layanan atau kategori"
-              className="h-10 w-full rounded-sm border border-border bg-surface pl-9 pr-3 text-[12px] text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
-            />
-          </label>
-        </div>
-
-        <div className="mt-4 grid gap-3 border-t border-border pt-4 sm:grid-cols-2">
-          <label className="block">
-            <span className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
-              Nama layanan
-            </span>
-            <input
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-              placeholder="Contoh: Facial Glow"
-              className="h-10 w-full rounded-sm border border-border bg-surface px-3 text-[12px] text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
-            />
-          </label>
-          <label className="block">
-            <span className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
-              Kategori
-            </span>
-            <input
-              list="service-categories"
-              value={category}
-              onChange={(event) => setCategory(event.target.value)}
-              placeholder="Pilih atau ketik kategori"
-              className="h-10 w-full rounded-sm border border-border bg-surface px-3 text-[12px] text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
-            />
-            <datalist id="service-categories">
-              {categories.map((option) => (
-                <option key={option} value={option} />
-              ))}
-            </datalist>
-          </label>
-          <label className="block">
-            <span className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
-              Harga
-            </span>
-            <div className="relative">
-              <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[12px] text-muted">
-                Rp
-              </span>
-              <input
-                value={moneyOf(moneyDigits(price))}
-                onChange={(event) => setPrice(moneyDigits(event.target.value))}
-                inputMode="numeric"
-                placeholder="0"
-                className="h-10 w-full rounded-sm border border-border bg-surface pl-9 pr-3 font-mono text-[12px] tabular-nums text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
+          <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+            <label className="relative min-w-0 flex-1 sm:w-[260px]">
+              <span className="sr-only">Cari layanan</span>
+              <Search
+                size={14}
+                strokeWidth={1.8}
+                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted"
+                aria-hidden="true"
               />
-            </div>
-          </label>
-          <label className="block">
-            <span className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
-              Keterangan <span className="font-normal normal-case">(opsional)</span>
-            </span>
-            <input
-              value={note}
-              onChange={(event) => setNote(event.target.value)}
-              placeholder="Catatan singkat layanan"
-              className="h-10 w-full rounded-sm border border-border bg-surface px-3 text-[12px] text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
-            />
-          </label>
+              <input
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder="Cari layanan atau kategori"
+                className="h-9 w-full rounded-sm border border-border bg-surface pl-9 pr-3 text-[12px] text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
+              />
+            </label>
+            <button type="button" onClick={openCreate} className="btn btn-primary btn-sm shrink-0">
+              <Plus size={13} strokeWidth={2} aria-hidden="true" /> Tambah layanan
+            </button>
+          </div>
         </div>
-        {error && <p className="mt-2 text-[11px] text-danger-ink">{error}</p>}
-        <button type="button" onClick={submit} className="btn btn-primary btn-sm mt-3">
-          <Plus size={13} strokeWidth={2} aria-hidden="true" /> Tambah layanan
-        </button>
       </section>
 
       <section className="anim-fade-up anim-delay-1 space-y-3">
@@ -167,8 +149,11 @@ export default function ServicesView() {
                 {filtered
                   .filter((service) => service.category === group)
                   .map((service) => (
-                    <li key={service.id} className="flex items-start justify-between gap-3 px-4 py-2.5">
-                      <div className="min-w-0">
+                    <li
+                      key={service.id}
+                      className="flex flex-wrap items-start justify-between gap-3 px-4 py-2.5"
+                    >
+                      <div className="min-w-0 flex-1">
                         <p
                           className={`text-[12px] font-medium ${
                             service.active ? 'text-ink' : 'text-muted line-through'
@@ -188,6 +173,13 @@ export default function ServicesView() {
                         </span>
                         <button
                           type="button"
+                          onClick={() => openEdit(service.id)}
+                          className="inline-flex h-7 items-center gap-1 rounded-sm border border-border bg-surface px-2 text-[10px] font-medium text-ink hover:bg-sand"
+                        >
+                          <Pencil size={10} strokeWidth={1.9} aria-hidden="true" /> Edit
+                        </button>
+                        <button
+                          type="button"
                           onClick={() => setClinicServiceActive(service.id, !service.active)}
                           className="rounded-sm border border-border px-2 py-1 text-[10px] font-medium text-muted hover:bg-sand hover:text-ink"
                         >
@@ -201,6 +193,110 @@ export default function ServicesView() {
           ))
         )}
       </section>
+
+      <Drawer
+        open={editor !== null}
+        onClose={() => {
+          setEditor(null);
+          setError('');
+        }}
+        eyebrow="Katalog layanan"
+        title={editor?.id ? 'Edit layanan' : 'Tambah layanan'}
+        widthClass="sm:w-[440px]"
+        footer={
+          <div className="flex items-center justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setEditor(null);
+                setError('');
+              }}
+              className="inline-flex h-9 items-center rounded-sm border border-border bg-surface px-3 text-[12px] font-medium text-ink hover:bg-sand"
+            >
+              Batal
+            </button>
+            <button
+              type="button"
+              onClick={save}
+              className="inline-flex h-9 items-center rounded-sm border border-brand bg-brand px-3 text-[12px] font-medium text-white hover:bg-brand-hover"
+            >
+              Simpan
+            </button>
+          </div>
+        }
+      >
+        {editor && (
+          <div className="space-y-3">
+            <label className="block">
+              <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
+                Nama layanan
+              </span>
+              <input
+                value={editor.name}
+                onChange={(event) => {
+                  setEditor({ ...editor, name: event.target.value });
+                  setError('');
+                }}
+                placeholder="Contoh: Facial Glow"
+                className="h-10 w-full rounded-sm border border-border bg-surface px-3 text-[12px] text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand"
+              />
+            </label>
+            <label className="block">
+              <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
+                Kategori
+              </span>
+              <input
+                list="service-categories"
+                value={editor.category}
+                onChange={(event) => {
+                  setEditor({ ...editor, category: event.target.value });
+                  setError('');
+                }}
+                placeholder="Pilih atau ketik kategori"
+                className="h-10 w-full rounded-sm border border-border bg-surface px-3 text-[12px] text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand"
+              />
+              <datalist id="service-categories">
+                {categories.map((option) => (
+                  <option key={option} value={option} />
+                ))}
+              </datalist>
+            </label>
+            <label className="block">
+              <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
+                Harga
+              </span>
+              <div className="relative">
+                <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[12px] text-muted">
+                  Rp
+                </span>
+                <input
+                  value={moneyOf(moneyDigits(editor.price))}
+                  onChange={(event) => {
+                    setEditor({ ...editor, price: moneyDigits(event.target.value) });
+                    setError('');
+                  }}
+                  inputMode="numeric"
+                  placeholder="0"
+                  className="h-10 w-full rounded-sm border border-border bg-surface pl-9 pr-3 font-mono text-[12px] tabular-nums text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand"
+                />
+              </div>
+            </label>
+            <label className="block">
+              <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
+                Keterangan <span className="font-normal normal-case">(opsional)</span>
+              </span>
+              <input
+                value={editor.note}
+                onChange={(event) => setEditor({ ...editor, note: event.target.value })}
+                placeholder="Catatan singkat layanan"
+                className="h-10 w-full rounded-sm border border-border bg-surface px-3 text-[12px] text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand"
+              />
+            </label>
+            {error && <p className="text-[11px] text-danger-ink">{error}</p>}
+          </div>
+        )}
+      </Drawer>
+
       <ToastHost />
     </div>
   );

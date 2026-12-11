@@ -30,6 +30,20 @@ const invoiceB = {
   status: 'Open',
 };
 
+const patient = {
+  rm: 'RM-111226-001',
+  name: 'Pasien Data',
+  birthPlace: 'Jakarta',
+  birthDate: '1990-01-01',
+  sex: 'P',
+  phone: '+6281234567890',
+  nik: '',
+  address: 'Alamat lama',
+  occupation: '',
+  maritalStatus: '',
+  createdAt: '2026-12-11T00:00:00.000Z',
+};
+
 let base = '';
 let server: any = null;
 let dir = '';
@@ -41,12 +55,13 @@ before(async () => {
 
   const seed = createSeedState();
   const staff = [
+    { id: 'RG-0001', name: 'Register Uji', role: 'register', active: true, passwordHash: hashPassword(PASSWORD) },
     { id: 'DK-0001', name: 'Dokter Uji', role: 'dokter', active: true, passwordHash: hashPassword(PASSWORD) },
     { id: 'AP-0001', name: 'Apoteker Uji', role: 'apoteker', active: true, passwordHash: hashPassword(PASSWORD) },
   ];
   const store = createStore({
     file: path.join(dir, 'state.json'),
-    seed: () => ({ ...seed, staff, invoices: [invoice, invoiceB] }),
+    seed: () => ({ ...seed, staff, invoices: [invoice, invoiceB], patients: [patient] }),
     logger: { warn() {} },
   });
 
@@ -147,6 +162,27 @@ test('dokter dapat menambah layanan katalog, apoteker hanya membaca', async () =
   assert.equal(list.status, 200);
   const data = await list.json();
   assert.equal(data.items.some((row: { id: string }) => row.id === 'svc-uji'), true);
+});
+
+test('front desk dan dokter dapat mengedit identitas pasien', async () => {
+  const register = await login('RG-0001');
+  const editedByRegister = await fetch(`${base}/patients/${patient.rm}`, {
+    method: 'PATCH',
+    headers: { 'content-type': 'application/json', cookie: register },
+    body: JSON.stringify({ patch: { address: 'Alamat baru' } }),
+  });
+  assert.equal(editedByRegister.status, 200);
+
+  const doctor = await login('DK-0001');
+  const editedByDoctor = await fetch(`${base}/patients/${patient.rm}`, {
+    method: 'PATCH',
+    headers: { 'content-type': 'application/json', cookie: doctor },
+    body: JSON.stringify({ patch: { occupation: 'Karyawan' } }),
+  });
+  assert.equal(editedByDoctor.status, 200);
+  const data = await editedByDoctor.json();
+  assert.equal(data.patient.address, 'Alamat baru');
+  assert.equal(data.patient.occupation, 'Karyawan');
 });
 
 test('apoteker tetap dapat memproses pembayaran', async () => {
