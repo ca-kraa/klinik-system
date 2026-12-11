@@ -15,6 +15,7 @@ export const DOCTOR = {
   room: 'Ruang konsultasi',
   bio: 'Praktik dermatologi medis, venereologi dengan protokol privasi, dan estetika berbasis bukti.',
   hours: '09:00 – 21:00',
+  sip: 'SIP. 503/DINKES/2026/0142',
   services: ['Konsultasi Kulit', 'Konsultasi Kelamin', 'Tindakan Estetika'],
 };
 
@@ -157,6 +158,10 @@ export interface RxItem {
   application: string;
   qty: number;
   notes?: string;
+  /** `therapy` = baris otomatis dari Terapi & Tatalaksana; `manual` = input apoteker/dokter. */
+  source?: 'therapy' | 'manual';
+  /** id baris Terapi & Tatalaksana yang menjadi sumber baris resep ini. */
+  therapyId?: string;
 }
 
 export interface Prescription {

@@ -1,16 +1,12 @@
-import { Fragment, useEffect } from 'react';
+import { useEffect } from 'react';
 import { useStore } from '@nanostores/react';
 import { Eye, Lock, Printer, X } from 'lucide-react';
-import { confidentialMark, printDocument } from '../../../lib/print';
+import { buildDocumentHtml, confidentialMark, printDocument } from '../../../lib/print';
 import { $settings } from '../../../stores/settings';
 import { useI18n } from '../../../lib/i18n';
 import { openBodyPdf } from '../../../lib/htmlPdf';
 import { pushToast } from '../../ui/react/Toast';
-import {
-  buildVisitRecordBody,
-  visitSections,
-  type RecordSection,
-} from '../../../lib/medicalRecordDoc';
+import { buildVisitRecordBody } from '../../../lib/medicalRecordDoc';
 import type { MedicalRecord } from '../../../stores/clinic';
 import { DOCTOR, type Booking, type PastVisit } from '../../../stores/seed';
 
@@ -20,35 +16,6 @@ interface VisitRecordModalProps {
   booking: Booking;
   visit: PastVisit;
   record?: MedicalRecord;
-}
-
-function RecordsTable({ sections }: { sections: RecordSection[] }) {
-  return (
-    <table className="w-full border-collapse text-left text-[12px]">
-      <tbody>
-        {sections.map((section) => (
-          <Fragment key={section.title}>
-            <tr>
-              <th
-                colSpan={2}
-                className="border border-border bg-surface-alt px-2.5 py-1.5 text-[10px] font-semibold uppercase tracking-[0.1em] text-muted"
-              >
-                {section.title}
-              </th>
-            </tr>
-            {section.rows.map(([label, value]) => (
-              <tr key={`${section.title}-${label}`} className="align-top">
-                <th className="w-[130px] border border-border bg-surface px-2.5 py-2 text-[11px] font-medium text-muted">
-                  {label}
-                </th>
-                <td className="border border-border px-2.5 py-2 text-[12px] leading-relaxed text-ink">{value}</td>
-              </tr>
-            ))}
-          </Fragment>
-        ))}
-      </tbody>
-    </table>
-  );
 }
 
 export default function VisitRecordModal({ open, onClose, booking, visit, record }: VisitRecordModalProps) {
@@ -71,12 +38,14 @@ export default function VisitRecordModal({ open, onClose, booking, visit, record
 
   if (!open) return null;
 
-  const sections: RecordSection[] = visitSections(record, visit);
-
   const buildBody = () => buildVisitRecordBody(booking, visit, record);
+  const mark = settings.confidentialPrint !== false ? confidentialMark() : '';
+  const previewHtml = buildDocumentHtml(
+    `${booking.name} - Rekam Medis`,
+    `${mark}${buildBody()}`,
+  );
 
   const print = () => {
-    const mark = settings.confidentialPrint !== false ? confidentialMark() : '';
     const ok = printDocument(
       `${booking.name} - Rekam Medis`,
       `${mark}${buildBody()}`,
@@ -111,7 +80,7 @@ export default function VisitRecordModal({ open, onClose, booking, visit, record
 
   return (
     <div className="fixed inset-0 z-[60] flex items-center justify-center p-4">
-      <div className="anim-fade absolute inset-0 bg-ink/30" onClick={onClose} aria-hidden="true" />
+      <div className="anim-fade absolute inset-0 bg-ink/30" aria-hidden="true" />
       <div
         role="dialog"
         aria-modal="true"
@@ -174,17 +143,15 @@ export default function VisitRecordModal({ open, onClose, booking, visit, record
             </p>
           </div>
 
-          {record ? (
-            <div className="mt-3">
-              <RecordsTable sections={sections} />
-            </div>
-          ) : (
-            <div className="mt-3">
-              <RecordsTable sections={sections} />
-              <p className="mt-2 text-[11px] leading-relaxed text-muted">
-                Arsip ini berasal dari data kunjungan lama; formulir rekam medis lengkap belum tersimpan.
-              </p>
-            </div>
+          <iframe
+            title="Pratinjau rekam medis"
+            srcDoc={previewHtml}
+            className="mt-3 h-[60vh] w-full rounded-sm border border-border bg-white"
+          />
+          {!record && (
+            <p className="mt-2 text-[11px] leading-relaxed text-muted">
+              Arsip ini berasal dari data kunjungan lama; formulir rekam medis lengkap belum tersimpan.
+            </p>
           )}
         </div>
 
