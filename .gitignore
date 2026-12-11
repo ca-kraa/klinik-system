@@ -27,6 +27,10 @@ Thumbs.db
 # state backend lokal
 .data/
 
+# kunci & token DOKU (private.pem, token otomatis)
+keys/*
+!keys/.gitkeep
+
 # cloudflare (wrangler & variabel rahasia lokal)
 .wrangler/
 .dev.vars*

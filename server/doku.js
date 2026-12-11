@@ -1,4 +1,7 @@
 import { createHash, createHmac, createSign, randomBytes, randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { mkdir, readFile, unlink, writeFile } from 'node:fs/promises';
+import { dirname } from 'node:path';
 import { envValue } from './env.js';
 
 const SANDBOX = 'https://api-sandbox.doku.com';
@@ -15,7 +18,20 @@ export const dokuMode = () => (envValue('DOKU_ENV', 'sandbox').toLowerCase() ===
 
 const clientId = () => envValue('DOKU_CLIENT_ID');
 const secretKey = () => envValue('DOKU_SECRET_KEY');
-const privateKey = () => envValue('DOKU_PRIVATE_KEY');
+// Private key dibaca dari file (default keys/private.pem) agar tidak perlu
+// menempelkan isi PEM panjang di .env. DOKU_PRIVATE_KEY tetap didukung.
+const privateKey = () => {
+  const file = envValue('DOKU_PRIVATE_KEY_FILE', 'keys/private.pem');
+  if (file) {
+    try {
+      const pem = readFileSync(file, 'utf8').trim();
+      if (pem) return pem;
+    } catch {
+      // File belum ada; fallback ke isi env bila diisi.
+    }
+  }
+  return envValue('DOKU_PRIVATE_KEY');
+};
 const qrisMerchantId = () => envValue('DOKU_QRIS_MERCHANT_ID');
 const qrisTerminalId = () => envValue('DOKU_QRIS_TERMINAL_ID', 'DV01');
 
@@ -140,19 +156,67 @@ const parseExpiredDate = (value) => {
   return new Date(Date.now() + 15 * 60 * 1000).toISOString();
 };
 
+// Token disimpan di file teks khusus (bukan database), berisi kedaluwarsa,
+// token, dan sidik kredensial. Saat kedaluwarsa, file ditimpa token baru.
+const tokenFile = () => envValue('DOKU_TOKEN_FILE', 'keys/doku-token.txt');
+const tokenCacheKey = () =>
+  createHash('sha256')
+    .update(`${baseUrl()}|${clientId()}|${secretKey()}|${privateKey().slice(-32)}`)
+    .digest('hex')
+    .slice(0, 24);
+
+let tokenMemory = { key: '', token: '', expiresAt: 0 };
+
+const readTokenFile = async (key) => {
+  try {
+    const [expires, token, savedKey] = (await readFile(tokenFile(), 'utf8')).split('\n');
+    const expiresAt = Number(expires);
+    if (savedKey === key && token && expiresAt > Date.now() + 60_000) {
+      return { key, token, expiresAt };
+    }
+  } catch {
+    // File belum ada atau tidak terbaca; lanjut minta token baru.
+  }
+  if (tokenMemory.key === key && tokenMemory.token && Date.now() < tokenMemory.expiresAt - 60_000) {
+    return tokenMemory;
+  }
+  return null;
+};
+
+const writeTokenFile = async (entry) => {
+  tokenMemory = entry;
+  try {
+    await mkdir(dirname(tokenFile()), { recursive: true });
+    await writeFile(tokenFile(), `${entry.expiresAt}\n${entry.token}\n${entry.key}\n`, {
+      encoding: 'utf8',
+      mode: 0o600,
+    });
+  } catch {
+    // Filesystem read-only: token tetap dipakai dari memori proses.
+  }
+};
+
+const clearTokenFile = async () => {
+  tokenMemory = { key: '', token: '', expiresAt: 0 };
+  try {
+    await unlink(tokenFile());
+  } catch {
+    // Tidak ada file yang perlu dihapus.
+  }
+};
+
 /** Access token B2B SNAP: SHA256withRSA atas `clientId|timestamp`. */
 const getAccessToken = async () => {
   if (!privateKey()) {
-    return { ok: false, code: 'doku_qris_not_configured', message: 'DOKU_PRIVATE_KEY belum diisi di .env.' };
+    return {
+      ok: false,
+      code: 'doku_qris_not_configured',
+      message: `Private key DOKU belum ada di ${envValue('DOKU_PRIVATE_KEY_FILE', 'keys/private.pem')}.`,
+    };
   }
   const key = tokenCacheKey();
-  if (
-    tokenCache.key === key &&
-    tokenCache.token &&
-    Date.now() < tokenCache.expiresAt - 60_000
-  ) {
-    return { ok: true, token: tokenCache.token, cached: true };
-  }
+  const cached = await readTokenFile(key);
+  if (cached) return { ok: true, token: cached.token, cached: true };
   const at = timestampWib();
   let signature = '';
   try {
@@ -169,25 +233,19 @@ const getAccessToken = async () => {
     'X-SIGNATURE': signature,
   }, { grantType: 'client_credentials' });
   if (!result.ok || !result.data?.accessToken) {
-    tokenCache = { key: '', token: '', expiresAt: 0 };
+    await clearTokenFile();
     return { ok: false, code: 'doku_token_failed', message: errorMessage(result.data) };
   }
   const expiresIn = Number(result.data.expiresIn ?? result.data.expires_in ?? 900);
   const lifetime = Number.isFinite(expiresIn) && expiresIn > 0 ? expiresIn : 900;
-  tokenCache = {
+  const entry = {
     key,
     token: result.data.accessToken,
     expiresAt: Date.now() + lifetime * 1000,
   };
-  return { ok: true, token: tokenCache.token, cached: false };
+  await writeTokenFile(entry);
+  return { ok: true, token: entry.token, cached: false };
 };
-
-// Token B2B di-cache per kredensial. Saat mendekati kedaluwarsa (atau sudah
-// lewat), permintaan berikutnya otomatis mengambil token baru tanpa langkah
-// manual dari kasir.
-let tokenCache = { key: '', token: '', expiresAt: 0 };
-
-const tokenCacheKey = () => `${baseUrl()}:${clientId()}:${secretKey()}:${privateKey().slice(-24)}`;
 
 const snapHeaders = (token, target, body, externalId) => {
   const at = timestampWib();
