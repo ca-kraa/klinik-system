@@ -290,10 +290,12 @@ export interface PublicAvailability {
 
 export const fetchPublicAvailability = async (
   date: string,
+  options: { signal?: AbortSignal } = {},
 ): Promise<PublicAvailability | null> => {
   try {
     const response = await fetch(`${ENDPOINT}/public/availability?date=${encodeURIComponent(date)}`, {
       cache: 'no-store',
+      signal: options.signal,
     });
     if (!response.ok) return null;
     return (await response.json()) as PublicAvailability;

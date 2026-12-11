@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { navigate } from 'astro:transitions/client';
 import { ArrowLeft, ArrowRight, ShieldCheck } from 'lucide-react';
 import Segmented from '../../ui/react/Segmented';
 import PhoneInput from '../../forms/PhoneInput';
@@ -268,7 +269,7 @@ export default function PatientForm() {
       const booking = remote.booking;
       $bookings.set([...$bookings.get().filter((row) => row.code !== booking.code), booking]);
       $slotDraft.set(null);
-      window.location.href = `/booking/tiket/${encodeURIComponent(booking.publicId ?? booking.code)}`;
+      void navigate(`/booking/tiket/${encodeURIComponent(booking.publicId ?? booking.code)}`);
       return;
     }
 
@@ -302,7 +303,7 @@ export default function PatientForm() {
       });
     }
     $slotDraft.set(null);
-    window.location.href = `/booking/tiket/${encodeURIComponent(booking.publicId ?? booking.code)}`;
+    void navigate(`/booking/tiket/${encodeURIComponent(booking.publicId ?? booking.code)}`);
   };
 
   if (!ready) {

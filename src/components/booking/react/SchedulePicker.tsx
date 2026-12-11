@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowRight, CalendarDays, Check, Clock, Pill, ShieldCheck } from 'lucide-react';
 import Calendar, { type CalendarMarker } from '../../ui/react/Calendar';
 import BookingSteps from './BookingSteps';
@@ -52,6 +52,7 @@ export default function SchedulePicker() {
   const [date, setDate] = useState<string | null>(null);
   const [time, setTime] = useState<string | null>(null);
   const [availability, setAvailability] = useState<PublicAvailability | null>(null);
+  const availabilityCache = useRef(new Map<string, PublicAvailability>());
 
   useEffect(() => {
     const timer = window.setInterval(() => setClockTick((tick) => tick + 1), 60_000);
@@ -89,15 +90,26 @@ export default function SchedulePicker() {
 
   useEffect(() => {
     if (!date) return;
-    let alive = true;
+    const cached = availabilityCache.current.get(date);
+    if (cached) {
+      setAvailability(cached);
+      return;
+    }
+    // Skeleton slot hanya muncul sebentar; minimal 280 ms mencegah kedip, dan
+    // AbortController membatalkan permintaan bila tanggal diganti lagi.
+    const controller = new AbortController();
+    const startedAt = performance.now();
     setAvailability(null);
-    void fetchPublicAvailability(date).then((data) => {
-      if (alive) setAvailability(data);
+    void fetchPublicAvailability(date, { signal: controller.signal }).then((data) => {
+      const wait = Math.max(0, 280 - (performance.now() - startedAt));
+      window.setTimeout(() => {
+        if (controller.signal.aborted) return;
+        if (data) availabilityCache.current.set(date, data);
+        setAvailability(data);
+      }, wait);
     });
-    return () => {
-      alive = false;
-    };
-  }, [date, bookings]);
+    return () => controller.abort();
+  }, [date]);
 
   const maxDate = bookingWindowMax();
   const available = date ? availableSlotsOn(slots, bookings, date, settings) : [];
@@ -379,17 +391,19 @@ export default function SchedulePicker() {
             </p>
 
             {bookHref ? (
-              <a href={bookHref} className={`${primary} mt-4`}>
+              <a href={bookHref} className={`${primary} mt-4 hidden lg:flex`}>
                 {t('common.book')} · {formatTime(time as string, lang)}
                 <ArrowRight size={15} strokeWidth={1.9} aria-hidden="true" />
               </a>
             ) : (
-              <button type="button" disabled className={`${primary} mt-4 cursor-not-allowed opacity-45`}>
+              <button type="button" disabled className={`${primary} mt-4 hidden cursor-not-allowed opacity-45 lg:flex`}>
                 {t('common.book')}
                 <ArrowRight size={15} strokeWidth={1.9} aria-hidden="true" />
               </button>
             )}
-            {!time && <p className="mt-2 text-center text-[11px] text-muted">{t('booking.noSlotHint')}</p>}
+            {!time && (
+              <p className="mt-2 hidden text-center text-[11px] text-muted lg:block">{t('booking.noSlotHint')}</p>
+            )}
           </section>
         </div>
       </div>

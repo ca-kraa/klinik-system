@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { navigate } from 'astro:transitions/client';
 import { useStore } from '@nanostores/react';
 import { ArrowLeft, ArrowRight, CalendarClock, Clock, Search, ShieldCheck } from 'lucide-react';
 import Calendar from '../../ui/react/Calendar';
@@ -107,9 +108,9 @@ export default function RescheduleBooking() {
     }
     setError('');
     // Kembali ke tiket dengan penanda agar halaman tiket menampilkan toast.
-    window.location.href = `/booking/tiket/${encodeURIComponent(
-      booking.publicId ?? booking.code,
-    )}?rescheduled=1`;
+    void navigate(
+      `/booking/tiket/${encodeURIComponent(booking.publicId ?? booking.code)}?rescheduled=1`,
+    );
   };
 
   const alreadyRescheduled = (booking?.rescheduleCount ?? 0) >= 1;

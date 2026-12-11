@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useStore } from '@nanostores/react';
 import { CalendarDays, ChevronLeft, ChevronRight, X } from 'lucide-react';
 import {
   formatMonthYear,
@@ -9,6 +10,7 @@ import {
   todayIso,
   weekdayNarrow,
 } from '../../../lib/date';
+import { $sessionId, $staff } from '../../../stores/clinic';
 
 interface DateFieldProps {
   value: string | null;
@@ -18,6 +20,8 @@ interface DateFieldProps {
   placeholder?: string;
   ariaLabel?: string;
 }
+
+type PickerView = 'days' | 'months' | 'years';
 
 const displayOf = (iso: string): string =>
   new Intl.DateTimeFormat('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }).format(
@@ -30,7 +34,42 @@ const shortOf = (iso: string): string =>
   );
 
 const monthName = (date: Date): string =>
-  new Intl.DateTimeFormat('id-ID', { month: 'long' }).format(date);
+  new Intl.DateTimeFormat('id-ID', { month: 'short' }).format(date);
+
+const pad = (value: number): string => String(value).padStart(2, '0');
+
+const isoOf = (date: Date): string =>
+  `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+
+/** Menerima YYYY-MM-DD, DD/MM/YYYY, YYYY-MM, dan YYYY. */
+const parseTyped = (raw: string): { date?: string; month?: number; year: number } | null => {
+  const value = raw.trim();
+  if (!value) return null;
+  let match = value.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+  if (match) {
+    const [, year, month, day] = match;
+    const date = new Date(Number(year), Number(month) - 1, Number(day));
+    if (date.getMonth() !== Number(month) - 1 || date.getDate() !== Number(day)) return null;
+    return { date: isoOf(date), month: date.getMonth(), year: date.getFullYear() };
+  }
+  match = value.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  if (match) {
+    const [, day, month, year] = match;
+    const date = new Date(Number(year), Number(month) - 1, Number(day));
+    if (date.getMonth() !== Number(month) - 1 || date.getDate() !== Number(day)) return null;
+    return { date: isoOf(date), month: date.getMonth(), year: date.getFullYear() };
+  }
+  match = value.match(/^(\d{4})-(\d{1,2})$/);
+  if (match) {
+    const [, year, month] = match;
+    const monthIndex = Number(month) - 1;
+    if (monthIndex < 0 || monthIndex > 11) return null;
+    return { month: monthIndex, year: Number(year) };
+  }
+  match = value.match(/^(\d{4})$/);
+  if (match) return { year: Number(match[1]) };
+  return null;
+};
 
 const navButton =
   'tap flex h-7 w-7 items-center justify-center rounded-sm border border-border text-muted hover:bg-surface-alt hover:text-ink focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-1 focus-visible:ring-offset-surface';
@@ -45,10 +84,18 @@ export default function DateField({
 }: DateFieldProps) {
   const floor = min ?? (max ? '1900-01-01' : todayIso());
   const [open, setOpen] = useState(false);
+  const [view, setView] = useState<PickerView>('days');
   const [month, setMonth] = useState(() => monthOfIso(value ?? max ?? floor));
   const [menu, setMenu] = useState<{ top: number; left: number; above: boolean } | null>(null);
+  const [typed, setTyped] = useState('');
+  const [typedError, setTypedError] = useState('');
   const rootRef = useRef<HTMLDivElement>(null);
   const popRef = useRef<HTMLDivElement>(null);
+
+  const sessionId = useStore($sessionId);
+  const staff = useStore($staff);
+  // Ketik manual hanya untuk Super Admin; peran lain tetap klik-only.
+  const canType = staff.find((member) => member.id === sessionId)?.role === 'superadmin';
 
   useEffect(() => {
     if (!open) return;
@@ -61,8 +108,6 @@ export default function DateField({
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') setOpen(false);
     };
-    // Popup memakai posisi fixed agar tidak terpotong container ber-overflow
-    // (mis. body drawer rekam medis); tutup saat halaman di-scroll.
     const onScroll = (event: Event) => {
       const target = event.target as Node | null;
       if (target && popRef.current?.contains(target)) return;
@@ -84,6 +129,10 @@ export default function DateField({
 
   const cells = monthCells(month);
   const weekdays = weekdayNarrow('id');
+  const floorYear = Number(floor.slice(0, 4));
+  const maxYear = Number((max ?? '2999-12-31').slice(0, 4));
+  const year = month.getFullYear();
+  const decade = Math.floor(year / 10) * 10;
   const minMonth = monthOfIso(floor);
   const maxMonth = monthOfIso(max ?? '2999-12-31');
   const canGoBack =
@@ -92,23 +141,56 @@ export default function DateField({
   const canGoForward =
     month.getFullYear() < maxMonth.getFullYear() ||
     (month.getFullYear() === maxMonth.getFullYear() && month.getMonth() < maxMonth.getMonth());
-  const years = max
-    ? Array.from(
-        { length: Number(max.slice(0, 4)) - Number(floor.slice(0, 4)) + 1 },
-        (_, index) => Number(max.slice(0, 4)) - index,
-      )
-    : [];
+  const years = useMemo(
+    () =>
+      Array.from({ length: 12 }, (_, index) => decade + index).filter(
+        (candidate) => candidate >= floorYear - 10 && candidate <= maxYear + 10,
+      ),
+    [decade, floorYear, maxYear],
+  );
+  const months = useMemo(
+    () =>
+      Array.from({ length: 12 }, (_, index) => {
+        const candidate = new Date(year, index, 1);
+        const earliest = new Date(minMonth.getFullYear(), minMonth.getMonth(), 1);
+        const latest = new Date(maxMonth.getFullYear(), maxMonth.getMonth(), 1);
+        return { index, label: monthName(candidate), disabled: candidate < earliest || candidate > latest };
+      }),
+    [year, minMonth, maxMonth],
+  );
+
+  const title =
+    view === 'days'
+      ? formatMonthYear(month, 'id')
+      : view === 'months'
+        ? String(year)
+        : `${decade}–${decade + 11}`;
+
+  const titleAction = () => {
+    if (view === 'days') setView('months');
+    else if (view === 'months') setView('years');
+    else setView('months');
+  };
+
+  const step = (delta: number) => {
+    if (view === 'days') setMonth(shiftMonth(month, delta));
+    else if (view === 'months') setMonth(new Date(year + delta, month.getMonth(), 1));
+    else setMonth(new Date(year + delta * 10, month.getMonth(), 1));
+  };
 
   const toggle = () => {
     if (!open) {
       setMonth(monthOfIso(value ?? max ?? floor));
+      setView('days');
+      setTyped('');
+      setTypedError('');
       // Bila ruang di bawah field tidak cukup (mis. di dalam drawer yang
       // bisa di-scroll), buka kalender ke atas agar tidak terpotong.
       const rect = rootRef.current?.getBoundingClientRect();
       if (rect) {
-        const width = Math.min(252, window.innerWidth - 16);
+        const width = Math.min(268, window.innerWidth - 16);
         const spaceBelow = window.innerHeight - rect.bottom - 8;
-        const above = spaceBelow < 330 && rect.top > 330;
+        const above = spaceBelow < 350 && rect.top > 350;
         setMenu({
           top: above ? rect.top - 4 : rect.bottom + 4,
           left: Math.max(8, Math.min(rect.left, window.innerWidth - width - 8)),
@@ -122,6 +204,32 @@ export default function DateField({
   const pick = (iso: string) => {
     onChange(iso);
     setOpen(false);
+  };
+
+  const applyTyped = () => {
+    const parsed = parseTyped(typed);
+    if (!parsed) {
+      setTypedError('Format tanggal tidak valid.');
+      return;
+    }
+    const next = new Date(parsed.year, parsed.month ?? month.getMonth(), 1);
+    const earliest = new Date(floorYear, minMonth.getMonth(), 1);
+    const latest = new Date(maxYear, maxMonth.getMonth(), 1);
+    if (next < earliest || next > latest) {
+      setTypedError('Tanggal di luar rentang yang tersedia.');
+      return;
+    }
+    setTypedError('');
+    setMonth(next);
+    if (parsed.date) {
+      if (parsed.date < floor || (max !== undefined && parsed.date > max)) {
+        setTypedError('Tanggal di luar rentang yang tersedia.');
+        return;
+      }
+      pick(parsed.date);
+      return;
+    }
+    setView(parsed.month === undefined ? 'months' : 'days');
   };
 
   return (
@@ -148,128 +256,205 @@ export default function DateField({
         menu &&
         typeof document !== 'undefined' &&
         createPortal(
-        <div
-          ref={popRef}
-          role="dialog"
-          aria-label={ariaLabel ?? placeholder}
-          style={{
-            position: 'fixed',
-            top: menu.top,
-            left: menu.left,
-            width: 252,
-            transform: menu.above ? 'translateY(-100%)' : undefined,
-          }}
-          className="z-[60] max-w-[calc(100vw-2rem)] rounded-sm border border-border bg-surface p-3 shadow-hairline"
-        >
-          <div className="flex items-center justify-between gap-2">
-            <button
-              type="button"
-              onClick={() => setMonth(shiftMonth(month, -1))}
-              disabled={!canGoBack}
-              aria-label="Bulan sebelumnya"
-              className={`${navButton} disabled:cursor-not-allowed disabled:opacity-40`}
-            >
-              <ChevronLeft size={14} strokeWidth={1.8} aria-hidden="true" />
-            </button>
-            {max ? (
-              <span className="flex items-center gap-1">
-                <select
-                  value={month.getFullYear()}
-                  onChange={(event) =>
-                    setMonth(new Date(Number(event.target.value), month.getMonth(), 1))
-                  }
-                  aria-label="Pilih tahun"
-                  className="h-7 rounded-sm border border-border bg-surface px-1 font-mono text-[12px] tabular-nums text-ink focus:border-brand focus-visible:ring-2 focus-visible:ring-brand"
-                >
-                  {years.map((year) => (
-                    <option key={year} value={year}>
-                      {year}
-                    </option>
-                  ))}
-                </select>
-                <span className="font-mono text-[12px] capitalize tabular-nums text-ink">
-                  {monthName(month)}
-                </span>
-              </span>
-            ) : (
-              <p className="font-mono text-[12px] capitalize tabular-nums text-ink">
-                {formatMonthYear(month, 'id')}
-              </p>
-            )}
-            <button
-              type="button"
-              onClick={() => setMonth(shiftMonth(month, 1))}
-              disabled={!canGoForward}
-              aria-label="Bulan berikutnya"
-              className={`${navButton} disabled:cursor-not-allowed disabled:opacity-40`}
-            >
-              <ChevronRight size={14} strokeWidth={1.8} aria-hidden="true" />
-            </button>
-          </div>
-
-          <div className="mt-3 grid grid-cols-7 gap-1">
-            {weekdays.map((weekday, index) => (
-              <span
-                key={`${weekday}-${index}`}
-                className="text-center text-[9px] font-semibold uppercase tracking-[0.06em] text-muted"
-              >
-                {weekday}
-              </span>
-            ))}
-          </div>
-
-          <div className="mt-1 grid grid-cols-7 gap-1">
-            {cells.map((cell, index) => {
-              if (!cell.iso) return <span key={`empty-${index}`} aria-hidden="true" />;
-              const iso = cell.iso;
-              const disabled = iso < floor || (max !== undefined && iso > max);
-              const isSelected = value === iso;
-              const isToday = iso === todayIso();
-              return (
-                <button
-                  key={iso}
-                  type="button"
-                  disabled={disabled}
-                  onClick={() => pick(iso)}
-                  aria-pressed={isSelected}
-                  aria-label={shortOf(iso)}
-                  className={`tap flex h-7 items-center justify-center rounded-sm border font-mono text-[11px] tabular-nums focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-1 focus-visible:ring-offset-surface ${
-                    isSelected
-                      ? 'border-brand bg-brand text-white'
-                      : disabled
-                        ? 'cursor-not-allowed border-transparent text-muted opacity-40'
-                        : isToday
-                          ? 'border-brand/60 bg-sand text-sand-ink hover:bg-surface-alt'
-                          : 'border-transparent text-ink hover:border-border hover:bg-sand'
-                  }`}
-                >
-                  {cell.day}
-                </button>
-              );
-            })}
-          </div>
-
-          <div className="mt-2 flex items-center justify-between gap-2 border-t border-border pt-2">
-            <p className="text-[10px] leading-snug text-muted">
-              {max ? 'Pilih tanggal pada rentang yang tersedia.' : 'Tidak bisa sebelum hari ini.'}
-            </p>
-            {value && (
+          <div
+            ref={popRef}
+            role="dialog"
+            aria-label={ariaLabel ?? placeholder}
+            style={{
+              position: 'fixed',
+              top: menu.top,
+              left: menu.left,
+              width: 268,
+              transform: menu.above ? 'translateY(-100%)' : undefined,
+            }}
+            className="z-[60] max-w-[calc(100vw-2rem)] rounded-sm border border-border bg-surface p-3 shadow-hairline"
+          >
+            <div className="flex items-center justify-between gap-2">
               <button
                 type="button"
-                onClick={() => {
-                  onChange(undefined);
-                  setOpen(false);
-                }}
-                className="tap inline-flex items-center gap-1 rounded-sm px-1 text-[10px] font-medium text-muted hover:text-ink focus-visible:ring-2 focus-visible:ring-brand"
+                onClick={() => step(-1)}
+                aria-label={view === 'days' ? 'Bulan sebelumnya' : view === 'months' ? 'Tahun sebelumnya' : 'Dekade sebelumnya'}
+                disabled={view === 'days' && !canGoBack}
+                className={`${navButton} disabled:cursor-not-allowed disabled:opacity-40`}
               >
-                <X size={10} strokeWidth={2} aria-hidden="true" />
-                Hapus
+                <ChevronLeft size={14} strokeWidth={1.8} aria-hidden="true" />
               </button>
+              <button
+                type="button"
+                onClick={titleAction}
+                aria-label="Ubah tampilan kalender"
+                className="tap rounded-sm px-2 py-1 font-mono text-[12px] capitalize tabular-nums text-ink transition-colors hover:bg-surface-alt focus-visible:ring-2 focus-visible:ring-brand"
+              >
+                {title}
+              </button>
+              <button
+                type="button"
+                onClick={() => step(1)}
+                aria-label={view === 'days' ? 'Bulan berikutnya' : view === 'months' ? 'Tahun berikutnya' : 'Dekade berikutnya'}
+                disabled={view === 'days' && !canGoForward}
+                className={`${navButton} disabled:cursor-not-allowed disabled:opacity-40`}
+              >
+                <ChevronRight size={14} strokeWidth={1.8} aria-hidden="true" />
+              </button>
+            </div>
+
+            {view === 'days' && (
+              <>
+                <div className="mt-3 grid grid-cols-7 gap-1">
+                  {weekdays.map((weekday, index) => (
+                    <span
+                      key={`${weekday}-${index}`}
+                      className="text-center text-[9px] font-semibold uppercase tracking-[0.06em] text-muted"
+                    >
+                      {weekday}
+                    </span>
+                  ))}
+                </div>
+
+                <div key={`${year}-${month.getMonth()}`} className="anim-fade mt-1 grid grid-cols-7 gap-1">
+                  {cells.map((cell, index) => {
+                    if (!cell.iso) return <span key={`empty-${index}`} aria-hidden="true" />;
+                    const iso = cell.iso;
+                    const disabled = iso < floor || (max !== undefined && iso > max);
+                    const isSelected = value === iso;
+                    const isToday = iso === todayIso();
+                    return (
+                      <button
+                        key={iso}
+                        type="button"
+                        disabled={disabled}
+                        onClick={() => pick(iso)}
+                        aria-pressed={isSelected}
+                        aria-label={shortOf(iso)}
+                        className={`tap flex h-8 items-center justify-center rounded-sm border font-mono text-[11px] tabular-nums focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-1 focus-visible:ring-offset-surface ${
+                          isSelected
+                            ? 'border-brand bg-brand text-white'
+                            : disabled
+                              ? 'cursor-not-allowed border-transparent text-muted opacity-40'
+                              : isToday
+                                ? 'border-brand/60 bg-sand text-sand-ink hover:bg-surface-alt'
+                                : 'border-transparent text-ink hover:border-border hover:bg-sand'
+                        }`}
+                      >
+                        {cell.day}
+                      </button>
+                    );
+                  })}
+                </div>
+              </>
             )}
-          </div>
-        </div>,
-        document.body,
-      )}
+
+            {view === 'months' && (
+              <div key={`months-${year}`} className="anim-fade mt-3 grid grid-cols-3 gap-1.5" role="grid">
+                {months.map((item) => (
+                  <button
+                    key={item.index}
+                    type="button"
+                    role="gridcell"
+                    disabled={item.disabled}
+                    onClick={() => {
+                      setMonth(new Date(year, item.index, 1));
+                      setView('days');
+                    }}
+                    className={`tap flex h-9 items-center justify-center rounded-sm border text-[11px] font-medium capitalize focus-visible:ring-2 focus-visible:ring-brand ${
+                      item.index === month.getMonth()
+                        ? 'border-brand bg-brand text-white'
+                        : item.disabled
+                          ? 'cursor-not-allowed border-transparent text-muted opacity-40'
+                          : 'border-border text-ink hover:bg-sand'
+                    }`}
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {view === 'years' && (
+              <div key={`years-${decade}`} className="anim-fade mt-3 grid grid-cols-3 gap-1.5" role="grid">
+                {years.map((candidate) => (
+                  <button
+                    key={candidate}
+                    type="button"
+                    role="gridcell"
+                    disabled={candidate < floorYear || candidate > maxYear}
+                    onClick={() => {
+                      setMonth(new Date(candidate, month.getMonth(), 1));
+                      setView('months');
+                    }}
+                    className={`tap flex h-9 items-center justify-center rounded-sm border font-mono text-[11px] tabular-nums focus-visible:ring-2 focus-visible:ring-brand ${
+                      candidate === year
+                        ? 'border-brand bg-brand text-white'
+                        : candidate < floorYear || candidate > maxYear
+                          ? 'cursor-not-allowed border-transparent text-muted opacity-40'
+                          : 'border-border text-ink hover:bg-sand'
+                    }`}
+                  >
+                    {candidate}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            <div className="mt-2 flex items-center justify-between gap-2 border-t border-border pt-2">
+              <p className="text-[10px] leading-snug text-muted">
+                {view === 'days'
+                  ? max
+                    ? 'Pilih tanggal pada rentang yang tersedia.'
+                    : 'Tidak bisa sebelum hari ini.'
+                  : 'Pilih bulan atau tahun.'}
+              </p>
+              {value && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onChange(undefined);
+                    setOpen(false);
+                  }}
+                  className="tap inline-flex items-center gap-1 rounded-sm px-1 text-[10px] font-medium text-muted hover:text-ink focus-visible:ring-2 focus-visible:ring-brand"
+                >
+                  <X size={10} strokeWidth={2} aria-hidden="true" />
+                  Hapus
+                </button>
+              )}
+            </div>
+
+            {canType && (
+              <form
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  applyTyped();
+                }}
+                className="mt-2 border-t border-border pt-2"
+              >
+                <label className="block">
+                  <span className="text-[9px] font-semibold uppercase tracking-[0.1em] text-muted">
+                    Ketik tanggal (admin)
+                  </span>
+                  <div className="mt-1 flex gap-1.5">
+                    <input
+                      value={typed}
+                      onChange={(event) => {
+                        setTyped(event.target.value);
+                        setTypedError('');
+                      }}
+                      placeholder="YYYY-MM-DD / DD/MM/YYYY"
+                      className="h-8 min-w-0 flex-1 rounded-sm border border-border bg-surface px-2 font-mono text-[11px] tabular-nums text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand"
+                    />
+                    <button
+                      type="submit"
+                      className="h-8 shrink-0 rounded-sm border border-brand bg-brand px-2 text-[10px] font-medium text-white hover:bg-brand-hover"
+                    >
+                      Buka
+                    </button>
+                  </div>
+                  {typedError && <span className="mt-1 block text-[10px] text-danger-ink">{typedError}</span>}
+                </label>
+              </form>
+            )}
+          </div>,
+          document.body,
+        )}
     </div>
   );
 }

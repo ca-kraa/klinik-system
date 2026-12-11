@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type ChangeEvent, type ComponentProps } from 'react';
+import { navigate } from 'astro:transitions/client';
 import { Camera, Clock, FileText, MapPin, Pill } from 'lucide-react';
 import Skeleton from '../../ui/react/Skeleton';
 import PhoneInput from '../../forms/PhoneInput';
@@ -111,7 +112,7 @@ export default function PrescriptionBooking() {
         skipPatient: true,
       });
     }
-    window.location.href = `/booking/tiket/${encodeURIComponent(booking.publicId ?? booking.code)}`;
+    void navigate(`/booking/tiket/${encodeURIComponent(booking.publicId ?? booking.code)}`);
   };
 
   return (

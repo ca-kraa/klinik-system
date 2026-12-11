@@ -111,7 +111,7 @@ export default function Calendar({
                 ? t('cal.pickYear')
                 : t('cal.yearView')
           }
-          className="tap rounded-sm px-2 py-1 font-mono text-[12px] capitalize tabular-nums text-ink hover:bg-surface-alt focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-1 focus-visible:ring-offset-surface"
+          className="tap rounded-sm px-2 py-1 font-mono text-[12px] capitalize tabular-nums text-ink transition-colors hover:bg-surface-alt focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-1 focus-visible:ring-offset-surface"
         >
           {title}
         </button>
@@ -189,7 +189,7 @@ export default function Calendar({
 
       {view === 'months' && (
         <>
-          <div className="mt-3 grid grid-cols-3 gap-1.5" role="grid" aria-label={t('cal.pickMonth')}>
+          <div key={`months-${year}`} className="anim-fade mt-3 grid grid-cols-3 gap-1.5" role="grid" aria-label={t('cal.pickMonth')}>
             {monthNames.map((label, index) => {
               const active = index === month.getMonth();
               return (
@@ -222,7 +222,7 @@ export default function Calendar({
 
       {view === 'years' && (
         <>
-          <div className="mt-3 grid grid-cols-3 gap-1.5" role="grid" aria-label={t('cal.pickYear')}>
+          <div key={`years-${decade}`} className="anim-fade mt-3 grid grid-cols-3 gap-1.5" role="grid" aria-label={t('cal.pickYear')}>
             {years.map((value) => {
               const active = value === year;
               return (
