@@ -124,7 +124,7 @@ export default function WhatsAppActions({
         aria-haspopup="menu"
         aria-expanded={menuOpen}
         title={valid ? t('whatsapp.title') : t('whatsapp.invalid')}
-        className={`tap inline-flex ${compact ? 'h-8 px-2 text-[11px]' : 'h-11 w-full px-4 text-sm'} items-center justify-center gap-1.5 rounded-sm border ${
+        className={`tap inline-flex ${compact ? 'h-8 px-2 text-[11px]' : 'h-9 px-2.5 text-[12px]'} items-center justify-center gap-1.5 rounded-sm border ${
           valid
             ? 'border-border bg-surface text-ink hover:bg-sand'
             : 'cursor-not-allowed border-border bg-surface-alt text-muted opacity-60'
@@ -179,11 +179,7 @@ export default function WhatsAppActions({
       {modalOpen &&
         createPortal(
           <div className="fixed inset-0 z-[75] flex items-center justify-center p-4">
-          <div
-            className="anim-fade absolute inset-0 bg-ink/25"
-            onClick={() => setModalOpen(false)}
-            aria-hidden="true"
-          />
+          <div className="anim-fade absolute inset-0 bg-ink/25" aria-hidden="true" />
           <div
             role="dialog"
             aria-modal="true"
