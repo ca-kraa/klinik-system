@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useStore } from '@nanostores/react';
 import {
   Check,
@@ -56,7 +57,7 @@ import {
   formatTime,
 } from '../../../lib/format';
 import { queueOf } from '../../../lib/queue';
-import { formatDateLong, todayIso } from '../../../lib/date';
+import { formatDateLong, formatDmy, todayIso } from '../../../lib/date';
 import { translateNow, useI18n, type TranslationKey } from '../../../lib/i18n';
 
 interface PatientStage {
@@ -174,12 +175,14 @@ function SexField({
   onChange,
   error,
   field,
+  disabled = false,
 }: {
   value: string;
   onChange: (value: string) => void;
   error?: string;
   /** Atribut data-field agar drawer bisa menggulir ke bagian ini. */
   field?: string;
+  disabled?: boolean;
 }) {
   const { t } = useI18n();
   return (
@@ -204,8 +207,9 @@ function SexField({
               type="button"
               role="radio"
               aria-checked={selected}
+              disabled={disabled}
               onClick={() => onChange(option.value)}
-              className={`tap flex h-12 items-center justify-center gap-2 rounded-sm border text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg ${
+              className={`tap flex h-12 items-center justify-center gap-2 rounded-sm border text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg disabled:cursor-not-allowed disabled:opacity-70 ${
                 selected
                   ? 'border-brand bg-brand text-white'
                   : error
@@ -236,16 +240,33 @@ function Kpi({
   label,
   value,
   delay,
+  active,
+  onClick,
 }: {
   label: string;
   value: number;
   delay: string;
+  active: boolean;
+  onClick: () => void;
 }) {
   return (
-    <div className={`anim-fade-up ${delay} flex items-center justify-between gap-2 rounded-md border border-border bg-surface px-3 py-2 shadow-hairline`}>
-      <p className="text-[11px] font-medium text-ink">{label}</p>
-      <p className="font-mono text-[18px] font-semibold leading-none tabular-nums text-ink">{value}</p>
-    </div>
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={active}
+      className={`anim-fade-up ${delay} flex flex-col items-start gap-1 rounded-md border px-3.5 py-3 text-left shadow-hairline transition-colors focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg ${
+        active
+          ? 'border-brand bg-sand'
+          : 'border-border bg-surface hover:border-border-strong hover:bg-surface-alt'
+      }`}
+    >
+      <span className="text-[10.5px] font-medium uppercase tracking-[0.08em] text-muted">
+        {label}
+      </span>
+      <span className="font-mono text-[26px] font-semibold leading-none tabular-nums text-ink">
+        {value}
+      </span>
+    </button>
   );
 }
 
@@ -275,6 +296,12 @@ export default function RegisterView() {
   const [searching, setSearching] = useState(false);
   const [queueFilter, setQueueFilter] = useState<QueueFilter>('all');
   const omniRef = useRef<HTMLInputElement>(null);
+  // Tombol aksi utama dipindah ke Topbar lewat portal agar sejajar dengan
+  // indikator koneksi dan tidak memakan tinggi halaman.
+  const [actionsHost, setActionsHost] = useState<HTMLElement | null>(null);
+  useEffect(() => {
+    setActionsHost(document.getElementById('topbar-actions'));
+  }, []);
   const today = queueOf(bookings, 'today');
   const byFilter = today.filter((booking) => {
     if (queueFilter === 'waiting') return booking.status === 'Checked-In';
@@ -380,6 +407,9 @@ export default function RegisterView() {
   const [walkInvalidFields, setWalkInvalidFields] = useState<string[]>([]);
   const patientResults = patientQuery.trim().length >= 2 ? searchPatients(patientQuery).slice(0, 5) : [];
   const activePatient = selectedPatient ?? savedPatient;
+  // Begitu pasien ditemukan/dipilih, identitas dikunci; hanya tujuan kunjungan
+  // dan keluhan yang masih boleh diubah petugas sebelum nomor antrean dibuat.
+  const identityLocked = Boolean(activePatient);
 
   const waiting = today.filter((booking) => booking.status === 'Checked-In').length;
   const inRoom = today.filter((booking) => booking.status === 'In Room').length;
@@ -919,79 +949,173 @@ export default function RegisterView() {
 
   return (
     <div className="space-y-5">
-      <section className="anim-fade-up flex flex-col gap-3 rounded-md border border-border bg-surface p-3 shadow-hairline sm:flex-row sm:items-center sm:justify-between">
-        <div className="min-w-0">
-          <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">
-            Aksi cepat
-          </p>
-          <p className="mt-0.5 text-[12px] text-ink">
-            Pindai QR atau daftarkan pasien baru.
-          </p>
-        </div>
-        <div className="grid grid-cols-2 gap-2 sm:flex">
-          <button
-            type="button"
-            onClick={() => setScanOpen(true)}
-            className="btn btn-primary"
-          >
-            <ScanLine size={15} strokeWidth={1.8} aria-hidden="true" />
-            {t('register.scanQr')}
-          </button>
-          <button
-            type="button"
-            onClick={openWalkIn}
-            className="btn btn-primary"
-          >
-            <UserPlus size={15} strokeWidth={1.7} aria-hidden="true" />
-            {t('register.addPatient')}
-          </button>
-        </div>
-      </section>
+      {actionsHost &&
+        createPortal(
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setScanOpen(true)}
+              className="btn btn-secondary btn-sm"
+              title={t('register.scanQr')}
+            >
+              <ScanLine size={14} strokeWidth={1.8} aria-hidden="true" />
+              <span className="hidden xl:inline">{t('register.scanQr')}</span>
+            </button>
+            <button
+              type="button"
+              onClick={openWalkIn}
+              className="btn btn-primary btn-sm"
+              title={t('register.addPatient')}
+            >
+              <UserPlus size={14} strokeWidth={1.8} aria-hidden="true" />
+              <span className="hidden xl:inline">{t('register.addPatient')}</span>
+            </button>
+          </div>,
+          actionsHost,
+        )}
 
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-        <Kpi label={t('register.kpiWaiting')} value={waiting} delay="anim-delay-1" />
-        <Kpi label={t('register.kpiConsulting')} value={inRoom} delay="anim-delay-2" />
-        <Kpi label={t('register.kpiDone')} value={completed} delay="anim-delay-3" />
-        <Kpi label={t('register.kpiTotal')} value={today.length} delay="anim-delay-4" />
+        <Kpi
+          label={t('register.kpiWaiting')}
+          value={waiting}
+          delay="anim-delay-1"
+          active={queueFilter === 'waiting'}
+          onClick={() => {
+            setQueueFilter('waiting');
+            queuePage.setPage(1);
+          }}
+        />
+        <Kpi
+          label={t('register.kpiConsulting')}
+          value={inRoom}
+          delay="anim-delay-2"
+          active={queueFilter === 'consulting'}
+          onClick={() => {
+            setQueueFilter('consulting');
+            queuePage.setPage(1);
+          }}
+        />
+        <Kpi
+          label={t('register.kpiDone')}
+          value={completed}
+          delay="anim-delay-3"
+          active={queueFilter === 'done'}
+          onClick={() => {
+            setQueueFilter('done');
+            queuePage.setPage(1);
+          }}
+        />
+        <Kpi
+          label={t('register.kpiTotal')}
+          value={today.length}
+          delay="anim-delay-4"
+          active={queueFilter === 'all'}
+          onClick={() => {
+            setQueueFilter('all');
+            queuePage.setPage(1);
+          }}
+        />
       </div>
 
-      <form onSubmit={submitOmni} className="rounded-md border border-border bg-surface p-3 shadow-hairline">
-        <div className="relative">
-          <Search
-            size={15}
-            strokeWidth={1.6}
-            className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted"
-            aria-hidden="true"
-          />
-          <input
-            ref={omniRef}
-            value={omniQuery}
-            onChange={(event) => changeOmni(event.target.value)}
-            placeholder={t('register.searchPlaceholder')}
-            aria-label={t('register.searchAria')}
-            autoComplete="off"
-            className="h-11 w-full rounded-sm border border-border bg-surface pl-9 pr-16 text-sm text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
-          />
-          <div className="absolute right-2 top-1/2 flex -translate-y-1/2 items-center gap-1">
-            {searching && (
-              <span
-                className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-border border-t-brand"
-                aria-label={t('register.searching')}
-              />
-            )}
-            {omniQuery && (
-              <button
-                type="button"
-                onClick={() => setOmniQuery('')}
-                aria-label={t('register.clearSearch')}
-                className="flex h-7 w-7 items-center justify-center rounded-sm text-muted hover:bg-surface-alt hover:text-ink"
-              >
-                <X size={14} strokeWidth={2} aria-hidden="true" />
-              </button>
-            )}
+      <form
+        onSubmit={submitOmni}
+        className="anim-fade-up overflow-hidden rounded-md border border-border bg-surface shadow-hairline"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3">
+          <p className="flex items-center gap-2 text-[13px] font-semibold text-ink">
+            <ListOrdered size={15} strokeWidth={1.8} aria-hidden="true" />
+            {t('register.queueTitle')}
+            <span className="rounded-sm border border-border bg-surface-alt px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-muted">
+              {t('register.patientCount', { count: queue.length })}
+            </span>
+          </p>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setObatName('');
+                setObatPhone('');
+                setObatError('');
+                setObatTicket(null);
+                setObatOpen(true);
+              }}
+              className="inline-flex h-8 items-center gap-1.5 rounded-sm border border-border bg-surface px-2.5 text-[11px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand"
+            >
+              <FlaskConical size={12} strokeWidth={1.8} aria-hidden="true" />
+              {t('register.rxWalkIn')}
+            </button>
+            <RefreshButton />
           </div>
         </div>
-        <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted">
+
+        <div className="flex flex-col gap-2 border-b border-border px-4 py-2.5 lg:flex-row lg:items-center lg:justify-between">
+          <div className="relative w-full lg:max-w-[420px]">
+            <Search
+              size={15}
+              strokeWidth={1.6}
+              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted"
+              aria-hidden="true"
+            />
+            <input
+              ref={omniRef}
+              value={omniQuery}
+              onChange={(event) => changeOmni(event.target.value)}
+              placeholder={t('register.searchPlaceholder')}
+              aria-label={t('register.searchAria')}
+              autoComplete="off"
+              className="h-10 w-full rounded-sm border border-border bg-surface pl-9 pr-16 text-sm text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
+            />
+            <div className="absolute right-2 top-1/2 flex -translate-y-1/2 items-center gap-1">
+              {searching && (
+                <span
+                  className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-border border-t-brand"
+                  aria-label={t('register.searching')}
+                />
+              )}
+              {omniQuery && (
+                <button
+                  type="button"
+                  onClick={() => setOmniQuery('')}
+                  aria-label={t('register.clearSearch')}
+                  className="flex h-7 w-7 items-center justify-center rounded-sm text-muted hover:bg-surface-alt hover:text-ink"
+                >
+                  <X size={14} strokeWidth={2} aria-hidden="true" />
+                </button>
+              )}
+            </div>
+          </div>
+          <div
+            role="tablist"
+            aria-label={t('register.filterAria')}
+            className="flex flex-wrap items-center gap-1"
+          >
+            {([
+              ['all', 'register.filterAll'],
+              ['waiting', 'register.filterWaiting'],
+              ['consulting', 'register.filterConsulting'],
+              ['done', 'register.filterDone'],
+            ] as Array<[QueueFilter, TranslationKey]>).map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                role="tab"
+                aria-selected={queueFilter === key}
+                onClick={() => {
+                  setQueueFilter(key);
+                  queuePage.setPage(1);
+                }}
+                className={`h-8 rounded-sm border px-2.5 text-[11px] font-medium focus-visible:ring-2 focus-visible:ring-brand ${
+                  queueFilter === key
+                    ? 'border-brand bg-sand text-sand-ink'
+                    : 'border-border bg-surface text-ink hover:bg-surface-alt'
+                }`}
+              >
+                {t(label)}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-1.5 text-[11px] text-muted">
           <span>{t('register.searchHint')}</span>
           {verifyResult?.tone === 'ok' && (
             <button
@@ -1077,7 +1201,9 @@ export default function RegisterView() {
                     </div>
                     <div>
                       <dt className="text-muted">{t('register.labelDob')}</dt>
-                      <dd className="font-mono tabular-nums text-ink">{dob || '—'}</dd>
+                      <dd className="font-mono tabular-nums text-ink">
+                        {dob ? formatDmy(dob) : '—'}
+                      </dd>
                     </div>
                     <div>
                       <dt className="text-muted">{t('register.labelAge')}</dt>
@@ -1243,72 +1369,7 @@ export default function RegisterView() {
           {verifyResult?.tone === 'error' && (
             <p className="mt-2 flex items-center gap-1.5 text-[11px] text-danger-ink">{verifyResult.message}</p>
           )}
-        </form>
-
-      <div className="space-y-2">
-        <div className="flex flex-col gap-2 rounded-md border border-border bg-surface p-3 shadow-hairline sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-            <p className="flex items-center gap-1.5 text-[12px] font-semibold text-ink">
-              <ListOrdered size={14} strokeWidth={1.8} aria-hidden="true" /> {t('register.queueTitle')}
-            </p>
-            <div role="tablist" aria-label={t('register.filterAria')} className="flex flex-wrap items-center gap-1">
-              {([
-                ['all', 'register.filterAll'],
-                ['waiting', 'register.filterWaiting'],
-                ['consulting', 'register.filterConsulting'],
-                ['done', 'register.filterDone'],
-              ] as Array<[QueueFilter, TranslationKey]>).map(([key, label]) => (
-                <button
-                  key={key}
-                  type="button"
-                  role="tab"
-                  aria-selected={queueFilter === key}
-                  onClick={() => {
-                    setQueueFilter(key);
-                    queuePage.setPage(1);
-                  }}
-                  className={`h-8 rounded-sm border px-2.5 text-[11px] font-medium focus-visible:ring-2 focus-visible:ring-brand ${
-                    queueFilter === key
-                      ? 'border-brand bg-sand text-sand-ink'
-                      : 'border-border bg-surface text-ink hover:bg-surface-alt'
-                  }`}
-                >
-                  {t(label)}
-                </button>
-              ))}
-            </div>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                setObatName('');
-                setObatPhone('');
-                setObatError('');
-                setObatTicket(null);
-                setObatOpen(true);
-              }}
-              className="inline-flex h-9 items-center gap-1.5 rounded-sm border border-border bg-surface px-2.5 text-[11px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand"
-            >
-              <FlaskConical size={12} strokeWidth={1.8} aria-hidden="true" />
-              {t('register.rxWalkIn')}
-            </button>
-            <RefreshButton />
-            <span className="rounded-sm border border-border bg-surface px-2 py-0.5 font-mono text-[11px] tabular-nums text-ink">
-              {t('register.patientCount', { count: queue.length })}
-            </span>
-          </div>
-        </div>
-        <TablePagination
-          page={queuePage.page}
-          pageCount={queuePage.pageCount}
-          start={queuePage.start}
-          end={queuePage.end}
-          total={queue.length}
-          onPageChange={queuePage.setPage}
-          noun="antrean"
-        />
-        <div className="scroll-slim hidden overflow-x-auto rounded-md border border-border bg-surface shadow-hairline md:block">
+        <div className="scroll-slim hidden overflow-x-auto md:block">
         <table className="w-full min-w-[980px] border-collapse text-left text-sm">
           <thead>
             <tr className="border-b border-border text-[10px] font-semibold uppercase tracking-[0.1em] text-ink">
@@ -1458,7 +1519,7 @@ export default function RegisterView() {
         </table>
         </div>
 
-        <ul className="space-y-2 md:hidden">
+        <ul className="space-y-2 px-3 py-3 md:hidden">
           {queue.length === 0 && (
             <li className="rounded-md border border-dashed border-border bg-surface px-4 py-8 text-center text-[12px] text-muted">
               {today.length === 0 ? t('register.noQueueToday') : t('register.emptyNoMatch')}
@@ -1583,7 +1644,16 @@ export default function RegisterView() {
             );
           })}
         </ul>
-      </div>
+        <TablePagination
+          page={queuePage.page}
+          pageCount={queuePage.pageCount}
+          start={queuePage.start}
+          end={queuePage.end}
+          total={queue.length}
+          onPageChange={queuePage.setPage}
+          noun="antrean"
+        />
+      </form>
 
       <Drawer
         open={walkOpen}
@@ -1700,7 +1770,7 @@ export default function RegisterView() {
               </div>
             </label>
             {patientQuery.trim().length >= 2 && (
-              <ul className="mt-2 space-y-1">
+              <ul className="anim-fade-up mt-2 space-y-1">
                 {patientResults.length === 0 ? (
                   <li className="text-[11px] text-muted">
                     {t('register.noPatientMatch')}
@@ -1717,7 +1787,7 @@ export default function RegisterView() {
                           <span className="block truncate text-[13px] text-ink">{patient.name}</span>
                           <span className="block font-mono text-[11px] tabular-nums text-muted">
                             {patient.memberNo ?? patient.rm} · {patient.phone}
-                            {patient.birthDate ? ` · ${patient.birthDate}` : ''}
+                            {patient.birthDate ? ` · ${formatDmy(patient.birthDate)}` : ''}
                           </span>
                           <span className="block truncate text-[11px] text-muted">
                             {patient.address || t('register.addressEmpty')}
@@ -1817,7 +1887,8 @@ export default function RegisterView() {
               <input
                 value={form.name}
                 onChange={(event) => setField('name', event.target.value)}
-                className={inputClass}
+                readOnly={identityLocked}
+                className={`${inputClass} ${identityLocked ? 'cursor-not-allowed bg-surface-alt text-muted' : ''}`}
                 placeholder={t('register.namePh')}
                 required
               />
@@ -1858,7 +1929,8 @@ export default function RegisterView() {
               <input
                 value={form.birthPlace}
                 onChange={(event) => setField('birthPlace', event.target.value)}
-                className={inputClass}
+                readOnly={identityLocked}
+                className={`${inputClass} ${identityLocked ? 'cursor-not-allowed bg-surface-alt text-muted' : ''}`}
                 placeholder={t('register.birthPlacePh')}
               />
             </label>
@@ -1876,6 +1948,7 @@ export default function RegisterView() {
                 max={todayIso()}
                 placeholder={t('register.birthDatePh')}
                 ariaLabel={t('register.birthDate')}
+                disabled={identityLocked}
               />
             </div>
 
@@ -1891,6 +1964,7 @@ export default function RegisterView() {
               value={form.sex}
               onChange={(value) => setField('sex', value)}
               error={walkSexError}
+              disabled={identityLocked}
             />
 
             <label className="block sm:col-span-2" data-field="nik">
@@ -1903,9 +1977,10 @@ export default function RegisterView() {
               <input
                 value={form.nik}
                 onChange={(event) => setField('nik', digitsOnly(event.target.value, 16))}
+                readOnly={identityLocked}
                 inputMode="numeric"
                 maxLength={16}
-                className={`${inputClass} font-mono tabular-nums`}
+                className={`${inputClass} font-mono tabular-nums ${identityLocked ? 'cursor-not-allowed bg-surface-alt text-muted' : ''}`}
                 placeholder={t('register.nikPh')}
               />
             </label>
@@ -1922,6 +1997,7 @@ export default function RegisterView() {
                 ariaLabel={t('register.phoneLabel')}
                 value={form.phone || null}
                 onChange={(value) => setField('phone', value ?? '')}
+                disabled={identityLocked}
                 error={walkInvalidFields.includes('phone') ? t('register.phoneInvalid') : undefined}
               />
             </div>
@@ -1937,7 +2013,8 @@ export default function RegisterView() {
                 rows={2}
                 value={form.address}
                 onChange={(event) => setField('address', event.target.value)}
-                className="w-full rounded-sm border border-border bg-surface p-3 text-sm leading-relaxed text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
+                readOnly={identityLocked}
+                className={`w-full rounded-sm border border-border bg-surface p-3 text-sm leading-relaxed text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg ${identityLocked ? 'cursor-not-allowed bg-surface-alt text-muted' : ''}`}
                 placeholder={t('register.addressPh')}
               />
             </label>
@@ -1952,7 +2029,8 @@ export default function RegisterView() {
               <input
                 value={form.occupation}
                 onChange={(event) => setField('occupation', event.target.value)}
-                className={inputClass}
+                readOnly={identityLocked}
+                className={`${inputClass} ${identityLocked ? 'cursor-not-allowed bg-surface-alt text-muted' : ''}`}
                 placeholder={t('register.occupationPh')}
               />
             </label>
@@ -1970,6 +2048,7 @@ export default function RegisterView() {
                 onChange={(value) => setField('maritalStatus', value)}
                 placeholder={t('register.maritalPh')}
                 ariaLabel={t('register.maritalAria')}
+                disabled={identityLocked}
               />
             </div>
           </div>
@@ -1984,6 +2063,7 @@ export default function RegisterView() {
             <Segmented
               ariaLabel={t('register.visitPurposeAria')}
               value={walkCategory}
+              disabled={me.role === 'dokter'}
               onChange={(value) => {
                 setWalkCategory(value as VisitCategory);
                 setWalkError('');

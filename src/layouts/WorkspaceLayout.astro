@@ -51,7 +51,7 @@ const { title, active, subtitle } = Astro.props;
     <div class="flex min-h-screen flex-col pl-[240px] max-[899px]:pl-[64px]">
       <Topbar title={title} subtitle={subtitle} />
       <RouteProgress client:load />
-      <main class="anim-fade mx-auto w-full max-w-[1600px] flex-1 p-3 pb-6 sm:p-6 sm:pb-8 lg:p-8">
+      <main class="anim-fade mx-auto w-full max-w-7xl flex-1 p-3 pb-6 sm:p-6 sm:pb-8 lg:p-8">
         <slot />
       </main>
     </div>
