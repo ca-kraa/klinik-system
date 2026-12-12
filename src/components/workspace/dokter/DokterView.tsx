@@ -49,11 +49,20 @@ import {
   type Drug,
   type PastVisit,
   type RxItem,
+  type VisitCategory,
 } from '../../../stores/seed';
 import { ageDetail, maskNik } from '../../../lib/format';
 import { queueOf } from '../../../lib/queue';
 
 const PLAN_CHIPS = ['Chemical Peeling', 'Laser Nd:YAG', 'Kauterisasi', 'Injeksi Intralesi'];
+
+/** Label layanan yang tampil di antrean — bukan jenis kelamin pasien. */
+const SERVICE_LABEL: Record<VisitCategory, string> = {
+  Kulit: 'Dermatologi',
+  Kelamin: 'Venereologi',
+  Estetika: 'Estetika',
+  Resep: 'Resep',
+};
 
 const soapLabels: { key: keyof Soap; label: string; hint: string; rows: number }[] = [
   { key: 's', label: 'S — Subjective / Keluhan', hint: 'Keluhan utama, durasi, faktor pemicu.', rows: 3 },
@@ -95,11 +104,24 @@ interface PanelProps {
   aside?: ReactNode;
   /** Panel klinis penting (SOAP/resep) selalu terbuka, tanpa toggle. */
   fixedOpen?: boolean;
+  className?: string;
 }
 
-function Panel({ eyebrow, title, icon, open, onToggle, children, aside, fixedOpen = false }: PanelProps) {
+function Panel({
+  eyebrow,
+  title,
+  icon,
+  open,
+  onToggle,
+  children,
+  aside,
+  fixedOpen = false,
+  className = '',
+}: PanelProps) {
   return (
-    <section className="anim-fade-up overflow-hidden rounded-md border border-border bg-surface shadow-hairline">
+    <section
+      className={`anim-fade-up overflow-hidden rounded-md border border-border bg-surface shadow-hairline ${className}`}
+    >
       <div className="flex items-center gap-2 px-4 py-2.5">
         {fixedOpen ? (
           <span className="flex min-w-0 flex-1 items-center justify-between gap-2 py-1">
@@ -407,7 +429,7 @@ export default function DokterView() {
 
   return (
     <div className="grid gap-4 lg:grid-cols-[320px_minmax(0,1fr)]">
-      <aside className="anim-fade-up rounded-md border border-border bg-surface shadow-hairline">
+      <aside className="anim-fade-up flex flex-col rounded-md border border-border bg-surface shadow-hairline lg:sticky lg:top-4 lg:max-h-[calc(100vh-2rem)] lg:self-start">
         <div className="border-b border-border px-4 py-3">
           <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">Antrean dokter</p>
           <p className="mt-0.5 flex items-center gap-1.5 text-[14px] font-semibold text-ink">
@@ -420,7 +442,7 @@ export default function DokterView() {
             </p>
           )}
         </div>
-        <ul>
+        <ul className="scroll-slim min-h-0 overflow-y-auto">
           {waiting.map((booking) => {
             const isActive = booking.code === active.code;
             return (
@@ -444,7 +466,7 @@ export default function DokterView() {
                     </div>
                     <div className="mt-1 flex items-center gap-2">
                       <span className="rounded-sm border border-border bg-bg px-1.5 py-0.5 text-[10px] uppercase tracking-[0.06em] text-muted">
-                        {booking.category}
+                        {SERVICE_LABEL[booking.category]}
                       </span>
                       <span className="font-mono text-[11px] tabular-nums text-muted">{booking.time}</span>
                     </div>
@@ -454,6 +476,35 @@ export default function DokterView() {
             );
           })}
         </ul>
+
+        {callHistory.length > 0 && (
+          <section className="border-t border-border">
+            <div className="flex items-center justify-between px-4 py-2.5">
+              <p className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">
+                <Megaphone size={11} strokeWidth={1.9} aria-hidden="true" /> Riwayat panggilan
+              </p>
+              <span className="font-mono text-[10px] tabular-nums text-muted">{callHistory.length}</span>
+            </div>
+            <ul className="scroll-slim max-h-36 space-y-1.5 overflow-y-auto px-3 pb-3">
+              {callHistory.slice(0, 5).map((call) => (
+                <li
+                  key={`${call.code}-${call.calledAt}`}
+                  className="flex items-center justify-between gap-3 rounded-sm border border-border px-2.5 py-1.5 text-[11px]"
+                >
+                  <span className="min-w-0 truncate text-ink">{call.name}</span>
+                  <span className="shrink-0 font-mono tabular-nums text-muted">
+                    {call.code} · {call.at}
+                  </span>
+                </li>
+              ))}
+            </ul>
+            {callHistory.length > 5 && (
+              <p className="px-4 pb-2 text-[10px] text-muted">
+                Menampilkan 5 dari {callHistory.length} panggilan terbaru.
+              </p>
+            )}
+          </section>
+        )}
       </aside>
 
       <div className="space-y-3">
@@ -462,6 +513,7 @@ export default function DokterView() {
           title="Data & alergi"
           icon={<UserRoundCheck size={14} strokeWidth={1.8} aria-hidden="true" />}
           open={panels.identitas ?? false}
+          className="z-10 lg:sticky lg:top-4"
           onToggle={() => setPanels((current) => ({ ...current, identitas: !current.identitas }))}
         >
           <div className="space-y-3 p-4 sm:p-5">
@@ -474,7 +526,9 @@ export default function DokterView() {
                 <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-muted">
                   <span>{ageDetail(patient?.birthDate ?? active.dob)}</span>
                   <span aria-hidden="true">·</span>
-                  <span>{active.gender ?? patient?.sex === 'P' ? 'Perempuan' : 'Laki-laki'}</span>
+                  <span>
+                    {active.gender ?? (patient?.sex === 'P' ? 'Perempuan' : 'Laki-laki')}
+                  </span>
                   <span aria-hidden="true">·</span>
                   <span className="font-mono tabular-nums">NIK {maskNik(active.nik ?? patient?.nik)}</span>
                   <span aria-hidden="true">·</span>
@@ -540,7 +594,7 @@ export default function DokterView() {
                 <button
                   type="button"
                   onClick={() => setRecordOpen(true)}
-                  className="inline-flex h-8 items-center gap-1.5 rounded-sm border border-brand bg-brand px-2.5 text-[11px] font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
+                  className="inline-flex h-8 items-center gap-1.5 rounded-sm border border-brand bg-surface px-2.5 text-[11px] font-medium text-brand hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
                 >
                   <ClipboardList size={13} strokeWidth={1.8} aria-hidden="true" />
                   Rekam Medis
@@ -770,7 +824,11 @@ export default function DokterView() {
             type="button"
             onClick={complete}
             disabled={needsRx && items.length === 0}
-            className="btn btn-primary w-full"
+            className={`btn w-full ${
+              needsRx && items.length === 0
+                ? 'cursor-not-allowed border-border bg-surface-alt text-muted opacity-100'
+                : 'btn-primary'
+            }`}
           >
             Selesaikan Konsultasi
           </button>
@@ -964,35 +1022,6 @@ export default function DokterView() {
           </div>
         )}
       </Drawer>
-
-      {callHistory.length > 0 && (
-        <section className="anim-fade-up rounded-md border border-border bg-surface shadow-hairline lg:col-span-2">
-          <div className="flex items-center justify-between border-b border-border px-4 py-2.5">
-            <p className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">
-              <Megaphone size={11} strokeWidth={1.9} aria-hidden="true" /> Riwayat panggilan
-            </p>
-            <span className="font-mono text-[10px] tabular-nums text-muted">{callHistory.length}</span>
-          </div>
-          <ul className="scroll-slim max-h-40 space-y-1.5 overflow-y-auto p-3">
-            {callHistory.slice(0, 5).map((call) => (
-              <li
-                key={`${call.code}-${call.calledAt}`}
-                className="flex items-center justify-between gap-3 rounded-sm border border-border px-2.5 py-1.5 text-[11px]"
-              >
-                <span className="min-w-0 truncate text-ink">{call.name}</span>
-                <span className="shrink-0 font-mono tabular-nums text-muted">
-                  {call.code} · {call.at}
-                </span>
-              </li>
-            ))}
-          </ul>
-          {callHistory.length > 5 && (
-            <p className="border-t border-border px-4 py-2 text-[10px] text-muted">
-              Menampilkan 5 dari {callHistory.length} panggilan terbaru.
-            </p>
-          )}
-        </section>
-      )}
 
       <Modal
         open={callOpen && Boolean(active)}
