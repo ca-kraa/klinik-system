@@ -26,10 +26,11 @@ const timeOf = (value?: string): string =>
     ? new Date(value).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })
     : '—';
 
-const dateOf = (value?: string): string =>
-  value
-    ? new Date(value).toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' })
-    : '—';
+const dateOf = (value?: string): string => {
+  if (!value) return '—';
+  const date = new Date(value);
+  return `${String(date.getDate()).padStart(2, '0')}-${String(date.getMonth() + 1).padStart(2, '0')}-${date.getFullYear()}`;
+};
 
 const totalOf = (invoice: Invoice): number =>
   invoice.total ?? invoice.items.reduce((sum, item) => sum + item.qty * item.unit, 0);

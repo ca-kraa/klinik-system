@@ -32,6 +32,13 @@ interface CalendarProps {
 
 type PickerView = 'days' | 'months' | 'years';
 
+const maskDmy = (raw: string): string => {
+  const digits = raw.replace(/\D/g, '').slice(0, 8);
+  if (digits.length <= 2) return digits;
+  if (digits.length <= 4) return `${digits.slice(0, 2)}-${digits.slice(2)}`;
+  return `${digits.slice(0, 2)}-${digits.slice(2, 4)}-${digits.slice(4)}`;
+};
+
 const navButton =
   'tap flex h-10 w-10 items-center justify-center rounded-sm border border-border text-muted hover:bg-surface-alt hover:text-ink focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-1 focus-visible:ring-offset-surface sm:h-8 sm:w-8';
 
@@ -47,7 +54,10 @@ export default function Calendar({
 }: CalendarProps) {
   const { lang, t } = useI18n();
   const [view, setView] = useState<PickerView>('days');
+  const [typed, setTyped] = useState('');
+  const [typedError, setTypedError] = useState('');
   const today = todayIso();
+  const currentYear = Number(today.slice(0, 4));
   const cells = monthCells(month);
   const weekdays = weekdayNarrow(lang);
   const year = month.getFullYear();
@@ -56,6 +66,36 @@ export default function Calendar({
     new Intl.DateTimeFormat(localeOf(lang), { month: 'short' }).format(new Date(year, index, 1)),
   );
   const years = Array.from({ length: 12 }, (_, index) => decade + index);
+  const yearChoices = Array.from(
+    { length: Math.max(1, currentYear - 1920 + 1) },
+    (_, index) => 1920 + index,
+  ).reverse();
+
+  const applyTyped = () => {
+    const match = typed.trim().match(/^(\d{1,2})-(\d{1,2})-(\d{4})$/);
+    if (!match) {
+      setTypedError(t('cal.invalidDate'));
+      return;
+    }
+    const [, day, month, year] = match;
+    const iso = `${year}-${month.padStart(2, '0')}-${day.padStart(2, '0')}`;
+    const parsed = new Date(Number(year), Number(month) - 1, Number(day));
+    if (
+      parsed.getFullYear() !== Number(year) ||
+      parsed.getMonth() !== Number(month) - 1 ||
+      parsed.getDate() !== Number(day)
+    ) {
+      setTypedError(t('cal.invalidDate'));
+      return;
+    }
+    if (!isBookable(iso, closedDays, holidays) || (maxDate && iso > maxDate)) {
+      setTypedError(t('cal.outOfRange'));
+      return;
+    }
+    setTypedError('');
+    onMonthChange(monthOfIso(iso));
+    onSelect(iso);
+  };
 
   const shiftYear = (delta: number) =>
     onMonthChange(new Date(year + delta, month.getMonth(), 1));
@@ -101,20 +141,47 @@ export default function Calendar({
         <button type="button" onClick={() => step(-1)} aria-label={prevLabel} className={navButton}>
           <ChevronLeft size={14} strokeWidth={1.8} aria-hidden="true" />
         </button>
-        <button
-          type="button"
-          onClick={titleAction}
-          aria-label={
-            view === 'days'
-              ? t('cal.pickMonth')
-              : view === 'months'
-                ? t('cal.pickYear')
-                : t('cal.yearView')
-          }
-          className="tap rounded-sm px-2 py-1 font-mono text-[12px] capitalize tabular-nums text-ink transition-colors hover:bg-surface-alt focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-1 focus-visible:ring-offset-surface"
-        >
-          {title}
-        </button>
+        {view === 'days' ? (
+          <div className="flex min-w-0 items-center gap-1">
+            <select
+              value={month.getMonth()}
+              onChange={(event) =>
+                onMonthChange(new Date(year, Number(event.target.value), 1))
+              }
+              aria-label={t('cal.pickMonth')}
+              className="h-8 max-w-[96px] rounded-sm border border-border bg-surface px-1 font-mono text-[11px] capitalize tabular-nums text-ink focus:border-brand focus-visible:ring-2 focus-visible:ring-brand"
+            >
+              {monthNames.map((label, index) => (
+                <option key={label} value={index}>
+                  {label}
+                </option>
+              ))}
+            </select>
+            <select
+              value={year}
+              onChange={(event) =>
+                onMonthChange(new Date(Number(event.target.value), month.getMonth(), 1))
+              }
+              aria-label={t('cal.pickYear')}
+              className="h-8 rounded-sm border border-border bg-surface px-1 font-mono text-[11px] tabular-nums text-ink focus:border-brand focus-visible:ring-2 focus-visible:ring-brand"
+            >
+              {yearChoices.map((value) => (
+                <option key={value} value={value}>
+                  {value}
+                </option>
+              ))}
+            </select>
+          </div>
+        ) : (
+          <button
+            type="button"
+            onClick={titleAction}
+            aria-label={view === 'months' ? t('cal.pickYear') : t('cal.yearView')}
+            className="tap rounded-sm px-2 py-1 font-mono text-[12px] capitalize tabular-nums text-ink transition-colors hover:bg-surface-alt focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-1 focus-visible:ring-offset-surface"
+          >
+            {title}
+          </button>
+        )}
         <button
           type="button"
           onClick={() => step(1)}
@@ -184,6 +251,40 @@ export default function Calendar({
             </p>
             <p className="text-[10px] leading-relaxed text-muted">{t('cal.pastNote')}</p>
           </div>
+
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              applyTyped();
+            }}
+            className="mt-2 border-t border-border pt-2"
+          >
+            <label className="block">
+              <span className="text-[9px] font-semibold uppercase tracking-[0.1em] text-muted">
+                {t('cal.typeDate')}
+              </span>
+              <div className="mt-1 flex gap-1.5">
+                <input
+                  value={typed}
+                  inputMode="numeric"
+                  onChange={(event) => {
+                    setTyped(maskDmy(event.target.value));
+                    setTypedError('');
+                  }}
+                  placeholder="DD-MM-YYYY"
+                  aria-label={t('cal.typeDate')}
+                  className="h-8 min-w-0 flex-1 rounded-sm border border-border bg-surface px-2 font-mono text-[11px] tabular-nums text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand"
+                />
+                <button
+                  type="submit"
+                  className="h-8 shrink-0 rounded-sm border border-brand bg-brand px-2 text-[10px] font-medium text-white hover:bg-brand-hover"
+                >
+                  {t('cal.apply')}
+                </button>
+              </div>
+              {typedError && <span className="mt-1 block text-[10px] text-danger-ink">{typedError}</span>}
+            </label>
+          </form>
         </>
       )}
 

@@ -148,28 +148,23 @@ export const weekdayShort = (iso: string, lang: Lang): string =>
   new Intl.DateTimeFormat(localeOf(lang), { weekday: 'short' }).format(parseIso(iso));
 
 export const weekdayNarrow = (lang: Lang): string[] => {
-  const format = new Intl.DateTimeFormat(localeOf(lang), { weekday: 'narrow' });
-  return Array.from({ length: 7 }, (_, index) => format.format(new Date(2026, 10, 30 + index)));
+  // Tiga huruf agar tidak ambigu (Sen/Sel/Rab…), bukan satu huruf.
+  const format = new Intl.DateTimeFormat(localeOf(lang), { weekday: 'short' });
+  return Array.from({ length: 7 }, (_, index) =>
+    format.format(new Date(2026, 10, 30 + index)).replace(/\.$/, ''),
+  );
 };
 
-export const formatDateShort = (iso: string, lang: Lang): string =>
-  new Intl.DateTimeFormat(localeOf(lang), {
-    weekday: 'short',
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-  }).format(parseIso(iso));
+/** Format tanggal baku aplikasi: DD-MM-YYYY. */
+export const formatDmy = (iso: string): string =>
+  `${iso.slice(8, 10)}-${iso.slice(5, 7)}-${iso.slice(0, 4)}`;
 
-export const formatDateLong = (iso: string, lang: Lang): string =>
-  new Intl.DateTimeFormat(localeOf(lang), {
-    weekday: 'long',
-    day: 'numeric',
-    month: 'long',
-    year: 'numeric',
-  }).format(parseIso(iso));
+export const formatDateShort = (iso: string, _lang: Lang = 'id'): string => formatDmy(iso);
 
-export const formatDayMonth = (iso: string, lang: Lang): string =>
-  new Intl.DateTimeFormat(localeOf(lang), { day: 'numeric', month: 'short' }).format(parseIso(iso));
+// Seluruh tampilan tanggal memakai DD-MM-YYYY sesuai standar aplikasi.
+export const formatDateLong = (iso: string, _lang: Lang = 'id'): string => formatDmy(iso);
+
+export const formatDayMonth = (iso: string, _lang: Lang = 'id'): string => formatDmy(iso);
 
 export const upcomingOpenDates = (
   count: number,

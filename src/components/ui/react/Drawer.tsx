@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { lockBodyScroll } from '../../../lib/scrollLock';
 
 interface DrawerProps {
   open: boolean;
@@ -75,12 +76,11 @@ export default function Drawer({
       }
     };
     document.addEventListener('keydown', onKey);
-    const previous = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
+    const unlock = lockBodyScroll();
     return () => {
       cancelAnimationFrame(focusFrame);
       document.removeEventListener('keydown', onKey);
-      document.body.style.overflow = previous;
+      unlock();
     };
   }, [open, mounted]);
 

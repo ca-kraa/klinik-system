@@ -242,8 +242,12 @@ export default function Sidebar({ active }: { active: NavKey }) {
             {me ? initialsOf(me.name) : '—'}
           </span>
           <div className="min-w-0 max-[899px]:hidden">
-            <p className="truncate text-[12px] font-medium text-ink">{me ? me.name : 'Belum login'}</p>
-            <p className="text-[11px] text-muted">{me ? ROLE_LABEL[me.role] : 'Masuk dengan Staff ID'}</p>
+            <p className="truncate text-[12px] font-medium text-ink">
+              {me ? (me.name === ROLE_LABEL[me.role] ? me.id : me.name) : 'Belum login'}
+            </p>
+            <p className="truncate text-[11px] text-muted">
+              {me ? ROLE_LABEL[me.role] : 'Masuk dengan Staff ID'}
+            </p>
           </div>
         </div>
 
@@ -251,11 +255,11 @@ export default function Sidebar({ active }: { active: NavKey }) {
           <button
             type="button"
             onClick={handleLogout}
-            title="Sign out"
+            title="Keluar"
             className="tap mt-3 flex h-8 w-full items-center justify-center gap-1.5 rounded-sm text-[11px] text-muted hover:bg-surface hover:text-ink focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface-alt"
           >
             <LogOut size={13} strokeWidth={1.7} className="shrink-0" aria-hidden="true" />
-            <span className="max-[899px]:hidden">Sign out</span>
+            <span className="max-[899px]:hidden">Keluar</span>
           </button>
         )}
 

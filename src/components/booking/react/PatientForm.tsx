@@ -590,7 +590,7 @@ export default function PatientForm() {
               )}
 
               {matched && (
-                <div className="rounded-md border border-border bg-surface-alt p-3">
+                <div className="anim-fade-up rounded-md border border-border bg-surface-alt p-3">
                   <p className="flex items-center gap-1.5 text-[11px] font-semibold text-ok-ink">
                     <ShieldCheck size={13} strokeWidth={1.8} aria-hidden="true" />
                     {t('booking.rmFound')}

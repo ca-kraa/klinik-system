@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { lockBodyScroll } from '../../../lib/scrollLock';
 
 interface ModalProps {
   open: boolean;
@@ -53,13 +54,9 @@ export default function Modal({
   }, [open]);
 
   useEffect(() => {
-    if (!mounted) return;
-    const previous = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => {
-      document.body.style.overflow = previous;
-    };
-  }, [mounted]);
+    if (!open) return;
+    return lockBodyScroll();
+  }, [open]);
 
   useEffect(() => {
     if (!open || !closeOnEscape) return;

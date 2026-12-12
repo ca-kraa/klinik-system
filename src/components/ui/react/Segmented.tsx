@@ -9,9 +9,17 @@ interface SegmentedProps {
   onChange: (value: string) => void;
   ariaLabel: string;
   className?: string;
+  disabled?: boolean;
 }
 
-export default function Segmented({ options, value, onChange, ariaLabel, className = '' }: SegmentedProps) {
+export default function Segmented({
+  options,
+  value,
+  onChange,
+  ariaLabel,
+  className = '',
+  disabled = false,
+}: SegmentedProps) {
   return (
     <div
       role="group"
@@ -25,8 +33,9 @@ export default function Segmented({ options, value, onChange, ariaLabel, classNa
             key={option.value}
             type="button"
             aria-pressed={active}
+            disabled={disabled}
             onClick={() => onChange(option.value)}
-            className={`h-10 shrink-0 snap-start whitespace-nowrap rounded-sm px-3 text-[13px] font-medium transition-colors focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg sm:h-8 ${
+            className={`h-10 shrink-0 snap-start whitespace-nowrap rounded-sm px-3 text-[13px] font-medium transition-colors focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg sm:h-8 disabled:cursor-not-allowed disabled:opacity-60 ${
               active ? 'bg-brand text-white' : 'text-muted hover:bg-surface hover:text-ink'
             }`}
           >

@@ -160,7 +160,7 @@ export default function Select({
               maxHeight: menu.maxHeight,
               transform: menu.above ? 'translateY(-100%)' : undefined,
             }}
-            className="scroll-slim z-[60] overflow-y-auto rounded-sm border border-border bg-surface p-1 shadow-hairline"
+            className="anim-fade-up scroll-slim z-[60] overflow-y-auto rounded-sm border border-border bg-surface p-1 shadow-hairline"
           >
             {options.map((option, index) => {
               const isSelected = option.value === value;
