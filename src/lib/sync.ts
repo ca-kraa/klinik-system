@@ -332,7 +332,10 @@ export function startSync(): void {
       metrics.pulls += 1;
       resetBackoff();
       if (data.version <= lastVersion) return true;
-      if (dirty) {
+      // Jangan pernah menimpa state lokal saat masih ada perubahan tertunda
+      // atau PUT sedang berjalan: respons polling/SSE bisa berasal dari versi
+      // server yang lebih lama daripada checklist yang baru dicentang.
+      if (dirty || pushInFlight || queuedPush) {
         void pushNow();
         return true;
       }

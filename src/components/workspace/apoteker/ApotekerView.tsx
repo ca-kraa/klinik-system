@@ -9,7 +9,10 @@ import {
   ListChecks,
   Megaphone,
   Pill,
+  Plus,
   Printer,
+  Search,
+  Trash2,
 } from 'lucide-react';
 import DateField from '../../ui/react/DateField';
 import Drawer from '../../ui/react/Drawer';
@@ -22,6 +25,7 @@ import {
   $catalog,
   $prescriptions,
   $stock,
+  createPrescriptionFromBooking,
   ensureInvoiceForCode,
   payInvoice,
   requestCall,
@@ -33,8 +37,14 @@ import AccessDenied from '../AccessDenied';
 import { SessionCheck, useWorkspaceAccess } from '../WorkspaceGate';
 import RefreshButton from '../../ui/react/RefreshButton';
 import WhatsAppActions from '../../ui/react/WhatsAppActions';
-import { CLINIC, STOCK_THRESHOLD, dateOfBooking, etiketOf } from '../../../stores/seed';
-import { todayIso } from '../../../lib/date';
+import {
+  CLINIC,
+  STOCK_THRESHOLD,
+  dateOfBooking,
+  etiketOf,
+  type RxItem,
+} from '../../../stores/seed';
+import { formatDmy, todayIso } from '../../../lib/date';
 import { formatClock, formatIDR } from '../../../lib/format';
 import { escapeHtml, printReceipt } from '../../../lib/print';
 import { canCompleteVisit } from '../../../lib/permissions';
@@ -70,6 +80,24 @@ export default function ApotekerView() {
   const priceOf = (name: string) => catalog.find((drug) => drug.name === name)?.price ?? 0;
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [payOpen, setPayOpen] = useState(false);
+  const [onlineCode, setOnlineCode] = useState<string | null>(null);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [drugSearch, setDrugSearch] = useState('');
+  const [manual, setManual] = useState<{
+    name: string;
+    dosage: string;
+    application: string;
+    route: RxItem['route'];
+    qty: string;
+    price: string;
+  }>({
+    name: '',
+    dosage: '',
+    application: '',
+    route: 'oral',
+    qty: '1',
+    price: '',
+  });
 
   const stockOf = (name: string) => stock.find((item) => item.name === name);
   // Resep selesai tidak lagi tampil di antrean Resep Masuk.
@@ -104,18 +132,8 @@ export default function ApotekerView() {
       pushToast('Izinkan pop-up di browser ini untuk mencetak sticker obat.', 'error');
       return;
     }
-    const printDate = new Date().toLocaleDateString('id-ID', {
-      day: '2-digit',
-      month: 'short',
-      year: 'numeric',
-    });
-    const expiry = selected.expiryDate
-      ? new Date(`${selected.expiryDate}T00:00:00`).toLocaleDateString('id-ID', {
-          day: '2-digit',
-          month: 'short',
-          year: 'numeric',
-        })
-      : '';
+    const printDate = formatDmy(todayIso());
+    const expiry = selected.expiryDate ? formatDmy(selected.expiryDate) : '';
     const stickers = selected.items
       .map((item) => {
         const note = item.notes?.trim();
@@ -157,7 +175,7 @@ export default function ApotekerView() {
     const items = selected.items.map((item) => ({
       label: item.name,
       qty: item.qty,
-      unit: priceOf(item.name),
+      unit: item.price ?? priceOf(item.name),
     }));
     const invoice = ensureInvoiceForCode(selected.code, selected.patient, items);
     const subtotal = invoice.items.reduce((sum, item) => sum + item.qty * item.unit, 0);
@@ -184,13 +202,49 @@ export default function ApotekerView() {
     }
   };
 
+  const onlineBooking = onlineRx.find((booking) => booking.code === onlineCode) ?? null;
+  const priceFor = (item: RxItem) => item.price ?? priceOf(item.name);
+
+  const addRxItem = (item: RxItem) => {
+    if (!selected) return;
+    if (selected.items.some((row) => row.name.trim().toLowerCase() === item.name.trim().toLowerCase())) {
+      pushToast(`${item.name} sudah ada di checklist resep ini.`, 'warning');
+      return;
+    }
+    updatePrescription(selected.id, { items: [...selected.items, item] });
+    pushToast(`${item.name} ditambahkan ke resep ${selected.id}.`);
+  };
+
+  const removeRxItem = (name: string) => {
+    if (!selected) return;
+    updatePrescription(selected.id, {
+      items: selected.items.filter((item) => item.name !== name),
+      checked: (selected.checked ?? []).filter((item) => item !== name),
+    });
+  };
+
+  const processOnline = () => {
+    if (!onlineBooking) return;
+    const rx = createPrescriptionFromBooking(onlineBooking.code);
+    if (!rx) {
+      pushToast('Resep online tidak ditemukan.', 'error');
+      return;
+    }
+    setSelectedId(rx.id);
+    setOnlineCode(null);
+    if (rx.items.length === 0) setPickerOpen(true);
+    pushToast(`${rx.id} dibuka untuk ${rx.patient}. Tambahkan obat lalu selesaikan.`);
+  };
+
+  const filteredDrugs = drugSearch.trim()
+    ? catalog.filter((drug) =>
+        drug.name.toLowerCase().includes(drugSearch.trim().toLowerCase()),
+      )
+    : catalog;
+
   const printConsent = () => {
     if (!selected) return;
-    const today = new Date().toLocaleDateString('id-ID', {
-      day: '2-digit',
-      month: 'long',
-      year: 'numeric',
-    });
+    const today = formatDmy(todayIso());
     const drugs = selected.items
       .map(
         (item, index) => `
@@ -333,14 +387,28 @@ export default function ApotekerView() {
           ) : (
             <ul className="scroll-slim max-h-[168px] divide-y divide-border overflow-y-auto">
               {onlineRx.map((booking) => (
-                <li key={booking.code} className="px-3 py-2">
+                <li
+                  key={booking.code}
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => setOnlineCode(booking.code)}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter' || event.key === ' ') {
+                      event.preventDefault();
+                      setOnlineCode(booking.code);
+                    }
+                  }}
+                  className="cursor-pointer px-3 py-2 transition-colors hover:bg-surface-alt focus-visible:bg-surface-alt focus-visible:outline-none"
+                  title="Klik untuk membuka detail resep online"
+                >
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-mono text-[11px] font-semibold tabular-nums text-ink">
                       {booking.code}
                     </span>
                     <button
                       type="button"
-                      onClick={() => {
+                      onClick={(event) => {
+                        event.stopPropagation();
                         void requestCall({
                           code: booking.code,
                           name: booking.name,
@@ -369,6 +437,7 @@ export default function ApotekerView() {
                       href={booking.prescription.photo}
                       target="_blank"
                       rel="noopener"
+                      onClick={(event) => event.stopPropagation()}
                       className="mt-1 inline-flex h-7 items-center gap-1 rounded-sm border border-border bg-surface px-2 text-[10px] font-medium text-ink hover:bg-sand"
                     >
                       <Eye size={10} strokeWidth={1.9} aria-hidden="true" /> Lihat
@@ -440,9 +509,18 @@ export default function ApotekerView() {
                   <p className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">
                     <ListChecks size={11} strokeWidth={1.9} aria-hidden="true" /> Checklist sediaan
                   </p>
-                  <span className="font-mono text-[10px] tabular-nums text-muted">
-                    {checkedCount}/{selected.items.length} · {progress}%
-                  </span>
+                  <div className="flex items-center gap-2">
+                    <span className="font-mono text-[10px] tabular-nums text-muted">
+                      {checkedCount}/{selected.items.length} · {progress}%
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setPickerOpen(true)}
+                      className="inline-flex h-7 items-center gap-1 rounded-sm border border-border bg-surface px-2 text-[10.5px] font-medium text-ink hover:bg-sand"
+                    >
+                      <Plus size={11} strokeWidth={2} aria-hidden="true" /> Tambah Obat
+                    </button>
+                  </div>
                 </div>
                 <ul className="mt-2 space-y-1.5">
                   {selected.items.map((item, itemIndex) => {
@@ -509,7 +587,7 @@ export default function ApotekerView() {
                               </span>
                               <span className="font-mono text-[10px] tabular-nums text-muted">
                                 {itemStock ? `${itemStock.count} ${itemStock.unit}` : '—'} ·{' '}
-                                {formatIDR(priceOf(item.name))}
+                                {formatIDR(priceFor(item))}
                               </span>
                             </span>
                           </span>
@@ -699,6 +777,293 @@ export default function ApotekerView() {
             embedded
             canComplete={canCompleteVisit(me.role)}
           />
+        )}
+      </Drawer>
+
+      <Drawer
+        open={onlineBooking !== null}
+        onClose={() => setOnlineCode(null)}
+        eyebrow="Resep online"
+        title={onlineBooking?.name ?? 'Detail resep'}
+        widthClass="sm:w-[480px]"
+        footer={
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <button
+              type="button"
+              onClick={() => setOnlineCode(null)}
+              className="h-10 w-full rounded-sm border border-border bg-surface px-4 text-sm font-medium text-ink hover:bg-sand"
+            >
+              Tutup
+            </button>
+            <button
+              type="button"
+              onClick={processOnline}
+              className="h-10 w-full rounded-sm border border-brand bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover"
+            >
+              Proses di apotek
+            </button>
+          </div>
+        }
+      >
+        {onlineBooking && (
+          <div className="space-y-3">
+            <dl className="grid grid-cols-2 gap-2 rounded-sm border border-border bg-surface-alt p-3 text-[12px]">
+              <div>
+                <dt className="text-[10px] uppercase tracking-[0.08em] text-muted">No. antrean</dt>
+                <dd className="mt-0.5 font-mono tabular-nums text-ink">{onlineBooking.code}</dd>
+              </div>
+              <div>
+                <dt className="text-[10px] uppercase tracking-[0.08em] text-muted">Pasien</dt>
+                <dd className="mt-0.5 text-ink">{onlineBooking.name}</dd>
+              </div>
+              <div>
+                <dt className="text-[10px] uppercase tracking-[0.08em] text-muted">Dokter</dt>
+                <dd className="mt-0.5 text-ink">
+                  {onlineBooking.prescription?.doctorName ?? '—'}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-[10px] uppercase tracking-[0.08em] text-muted">Catatan</dt>
+                <dd className="mt-0.5 text-ink">
+                  {onlineBooking.prescription?.note ?? onlineBooking.concern ?? '—'}
+                </dd>
+              </div>
+            </dl>
+            {onlineBooking.prescription?.photo ? (
+              <div className="overflow-hidden rounded-sm border border-border">
+                <img
+                  src={onlineBooking.prescription.photo}
+                  alt={`Resep ${onlineBooking.code}`}
+                  className="max-h-[360px] w-full bg-surface-alt object-contain"
+                />
+                {onlineBooking.prescription.photoName && (
+                  <p className="border-t border-border px-2.5 py-2 text-[10px] text-muted">
+                    {onlineBooking.prescription.photoName}
+                  </p>
+                )}
+              </div>
+            ) : (
+              <p className="rounded-sm border border-dashed border-border px-3 py-6 text-center text-[12px] text-muted">
+                Foto resep tidak tersedia.
+              </p>
+            )}
+            <p className="text-[11px] leading-relaxed text-muted">
+              “Proses di apotek” membuat antrean resep untuk pasien ini. Tambahkan obat dan harga
+              dari katalog atau manual, lalu centang checklist hingga 100% untuk memanggil dan
+              membayar.
+            </p>
+          </div>
+        )}
+      </Drawer>
+
+      <Drawer
+        open={pickerOpen && selected !== null}
+        onClose={() => setPickerOpen(false)}
+        eyebrow={selected ? `${selected.id} · ${selected.code}` : undefined}
+        title="Tambah Obat"
+        widthClass="sm:w-[520px]"
+      >
+        {selected && (
+          <div className="space-y-4">
+            <div className="relative">
+              <Search
+                size={15}
+                strokeWidth={1.6}
+                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted"
+                aria-hidden="true"
+              />
+              <input
+                value={drugSearch}
+                onChange={(event) => setDrugSearch(event.target.value)}
+                placeholder="Cari nama obat di katalog…"
+                aria-label="Cari obat"
+                className="h-10 w-full rounded-sm border border-border bg-surface pl-9 pr-3 text-sm text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand"
+              />
+            </div>
+            <ul className="scroll-slim max-h-64 divide-y divide-border overflow-y-auto rounded-sm border border-border">
+              {filteredDrugs.map((drug) => (
+                <li key={drug.name} className="flex items-center justify-between gap-2 px-3 py-2">
+                  <div className="min-w-0">
+                    <p className="truncate text-[12.5px] font-medium text-ink">{drug.name}</p>
+                    <p className="truncate text-[10.5px] text-muted">
+                      {etiketOf(drug.route)} · {drug.dosage} · {formatIDR(drug.price)}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      addRxItem({
+                        name: drug.name,
+                        route: drug.route,
+                        dosage: drug.dosage,
+                        application: drug.application,
+                        qty: 1,
+                        price: drug.price,
+                        source: 'manual',
+                      })
+                    }
+                    className="h-7 shrink-0 rounded-sm border border-border bg-surface px-2 text-[10.5px] font-medium text-ink hover:bg-sand"
+                  >
+                    + Tambah
+                  </button>
+                </li>
+              ))}
+              {filteredDrugs.length === 0 && (
+                <li className="px-3 py-4 text-center text-[11px] text-muted">
+                  Tidak ada obat katalog yang cocok. Gunakan form manual di bawah.
+                </li>
+              )}
+            </ul>
+
+            <div className="rounded-sm border border-border bg-surface-alt p-3">
+              <p className="text-[10px] font-semibold uppercase tracking-[0.1em] text-muted">
+                Obat manual
+              </p>
+              <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                <label className="block sm:col-span-2">
+                  <span className="mb-1 block text-[11px] font-medium text-ink">Nama obat</span>
+                  <input
+                    value={manual.name}
+                    onChange={(event) =>
+                      setManual((current) => ({ ...current, name: event.target.value }))
+                    }
+                    placeholder="mis. Cetirizine 10 mg"
+                    className="h-9 w-full rounded-sm border border-border bg-surface px-2.5 text-[12px] text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand"
+                  />
+                </label>
+                <label className="block">
+                  <span className="mb-1 block text-[11px] font-medium text-ink">Dosis / aturan</span>
+                  <input
+                    value={manual.dosage}
+                    onChange={(event) =>
+                      setManual((current) => ({ ...current, dosage: event.target.value }))
+                    }
+                    placeholder="1 × sehari"
+                    className="h-9 w-full rounded-sm border border-border bg-surface px-2.5 text-[12px] text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand"
+                  />
+                </label>
+                <label className="block">
+                  <span className="mb-1 block text-[11px] font-medium text-ink">Jenis</span>
+                  <select
+                    value={manual.route}
+                    onChange={(event) =>
+                      setManual((current) => ({
+                        ...current,
+                        route: event.target.value as RxItem['route'],
+                      }))
+                    }
+                    className="h-9 w-full rounded-sm border border-border bg-surface px-2 text-[12px] text-ink focus:border-brand focus-visible:ring-2 focus-visible:ring-brand"
+                  >
+                    <option value="oral">Oral (etiket putih)</option>
+                    <option value="topikal">Topikal (etiket biru)</option>
+                  </select>
+                </label>
+                <label className="block sm:col-span-2">
+                  <span className="mb-1 block text-[11px] font-medium text-ink">Aturan pakai</span>
+                  <input
+                    value={manual.application}
+                    onChange={(event) =>
+                      setManual((current) => ({ ...current, application: event.target.value }))
+                    }
+                    placeholder="mis. sesudah makan, oles tipis malam"
+                    className="h-9 w-full rounded-sm border border-border bg-surface px-2.5 text-[12px] text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand"
+                  />
+                </label>
+                <label className="block">
+                  <span className="mb-1 block text-[11px] font-medium text-ink">Jumlah</span>
+                  <input
+                    value={manual.qty}
+                    onChange={(event) =>
+                      setManual((current) => ({
+                        ...current,
+                        qty: event.target.value.replace(/\D/g, ''),
+                      }))
+                    }
+                    inputMode="numeric"
+                    className="h-9 w-full rounded-sm border border-border bg-surface px-2.5 font-mono text-[12px] tabular-nums text-ink focus:border-brand focus-visible:ring-2 focus-visible:ring-brand"
+                  />
+                </label>
+                <label className="block">
+                  <span className="mb-1 block text-[11px] font-medium text-ink">Harga (Rp)</span>
+                  <input
+                    value={manual.price}
+                    onChange={(event) =>
+                      setManual((current) => ({
+                        ...current,
+                        price: event.target.value.replace(/\D/g, ''),
+                      }))
+                    }
+                    inputMode="numeric"
+                    placeholder="0"
+                    className="h-9 w-full rounded-sm border border-border bg-surface px-2.5 font-mono text-[12px] tabular-nums text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand"
+                  />
+                </label>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  const name = manual.name.trim();
+                  if (name.length < 2) {
+                    pushToast('Nama obat minimal 2 karakter.', 'warning');
+                    return;
+                  }
+                  const price = Math.max(0, Number(manual.price) || 0);
+                  addRxItem({
+                    name,
+                    route: manual.route,
+                    dosage: manual.dosage.trim() || '1 × sehari',
+                    application: manual.application.trim(),
+                    qty: Math.max(1, Number(manual.qty) || 1),
+                    price,
+                    source: 'manual',
+                  });
+                  setManual({
+                    name: '',
+                    dosage: '',
+                    application: '',
+                    route: 'oral',
+                    qty: '1',
+                    price: '',
+                  });
+                }}
+                className="mt-2 inline-flex h-9 items-center gap-1.5 rounded-sm border border-brand bg-brand px-3 text-[12px] font-medium text-white hover:bg-brand-hover"
+              >
+                <Plus size={13} strokeWidth={2} aria-hidden="true" />
+                Tambah obat manual
+              </button>
+            </div>
+
+            {selected.items.length > 0 && (
+              <div>
+                <p className="text-[10px] font-semibold uppercase tracking-[0.1em] text-muted">
+                  Item di resep
+                </p>
+                <ul className="mt-1 divide-y divide-border rounded-sm border border-border">
+                  {selected.items.map((item, index) => (
+                    <li
+                      key={`${item.name}-${index}`}
+                      className="flex items-center justify-between gap-2 px-3 py-2"
+                    >
+                      <div className="min-w-0">
+                        <p className="truncate text-[12px] text-ink">{item.name}</p>
+                        <p className="text-[10.5px] text-muted">
+                          qty {item.qty} · {formatIDR(priceFor(item))}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => removeRxItem(item.name)}
+                        aria-label={`Hapus ${item.name}`}
+                        className="flex h-7 w-7 shrink-0 items-center justify-center rounded-sm text-muted hover:bg-danger-bg hover:text-danger-ink"
+                      >
+                        <Trash2 size={13} strokeWidth={1.8} aria-hidden="true" />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </div>
         )}
       </Drawer>
 

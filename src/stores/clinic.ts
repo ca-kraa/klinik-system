@@ -49,7 +49,7 @@ const asE164 = (value: string | undefined): string | null => {
   if (digits.startsWith('62')) return `+${digits}`;
   return `+${digits}`;
 };
-import { isBookable, isSlotPast, upcomingOpenDates } from '../lib/date';
+import { formatDmy, isBookable, isSlotPast, todayIso, upcomingOpenDates } from '../lib/date';
 import { $settings, DEFAULT_SETTINGS, timeSlotsOf, type ClinicSettings } from './settings';
 import { generateQueueCode, newTicketId, newTransactionId, nextMemberNo } from '../lib/queue';
 import { api } from '../lib/api';
@@ -807,11 +807,7 @@ const archiveVisit = (code: string): void => {
 
   const record = $medicalRecords.get()[code];
   const soap = $soap.get()[code];
-  const date = new Date().toLocaleDateString('id-ID', {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-  });
+  const date = formatDmy(todayIso());
   const diagnosis =
     record?.primaryDiagnosis?.trim() ||
     record?.icd10?.trim() ||
@@ -990,6 +986,41 @@ export const completeConsultation = (code: string, items: RxItem[]): Prescriptio
     status: 'Pending',
     type: rxItems.some((item) => item.route === 'oral') ? 'Obat Oral' : 'Topikal / Krim Racikan',
     arrival: formatClock(new Date()),
+  };
+  $prescriptions.set([prescription, ...$prescriptions.get()]);
+  void api.addPrescription(prescription);
+  return prescription;
+};
+
+const nextPrescriptionId = (): string => {
+  const highest = $prescriptions
+    .get()
+    .map((rx) => Number(rx.id.replace(/\D/g, '')) || 0)
+    .reduce((max, value) => Math.max(max, value), 0);
+  return `Rx-${String(highest + 1).padStart(2, '0')}`;
+};
+
+/**
+ * Ubah resep online (foto dari pasien yang sudah diverifikasi front desk)
+ * menjadi antrean resep yang bisa diproses apoteker. Idempoten per booking.
+ */
+export const createPrescriptionFromBooking = (code: string): Prescription | null => {
+  const booking = $bookings.get().find((row) => row.code === code);
+  if (!booking) return null;
+  const existing = $prescriptions
+    .get()
+    .find((rx) => rx.code === code && rx.status !== 'Completed');
+  if (existing) return existing;
+  const prescription: Prescription = {
+    id: nextPrescriptionId(),
+    code: booking.code,
+    patient: booking.name,
+    doctor: booking.prescription?.doctorName ?? DOCTOR.name,
+    items: [],
+    status: 'Pending',
+    type: 'Obat Oral',
+    arrival: formatClock(new Date()),
+    notes: booking.prescription?.note,
   };
   $prescriptions.set([prescription, ...$prescriptions.get()]);
   void api.addPrescription(prescription);

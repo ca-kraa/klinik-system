@@ -159,6 +159,8 @@ export interface RxItem {
   application: string;
   qty: number;
   notes?: string;
+  /** Harga satuan (Rp) bila diisi apoteker; kosong = pakai harga katalog. */
+  price?: number;
   /** `therapy` = baris otomatis dari Terapi & Tatalaksana; `manual` = input apoteker/dokter. */
   source?: 'therapy' | 'manual';
   /** id baris Terapi & Tatalaksana yang menjadi sumber baris resep ini. */
