@@ -108,7 +108,7 @@ export default function Drawer({
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className={`absolute right-0 top-0 flex h-full w-full flex-col border-l border-border bg-surface shadow-hairline transition-transform ${
+        className={`absolute right-0 top-0 flex h-full w-full flex-col border-l border-border bg-surface shadow-hairline transition-[translate] ${
           visible ? 'translate-x-0 duration-200 ease-out' : 'translate-x-full duration-150 ease-in'
         } ${widthClass}`}
       >
