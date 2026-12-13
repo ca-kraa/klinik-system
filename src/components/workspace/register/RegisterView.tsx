@@ -1853,6 +1853,8 @@ export default function RegisterView() {
               // sebelum pemindai dibuka (hindari dua overlay bertumpuk).
               window.setTimeout(() => setScanOpen(true), 220);
             }}
+            aria-label={t('register.scanOther')}
+            title={t('register.scanOther')}
             className="inline-flex h-8 items-center gap-1.5 rounded-sm border border-border bg-surface px-2.5 text-[11px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand"
           >
             <ScanLine size={13} strokeWidth={1.9} aria-hidden="true" />
