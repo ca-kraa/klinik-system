@@ -11,6 +11,8 @@ interface DrawerProps {
   widthClass?: string;
   bodyClass?: string;
   closeLabel?: string;
+  /** Aksi tambahan di sisi kanan header, di kiri tombol tutup. */
+  headerAction?: ReactNode;
 }
 
 export default function Drawer({
@@ -23,6 +25,7 @@ export default function Drawer({
   widthClass = 'sm:w-[420px]',
   bodyClass,
   closeLabel = 'Tutup',
+  headerAction,
 }: DrawerProps) {
   const [mounted, setMounted] = useState(false);
   const [visible, setVisible] = useState(false);
@@ -31,11 +34,17 @@ export default function Drawer({
   useEffect(() => {
     if (open) {
       setMounted(true);
-      // Frame pertama dipakai agar panel sempat dirender dalam keadaan
-      // tersembunyi, sehingga transisi masuk ikut terlihat (bukan muncul
-      // mendadak) termasuk saat drawer dibuka pada render pertama.
-      const frame = requestAnimationFrame(() => setVisible(true));
-      return () => cancelAnimationFrame(frame);
+      // Dua frame dipakai agar panel sempat dicat dalam keadaan tersembunyi
+      // (translate-x-full), sehingga transisi masuk selalu terlihat — termasuk
+      // saat drawer dibuka pada render pertama atau di dalam view transition.
+      let inner = 0;
+      const outer = requestAnimationFrame(() => {
+        inner = requestAnimationFrame(() => setVisible(true));
+      });
+      return () => {
+        cancelAnimationFrame(outer);
+        cancelAnimationFrame(inner);
+      };
     }
     setVisible(false);
     // Samakan dengan durasi transisi panel agar slide-out selesai sebelum
@@ -104,11 +113,14 @@ export default function Drawer({
         } ${widthClass}`}
       >
         <div className="flex items-start justify-between gap-4 border-b border-border px-6 py-4">
-          <div>
+          <div className="min-w-0">
             {eyebrow && (
               <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted">{eyebrow}</p>
             )}
             <h2 className="mt-0.5 text-[17px] font-semibold text-ink">{title}</h2>
+          </div>
+          <div className="flex shrink-0 items-center gap-1.5">
+            {headerAction}
           </div>
           <button
             type="button"
