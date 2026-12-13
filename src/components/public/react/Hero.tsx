@@ -2,7 +2,7 @@ import { useStore } from '@nanostores/react';
 import { ArrowRight, ShieldCheck, Sparkles, Stethoscope } from 'lucide-react';
 import { $bookings, $slots, availableSlotsOn, nextOpenDate } from '../../../stores/clinic';
 import { $settings } from '../../../stores/settings';
-import { formatDateLong, formatDayMonth, todayIso, weekdayShort } from '../../../lib/date';
+import { formatDayMonth, todayIso, weekdayLong } from '../../../lib/date';
 import { useI18n, type TranslationKey } from '../../../lib/i18n';
 import { formatTime } from '../../../lib/format';
 import { useHydrated } from '../../../lib/useHydrated';
@@ -110,13 +110,14 @@ export default function Hero() {
           ) : (
             <>
           <div className="flex items-start justify-between gap-2 border-b border-border pb-3">
-            <div>
-              <p className="font-mono text-[34px] font-semibold leading-none tabular-nums text-ink">
+            <div className="min-w-0">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted">
+                {weekdayLong(date, lang)}
+              </p>
+              <p className="mt-1 font-mono text-[30px] font-semibold leading-none tabular-nums text-ink">
                 {formatDayMonth(date, lang)}
               </p>
-              <p className="mt-1 text-[12px] capitalize text-muted">
-                {weekdayShort(date, lang)} · {formatDateLong(date, lang)} · WIB
-              </p>
+              <p className="mt-1 text-[11px] text-muted">{t('time.wib')}</p>
             </div>
             <span className="flex shrink-0 items-center gap-1.5 rounded-sm bg-ok-bg px-1.5 py-0.5 font-mono text-[10px] text-ok-ink">
               <span className="live-dot h-1 w-1 rounded-full bg-current" aria-hidden="true" />

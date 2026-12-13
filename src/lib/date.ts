@@ -147,6 +147,10 @@ export const formatMonthYear = (month: Date, lang: Lang): string =>
 export const weekdayShort = (iso: string, lang: Lang): string =>
   new Intl.DateTimeFormat(localeOf(lang), { weekday: 'short' }).format(parseIso(iso));
 
+/** Nama hari lengkap, mis. "Sabtu". */
+export const weekdayLong = (iso: string, lang: Lang): string =>
+  new Intl.DateTimeFormat(localeOf(lang), { weekday: 'long' }).format(parseIso(iso));
+
 export const weekdayNarrow = (lang: Lang): string[] => {
   // Tiga huruf agar tidak ambigu (Sen/Sel/Rab…), bukan satu huruf.
   const format = new Intl.DateTimeFormat(localeOf(lang), { weekday: 'short' });
