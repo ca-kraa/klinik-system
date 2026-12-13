@@ -22,7 +22,6 @@ import Drawer from '../../ui/react/Drawer';
 import Segmented from '../../ui/react/Segmented';
 import Select from '../../ui/react/Select';
 import ToastHost, { pushToast } from '../../ui/react/Toast';
-import { BookingStatusPill } from '../../ui/react/StatusPill';
 import QrScanDrawer, { parseQrPayload } from './QrScanDrawer';
 import RefreshButton from '../../ui/react/RefreshButton';
 import TablePagination from '../../ui/react/TablePagination';
@@ -35,6 +34,7 @@ import {
   cancelBooking,
   completeBookingProfile,
   createBooking,
+  findActiveQueue,
   findPatientByNik,
   findPatientByPhone,
   findPatientByRm,
@@ -57,7 +57,7 @@ import {
   formatTime,
 } from '../../../lib/format';
 import { queueOf } from '../../../lib/queue';
-import { formatDateLong, formatDmy, todayIso } from '../../../lib/date';
+import { formatDmy, todayIso } from '../../../lib/date';
 import { translateNow, useI18n, type TranslationKey } from '../../../lib/i18n';
 
 interface PatientStage {
@@ -85,10 +85,19 @@ const stageOf = (booking: Booking): PatientStage => {
   if (booking.status === 'Checked-In') {
     return { labelKey: 'register.stageWaitingDoctor', tone: 'bg-surface-alt text-ink' };
   }
-  if (booking.online) {
-    return { labelKey: 'register.stageOnlineBooked', tone: 'bg-warn-bg text-warn-ink' };
+  // Booking manual maupun online langsung tampil di antrean sebagai
+  // "Menunggu Verifikasi" tanpa perlu dipindai lebih dulu.
+  if (booking.status === 'Booked') {
+    return { labelKey: 'register.stagePendingVerification', tone: 'bg-warn-bg text-warn-ink' };
   }
   return { labelKey: 'status.booked', tone: 'bg-surface-alt text-muted' };
+};
+
+const STATUS_KEY: Record<Booking['status'], TranslationKey> = {
+  Booked: 'status.booked',
+  'Checked-In': 'status.checkedIn',
+  'In Room': 'status.inRoom',
+  Completed: 'status.completed',
 };
 
 const scanStatusLabel = (status: Booking['status']): string =>
@@ -128,6 +137,16 @@ const PATIENT_MODE_OPTIONS: Array<{ value: string; labelKey: TranslationKey }> =
 // dikirim oleh komponen.
 const phoneLooksValid = (value: string): boolean => /^\+\d{8,15}$/.test(value.trim());
 
+/** Samakan kode tiket/antrean: tanpa spasi, huruf besar. */
+const normalizeCode = (value: string): string => value.trim().toUpperCase().replace(/\s+/g, '');
+
+/** Terima No. RM lengkap, berspasi, atau 9 digit tanpa awalan. */
+const normalizeRm = (value: string): string => {
+  const raw = value.trim().toUpperCase().replace(/\s+/g, '');
+  if (/^\d{9}$/.test(raw)) return `RM-${raw.slice(0, 6)}-${raw.slice(6)}`;
+  return raw;
+};
+
 const EMPTY_PATIENT_FORM = {
   name: '',
   phone: '',
@@ -139,14 +158,6 @@ const EMPTY_PATIENT_FORM = {
   occupation: '',
   maritalStatus: '',
 };
-
-interface VerifyResult {
-  tone: 'ok' | 'error';
-  message: string;
-  booking?: Booking;
-  bookings?: Booking[];
-  patient?: Patient;
-}
 
 const inputClass =
   'h-10 w-full rounded-sm border border-border bg-surface px-3 text-sm text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg';
@@ -356,21 +367,6 @@ export default function RegisterView() {
     return () => window.removeEventListener('keydown', focusSearch);
   }, []);
 
-  const [verifyResult, setVerifyResult] = useState<VerifyResult | null>(null);
-  const [resultOpen, setResultOpen] = useState(false);
-  const [resultPaused, setResultPaused] = useState(false);
-  const [resultCountdown, setResultCountdown] = useState(10);
-
-  useEffect(() => {
-    if (!resultOpen || resultPaused) return;
-    if (resultCountdown <= 0) {
-      // Kartu menutup sendiri tanpa menghapus hasil pencarian.
-      setResultOpen(false);
-      return;
-    }
-    const timer = window.setTimeout(() => setResultCountdown((value) => value - 1), 1000);
-    return () => window.clearTimeout(timer);
-  }, [resultOpen, resultPaused, resultCountdown]);
   const [highlight, setHighlight] = useState<string | null>(null);
   const [confirmCode, setConfirmCode] = useState<string | null>(null);
 
@@ -410,6 +406,12 @@ export default function RegisterView() {
   // Begitu pasien ditemukan/dipilih, identitas dikunci; hanya tujuan kunjungan
   // dan keluhan yang masih boleh diubah petugas sebelum nomor antrean dibuat.
   const identityLocked = Boolean(activePatient);
+  // Selama pasien masih di alur layanan (menunggu dokter/obat/pembayaran),
+  // nomor antrean baru ditolak agar tidak ada antrean ganda.
+  const activeQueue = activePatient
+    ? findActiveQueue({ rm: activePatient.rm, phone: form.phone, nik: form.nik })
+    : undefined;
+  const queueBlocked = Boolean(activeQueue) && !generated;
 
   const waiting = today.filter((booking) => booking.status === 'Checked-In').length;
   const inRoom = today.filter((booking) => booking.status === 'In Room').length;
@@ -417,101 +419,72 @@ export default function RegisterView() {
   const availableTimes = availableSlotsOn(slots, bookings, todayIso());
   const autoSlot = availableTimes[0];
 
-  const applyBookingToResult = (code: string) => {
-    const fresh = $bookings.get().find((row) => row.code === code);
-    setVerifyResult((current) => {
-      if (!current) return current;
-      const isTarget = (row: Booking) => row.code === code;
-      return {
-        ...current,
-        booking:
-          current.booking && isTarget(current.booking) ? (fresh ?? current.booking) : current.booking,
-        bookings: current.bookings?.map((row) => (isTarget(row) ? (fresh ?? row) : row)),
-      };
-    });
-  };
-
+  /**
+   * Satu pintu masuk untuk hasil pencarian/scan. Data dibaca langsung dari
+   * store (bukan snapshot render) agar hasil scan setelah check-in atau sync
+   * real-time tidak memakai daftar booking yang basi.
+   */
   const runVerify = (raw: string, fromScan = false) => {
     const clean = parseQrPayload(raw).trim();
-    const upper = clean.toUpperCase();
     if (!clean) return;
-
-    const match = bookings.find((booking) => booking.code.toUpperCase() === upper);
+    const key = normalizeCode(clean);
+    const fresh = $bookings.get();
+    const match = fresh.find(
+      (booking) =>
+        normalizeCode(booking.code) === key ||
+        (booking.publicId ? normalizeCode(booking.publicId) === key : false),
+    );
     if (match) {
-      const patient = match.rm ? findPatientByRm(match.rm) : undefined;
-      const related = patient
-        ? bookings.filter((booking) => booking.rm === patient.rm)
-        : [match];
       setHighlight(match.code);
-      setVerifyResult({ tone: 'ok', message: '', booking: match, patient, bookings: related });
-      setResultCountdown(10);
-      setResultPaused(false);
-      setResultOpen(true);
-      if (fromScan) {
-        pushToast(`Data ${match.code} ditemukan · ${match.name}.`, 'success');
-        // Satu QR, dua metode: data belum lengkap → wajib lengkapi dulu lalu check-in;
-        // booking online yang sudah lengkap → langsung check-in otomatis.
-        window.setTimeout(() => {
-          if (match.profileIncomplete && match.category !== 'Resep') {
-            openCompleteProfile(match, { checkIn: true });
-            return;
-          }
-          if (match.status === 'Booked') {
-            checkInBooking(match);
-            return;
-          }
-          pushToast(
-            `${match.code} · ${match.name} sudah pernah dipindai (${scanStatusLabel(match.status)}).`,
-            'warning',
-          );
-        }, 320);
-      }
+      if (fromScan) pushToast(`Data ${match.code} ditemukan · ${match.name}.`, 'success');
+      openVerification(match);
+      setOmniQuery('');
       return;
     }
 
-    const patient = findPatientByRm(upper) ?? findPatientByPhone(clean);
+    const patient =
+      findPatientByRm(normalizeRm(clean)) ??
+      findPatientByPhone(clean) ??
+      (/^\d{6,}$/.test(clean.replace(/\D/g, '')) ? findPatientByNik(clean) : undefined);
     if (patient) {
-      const related = bookings.filter((booking) => booking.rm === patient.rm);
-      const todayBooking = related.find((booking) => dateOfBooking(booking) === todayIso());
+      const todayBooking = fresh.find(
+        (booking) => booking.rm === patient.rm && dateOfBooking(booking) === todayIso(),
+      );
       setHighlight(todayBooking?.code ?? null);
-      setVerifyResult({
-        tone: 'ok',
-        message: '',
-        patient,
-        booking: todayBooking,
-        bookings: related,
-      });
-      setResultCountdown(10);
-      setResultPaused(false);
-      setResultOpen(true);
-      if (fromScan) {
-        pushToast(`Data ${patient.rm} ditemukan · ${patient.name}.`, 'success');
-        if (todayBooking) {
-          window.setTimeout(() => {
-            if (todayBooking.profileIncomplete && todayBooking.category !== 'Resep') {
-              openCompleteProfile(todayBooking, { checkIn: true });
-              return;
-            }
-            if (todayBooking.status === 'Booked') {
-              checkInBooking(todayBooking);
-              return;
-            }
-            pushToast(
-              `${todayBooking.code} · ${patient.name} sudah pernah dipindai (${scanStatusLabel(todayBooking.status)}).`,
-              'warning',
-            );
-          }, 320);
-        }
+      if (todayBooking) {
+        if (fromScan) pushToast(`Data ${patient.rm} ditemukan · ${patient.name}.`, 'success');
+        openVerification(todayBooking);
+      } else {
+        selectPatient(patient);
+        setPatientMode('existing');
+        setWalkOpen(true);
+        pushToast(
+          `Data ${patient.rm} ditemukan · ${patient.name}. Belum ada antrean hari ini.`,
+          'info',
+        );
       }
+      setOmniQuery('');
       return;
     }
 
     setHighlight(null);
-    setResultOpen(false);
-    setVerifyResult({
-      tone: 'error',
-      message: t('register.notFound', { code: upper }),
-    });
+    pushToast(t('register.notFound', { code: key }), 'error');
+  };
+
+  /** Buka drawer verifikasi yang sesuai dengan status booking. */
+  const openVerification = (booking: Booking) => {
+    if (booking.category === 'Resep') {
+      setRxTarget(booking);
+      return;
+    }
+    if (booking.profileIncomplete || booking.status === 'Booked') {
+      openCompleteProfile(booking, { checkIn: booking.status === 'Booked' });
+      return;
+    }
+    pushToast(
+      `${booking.code} · ${booking.name} sudah pernah dipindai (${scanStatusLabel(booking.status)}).`,
+      'warning',
+    );
   };
 
   const submitOmni = (event: { preventDefault: () => void }) => {
@@ -532,13 +505,6 @@ export default function RegisterView() {
         setOmniQuery('');
       }
     }
-  };
-
-  const openFoundResult = () => {
-    if (verifyResult?.tone !== 'ok') return;
-    setResultCountdown(10);
-    setResultPaused(false);
-    setResultOpen(true);
   };
 
   const openCompleteProfile = (booking: Booking, options?: { checkIn?: boolean }) => {
@@ -575,9 +541,6 @@ export default function RegisterView() {
     updateBookingStatus(booking.code, 'Checked-In');
     pushToast(`${booking.code} check-in.`);
     setHighlight(booking.code);
-    applyBookingToResult(booking.code);
-    // Setelah antrean diambil, kartu data pasien langsung hilang.
-    setResultOpen(false);
   };
 
   const setCompleteField = (key: keyof typeof completeForm, value: string) => {
@@ -672,9 +635,6 @@ export default function RegisterView() {
     setCompleteCheckIn(false);
     setCompleteError('');
     setCompleteSexError('');
-    // Hasil verifikasi tetap tampil (tidak dihapus setelah check-in) dan
-    // memakai booking terbaru dari store agar statusnya ikut ter-update.
-    applyBookingToResult(completeTarget.code);
   };
 
   const setField = (key: keyof typeof form, value: string) => {
@@ -877,6 +837,10 @@ export default function RegisterView() {
     const base = activePatient;
     if (!base) {
       setWalkError(t('register.errSelectOld'));
+      return;
+    }
+    if (activeQueue) {
+      pushToast(t('register.activeQueueBlocked'), 'error');
       return;
     }
     if (!validateVisit()) return;
@@ -1117,258 +1081,7 @@ export default function RegisterView() {
         </div>
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-1.5 text-[11px] text-muted">
           <span>{t('register.searchHint')}</span>
-          {verifyResult?.tone === 'ok' && (
-            <button
-              type="button"
-              onClick={openFoundResult}
-              className="inline-flex items-center gap-1 rounded-sm border border-border bg-surface-alt px-2 py-0.5 font-medium text-ink hover:bg-sand"
-            >
-              {t('register.foundPrefix')}{' '}
-              {verifyResult.booking?.name ?? verifyResult.patient?.name ?? t('register.patientFallback')}
-            </button>
-          )}
         </div>
-
-          {verifyResult?.tone === 'ok' && resultOpen && (
-            <aside
-              role="status"
-              onMouseEnter={() => setResultPaused(true)}
-              onMouseLeave={() => setResultPaused(false)}
-              onFocusCapture={() => setResultPaused(true)}
-              onBlurCapture={(event) => {
-                if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
-                  setResultPaused(false);
-                }
-              }}
-              className="anim-fade-up fixed inset-x-3 bottom-3 z-[70] max-h-[80vh] overflow-y-auto rounded-md border border-border bg-surface p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] shadow-hairline sm:inset-x-auto sm:bottom-auto sm:right-6 sm:top-20 sm:max-h-[calc(100vh-7rem)] sm:w-[400px]"
-            >
-              <div className="mb-2 h-0.5 w-full overflow-hidden rounded-full bg-surface-alt" aria-hidden="true">
-                <span
-                  className="block h-full bg-brand transition-[width] duration-1000 ease-linear"
-                  style={{ width: `${(resultCountdown / 10) * 100}%` }}
-                />
-              </div>
-              <div className="flex items-start justify-between gap-2">
-                <div className="flex min-w-0 items-center gap-2">
-                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-ok-bg text-ok-ink">
-                    <CheckCircle2 size={16} strokeWidth={1.9} aria-hidden="true" />
-                  </span>
-                  <div className="min-w-0">
-                    <p className="text-[12px] font-semibold text-ok-ink">{t('register.resultTitle')}</p>
-                    <p className="text-[10px] leading-snug text-muted">
-                      {t('register.resultDesc')}
-                    </p>
-                    <p className="mt-0.5 text-[10px] tabular-nums text-muted">
-                      {resultPaused
-                        ? t('register.countdownPaused')
-                        : t('register.countdown', { count: resultCountdown })}
-                    </p>
-                  </div>
-                </div>
-                <div className="flex shrink-0 items-center gap-1">
-                  <button
-                    type="button"
-                    onClick={() => setResultOpen(false)}
-                    aria-label={t('register.closeCard')}
-                    className="flex h-8 w-8 items-center justify-center rounded-sm border border-border bg-surface text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand"
-                  >
-                    <X size={14} strokeWidth={2} aria-hidden="true" />
-                  </button>
-                </div>
-              </div>
-
-              {(() => {
-                const person = verifyResult.patient;
-                const booking = verifyResult.booking;
-                const name = booking?.name ?? person?.name ?? '—';
-                const phone = booking?.phone ?? person?.phone ?? '—';
-                const rmCode = booking?.rm ?? person?.rm ?? '—';
-                const dob = booking?.dob ?? person?.birthDate;
-                const nik = booking?.nik ?? person?.nik;
-                return (
-                  <dl className="mt-1.5 grid gap-1 text-[11px] sm:grid-cols-2">
-                    <div>
-                      <dt className="text-muted">{t('register.labelName')}</dt>
-                      <dd className="text-ink">{name}</dd>
-                    </div>
-                    <div>
-                      <dt className="text-muted">{t('register.labelRm')}</dt>
-                      <dd className="font-mono tabular-nums text-ink">{rmCode}</dd>
-                    </div>
-                    <div>
-                      <dt className="text-muted">{t('register.labelPhone')}</dt>
-                      <dd className="font-mono tabular-nums text-ink">{phone}</dd>
-                    </div>
-                    <div>
-                      <dt className="text-muted">{t('register.labelDob')}</dt>
-                      <dd className="font-mono tabular-nums text-ink">
-                        {dob ? formatDmy(dob) : '—'}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt className="text-muted">{t('register.labelAge')}</dt>
-                      <dd className="tabular-nums text-ink">{ageDetail(dob)}</dd>
-                    </div>
-                    {nik && (
-                      <div>
-                        <dt className="text-muted">{t('register.labelNik')}</dt>
-                        <dd className="font-mono tabular-nums text-ink">{nik}</dd>
-                      </div>
-                    )}
-                  </dl>
-                );
-              })()}
-
-              {(() => {
-                const list = [
-                  ...(verifyResult.bookings ?? (verifyResult.booking ? [verifyResult.booking] : [])),
-                ].sort(
-                  (a, b) =>
-                    Number(dateOfBooking(b) === todayIso()) -
-                      Number(dateOfBooking(a) === todayIso()) ||
-                    dateOfBooking(b).localeCompare(dateOfBooking(a)) ||
-                    b.time.localeCompare(a.time),
-                );
-                const todayBooking = list.find(
-                  (booking) => dateOfBooking(booking) === todayIso(),
-                );
-                return (
-                  <div className="mt-2 border-t border-border pt-2">
-                    {list.length > 0 && (
-                      <>
-                        <p className="text-[10px] font-semibold uppercase tracking-[0.1em] text-muted">
-                          {t('register.bookingList', { count: list.length })}
-                        </p>
-                        <ul className="scroll-slim mt-1.5 max-h-[168px] space-y-1 overflow-y-auto">
-                          {list.map((booking) => {
-                            const isToday = dateOfBooking(booking) === todayIso();
-                            return (
-                              <li
-                                key={booking.code}
-                                className={`flex flex-wrap items-center justify-between gap-2 rounded-sm border px-2 py-1.5 text-[11px] ${
-                                  booking.code === highlight
-                                    ? 'border-brand bg-sand'
-                                    : 'border-border bg-surface'
-                                }`}
-                              >
-                                <span className="flex flex-wrap items-center gap-2">
-                                  <span className="font-mono tabular-nums text-ink">
-                                    {booking.code}
-                                  </span>
-                                  <BookingStatusPill status={booking.status} />
-                                  <span className={isToday ? 'text-ink' : 'text-muted'}>
-                                    {isToday
-                                      ? t('common.today')
-                                      : formatDateLong(dateOfBooking(booking), 'id')}
-                                  </span>
-                                  <span className="font-mono tabular-nums text-muted">
-                                    {formatTime(booking.time)} · {t(visitKey(booking.category))}
-                                  </span>
-                                </span>
-                              </li>
-                            );
-                          })}
-                        </ul>
-                      </>
-                    )}
-                    <div className="mt-1.5 flex flex-wrap items-center gap-2">
-                      {todayBooking?.category === 'Resep' ? (
-                        <>
-                          <span className="rounded-sm bg-warn-bg px-1.5 py-0.5 text-[10px] font-medium text-warn-ink">
-                            {todayBooking.prescriptionVerified
-                              ? t('register.rxVerifiedPharmacy')
-                              : t('register.rxAwaiting')}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => setRxTarget(todayBooking)}
-                            className="inline-flex h-9 items-center gap-1 rounded-sm border border-border bg-surface px-2.5 text-[11px] font-medium text-ink hover:bg-sand"
-                          >
-                            <FileImage size={12} strokeWidth={1.8} aria-hidden="true" />
-                            {t('register.viewRx')}
-                          </button>
-                        </>
-                      ) : todayBooking?.profileIncomplete ? (
-                        <>
-                          <span className="rounded-sm bg-warn-bg px-1.5 py-0.5 text-[10px] font-medium text-warn-ink">
-                            {t('register.dataIncomplete')}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => openCompleteProfile(todayBooking, { checkIn: true })}
-                            className="h-9 rounded-sm border border-brand bg-brand px-2.5 text-[11px] font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand"
-                          >
-                            {t('register.completeAndCheckIn')}
-                          </button>
-                        </>
-                      ) : todayBooking?.status === 'Booked' ? (
-                        <button
-                          type="button"
-                          onClick={() => checkInBooking(todayBooking)}
-                          className="inline-flex h-9 items-center gap-1 rounded-sm border border-brand bg-brand px-2.5 text-[11px] font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand"
-                        >
-                          <CheckCircle2 size={13} strokeWidth={1.9} aria-hidden="true" />
-                          {t('register.checkInNow')}
-                        </button>
-                      ) : todayBooking &&
-                        (todayBooking.status === 'Checked-In' || todayBooking.status === 'In Room') ? (
-                        <span className="inline-flex items-center gap-1 rounded-sm bg-ok-bg px-2 py-1 text-[10px] font-medium text-ok-ink">
-                          <CheckCircle2 size={12} strokeWidth={2} aria-hidden="true" />
-                          {t('register.checkedInReady')}
-                        </span>
-                      ) : todayBooking?.status === 'Completed' ? (
-                        <span className="rounded-sm bg-surface-alt px-2 py-1 text-[10px] font-medium text-muted">
-                          {t('register.visitDone')}
-                        </span>
-                      ) : null}
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setVerifyResult(null);
-                          setHighlight(null);
-                          setScanOpen(true);
-                        }}
-                        className="inline-flex h-9 items-center gap-1 rounded-sm border border-border bg-surface px-2.5 text-[11px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand"
-                      >
-                        <ScanLine size={13} strokeWidth={1.9} aria-hidden="true" />
-                        {t('register.scanOther')}
-                      </button>
-                      {!todayBooking && (
-                        <>
-                          <span className="text-[11px] text-muted">{t('register.noQueueToday')}</span>
-                          {verifyResult.patient && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                selectPatient(verifyResult.patient!);
-                                setPatientMode('existing');
-                                setWalkOpen(true);
-                                setResultOpen(false);
-                              }}
-                              className="h-9 rounded-sm border border-border bg-surface px-2.5 text-[11px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand"
-                            >
-                              {t('register.createQueue')}
-                            </button>
-                          )}
-                        </>
-                      )}
-                    </div>
-                  </div>
-                );
-              })()}
-              <button
-                type="button"
-                onClick={() => setResultOpen(false)}
-                className="mt-2 h-8 w-full rounded-sm border border-border bg-surface text-[11px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand"
-              >
-                {t('register.close')}
-              </button>
-            </aside>
-          )}
-
-          {verifyResult?.tone === 'error' && (
-            <p className="mt-2 flex items-center gap-1.5 text-[11px] text-danger-ink">{verifyResult.message}</p>
-          )}
         <div className="scroll-slim hidden overflow-x-auto md:block">
         <table className="w-full min-w-[980px] border-collapse text-left text-sm">
           <thead>
@@ -1682,7 +1395,8 @@ export default function RegisterView() {
               <button
                 type="button"
                 onClick={generateQueue}
-                className="h-10 w-full rounded-sm border border-brand bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
+                disabled={queueBlocked}
+                className="h-10 w-full rounded-sm border border-brand bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {t('register.continueQueue')}
               </button>
@@ -1691,7 +1405,7 @@ export default function RegisterView() {
             <button
               type="button"
               onClick={patientMode === 'new' || patientMode === 'member' ? saveNewPatient : generateQueue}
-              disabled={patientMode === 'existing' && !selectedPatient}
+              disabled={(patientMode === 'existing' && !selectedPatient) || queueBlocked}
               className="h-10 w-full rounded-sm border border-brand bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg disabled:cursor-not-allowed disabled:opacity-50"
             >
               {patientMode === 'member'
@@ -1740,6 +1454,16 @@ export default function RegisterView() {
             </>
           ) : (
             <>
+              {queueBlocked && (
+                <p
+                  role="alert"
+                  className="rounded-sm border border-warn-ink/30 bg-warn-bg px-3 py-2 text-[12px] leading-relaxed text-warn-ink"
+                >
+                  {t('register.activeQueueBlocked')}{' '}
+                  <span className="font-mono tabular-nums">{activeQueue?.code}</span>
+                  {activeQueue ? ` · ${t('register.activeQueueDetail')}` : ''}
+                </p>
+              )}
               <Segmented
                 ariaLabel={t('register.patientTypeAria')}
                 value={patientMode}
@@ -2117,6 +1841,24 @@ export default function RegisterView() {
         eyebrow={completeCheckIn ? t('register.eyebrowVerify') : t('register.eyebrowPatient')}
         title={t('register.titleComplete')}
         widthClass="sm:w-[560px]"
+        headerAction={
+          <button
+            type="button"
+            onClick={() => {
+              setCompleteTarget(null);
+              setCompleteCheckIn(false);
+              setCompleteError('');
+              setCompleteSexError('');
+              // Beri jeda agar drawer verifikasi selesai bergeser keluar
+              // sebelum pemindai dibuka (hindari dua overlay bertumpuk).
+              window.setTimeout(() => setScanOpen(true), 220);
+            }}
+            className="inline-flex h-8 items-center gap-1.5 rounded-sm border border-border bg-surface px-2.5 text-[11px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand"
+          >
+            <ScanLine size={13} strokeWidth={1.9} aria-hidden="true" />
+            <span className="hidden sm:inline">{t('register.scanOther')}</span>
+          </button>
+        }
         footer={
           <div className="flex flex-col gap-2 sm:flex-row">
             <button
@@ -2144,20 +1886,61 @@ export default function RegisterView() {
       >
         {completeTarget && (
           <div className="space-y-4">
+            <div
+              role="status"
+              className="flex items-start gap-2 rounded-sm border border-ok-ink/25 bg-ok-bg px-3 py-2 text-[12px] leading-relaxed text-ok-ink"
+            >
+              <CheckCircle2 size={14} strokeWidth={1.9} className="mt-0.5 shrink-0" aria-hidden="true" />
+              <p>{t('register.foundBanner')}</p>
+            </div>
+
             <div className="rounded-sm border border-border bg-surface-alt p-3">
               <p className="text-[10px] font-semibold uppercase tracking-[0.1em] text-muted">
-                {t('register.completeOnlineNote')}
+                {t('booking.patientData')}
               </p>
-              <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-ink">
-                <span className="font-mono tabular-nums">{completeTarget.code}</span>
-                <span aria-hidden="true">·</span>
-                <span>{completeTarget.name}</span>
-                <span aria-hidden="true">·</span>
-                <span className="font-mono tabular-nums">{completeTarget.phone}</span>
-                <span aria-hidden="true">·</span>
-                <span>{formatTime(completeTarget.time)} WIB</span>
-              </p>
-              <p className="mt-1 text-[11px] leading-relaxed text-muted">
+              <dl className="mt-2 grid gap-2 text-[12px] sm:grid-cols-2">
+                <div className="min-w-0">
+                  <dt className="text-[10px] uppercase tracking-[0.08em] text-muted">
+                    {t('register.labelName')}
+                  </dt>
+                  <dd className="break-words text-ink">{completeTarget.name}</dd>
+                </div>
+                <div className="min-w-0">
+                  <dt className="text-[10px] uppercase tracking-[0.08em] text-muted">
+                    {t('register.labelRm')}
+                  </dt>
+                  <dd className="break-words font-mono tabular-nums text-ink">
+                    {completeTarget.rm ?? '—'}
+                  </dd>
+                </div>
+                <div className="min-w-0">
+                  <dt className="text-[10px] uppercase tracking-[0.08em] text-muted">
+                    {t('register.labelPhone')}
+                  </dt>
+                  <dd className="break-words font-mono tabular-nums text-ink">
+                    {completeTarget.phone}
+                  </dd>
+                </div>
+                <div className="min-w-0 sm:col-span-2">
+                  <dt className="text-[10px] uppercase tracking-[0.08em] text-muted">
+                    {t('register.scheduleLabel')}
+                  </dt>
+                  <dd className="flex flex-wrap items-center gap-x-1.5 gap-y-1 break-words text-ink">
+                    <span className="font-mono tabular-nums">{completeTarget.code}</span>
+                    <span aria-hidden="true">·</span>
+                    <span className="font-semibold uppercase tracking-[0.04em]">
+                      {t(STATUS_KEY[completeTarget.status])}
+                    </span>
+                    <span aria-hidden="true">·</span>
+                    <span className="font-mono tabular-nums">
+                      {formatDmy(dateOfBooking(completeTarget))} {formatTime(completeTarget.time)}
+                    </span>
+                    <span aria-hidden="true">·</span>
+                    <span>{t(visitKey(completeTarget.category))}</span>
+                  </dd>
+                </div>
+              </dl>
+              <p className="mt-2 border-t border-border pt-2 text-[11px] leading-relaxed text-muted">
                 {t('register.completeMatchHint')}
               </p>
               <p className="mt-1.5 rounded-sm bg-surface px-2 py-1 text-[10px] leading-relaxed text-muted">
@@ -2369,8 +2152,10 @@ export default function RegisterView() {
         open={scanOpen}
         onClose={() => setScanOpen(false)}
         onDetected={(raw) => {
-          runVerify(raw, true);
+          // Tutup pemindai lebih dulu, lalu verifikasi setelah animasi keluar
+          // selesai agar drawer verifikasi tidak bertumpuk dengan pemindai.
           setScanOpen(false);
+          window.setTimeout(() => runVerify(raw, true), 220);
         }}
       />
 
