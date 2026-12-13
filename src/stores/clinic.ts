@@ -698,6 +698,38 @@ export const searchPatients = (query: string): Patient[] => {
   );
 };
 
+/** Status yang berarti pasien masih berada di alur layanan hari ini. */
+const ACTIVE_QUEUE_STATUSES: BookingStatus[] = ['Checked-In', 'In Room'];
+
+const digitsOf = (value: string | undefined): string => (value ?? '').replace(/\D/g, '');
+
+/**
+ * Antrean aktif milik satu pasien, dicocokkan lewat No. RM, No. HP, atau NIK.
+ * Dipakai front desk untuk menolak nomor antrean ganda selama pasien belum
+ * menyelesaikan kunjungannya.
+ */
+export const findActiveQueue = (identity: {
+  rm?: string;
+  phone?: string;
+  nik?: string;
+}): Booking | undefined => {
+  const rm = identity.rm?.trim().toUpperCase() ?? '';
+  const phone = digitsOf(identity.phone);
+  const nik = digitsOf(identity.nik);
+  if (!rm && phone.length < 6 && nik.length < 6) return undefined;
+  return $bookings.get().find((booking) => {
+    if (!ACTIVE_QUEUE_STATUSES.includes(booking.status)) return false;
+    if (rm && (booking.rm ?? '').toUpperCase() === rm) return true;
+    if (nik.length >= 6 && digitsOf(booking.nik) === nik) return true;
+    if (phone.length >= 6) {
+      const stored = digitsOf(booking.phone);
+      if (stored === phone) return true;
+      if (phone.length >= 9 && stored.endsWith(phone.slice(-9))) return true;
+    }
+    return false;
+  });
+};
+
 // ID tiket harus unik; UUID lama tetap dianggap terpakai agar tidak bentrok.
 const uniqueTicketId = (bookings: Booking[]): string => {
   const used = new Set(bookings.map((booking) => (booking.publicId ?? '').toUpperCase()));

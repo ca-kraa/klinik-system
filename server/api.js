@@ -1827,6 +1827,27 @@ export function createApiRouter({ store, auth, keys, audit, payments }) {
       }
       await apply((state) => {
         const existing = state.bookings.find((row) => row.code === booking.code);
+        // Satu pasien hanya boleh punya satu antrean aktif. Nomor antrean baru
+        // ditolak selama kunjungan sebelumnya belum selesai (menunggu dokter,
+        // di ruang konsultasi, menunggu obat, atau menunggu pembayaran).
+        if (!existing) {
+          const rm = String(booking.rm ?? '').trim().toUpperCase();
+          const phone = normalizePhone(booking.phone);
+          const nik = nikKey(booking.nik);
+          const duplicate = state.bookings.find((row) => {
+            if (!['Checked-In', 'In Room'].includes(row.status)) return false;
+            if (rm && String(row.rm ?? '').toUpperCase() === rm) return true;
+            if (nik.length >= 6 && nikKey(row.nik) === nik) return true;
+            if (phone && normalizePhone(row.phone) === phone) return true;
+            return false;
+          });
+          if (duplicate) {
+            throw reject(
+              400,
+              `Pasien ini masih memiliki antrean aktif (${duplicate.code}) yang belum selesai.`,
+            );
+          }
+        }
         if (
           booking.status === 'Completed' &&
           existing?.status !== 'Completed' &&
