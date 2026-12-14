@@ -41,7 +41,7 @@ export default function TicketCard() {
             <Skeleton className="h-8 w-56" />
             <Skeleton className="h-2 w-full max-w-[320px]" />
           </div>
-          <div className="grid gap-4 lg:grid-cols-[minmax(0,420px)_minmax(0,1fr)]">
+          <div className="mx-auto w-full max-w-xl space-y-3">
             <div className="space-y-3 rounded-md border border-border bg-surface p-5">
               <div className="flex items-start justify-between gap-3 border-b border-border pb-4">
                 <div className="space-y-2">
@@ -58,7 +58,8 @@ export default function TicketCard() {
                 <Skeleton className="h-12 flex-1" />
               </div>
             </div>
-            <div className="space-y-2">
+            <div className="grid gap-2 sm:grid-cols-3">
+              <Skeleton className="h-11 w-full" />
               <Skeleton className="h-11 w-full" />
               <Skeleton className="h-11 w-full" />
             </div>
@@ -235,7 +236,7 @@ export default function TicketCard() {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="mx-auto w-full max-w-xl space-y-6">
       <a
         href="/"
         className="no-print inline-flex items-center gap-1.5 text-[12px] font-medium text-muted hover:text-ink focus-visible:ring-2 focus-visible:ring-brand"
@@ -256,7 +257,7 @@ export default function TicketCard() {
         </div>
       </header>
 
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,420px)_minmax(0,1fr)]">
+      <div className="space-y-3">
         <div className="anim-scale print-area rounded-md border border-border bg-surface p-5 shadow-hairline">
           <div className="flex items-start justify-between gap-3 border-b border-border pb-4">
             <div>
@@ -338,20 +339,20 @@ export default function TicketCard() {
         </div>
 
         <aside className="anim-fade-up anim-delay-1 no-print space-y-2">
-          <button
-            type="button"
-            onClick={downloadPdf}
-            disabled={downloading}
-            className="tap flex h-12 w-full items-center justify-center gap-2 rounded-sm border border-border bg-surface px-4 text-sm font-medium text-ink hover:bg-sand disabled:cursor-not-allowed disabled:opacity-60"
-          >
-            <Download size={17} strokeWidth={1.8} aria-hidden="true" />
-            {downloading ? t('booking.pdfBusy') : t('booking.downloadPdf')}
-          </button>
-          <div className="grid gap-2 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+            <button
+              type="button"
+              onClick={downloadPdf}
+              disabled={downloading}
+              className="tap flex h-11 w-full items-center justify-center gap-2 rounded-sm border border-border bg-surface px-2 text-[12px] font-medium text-ink hover:bg-sand disabled:cursor-not-allowed disabled:opacity-60 sm:text-[13px]"
+            >
+              <Download size={15} strokeWidth={1.8} aria-hidden="true" />
+              {downloading ? t('booking.pdfBusy') : t('booking.downloadPdf')}
+            </button>
             <button
               type="button"
               onClick={() => window.print()}
-              className="tap flex h-11 items-center justify-center gap-2 rounded-sm border border-border bg-surface text-sm font-medium text-ink hover:bg-sand"
+              className="tap flex h-11 items-center justify-center gap-2 rounded-sm border border-border bg-surface px-2 text-[12px] font-medium text-ink hover:bg-sand sm:text-[13px]"
             >
               <Printer size={15} strokeWidth={1.8} aria-hidden="true" />
               {t('booking.print')}
@@ -359,7 +360,7 @@ export default function TicketCard() {
             {canReschedule ? (
               <a
                 href={`/booking/reschedule?ticket=${encodeURIComponent(booking.publicId ?? booking.code)}`}
-                className="tap flex h-11 items-center justify-center gap-2 rounded-sm border border-border bg-surface text-sm font-medium text-ink hover:bg-sand"
+                className="tap flex h-11 items-center justify-center gap-2 rounded-sm border border-border bg-surface px-2 text-[12px] font-medium text-ink hover:bg-sand sm:text-[13px]"
               >
                 <CalendarClock size={15} strokeWidth={1.8} aria-hidden="true" />
                 {t('booking.reschedule')}
@@ -367,7 +368,7 @@ export default function TicketCard() {
             ) : (
               <span
                 title={alreadyRescheduled ? t('booking.rescheduleOnce') : undefined}
-                className="flex h-11 cursor-not-allowed items-center justify-center gap-2 rounded-sm border border-border bg-surface-alt px-3 text-center text-[12px] font-medium text-muted"
+                className="flex h-11 cursor-not-allowed items-center justify-center gap-2 rounded-sm border border-border bg-surface-alt px-2 text-center text-[12px] font-medium text-muted sm:text-[13px]"
               >
                 <CalendarClock size={15} strokeWidth={1.8} aria-hidden="true" />
                 {t('booking.reschedule')}

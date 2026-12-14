@@ -332,7 +332,7 @@
   "booking.privacyTitle": "Jaminan privasi",
   "booking.privacyBody": "Data Anda dilindungi. Kunjungan privasi tidak ditampilkan di layar antrean publik.",
   "booking.formTitle": "Data pasien",
-  "booking.formLead": "Pilih pasien baru atau lama. Data pribadi ditampilkan tersensor.",
+  "booking.formLead": "Pilih pasien baru atau lama, lalu lengkapi identitas dan keluhan untuk konfirmasi jadwal.",
   "booking.mode": "Jenis pasien",
   "booking.modeNew": "Pasien Baru",
   "booking.modeExisting": "Pasien Lama",
