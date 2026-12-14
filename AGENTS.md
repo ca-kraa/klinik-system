@@ -73,7 +73,7 @@ t('booking.title');
 
 ## Pasien & rekam medis
 
-No. RM dibuat otomatis oleh `nextRm()`: `RM-DDMMYY-NNN` (tanggal registrasi + urutan pasien pada tanggal itu), contoh `RM-081226-001`. Tidak ada input RM manual. No. HP dan NIK unik antar pasien — dicek lewat `findPatientByPhone()`/`findPatientByNik()` sebelum simpan, dan `createBooking()` memakai ulang pasien yang cocok alih-alih membuat duplikat.
+No. RM dibuat otomatis oleh `nextRm()`: `RM-DDMMYY-NNN` (tanggal registrasi + urutan pasien pada tanggal itu), contoh `RM-081226-001`. Tidak ada input RM manual. Satu orang (NIK + No. HP) boleh memiliki beberapa No. RM: identitas orang dikunci lewat `personKeyOf()`/`personIdOf()`, No. RM baru dibuat oleh `addPatientRmForPerson()`, dan `findPatientByPhone()`/`findPatientByNik()` tetap dipakai untuk mencocokkan pasien. `createBooking()` memakai ulang pasien yang cocok alih-alih membuat duplikat.
 
 ## Booking & tanggal
 
@@ -106,7 +106,7 @@ Untuk membuka aplikasi dari perangkat lain atau lewat tunnel publik, jangan arah
 
 Backend lokal (Express) ada di `server.js`, `server/api.js`, `server/store.js`. Sinkronisasi klien di `src/lib/sync.ts` memakai **SSE** `GET /api/events` untuk perubahan real-time (panggilan pasien, antrean, status) dan **polling 1,5 detik** sebagai cadangan; layar antrean (`DisplayLayout`) wajib memanggil `startSync()` — tanpa itu panggilan dari perangkat lain tidak akan pernah tampil. Event SSE hanya membawa versi, klien menarik state terfilter lewat `/api/state`, dan indikator koneksi (`$syncStatus`) tampil di layar panggilan. Tanpa API, aplikasi tetap berjalan dengan `localStorage`. Struktur ini sementara; target produksi tetap Cloudflare Pages + D1 (`docs/BACKEND.md`).
 
-Dokumen rekam medis di formulir memakai template HTML `.print-area`: **Cetak** membuka jendela popup baru yang menutup sendiri setelah dialog cetak, sedangkan **Lihat** mengonversi HTML yang sama menjadi PDF (`src/lib/htmlPdf.ts`, html2canvas + jsPDF) lalu membukanya di tab baru read-only. Riwayat memakai `buildVisitRecordBody()` yang juga dikonversi ke PDF. Jangan mengurangi field dokumen (termasuk obat/terapi yang tersimpan sebagai item) atau mengganti layout saat mengubah format tampilan.
+Dokumen rekam medis di formulir memakai template HTML `.print-area`: **Cetak** membuka jendela popup baru yang menutup sendiri setelah dialog cetak, sedangkan **Unduh PDF** memakai `src/lib/medicalRecordPdf.ts` (API teks jsPDF, bukan html2canvas) sehingga teks bisa dipilih, disalin, dan dibaca OCR. Peta tubuh digambar sebagai vektor; hanya tanda tangan yang berupa gambar. Riwayat memakai data yang sama lewat `visitSections()`/`buildVisitRecordBody()`. Jangan mengurangi field dokumen (termasuk obat/terapi yang tersimpan sebagai item) atau mengganti layout saat mengubah format tampilan.
 
 ## Konvensi commit
 

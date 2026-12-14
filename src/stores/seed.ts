@@ -108,6 +108,8 @@ export interface Booking {
 
 export interface Patient {
   rm: string;
+  /** Kunci identitas orang (NIK/No. HP); beberapa No. RM boleh berbagi nilai ini. */
+  personId?: string;
   name: string;
   birthPlace: string;
   birthDate: string;

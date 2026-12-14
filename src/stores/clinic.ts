@@ -500,6 +500,8 @@ export interface NewPatientInput {
   name: string;
   phone: string;
   nik?: string;
+  /** Identitas orang; diisi saat menambah No. RM baru untuk pasien yang sama. */
+  personId?: string;
   birthPlace?: string;
   birthDate?: string;
   sex?: 'L' | 'P';
@@ -544,6 +546,41 @@ export const nextPatientRm = (): string => nextRm();
 
 export const nextMemberNumber = (): string => nextMemberNo($patients.get());
 
+/**
+ * Kunci identitas orang. NIK dipakai lebih dulu; bila kosong, nomor HP menjadi
+ * kunci. Beberapa No. RM boleh berbagi kunci yang sama (satu orang, banyak RM).
+ */
+export const personKeyOf = (identity: { nik?: string; phone?: string }): string => {
+  const nik = (identity.nik ?? '').replace(/\D/g, '');
+  if (nik.length >= 6) return `nik:${nik}`;
+  const digits = (asE164(identity.phone ?? '') ?? identity.phone ?? '').replace(/\D/g, '');
+  return digits ? `phone:${digits.slice(-9)}` : '';
+};
+
+export const personIdOf = (patient: Patient): string =>
+  patient.personId?.trim() || personKeyOf(patient) || `rm:${patient.rm}`;
+
+/** Semua No. RM yang tercatat untuk orang yang sama. */
+export const patientRecordsOfPerson = (patient: Patient): Patient[] => {
+  const key = personIdOf(patient);
+  return $patients.get().filter((row) => personIdOf(row) === key);
+};
+
+/** Buat No. RM baru untuk orang yang sudah terdaftar, tanpa duplikasi identitas. */
+export const addPatientRmForPerson = (source: Patient): Patient =>
+  addPatient({
+    name: source.name,
+    phone: source.phone,
+    nik: source.nik,
+    birthPlace: source.birthPlace,
+    birthDate: source.birthDate,
+    sex: source.sex === 'L' || source.sex === 'P' ? source.sex : undefined,
+    address: source.address,
+    occupation: source.occupation,
+    maritalStatus: source.maritalStatus,
+    personId: personIdOf(source),
+  });
+
 export const addPatient = (input: NewPatientInput): Patient => {
   const patients = $patients.get();
   const memberNo = input.member
@@ -555,6 +592,7 @@ export const addPatient = (input: NewPatientInput): Patient => {
     : undefined;
   const patient: Patient = {
     rm: memberNo ?? nextRm(),
+    personId: input.personId?.trim() || personKeyOf(input) || undefined,
     name: input.name.trim(),
     phone: asE164(input.phone) ?? input.phone.trim(),
     nik: input.nik?.trim() ?? '',
@@ -681,6 +719,10 @@ export const findPatientByNik = (nik: string): Patient | undefined => {
   return $patients.get().find((patient) => (patient.nik ?? '').replace(/\D/g, '') === digits);
 };
 
+/** Pilih catatan RM terbaru dari beberapa catatan orang yang sama. */
+export const latestPatientRecord = (records: Patient[]): Patient | undefined =>
+  [...records].sort((a, b) => (b.createdAt ?? '').localeCompare(a.createdAt ?? ''))[0];
+
 export const searchPatients = (query: string): Patient[] => {
   const q = query.trim().toLowerCase();
   if (q.length < 2) return [];
@@ -743,11 +785,16 @@ const uniqueTicketId = (bookings: Booking[]): string => {
 export const createBooking = (input: NewBookingInput): Booking => {
   const bookings = $bookings.get();
   const date = input.date ?? DATE_BY_DAY[input.day].iso;
+  const matchedPatients = input.skipPatient
+    ? []
+    : [
+        findPatientByPhone(input.phone),
+        input.nik ? findPatientByNik(input.nik) : undefined,
+      ].filter((row): row is Patient => Boolean(row));
   const patient = input.skipPatient
     ? undefined
     : ((input.rm ? findPatientByRm(input.rm) : undefined) ??
-      findPatientByPhone(input.phone) ??
-      (input.nik ? findPatientByNik(input.nik) : undefined) ??
+      latestPatientRecord(matchedPatients) ??
       addPatient({
         name: input.name,
         phone: input.phone,

@@ -77,12 +77,13 @@ model StaffSession {
 // ---------------------------------------------------------------------------
 model Patient {
   rm             String   @id // No. RM, cth. RM-031226-007
+  personId       String? // kunci identitas orang (NIK/No. HP); satu orang boleh punya banyak RM
   name           String
   birthPlace     String   @default("")
   birthDate      String? // YYYY-MM-DD
   sex            String? // L | P
-  phone          String   @unique // unik; simpan sebagai digit ternormalisasi
-  nik            String?  @unique // unik bila diisi (NULL boleh berulang)
+  phone          String // simpan sebagai digit ternormalisasi; unik per orang, bukan per RM
+  nik            String? // unik per orang; beberapa RM boleh berbagi NIK yang sama
   address        String   @default("")
   occupation     String   @default("")
   maritalStatus  String   @default("")
@@ -97,6 +98,7 @@ model Patient {
   invoices       Invoice[]
 
   @@index([name])
+  @@index([personId])
 }
 
 // Riwayat kunjungan ringkas untuk kartu pasien.

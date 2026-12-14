@@ -26,11 +26,22 @@ export const normalizePhone = (value, defaultCountry = 'ID') => {
   return parsed?.isValid() ? parsed.number : null;
 };
 
-export const phoneTaken = (patients, phone, ignoreRm) => {
+const nikDigits = (value) => String(value ?? '').replace(/\D/g, '');
+
+/**
+ * Nomor HP dianggap bentrok hanya bila bukan milik orang yang sama. NIK yang
+ * sama menandakan satu orang dengan beberapa No. RM, jadi nomor HP boleh dipakai
+ * ulang untuk No. RM baru.
+ */
+export const phoneTaken = (patients, phone, ignoreRm, nik, personId) => {
   const normalized = normalizePhone(phone);
   if (!normalized) return false;
-  return patients.some(
-    (patient) =>
-      patient.rm !== ignoreRm && normalizePhone(patient.phone) === normalized,
-  );
+  const wantedNik = nikDigits(nik);
+  return patients.some((patient) => {
+    if (patient.rm === ignoreRm) return false;
+    if (normalizePhone(patient.phone) !== normalized) return false;
+    if (wantedNik && nikDigits(patient.nik) === wantedNik) return false;
+    if (personId && patient.personId === personId) return false;
+    return true;
+  });
 };

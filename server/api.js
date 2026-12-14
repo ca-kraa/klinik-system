@@ -1054,9 +1054,10 @@ export function createApiRouter({ store, auth, keys, audit, payments }) {
       const skipPatient = category === 'Resep' && body.skipPatient === true;
       const existingByPhone = skipPatient
         ? null
-        : state.patients.find(
-            (patient) => phone.length >= 6 && normalizePhone(patient.phone) === phone,
-          );
+        : (state.patients
+            .filter((patient) => phone.length >= 6 && normalizePhone(patient.phone) === phone)
+            .sort((a, b) => String(b.createdAt ?? '').localeCompare(String(a.createdAt ?? '')))[0] ??
+          null);
       const requested = requestedRm
         ? state.patients.find((patient) => patient.rm === requestedRm)
         : null;
@@ -1686,7 +1687,10 @@ export function createApiRouter({ store, auth, keys, audit, payments }) {
         patient.phone = normalized;
       }
       await apply((state) => {
-        if (patient.phone && phoneTaken(state.patients, patient.phone, patient.rm)) {
+        if (
+          patient.phone &&
+          phoneTaken(state.patients, patient.phone, patient.rm, patient.nik, patient.personId)
+        ) {
           throw new Error('phone_taken');
         }
         upsert(state.patients, 'rm', patient);
@@ -1725,7 +1729,16 @@ export function createApiRouter({ store, auth, keys, audit, payments }) {
         if (nextRm !== current.rm && draft.patients.some((row) => row.rm === nextRm)) {
           throw new Error('rm_taken');
         }
-        if (patch.phone && phoneTaken(draft.patients, patch.phone, current.rm)) {
+        if (
+          patch.phone &&
+          phoneTaken(
+            draft.patients,
+            patch.phone,
+            current.rm,
+            patch.nik ?? current.nik,
+            patch.personId ?? current.personId,
+          )
+        ) {
           throw new Error('phone_taken');
         }
         draft.patients[index] = { ...current, ...patch, rm: nextRm };

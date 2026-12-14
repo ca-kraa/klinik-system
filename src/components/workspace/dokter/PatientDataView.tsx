@@ -6,15 +6,17 @@ import Drawer from '../../ui/react/Drawer';
 import RefreshButton from '../../ui/react/RefreshButton';
 import TablePagination from '../../ui/react/TablePagination';
 import { usePagination } from '../../../lib/usePagination';
-import { downloadBodyPdf, recordPdfFilename } from '../../../lib/htmlPdf';
-import { buildVisitRecordBody } from '../../../lib/medicalRecordDoc';
+import { downloadMedicalRecordPdf, recordPdfFilename } from '../../../lib/medicalRecordPdf';
+import type { MedicalRecord } from '../../../stores/clinic';
 import ToastHost, { pushToast } from '../../ui/react/Toast';
 import {
   $bookings,
   $medicalRecords,
   $patients,
+  addPatientRmForPerson,
   findPatientByNik,
   findPatientByPhone,
+  personIdOf,
   updatePatient,
 } from '../../../stores/clinic';
 import AccessDenied from '../AccessDenied';
@@ -107,17 +109,22 @@ export default function PatientDataView() {
       return;
     }
     const phoneOwner = findPatientByPhone(editForm.phone);
-    if (phoneOwner && phoneOwner.rm !== editTarget.rm) {
-      setEditError('Nomor HP sudah dipakai pasien lain.');
-      return;
-    }
     const nik = editForm.nik.replace(/\D/g, '');
     if (nik && nik.length !== 16) {
       setEditError('NIK harus 16 digit.');
       return;
     }
     const nikOwner = nik ? findPatientByNik(nik) : undefined;
-    if (nikOwner && nikOwner.rm !== editTarget.rm) {
+    // NIK + No. HP yang sama menandakan orang yang sama; beberapa No. RM boleh
+    // berbagi identitas tersebut.
+    const samePerson = Boolean(
+      phoneOwner && nikOwner && personIdOf(phoneOwner) === personIdOf(nikOwner),
+    );
+    if (phoneOwner && phoneOwner.rm !== editTarget.rm && !samePerson) {
+      setEditError('Nomor HP sudah dipakai pasien lain.');
+      return;
+    }
+    if (nikOwner && nikOwner.rm !== editTarget.rm && !samePerson) {
       setEditError('NIK sudah dipakai pasien lain.');
       return;
     }
@@ -159,10 +166,25 @@ export default function PatientDataView() {
   const savedRecords = Object.keys(medicalRecords).length;
   const patientPage = usePagination(results.length);
   const visiblePatients = results.slice(patientPage.start, patientPage.end);
+  const linkedRecords = selected
+    ? patients.filter((patient) => personIdOf(patient) === personIdOf(selected))
+    : [];
 
-  const showRecordPdf = async (title: string, body: string, filename: string, rm?: string) => {
+  const createNewRm = (patient: Patient) => {
+    const created = addPatientRmForPerson(patient);
+    setSelected(created);
+    pushToast(`No. RM ${created.rm} dibuat untuk ${patient.name}.`);
+  };
+
+  const showRecordPdf = async (
+    booking: Booking,
+    visit: { date: string; diagnosis: string; note: string; code?: string },
+    record: MedicalRecord | undefined,
+    filename: string,
+    rm?: string,
+  ) => {
     pushToast('Menyiapkan PDF rekam medis…', 'info');
-    const result = await downloadBodyPdf(title, body, filename, {
+    const result = await downloadMedicalRecordPdf(booking, visit, record, filename, {
       footer: rm ? `RM ${rm}` : undefined,
       footerNote: 'Dokumen rahasia medis — jaga kerahasiaan dan akses sesuai ketentuan.',
     });
@@ -186,8 +208,9 @@ export default function PatientDataView() {
         code: latest.code,
       };
       void showRecordPdf(
-        `${latest.name} - Rekam Medis`,
-        buildVisitRecordBody(latest, visit, medicalRecords[latest.code]),
+        latest,
+        visit,
+        medicalRecords[latest.code],
         recordPdfFilename(latest.rm ?? latest.code, latest.name),
         latest.rm,
       );
@@ -207,12 +230,13 @@ export default function PatientDataView() {
       online: false,
     };
     void showRecordPdf(
-      `${patient.name} - Rekam Medis`,
-      buildVisitRecordBody(fallback, {
+      fallback,
+      {
         date: date ? formatDateLong(date, 'id') : 'Belum ada kunjungan',
         diagnosis: 'Belum ada rekam medis',
         note: '',
-      }, undefined),
+      },
+      undefined,
       recordPdfFilename(patient.rm, patient.name),
       patient.rm,
     );
@@ -484,6 +508,52 @@ export default function PatientDataView() {
                   <dd className="mt-0.5 text-ink">{selected.address || '—'}</dd>
                 </div>
               </dl>
+            </div>
+
+            <div className="rounded-md border border-border bg-surface p-4">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div>
+                  <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">
+                    Identitas orang (NIK + No. HP)
+                  </p>
+                  <p className="mt-0.5 text-[11px] leading-relaxed text-muted">
+                    Satu orang dapat memiliki beberapa No. RM / Member ID.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => createNewRm(selected)}
+                  className="h-7 shrink-0 rounded-sm border border-brand bg-surface px-2.5 text-[11px] font-medium text-brand hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
+                >
+                  + No. RM baru
+                </button>
+              </div>
+              <ul className="mt-2.5 flex flex-wrap gap-1.5">
+                {linkedRecords.map((row) => {
+                  const active = row.rm === selected.rm;
+                  return (
+                    <li key={row.rm}>
+                      <button
+                        type="button"
+                        onClick={() => setSelected(row)}
+                        aria-current={active ? 'true' : undefined}
+                        className={`inline-flex items-center gap-1.5 rounded-sm border px-2 py-1 font-mono text-[11px] tabular-nums focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface ${
+                          active
+                            ? 'border-brand bg-sand text-sand-ink'
+                            : 'border-border bg-bg text-ink hover:bg-surface-alt'
+                        }`}
+                      >
+                        {row.rm}
+                        {row.memberNo && (
+                          <span className="font-sans text-[9px] uppercase tracking-[0.06em] text-muted">
+                            {row.memberNo}
+                          </span>
+                        )}
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
             </div>
 
             <div>

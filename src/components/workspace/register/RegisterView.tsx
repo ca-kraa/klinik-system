@@ -41,6 +41,7 @@ import {
   linkMemberRm,
   nextMemberNumber,
   nextPatientRm,
+  personKeyOf,
   searchPatients,
   updateBookingStatus,
   updatePatient,
@@ -560,14 +561,17 @@ export default function RegisterView() {
       return;
     }
     const duplicatePhone = findPatientByPhone(completeForm.phone.trim());
-    if (duplicatePhone && duplicatePhone.rm !== completeTarget.rm) {
+    const duplicateNik = findPatientByNik(completeForm.nik.trim());
+    const samePerson = Boolean(
+      duplicatePhone && duplicateNik && personKeyOf(duplicatePhone) === personKeyOf(duplicateNik),
+    );
+    if (duplicatePhone && duplicatePhone.rm !== completeTarget.rm && !samePerson) {
       setCompleteError(
         `Nomor HP sudah terdaftar untuk ${duplicatePhone.name} (${duplicatePhone.rm}).`,
       );
       return;
     }
-    const duplicateNik = findPatientByNik(completeForm.nik.trim());
-    if (duplicateNik && duplicateNik.rm !== completeTarget.rm) {
+    if (duplicateNik && duplicateNik.rm !== completeTarget.rm && !samePerson) {
       setCompleteError(`NIK sudah terdaftar untuk ${duplicateNik.name} (${duplicateNik.rm}).`);
       return;
     }
@@ -749,6 +753,16 @@ export default function RegisterView() {
     // mendapat badge, lalu drawer menggulir ke field pertama yang bermasalah.
     const problems: Array<[string, string]> = [];
     setWalkSexError('');
+    const duplicateNik = /^\d{16}$/.test(form.nik.trim())
+      ? findPatientByNik(form.nik.trim())
+      : undefined;
+    const duplicatePhone = phoneLooksValid(form.phone)
+      ? findPatientByPhone(form.phone.trim())
+      : undefined;
+    // NIK + No. HP yang sama berarti orang yang sama; No. RM baru boleh dibuat.
+    const samePerson = Boolean(
+      duplicateNik && duplicatePhone && personKeyOf(duplicateNik) === personKeyOf(duplicatePhone),
+    );
     if (form.name.trim().length < 3) {
       problems.push(['name', t('register.errName')]);
     }
@@ -763,25 +777,19 @@ export default function RegisterView() {
     }
     if (!/^\d{16}$/.test(form.nik.trim())) {
       problems.push(['nik', 'NIK harus 16 digit angka.']);
-    } else {
-      const duplicateNik = findPatientByNik(form.nik.trim());
-      if (duplicateNik && duplicateNik.rm !== activePatient?.rm) {
-        problems.push([
-          'nik',
-          `NIK sudah terdaftar untuk ${duplicateNik.name} (${duplicateNik.rm}).`,
-        ]);
-      }
+    } else if (duplicateNik && duplicateNik.rm !== activePatient?.rm && !samePerson) {
+      problems.push([
+        'nik',
+        `NIK sudah terdaftar untuk ${duplicateNik.name} (${duplicateNik.rm}).`,
+      ]);
     }
     if (!phoneLooksValid(form.phone)) {
       problems.push(['phone', t('register.errPhone')]);
-    } else {
-      const duplicatePhone = findPatientByPhone(form.phone.trim());
-      if (duplicatePhone && duplicatePhone.rm !== activePatient?.rm) {
-        problems.push([
-          'phone',
-          `Nomor HP sudah terdaftar untuk ${duplicatePhone.name} (${duplicatePhone.rm}).`,
-        ]);
-      }
+    } else if (duplicatePhone && duplicatePhone.rm !== activePatient?.rm && !samePerson) {
+      problems.push([
+        'phone',
+        `Nomor HP sudah terdaftar untuk ${duplicatePhone.name} (${duplicatePhone.rm}).`,
+      ]);
     }
     if (!form.address.trim()) {
       problems.push(['address', t('register.errAddress')]);
