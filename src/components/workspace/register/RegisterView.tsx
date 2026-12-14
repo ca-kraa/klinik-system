@@ -611,7 +611,18 @@ export default function RegisterView() {
       occupation: completeForm.occupation,
       maritalStatus: completeForm.maritalStatus,
     };
-    const patient = completeTarget.rm ? updatePatient(completeTarget.rm, details) : addPatient(details);
+    // Booking online bisa membawa No. RM yang belum tersinkron ke daftar
+    // pasien di perangkat ini. Selesaikan lewat identitas booking (RM, HP,
+    // NIK), lalu perbarui pasien yang ada atau buat catatan baru — jangan
+    // gagal dengan "Data pasien tidak ditemukan" saat petugas sedang
+    // melengkapi data.
+    const existingPatient =
+      (completeTarget.rm ? findPatientByRm(completeTarget.rm) : undefined) ??
+      findPatientByPhone(completeForm.phone.trim()) ??
+      findPatientByNik(completeForm.nik.trim());
+    const patient = existingPatient
+      ? updatePatient(existingPatient.rm, details)
+      : addPatient(details);
     if (!patient) {
       setCompleteError(t('register.errPatientNotFound'));
       return;
