@@ -711,6 +711,18 @@ export const migratePhoneState = (): void => {
     return { ...booking, phone: normalized };
   });
   if (bookingsChanged) $bookings.set(nextBookings);
+
+  // Data lama mungkin menyimpan ID transaksi huruf kecil; normalkan sekali.
+  const invoices = $invoices.get();
+  let invoicesChanged = false;
+  const nextInvoices = invoices.map((invoice) => {
+    const current = typeof invoice.transactionId === 'string' ? invoice.transactionId : '';
+    const normalized = current.trim().toUpperCase();
+    if (!normalized || normalized === current) return invoice;
+    invoicesChanged = true;
+    return { ...invoice, transactionId: normalized };
+  });
+  if (invoicesChanged) $invoices.set(nextInvoices);
 };
 
 export const findPatientByNik = (nik: string): Patient | undefined => {
@@ -1213,7 +1225,8 @@ export const payInvoice = (
     discountPercent: percent,
     discountApplied: percent > 0,
     paidAt: new Date().toISOString(),
-    transactionId: invoice.transactionId ?? newTransactionId(),
+    // ID transaksi selalu disimpan dalam huruf besar.
+    transactionId: (invoice.transactionId ?? newTransactionId()).trim().toUpperCase(),
   };
   $invoices.set($invoices.get().map((item) => (item.id === id ? paid : item)));
   void api.payInvoice(paid);

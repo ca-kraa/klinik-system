@@ -434,10 +434,14 @@ const randomSuffix = (length = 5) =>
 
 const nextTransactionId = (invoices) => {
   const stamp = Math.floor(Date.now() / 1000);
-  const taken = new Set(invoices.map((invoice) => invoice.transactionId).filter(Boolean));
+  const taken = new Set(
+    invoices
+      .map((invoice) => String(invoice.transactionId ?? '').trim().toUpperCase())
+      .filter(Boolean),
+  );
   let candidate = '';
   do {
-    candidate = `DRV-${stamp}-${randomSuffix()}`;
+    candidate = `DRV-${stamp}-${randomSuffix()}`.toUpperCase();
   } while (taken.has(candidate));
   return candidate;
 };
@@ -684,7 +688,7 @@ export function createApiRouter({ store, auth, keys, audit, payments }) {
       invoice.discountPercent =
         subtotal > 0 && amount < subtotal ? Math.round(((subtotal - amount) / subtotal) * 100) : 0;
       invoice.paidAt = paidAt;
-      invoice.transactionId = payment.id;
+      invoice.transactionId = String(payment.id).trim().toUpperCase();
       if (payment.cashier) invoice.cashier = payment.cashier;
       // Pembayaran lunas = kunjungan selesai; lakukan di server agar tetap
       // terjadi walau halaman kasir sudah ditutup saat webhook DOKU masuk.
@@ -2197,7 +2201,9 @@ export function createApiRouter({ store, auth, keys, audit, payments }) {
         bad(res, 'invoice.id wajib diisi');
         return;
       }
-      let entry = invoice;
+      let entry = invoice.transactionId
+        ? { ...invoice, transactionId: String(invoice.transactionId).trim().toUpperCase() }
+        : invoice;
       if (req.staff?.role === 'dokter') {
         const items = normalizeInvoiceItems(invoice.items);
         if (!items) {
@@ -2246,6 +2252,12 @@ export function createApiRouter({ store, auth, keys, audit, payments }) {
           return;
         }
         patch = { ...patch, items };
+      }
+      if ('transactionId' in patch) {
+        patch = {
+          ...patch,
+          transactionId: String(patch.transactionId ?? '').trim().toUpperCase(),
+        };
       }
       const state = await apply((draft) => {
         const index = draft.invoices.findIndex((row) => row.id === req.params.id);
@@ -2337,16 +2349,20 @@ export function createApiRouter({ store, auth, keys, audit, payments }) {
           }
           patch.tendered = tendered;
         }
+        if (patch.transactionId !== undefined) {
+          patch.transactionId = String(patch.transactionId).trim().toUpperCase();
+        }
         const merged = { ...existing, ...patch, id: existing.id };
         const taken = new Set(
           draft.invoices
             .filter((row) => row.id !== req.params.id)
-            .map((row) => row.transactionId)
+            .map((row) => String(row.transactionId ?? '').trim().toUpperCase())
             .filter(Boolean),
         );
+        const requestedId = String(merged.transactionId ?? '').trim().toUpperCase();
         merged.transactionId =
-          merged.transactionId && !taken.has(merged.transactionId)
-            ? merged.transactionId
+          requestedId && !taken.has(requestedId)
+            ? requestedId
             : nextTransactionId(draft.invoices);
         if (!merged.paidAt) merged.paidAt = new Date().toISOString();
         if (!merged.cashier && req.staff?.name) merged.cashier = req.staff.name;
@@ -2574,9 +2590,14 @@ export function createApiRouter({ store, auth, keys, audit, payments }) {
         bad(res, 'Nominal pembayaran melebihi subtotal tagihan.');
         return;
       }
+      // DOKU menolak nomor kosong; pakai nomor booking bila klien tidak
+      // mengirimkannya, lalu fallback angka netral agar checkout tetap jalan.
+      const booking = state.bookings.find((row) => row.code === invoice.code);
       const customer = {
         name: String(req.body?.customer?.name ?? invoice.patient ?? 'Pasien').trim(),
-        phone: normalizePhone(req.body?.customer?.phone ?? '') || '',
+        phone:
+          normalizePhone(req.body?.customer?.phone ?? booking?.phone ?? '') ||
+          '080000000000',
         email: String(req.body?.customer?.email ?? 'customer@customer.com').trim(),
       };
       const reference = `dv-trx-${Date.now()}-${randomBytes(3).toString('hex').toUpperCase()}`;

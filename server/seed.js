@@ -104,6 +104,20 @@ const normalizePhones = (state) => {
   return changed ? { ...state, patients, bookings } : state;
 };
 
+/** ID transaksi lama (mis. dari DOKU) dinormalkan ke huruf besar. */
+const normalizeTransactionIds = (state) => {
+  if (!Array.isArray(state.invoices)) return state;
+  let changed = false;
+  const invoices = state.invoices.map((invoice) => {
+    const current = typeof invoice.transactionId === 'string' ? invoice.transactionId : '';
+    const normalized = current.trim().toUpperCase();
+    if (!normalized || normalized === current) return invoice;
+    changed = true;
+    return { ...invoice, transactionId: normalized };
+  });
+  return changed ? { ...state, invoices } : state;
+};
+
 export const migrateState = (state) => {
   if (!state || typeof state !== 'object' || Array.isArray(state)) return state;
   const revision = Number(state.dataRevision ?? 0);
@@ -115,5 +129,5 @@ export const migrateState = (state) => {
   const withServices = Array.isArray(state.services)
     ? state
     : { ...state, services: SEED_SERVICES.map((service) => ({ ...service })) };
-  return normalizePhones(flagDefaultAdminPassword(withServices));
+  return normalizeTransactionIds(normalizePhones(flagDefaultAdminPassword(withServices)));
 };
