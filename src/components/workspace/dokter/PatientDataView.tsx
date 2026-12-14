@@ -1,6 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { useStore } from '@nanostores/react';
-import { CalendarDays, ClipboardList, Eye, IdCard, Pencil, Search, Users } from 'lucide-react';
+import { CalendarDays, ClipboardList, Eye, IdCard, Pencil, Plus, Search, Users } from 'lucide-react';
 import DateField from '../../ui/react/DateField';
 import Drawer from '../../ui/react/Drawer';
 import RefreshButton from '../../ui/react/RefreshButton';
@@ -13,6 +13,7 @@ import {
   $bookings,
   $medicalRecords,
   $patients,
+  addPatient,
   addPatientRmForPerson,
   findPatientByNik,
   findPatientByPhone,
@@ -30,6 +31,11 @@ const inputClass =
 
 const sexLabel = (sex: Patient['sex']) =>
   sex === 'P' ? 'Perempuan' : sex === 'L' ? 'Laki-laki' : '—';
+
+const profileComplete = (patient: Patient): boolean =>
+  (patient.nik ?? '').replace(/\D/g, '').length === 16 &&
+  Boolean(patient.birthDate) &&
+  Boolean(patient.address.trim());
 
 const dateOf = (booking: Booking): string =>
   booking.date ?? '';
@@ -79,6 +85,17 @@ export default function PatientDataView() {
     maritalStatus: '',
   });
   const [editError, setEditError] = useState('');
+  const [addOpen, setAddOpen] = useState(false);
+  const [addError, setAddError] = useState('');
+  const [addForm, setAddForm] = useState({
+    name: '',
+    phone: '',
+    nik: '',
+    birthPlace: '',
+    birthDate: '',
+    sex: '' as Patient['sex'],
+    address: '',
+  });
 
   const openEdit = (patient: Patient) => {
     setEditTarget(patient);
@@ -146,6 +163,46 @@ export default function PatientDataView() {
     setSelected(saved);
     setEditTarget(null);
     pushToast(`Data ${saved.name} diperbarui.`);
+  };
+
+  const resetAdd = () => {
+    setAddOpen(false);
+    setAddError('');
+    setAddForm({ name: '', phone: '', nik: '', birthPlace: '', birthDate: '', sex: '', address: '' });
+  };
+
+  const saveNewPatient = () => {
+    const name = addForm.name.trim();
+    const phone = addForm.phone.replace(/\D/g, '');
+    const nik = addForm.nik.replace(/\D/g, '');
+    if (name.length < 3) {
+      setAddError('Nama pasien minimal 3 karakter.');
+      return;
+    }
+    if (phone.length < 9 || phone.length > 15) {
+      setAddError('Nomor HP tidak valid.');
+      return;
+    }
+    if (nik && nik.length !== 16) {
+      setAddError('NIK harus 16 digit.');
+      return;
+    }
+    if (findPatientByPhone(phone) || (nik && findPatientByNik(nik))) {
+      setAddError('No. HP atau NIK sudah terdaftar. Buka data pasien yang ada.');
+      return;
+    }
+    const created = addPatient({
+      name,
+      phone,
+      nik,
+      birthPlace: addForm.birthPlace.trim(),
+      birthDate: addForm.birthDate,
+      sex: addForm.sex === 'L' || addForm.sex === 'P' ? addForm.sex : undefined,
+      address: addForm.address.trim(),
+    });
+    setSelected(created);
+    pushToast(`Pasien ${created.name} ditambahkan dengan No. RM ${created.rm}.`);
+    resetAdd();
   };
 
   const q = query.trim().toLowerCase();
@@ -276,7 +333,7 @@ export default function PatientDataView() {
               {results.length} dari {patients.length} pasien
             </p>
           </div>
-          <div className="flex w-full max-w-[420px] items-center gap-2">
+          <div className="flex w-full max-w-[560px] items-center gap-2">
             <div className="relative flex-1">
             <Search
               size={15}
@@ -296,20 +353,19 @@ export default function PatientDataView() {
             />
             </div>
             <RefreshButton />
+            <button
+              type="button"
+              onClick={() => {
+                setAddError('');
+                setAddOpen(true);
+              }}
+              className="btn btn-primary btn-sm shrink-0"
+            >
+              <Plus size={13} strokeWidth={2} aria-hidden="true" />
+              Tambah Pasien
+            </button>
           </div>
         </div>
-
-        {results.length > 0 && (
-          <TablePagination
-            page={patientPage.page}
-            pageCount={patientPage.pageCount}
-            start={patientPage.start}
-            end={patientPage.end}
-            total={results.length}
-            onPageChange={patientPage.setPage}
-            noun="pasien"
-          />
-        )}
 
         {results.length === 0 ? (
           <p className="px-4 py-12 text-center text-[12px] text-muted">
@@ -337,10 +393,20 @@ export default function PatientDataView() {
                     >
                       <td className="px-4 py-2.5 font-mono text-[12px] tabular-nums text-ink">{patient.rm}</td>
                       <td className="px-4 py-2.5 text-[13px] text-ink">
-                        {patient.name}
-                        {patient.memberNo && (
-                          <span className="ml-1.5 rounded-sm bg-sand px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-sand-ink">
-                            {patient.memberNo}
+                        <p>{patient.name}</p>
+                        {patient.nik ? (
+                          <p className="font-mono text-[10px] tabular-nums text-muted">
+                            NIK {patient.nik}
+                          </p>
+                        ) : (
+                          <span
+                            className={`mt-0.5 inline-block rounded-sm px-1.5 py-0.5 text-[9px] font-medium uppercase tracking-[0.04em] ${
+                              profileComplete(patient)
+                                ? 'bg-ok-bg text-ok-ink'
+                                : 'bg-warn-bg text-warn-ink'
+                            }`}
+                          >
+                            {profileComplete(patient) ? 'Terverifikasi' : 'Belum Lengkap'}
                           </span>
                         )}
                       </td>
@@ -353,14 +419,6 @@ export default function PatientDataView() {
                       </td>
                       <td className="px-4 py-2.5 text-right">
                         <div className="flex justify-end gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => openEdit(patient)}
-                            className="h-7 rounded-sm border border-border bg-surface px-2.5 text-[11px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
-                          >
-                            <Pencil size={11} strokeWidth={1.8} className="mr-1 inline" aria-hidden="true" />
-                            Edit
-                          </button>
                           {canViewRecords && (
                             <button
                               type="button"
@@ -375,7 +433,7 @@ export default function PatientDataView() {
                             onClick={() => setSelected(patient)}
                             className="h-7 rounded-sm border border-border bg-surface px-2.5 text-[11px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
                           >
-                            Lihat data
+                            Detail
                           </button>
                         </div>
                       </td>
@@ -394,17 +452,12 @@ export default function PatientDataView() {
                   </div>
                   <p className="mt-0.5 text-[11px] text-muted">
                     {ageDetail(patient.birthDate)} · {sexLabel(patient.sex)} · {patient.phone}
-                    {patient.memberNo ? ` · Member ${patient.memberNo}` : ''}
+                  </p>
+                  <p className="mt-0.5 truncate font-mono text-[10px] text-muted">
+                    {patient.nik ? `NIK ${patient.nik}` : profileComplete(patient) ? 'Terverifikasi' : 'Belum Lengkap'}
                   </p>
                   <p className="mt-0.5 truncate text-[11px] text-muted">{patient.address || '—'}</p>
                   <div className="mt-2 flex gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => openEdit(patient)}
-                      className="h-7 rounded-sm border border-border bg-surface px-2.5 text-[11px] font-medium text-ink hover:bg-sand"
-                    >
-                      Edit
-                    </button>
                     {canViewRecords && (
                       <button
                         type="button"
@@ -419,13 +472,26 @@ export default function PatientDataView() {
                       onClick={() => setSelected(patient)}
                       className="h-7 rounded-sm border border-border bg-surface px-2.5 text-[11px] font-medium text-ink hover:bg-sand"
                     >
-                      Lihat data
+                      Detail
                     </button>
                   </div>
                 </li>
               ))}
             </ul>
           </>
+        )}
+        {results.length > 0 && (
+          <div className="border-t border-border">
+            <TablePagination
+              page={patientPage.page}
+              pageCount={patientPage.pageCount}
+              start={patientPage.start}
+              end={patientPage.end}
+              total={results.length}
+              onPageChange={patientPage.setPage}
+              noun="pasien"
+            />
+          </div>
         )}
       </section>
 
@@ -796,6 +862,120 @@ export default function PatientDataView() {
             )}
           </div>
         )}
+      </Drawer>
+
+      <Drawer
+        open={addOpen}
+        onClose={resetAdd}
+        eyebrow="Data pasien"
+        title="Tambah pasien"
+        widthClass="sm:w-[500px]"
+        footer={
+          <div className="flex items-center justify-end gap-2">
+            <button type="button" onClick={resetAdd} className="btn btn-ghost btn-sm">
+              Batal
+            </button>
+            <button type="button" onClick={saveNewPatient} className="btn btn-primary btn-sm">
+              <Plus size={13} strokeWidth={2} aria-hidden="true" /> Simpan Pasien
+            </button>
+          </div>
+        }
+      >
+        <div className="space-y-3">
+          <p className="rounded-sm border border-border bg-surface-alt px-3 py-2 text-[11px] leading-relaxed text-muted">
+            No. RM dibuat otomatis. No. HP dan NIK tidak boleh dipakai pasien lain.
+          </p>
+          <label className="block">
+            <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
+              Nama lengkap
+            </span>
+            <input
+              value={addForm.name}
+              onChange={(event) => {
+                setAddForm({ ...addForm, name: event.target.value });
+                setAddError('');
+              }}
+              className="h-9 w-full rounded-sm border border-border bg-surface px-3 text-[12px] text-ink focus:border-brand focus-visible:ring-2 focus-visible:ring-brand"
+            />
+          </label>
+          <div className="grid grid-cols-2 gap-2">
+            <label className="block">
+              <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
+                No. HP
+              </span>
+              <input
+                value={addForm.phone}
+                onChange={(event) => {
+                  setAddForm({ ...addForm, phone: event.target.value });
+                  setAddError('');
+                }}
+                inputMode="tel"
+                className="h-9 w-full rounded-sm border border-border bg-surface px-3 font-mono text-[12px] tabular-nums text-ink focus:border-brand focus-visible:ring-2 focus-visible:ring-brand"
+              />
+            </label>
+            <label className="block">
+              <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
+                NIK
+              </span>
+              <input
+                value={addForm.nik}
+                onChange={(event) => {
+                  setAddForm({ ...addForm, nik: event.target.value.replace(/\D/g, '').slice(0, 16) });
+                  setAddError('');
+                }}
+                inputMode="numeric"
+                className="h-9 w-full rounded-sm border border-border bg-surface px-3 font-mono text-[12px] tabular-nums text-ink focus:border-brand focus-visible:ring-2 focus-visible:ring-brand"
+              />
+            </label>
+            <label className="block">
+              <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
+                Tempat lahir
+              </span>
+              <input
+                value={addForm.birthPlace}
+                onChange={(event) => setAddForm({ ...addForm, birthPlace: event.target.value })}
+                className="h-9 w-full rounded-sm border border-border bg-surface px-3 text-[12px] text-ink focus:border-brand focus-visible:ring-2 focus-visible:ring-brand"
+              />
+            </label>
+            <label className="block">
+              <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
+                Tanggal lahir
+              </span>
+              <DateField
+                value={addForm.birthDate || null}
+                onChange={(value) => setAddForm({ ...addForm, birthDate: value ?? '' })}
+                max={new Date().toISOString().slice(0, 10)}
+                ariaLabel="Tanggal lahir pasien baru"
+              />
+            </label>
+            <label className="block">
+              <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
+                Jenis kelamin
+              </span>
+              <select
+                value={addForm.sex}
+                onChange={(event) => setAddForm({ ...addForm, sex: event.target.value as Patient['sex'] })}
+                className="h-9 w-full rounded-sm border border-border bg-surface px-2.5 text-[12px] text-ink focus:border-brand focus-visible:ring-2 focus-visible:ring-brand"
+              >
+                <option value="">—</option>
+                <option value="P">Perempuan</option>
+                <option value="L">Laki-laki</option>
+              </select>
+            </label>
+          </div>
+          <label className="block">
+            <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
+              Alamat
+            </span>
+            <textarea
+              value={addForm.address}
+              onChange={(event) => setAddForm({ ...addForm, address: event.target.value })}
+              rows={3}
+              className="w-full rounded-sm border border-border bg-surface px-3 py-2 text-[12px] leading-relaxed text-ink focus:border-brand focus-visible:ring-2 focus-visible:ring-brand"
+            />
+          </label>
+          {addError && <p className="text-[11px] text-danger-ink">{addError}</p>}
+        </div>
       </Drawer>
 
       <ToastHost />
