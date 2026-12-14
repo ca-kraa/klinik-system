@@ -309,26 +309,29 @@ export default function PaymentView() {
       )
       .join('');
     const total = paidTotalOf(invoice, payment);
+    const subtotal = invoice ? invoiceSubtotal(invoice) : total;
+    const discount = Math.max(0, subtotal - total);
     return `
-      <div style="position:relative;">
-      <p aria-hidden="true" style="position:absolute; top:74mm; left:12mm; z-index:0; transform:rotate(-18deg); border:2mm solid rgba(63,98,77,0.22); padding:3mm 8mm; color:rgba(63,98,77,0.22); font-size:54pt; font-weight:700; letter-spacing:0.12em; line-height:1;">
-        LUNAS<br><span style="font-size:9pt; letter-spacing:0.04em;">${escapeHtml(stampText(payment.paidAt))}</span>
-      </p>
-      <div style="position:relative; z-index:1;">
-      ${documentHead('Struk Pembayaran', payment.invoiceNo, stampText(payment.paidAt))}
+      ${documentHead('Nota Pembayaran', payment.invoiceNo, stampText(payment.paidAt))}
       <div class="section">
         <table class="sheet"><tbody>
           <tr><th class="label">Pasien</th><td>${escapeHtml(payment.patient)}</td><th class="label">Kode</th><td class="mono">${escapeHtml(payment.code)}</td></tr>
-          <tr><th class="label">Metode</th><td>${escapeHtml(methodLabel(payment.method))}</td><th class="label">Ref DOKU</th><td class="mono">${escapeHtml(payment.gatewayInvoiceNo ?? payment.referenceNo ?? payment.id)}</td></tr>
+          <tr><th class="label">Metode</th><td>${escapeHtml(methodLabel(payment.method))}</td><th class="label">Status</th><td><span class="badge">Lunas</span></td></tr>
+          <tr><th class="label">Ref DOKU</th><td class="mono">${escapeHtml(payment.gatewayInvoiceNo ?? payment.referenceNo ?? payment.id)}</td><th class="label">ID transaksi</th><td class="mono">${escapeHtml(payment.id.toUpperCase())}</td></tr>
         </tbody></table>
       </div>
       <div class="section">
         <p class="section-title">Rincian layanan &amp; obat</p>
-        <table class="sheet"><thead><tr><th>Layanan / Obat</th><th class="num">Qty</th><th class="num">Harga</th><th class="num">Jumlah</th></tr></thead><tbody>${rows}</tbody><tfoot><tr><td colspan="3">Total dibayar</td><td class="num">${escapeHtml(formatIDR(total))}</td></tr></tfoot></table>
+        <table class="sheet"><thead><tr><th>Layanan / Obat</th><th class="num">Qty</th><th class="num">Harga</th><th class="num">Jumlah</th></tr></thead>
+          <tbody>${rows}</tbody>
+          <tfoot>
+            <tr><td colspan="3">Subtotal</td><td class="num">${escapeHtml(formatIDR(subtotal))}</td></tr>
+            ${discount > 0 ? `<tr><td colspan="3">Diskon</td><td class="num">− ${escapeHtml(formatIDR(discount))}</td></tr>` : ''}
+            <tr><td colspan="3">Total dibayar</td><td class="num">${escapeHtml(formatIDR(total))}</td></tr>
+          </tfoot>
+        </table>
       </div>
-      <p class="foot">Lunas pada ${escapeHtml(stampText(payment.paidAt))}. Simpan struk ini sebagai bukti pembayaran yang sah.</p>
-      </div>
-      </div>
+      <p class="foot">Lunas pada ${escapeHtml(stampText(payment.paidAt))}. Simpan nota ini sebagai bukti pembayaran yang sah.</p>
     `;
   };
 
@@ -364,18 +367,18 @@ export default function PaymentView() {
     if (!payment) return;
     setReceiptBusy('pdf');
     const result = await downloadBodyPdf(
-      `Struk ${payment.invoiceNo}`,
+      `Nota ${payment.invoiceNo}`,
       receiptBody(),
-      `Struk-${payment.invoiceNo}.pdf`,
+      `Nota-${payment.invoiceNo}.pdf`,
       {
-        title: `Struk ${payment.invoiceNo}`,
+        title: `Nota ${payment.invoiceNo}`,
         footer: payment.invoiceNo,
         footerNote: 'Bukti pembayaran sah — simpan untuk keperluan klaim.',
       },
     );
     setReceiptBusy(null);
     pushToast(
-      result === 'downloaded' ? 'Struk PDF diunduh.' : 'Struk PDF gagal dibuat.',
+      result === 'downloaded' ? 'Nota PDF diunduh.' : 'Nota PDF gagal dibuat.',
       result === 'downloaded' ? 'success' : 'error',
     );
   };
@@ -642,7 +645,7 @@ export default function PaymentView() {
                   className="btn btn-secondary btn-sm"
                 >
                   <FileText size={13} strokeWidth={1.8} aria-hidden="true" />
-                  Download Struk PDF
+                  Unduh Nota PDF
                 </button>
                 <button type="button" onClick={sendReceiptWa} className="btn btn-secondary btn-sm">
                   <MessageCircle size={13} strokeWidth={1.8} aria-hidden="true" />
