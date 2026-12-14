@@ -14,12 +14,40 @@ export const formatTime = (time: string, lang: Lang = 'id'): string => {
 export const formatClock = (date: Date): string =>
   `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
 
-export const maskName = (name: string): string =>
-  name
+// Peran internal selalu melihat identitas asli. Masking hanya untuk layar
+// publik, akun pasien, atau permintaan tanpa sesi staf.
+const INTERNAL_ROLES = new Set([
+  'admin',
+  'superadmin',
+  'super_admin',
+  'dokter',
+  'doctor',
+  'apoteker',
+  'apothecary',
+  'pharmacist',
+  'kasir',
+  'cashier',
+  'register',
+  'front_desk',
+  'frontdesk',
+]);
+
+export const isInternalRole = (role?: string | null): boolean =>
+  INTERNAL_ROLES.has(String(role ?? '').trim().toLowerCase());
+
+/**
+ * Samarkan nama hanya untuk tampilan publik. Bila peran staf diberikan,
+ * nama asli dikembalikan tanpa diubah agar rekam medis dan dokumen internal
+ * tetap terbaca.
+ */
+export const maskName = (name: string, role?: string | null): string => {
+  if (isInternalRole(role)) return name;
+  return name
     .trim()
     .split(/\s+/)
     .map((word) => `${word.charAt(0)}${'*'.repeat(Math.max(4, word.length - 1))}`)
     .join(' ');
+};
 
 export const maskNik = (nik?: string): string => {
   if (!nik) return '—';

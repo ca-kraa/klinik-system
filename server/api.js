@@ -83,13 +83,13 @@ const isIsoDate = (value) => /^\d{4}-\d{2}-\d{2}$/.test(String(value ?? ''));
 const isClock = (value) => /^\d{2}:\d{2}$/.test(String(value ?? ''));
 const digitsOf = (value) => String(value ?? '').replace(/\D/g, '');
 
-const maskName = (value) =>
+// Hanya dipakai untuk layar publik. Sesi staf menerima nama asli dari
+// stateForRole(), jadi jangan panggil fungsi ini di halaman internal.
+const maskPublicName = (value) =>
   String(value ?? '')
     .split(/\s+/)
     .filter(Boolean)
-    .map((word, index) =>
-      index === 0 ? `${word.charAt(0)}${'*'.repeat(Math.max(1, word.length - 1))}` : `${word.charAt(0)}${'*'.repeat(Math.max(1, word.length - 1))}`,
-    )
+    .map((word) => `${word.charAt(0)}${'*'.repeat(Math.max(1, word.length - 1))}`)
     .join(' ');
 
 const maskPhone = (value) => {
@@ -166,7 +166,7 @@ const publicDisplayStateOf = (state) => {
       .filter((booking) => booking.date === today)
       .map((booking) => ({
         code: booking.code,
-        name: maskName(booking.name),
+        name: maskPublicName(booking.name),
         category: booking.category,
         date: booking.date,
         day: booking.day,
@@ -178,24 +178,24 @@ const publicDisplayStateOf = (state) => {
       })),
     prescriptions: (state.prescriptions ?? []).map((rx) => ({
       ...rx,
-      patient: maskName(rx.patient),
+      patient: maskPublicName(rx.patient),
     })),
     activeCall: state.activeCall
       ? {
           ...state.activeCall,
-          name: maskName(state.activeCall.name),
+          name: maskPublicName(state.activeCall.name),
           patients: (state.activeCall.patients ?? []).map((patient) => ({
             ...patient,
-            name: maskName(patient.name),
+            name: maskPublicName(patient.name),
           })),
         }
       : null,
     callHistory: (state.callHistory ?? []).map((entry) => ({
       ...entry,
-      name: maskName(entry.name),
+      name: maskPublicName(entry.name),
       patients: (entry.patients ?? []).map((patient) => ({
         ...patient,
-        name: maskName(patient.name),
+        name: maskPublicName(patient.name),
       })),
     })),
     calledCodes: state.calledCodes ?? [],
@@ -952,7 +952,7 @@ export function createApiRouter({ store, auth, keys, audit, payments }) {
         found: true,
         patient: {
           rm: maskRm(patient.rm),
-          name: maskName(patient.name),
+          name: maskPublicName(patient.name),
           phone: maskPhone(patient.phone),
           birthDate: maskBirthDate(patient.birthDate),
           memberNo: patient.memberNo ? maskRm(patient.memberNo) : null,
