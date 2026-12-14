@@ -87,7 +87,7 @@ export default function Hero() {
               <ArrowRight size={15} strokeWidth={1.9} aria-hidden="true" />
             </a>
             <a
-              href="#dokter"
+              href="#layanan"
               className="tap inline-flex h-11 items-center gap-2 rounded-sm border border-border bg-surface px-5 text-sm font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
             >
               {t('hero.services')}
@@ -164,6 +164,7 @@ export default function Hero() {
           return (
             <article
               key={item.key}
+              id={item.key === 'privacy' ? 'privasi' : undefined}
               style={{ animationDelay: `${120 + index * 60}ms` }}
               className="anim-fade-up hover-lift overflow-hidden rounded-md border border-border bg-surface"
             >

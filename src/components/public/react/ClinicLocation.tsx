@@ -78,7 +78,11 @@ export default function ClinicLocation() {
           <p className="text-[11px] leading-relaxed text-muted">{t('map.note')}</p>
         </div>
 
-        <div className="overflow-hidden rounded-md border border-border bg-surface-alt shadow-hairline">
+        <div className="map-warm relative overflow-hidden rounded-md border border-border bg-surface-alt shadow-hairline">
+          <span
+            className="pointer-events-none absolute inset-0 z-10 bg-sand/20 mix-blend-multiply"
+            aria-hidden="true"
+          />
           <iframe
             src={embedSrc}
             title={t('map.frameTitle')}

@@ -1,22 +1,23 @@
-import { useEffect, useRef, useState } from 'react';
-import { Clock3, MapPin, MessageCircle } from 'lucide-react';
-import { CLINIC } from '../../../stores/seed';
+import { useRef } from 'react';
+import { CalendarClock, CalendarPlus, Clock3, Link2, MapPin, MessageCircle, Pill, ShieldCheck } from 'lucide-react';
+import { CLINIC, DOCTOR } from '../../../stores/seed';
 import { $settings, openDaysLabel } from '../../../stores/settings';
-import { useI18n } from '../../../lib/i18n';
+import { useI18n, type TranslationKey } from '../../../lib/i18n';
 import { useHydratedStore } from '../../../lib/useHydrated';
 
 const TRIPLE_WINDOW = 900;
+
+const QUICK_LINKS: { href: string; label: TranslationKey; icon: typeof CalendarPlus }[] = [
+  { href: '/booking', label: 'footer.quickBooking', icon: CalendarPlus },
+  { href: '/booking/reschedule', label: 'footer.quickReschedule', icon: CalendarClock },
+  { href: '/booking/resep', label: 'footer.quickRx', icon: Pill },
+  { href: '/privasi', label: 'footer.quickPrivacy', icon: ShieldCheck },
+];
 
 export default function SiteFooter() {
   const { lang, t } = useI18n();
   const settings = useHydratedStore($settings);
   const clicks = useRef<number[]>([]);
-  // Origin dibaca setelah mount agar HTML server dan klien tetap identik.
-  const [origin, setOrigin] = useState('');
-
-  useEffect(() => {
-    setOrigin(window.location.origin);
-  }, []);
 
   const mapsQuery = encodeURIComponent(CLINIC.address);
   const mapsHref = `https://www.google.com/maps/search/?api=1&query=${mapsQuery}`;
@@ -34,7 +35,7 @@ export default function SiteFooter() {
   return (
     <footer className="border-t border-border bg-surface">
       <div className="mx-auto w-full max-w-[1200px] px-5 pb-16 pt-12 sm:px-8 sm:pb-14">
-        <div className="grid gap-8 sm:grid-cols-3">
+        <div className="grid gap-8 sm:grid-cols-2 lg:grid-cols-4">
           <div>
             <button
               type="button"
@@ -77,18 +78,34 @@ export default function SiteFooter() {
               })}
             </p>
           </div>
+
+          <div>
+            <p className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted">
+              <Link2 size={11} strokeWidth={1.8} className="text-brand" aria-hidden="true" />
+              {t('footer.quick')}
+            </p>
+            <ul className="mt-2 space-y-1.5">
+              {QUICK_LINKS.map((link) => {
+                const Icon = link.icon;
+                return (
+                  <li key={link.href}>
+                    <a
+                      href={link.href}
+                      className="link-underline inline-flex items-center gap-1.5 text-[13px] text-muted hover:text-ink focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
+                    >
+                      <Icon size={12} strokeWidth={1.7} className="text-brand" aria-hidden="true" />
+                      {t(link.label)}
+                    </a>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
         </div>
 
         <div className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-5">
           <p className="text-[12px] text-muted">{t('footer.rights', { clinic: CLINIC.name })}</p>
-          {origin && (
-            <a
-              href={origin}
-              className="link-underline font-mono text-[11px] tabular-nums text-muted hover:text-ink focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
-            >
-              {origin.replace(/^https?:\/\//, '')}
-            </a>
-          )}
+          <span className="font-mono text-[11px] tabular-nums text-muted">{DOCTOR.sip}</span>
           <a
             href="/staff-portal"
             className="link-underline text-[11px] text-muted hover:text-ink focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
