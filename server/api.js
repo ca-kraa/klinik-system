@@ -156,7 +156,9 @@ const isPlausibleDob = (dob) => {
   return time <= Date.now() && time >= oldest && now.getUTCFullYear() >= MIN_BIRTH_YEAR;
 };
 
-const displayStateOf = (state) => {
+// Hanya layar antrean publik yang menerima nama tersamarkan. Sesi staf
+// (dokter, apoteker, register) memakai stateForRole() dengan identitas asli.
+const publicDisplayStateOf = (state) => {
   const today = new Date(Date.now() + 7 * 60 * 60 * 1000).toISOString().slice(0, 10);
   return {
     bookings: (state.bookings ?? [])
@@ -546,6 +548,8 @@ export function createApiRouter({ store, auth, keys, audit, payments }) {
     ],
   };
 
+  // Nama dan identitas pasien tidak dimasking untuk sesi staf yang berwenang;
+  // masking nama hanya dilakukan publicDisplayStateOf() untuk layar antrean.
   const stateForRole = (state, role) => {
     const safe = sanitizeState(state);
     const keys = STATE_KEYS_BY_ROLE[role];
@@ -1146,7 +1150,7 @@ export function createApiRouter({ store, auth, keys, audit, payments }) {
     try {
       const data = await store.get();
       if (req.display) {
-        res.json({ version: data.version, state: displayStateOf(normalize(data.state)) });
+        res.json({ version: data.version, state: publicDisplayStateOf(normalize(data.state)) });
         return;
       }
       res.json({ ...data, state: stateForRole(normalize(data.state), req.staff.role) });
