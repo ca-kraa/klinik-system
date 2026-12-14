@@ -45,8 +45,8 @@ export default function NetworkPing({ compact = false, size = 'sm' }: Props) {
       : network.status === 'reconnecting'
         ? t('network.reconnecting')
         : t('network.offline');
-  // Latensi hanya ditampilkan bila perangkat benar-benar menyediakannya
-  // (Network Information API). Nilainya estimasi, bukan hasil ping.
+  // Latensi berasal dari pengukuran berkala ke server; kosong saat belum ada
+  // hasil atau saat perangkat offline.
   const latencyLabel =
     network.status === 'online' && network.latency !== null
       ? `≈ ${network.latency} ms`

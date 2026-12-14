@@ -8,7 +8,7 @@ export type NetworkStatus = 'online' | 'reconnecting' | 'offline';
 export interface NetworkState {
   status: NetworkStatus;
   quality: NetworkQuality;
-  /** Estimasi latensi dari Network Information API (bukan ping terukur). */
+  /** Latensi terukur dari request ringan ke server (ms). */
   latency: number | null;
   at: number;
 }
@@ -21,6 +21,11 @@ const INITIAL: NetworkState = {
 };
 
 export const $network = atom<NetworkState>(INITIAL);
+
+// Pengukuran berkala agar angka di topbar ikut berubah, bukan nilai statis
+// dari Network Information API. 10 detik cukup responsif tanpa membebani.
+const HEARTBEAT_MS = 10_000;
+const TIMEOUT_MS = 5000;
 
 export const qualityOf = (latency: number): NetworkQuality => {
   if (latency <= 80) return 'excellent';
@@ -59,43 +64,46 @@ const connectionInfo = (): NetworkInformationLike | null => {
   return connection ?? null;
 };
 
-const qualityFromConnection = (info: NetworkInformationLike | null): NetworkQuality => {
-  if (!info) return 'good';
-  if (info.effectiveType === '4g' && (info.downlink ?? 0) >= 10) return 'excellent';
-  if (info.effectiveType === '4g') return 'good';
-  if (info.effectiveType === '3g') return 'fair';
-  if (info.effectiveType === '2g' || info.effectiveType === 'slow-2g') return 'poor';
-  return 'good';
+const measure = async (signal: AbortSignal): Promise<number | null> => {
+  const startedAt = performance.now();
+  try {
+    let response = await fetch('/api/ping', {
+      cache: 'no-store',
+      credentials: 'same-origin',
+      signal,
+    });
+    // Deployment statis tanpa API tetap bisa diukur lewat dokumen root.
+    if (response.status === 404 || response.status === 405) {
+      response = await fetch('/', { method: 'HEAD', cache: 'no-store', signal });
+    }
+    if (!response.ok) return null;
+    return Math.max(0, Math.round(performance.now() - startedAt));
+  } catch {
+    return null;
+  }
 };
 
-/** Latensi hanya dari perangkat; null bila browser tidak menyediakannya. */
-const latencyFromConnection = (info: NetworkInformationLike | null): number | null => {
-  const value = info?.rtt;
-  if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) return null;
-  return Math.round(value);
-};
-
-const stateFromDevice = (status: NetworkStatus): NetworkState => {
-  const info = connectionInfo();
-  const latency = latencyFromConnection(info);
-  return {
-    status,
-    quality: status === 'offline' ? 'offline' : qualityFromConnection(info),
-    latency: status === 'offline' ? null : latency,
-    at: Date.now(),
-  };
-};
+const offlineState = (): NetworkState => ({
+  status: 'offline',
+  quality: 'offline',
+  latency: null,
+  at: Date.now(),
+});
 
 /**
- * Status jaringan murni dari perangkat: navigator.onLine, event online/offline,
- * dan Network Information API. Tidak ada fetch/ping ke server dan tidak ada
- * interval apa pun.
+ * Memantau koneksi perangkat dan keterjangkauan server. Pengukuran latensi
+ * berjalan berkala (heartbeat) dan langsung saat perangkat kembali online.
+ * Singleton per halaman agar tidak ada timer ganda saat komponen di-remount.
  */
 export function startPing(): void {
   if (typeof window === 'undefined') return;
-  const globalKey = '__dvClinicNetworkStarted';
+  const globalKey = '__dvClinicPingStarted';
   if ((window as unknown as Record<string, unknown>)[globalKey]) return;
   (window as unknown as Record<string, unknown>)[globalKey] = true;
+
+  let stopped = false;
+  let timer = 0;
+  let inFlight: AbortController | null = null;
 
   const publish = (next: NetworkState) => {
     const previous = $network.get();
@@ -108,34 +116,84 @@ export function startPing(): void {
     $network.set(next);
   };
 
-  const sync = () => publish(stateFromDevice(navigator.onLine === false ? 'offline' : 'online'));
-  const onOffline = () => publish(stateFromDevice('offline'));
-  const onOnline = () => {
-    // Saat perangkat kembali online, tampilkan "menyambung ulang" sebentar lalu
-    // online berdasarkan data perangkat.
-    publish(stateFromDevice('reconnecting'));
-    window.setTimeout(sync, 600);
+  const schedule = () => {
+    if (stopped) return;
+    window.clearTimeout(timer);
+    timer = window.setTimeout(() => void check(), HEARTBEAT_MS);
   };
+
+  const check = async () => {
+    if (stopped) return;
+    if (navigator.onLine === false) {
+      inFlight?.abort();
+      inFlight = null;
+      publish(offlineState());
+      schedule();
+      return;
+    }
+
+    inFlight?.abort();
+    const controller = new AbortController();
+    inFlight = controller;
+    const timeout = window.setTimeout(() => controller.abort(), TIMEOUT_MS);
+    const latency = await measure(controller.signal);
+    window.clearTimeout(timeout);
+    if (stopped || inFlight !== controller) return;
+    inFlight = null;
+
+    if (latency === null) {
+      // Perangkat masih online, tetapi server belum menjawab.
+      publish({
+        status: 'reconnecting',
+        quality: 'offline',
+        latency: null,
+        at: Date.now(),
+      });
+    } else {
+      publish({
+        status: 'online',
+        quality: qualityOf(latency),
+        latency,
+        at: Date.now(),
+      });
+    }
+    schedule();
+  };
+
+  const onOffline = () => {
+    inFlight?.abort();
+    inFlight = null;
+    window.clearTimeout(timer);
+    publish(offlineState());
+  };
+
+  const onOnline = () => {
+    publish({ status: 'reconnecting', quality: 'offline', latency: null, at: Date.now() });
+    void check();
+  };
+
   const onConnectionChange = () => {
     if (navigator.onLine === false) return;
-    publish(stateFromDevice('online'));
+    void check();
+  };
+
+  const onPageHide = () => {
+    stopped = true;
+    inFlight?.abort();
+    window.clearTimeout(timer);
   };
 
   window.addEventListener('online', onOnline);
   window.addEventListener('offline', onOffline);
+  window.addEventListener('pagehide', onPageHide, { once: true });
+  connectionInfo()?.addEventListener?.('change', onConnectionChange);
 
-  const connection = connectionInfo();
-  connection?.addEventListener?.('change', onConnectionChange);
-
-  publish(stateFromDevice(navigator.onLine === false ? 'offline' : 'online'));
-
-  window.addEventListener(
-    'pagehide',
-    () => {
-      window.removeEventListener('online', onOnline);
-      window.removeEventListener('offline', onOffline);
-      connection?.removeEventListener?.('change', onConnectionChange);
-    },
-    { once: true },
-  );
+  // Status langsung dari perangkat, lalu satu pengukuran nyata ke server.
+  if (navigator.onLine === false) {
+    publish(offlineState());
+    schedule();
+  } else {
+    publish({ status: 'online', quality: 'good', latency: null, at: Date.now() });
+    void check();
+  }
 }
