@@ -27,7 +27,6 @@ import {
 } from '../../../lib/draft';
 import { downloadMedicalRecordPdf, recordPdfFilename } from '../../../lib/medicalRecordPdf';
 import { useI18n } from '../../../lib/i18n';
-import { focusFirstInvalid } from '../../../lib/formFocus';
 import AllergyEditor from '../AllergyEditor';
 import { pushToast } from '../../ui/react/Toast';
 
@@ -43,7 +42,8 @@ const smallInput =
 const TABS = [
   { id: 'section-b', label: 'Anamnesis & Fisik' },
   { id: 'section-d', label: 'Dermatologi' },
-  { id: 'section-e', label: 'Venereologi / Estetika' },
+  { id: 'section-e', label: 'Venereologi' },
+  { id: 'section-f', label: 'Estetika' },
   { id: 'section-g', label: 'Diagnosis & Terapi' },
 ];
 
@@ -568,7 +568,6 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
   const [pendingDraft, setPendingDraft] = useState<DraftEnvelope<MedicalRecord> | null>(null);
   const [signOpen, setSignOpen] = useState(false);
   const [viewOpen, setViewOpen] = useState(false);
-  const [missingDiagnosis, setMissingDiagnosis] = useState(false);
   const printRef = useRef<HTMLDivElement>(null);
   const latestDraft = useRef<MedicalRecord>(draft);
   const dirty = useRef(false);
@@ -590,7 +589,6 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
     setPhotos((record.clinicalPhotos ?? []).map((name) => ({ name })));
     setSavedAt(null);
     setSignOpen(false);
-    setMissingDiagnosis(false);
     setOpenedAt(Date.now());
     dirty.current = false;
     latestDraft.current = record;
@@ -651,13 +649,6 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
   };
 
   const saveRecord = () => {
-    if (!draft.diagnosisType) {
-      pushToast(t('rm.diagnosisRequired'), 'warning');
-      setActiveTab('section-g');
-      setMissingDiagnosis(true);
-      focusFirstInvalid();
-      return;
-    }
     // Tanda tangan selalu diminta saat menyimpan, bukan di dalam formulir.
     // Rekam medis baru tersimpan setelah dokter menggambar dan mengonfirmasi.
     setSignOpen(true);
@@ -687,7 +678,6 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
 
   const set = <K extends keyof MedicalRecord>(key: K, value: MedicalRecord[K]) => {
     dirty.current = true;
-    if (key === 'diagnosisType') setMissingDiagnosis(false);
     setDraft((current) => ({ ...current, [key]: value }));
   };
 
@@ -1159,19 +1149,19 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
               onChange={(value) => set('lesionDistribution', value)}
             />
             <TextField
-              label="Morfologi lesi"
+              label="Bentuk dan Susunan"
               value={draft.lesionMorphology}
               onChange={(value) => set('lesionMorphology', value)}
               placeholder="makula, papul, plak, vesikel"
             />
             <TextField
-              label="Ukuran / warna / karakter"
+              label="Batas Lesi"
               value={draft.lesionCharacter}
               onChange={(value) => set('lesionCharacter', value)}
             />
           </div>
           <AreaField
-            label="Deskripsi klinis / temuan penting"
+            label="Efloresensi"
             value={draft.skinDescription}
             onChange={(value) => set('skinDescription', value)}
             rows={3}
@@ -1247,6 +1237,7 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
         </Section>
 
         <Section
+          id="section-f"
           letter="F"
           title="Pemeriksaan estetika"
           hint="Opsional. Buka bila kunjungan berkaitan dengan estetika."
@@ -1385,23 +1376,7 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
             value={draft.secondaryDiagnosis}
             onChange={(value) => set('secondaryDiagnosis', value)}
           />
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Icd10Field value={draft.icd10} onChange={(value) => set('icd10', value)} />
-            <div data-invalid={missingDiagnosis || undefined}>
-              <ChipGroup
-                label="Diagnosis kerja / final"
-                options={['Kerja', 'Final']}
-                value={draft.diagnosisType ? [draft.diagnosisType] : []}
-                onChange={(next) => set('diagnosisType', (next[0] as MedicalRecord['diagnosisType']) ?? '')}
-                single
-              />
-              {missingDiagnosis && (
-                <p role="alert" className="mt-1 text-[11px] text-danger-ink">
-                  {t('rm.diagnosisRequired')}
-                </p>
-              )}
-            </div>
-          </div>
+          <Icd10Field value={draft.icd10} onChange={(value) => set('icd10', value)} />
         </Section>
 
         <Section letter="H" title="Pemeriksaan penunjang">
@@ -1607,9 +1582,9 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
             rows={[
               ['Lokasi lesi', draft.lesionLocation],
               ['Jumlah/distribusi', draft.lesionDistribution],
-              ['Morfologi', draft.lesionMorphology],
-              ['Ukuran/warna/karakter', draft.lesionCharacter],
-              ['Deskripsi klinis', draft.skinDescription],
+              ['Bentuk dan Susunan', draft.lesionMorphology],
+              ['Batas Lesi', draft.lesionCharacter],
+              ['Efloresensi', draft.skinDescription],
               ['Adneksa', draft.adnexa.join(', ')],
               ['Penunjang', draft.dermSupport.join(', ')],
               ['Peta lokasi lesi', bodyMapText],
@@ -1658,7 +1633,6 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
               ['Diagnosis utama', draft.primaryDiagnosis],
               ['Tambahan/banding', draft.secondaryDiagnosis],
               ['Kode ICD-10', draft.icd10],
-              ['Jenis diagnosis', draft.diagnosisType],
             ]}
           />
 

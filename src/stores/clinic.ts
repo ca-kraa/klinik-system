@@ -201,7 +201,6 @@ export interface MedicalRecord {
   primaryDiagnosis: string;
   secondaryDiagnosis: string;
   icd10: string;
-  diagnosisType: 'Kerja' | 'Final' | '';
   supportExamResults: string;
   therapy: string;
   therapyItems?: TherapyItem[];
@@ -261,7 +260,6 @@ export const emptyMedicalRecord = (booking?: Booking): MedicalRecord => ({
   primaryDiagnosis: '',
   secondaryDiagnosis: '',
   icd10: '',
-  diagnosisType: '',
   supportExamResults: '',
   therapy: '',
   therapyItems: [],

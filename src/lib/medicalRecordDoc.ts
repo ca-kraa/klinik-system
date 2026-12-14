@@ -116,22 +116,28 @@ export const recordSections = (record: MedicalRecord): RecordSection[] => {
       rows: rowsOf([
         ['Lokasi lesi', record.lesionLocation],
         ['Distribusi', record.lesionDistribution],
-        ['Morfologi', record.lesionMorphology],
-        ['Karakter lesi', record.lesionCharacter],
-        ['Deskripsi kulit', record.skinDescription],
+        ['Bentuk dan Susunan', record.lesionMorphology],
+        ['Batas Lesi', record.lesionCharacter],
+        ['Efloresensi', record.skinDescription],
         ['Adneksa', record.adnexa.join(', ')],
         ['Penunjang dermatologi', record.dermSupport.join(', ')],
       ]),
     },
     {
       letter: 'E',
-      title: 'PEMERIKSAAN VENEREOLOGI & ESTETIKA',
+      title: 'PEMERIKSAAN VENEREOLOGI',
       rows: rowsOf([
         ['Riwayat venereologi', record.veneralHistory],
         ['Gejala', record.veneralSymptoms.join(', ')],
         ['Pemeriksaan genital', record.genitalExam],
         ['Penunjang venereologi', record.veneralSupport.join(', ')],
         ['Hasil venereologi', record.veneralResult],
+      ]),
+    },
+    {
+      letter: 'F',
+      title: 'PEMERIKSAAN ESTETIKA',
+      rows: rowsOf([
         ['Tujuan estetika', record.aestheticGoals],
         ['Jenis kulit', record.skinType],
         ['Temuan estetika', record.aestheticFindings.join(', ')],
@@ -150,7 +156,6 @@ export const recordSections = (record: MedicalRecord): RecordSection[] => {
         ['Diagnosis utama', record.primaryDiagnosis],
         ['Diagnosis tambahan / banding', record.secondaryDiagnosis],
         ['Kode ICD-10', record.icd10],
-        ['Jenis diagnosis', record.diagnosisType ? `Diagnosis ${record.diagnosisType}` : ''],
       ]),
     },
     {
