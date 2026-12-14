@@ -302,7 +302,7 @@ const figureMarkup = (view: BodyView, ids: string[]): string => {
     })
     .join('');
 
-  return `<svg viewBox="0 0 ${FIGURE_WIDTH} ${FIGURE_HEIGHT}" role="img" aria-label="Peta lokasi lesi tampak ${view}" class="body-figure">
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="80mm" height="73mm" viewBox="0 0 ${FIGURE_WIDTH} ${FIGURE_HEIGHT}" role="img" aria-label="Peta lokasi lesi tampak ${view}" class="body-figure">
     <g transform="translate(${BODY_OFFSET_X} 0)">
       <g fill="${UNSELECTED_FILL}" stroke="${ZONE_STROKE}" stroke-width="1.2">
         ${BODY_OUTLINE.map((shape) => shapeMarkup(shape, UNSELECTED_FILL, ZONE_STROKE)).join('')}
@@ -322,16 +322,20 @@ const bodyMapBlock = (record: MedicalRecord): string => {
   return `
     <div class="section avoid-break body-map-section">
       <p class="section-title">F. PETA LOKASI LESI</p>
-      <div class="body-map">
-        <div class="body-map-item">
-          ${figureMarkup('depan', ids)}
-          <p class="body-map-label">TAMPAK DEPAN</p>
-        </div>
-        <div class="body-map-item">
-          ${figureMarkup('belakang', ids)}
-          <p class="body-map-label">TAMPAK BELAKANG</p>
-        </div>
-      </div>
+      <table class="body-map">
+        <tbody>
+          <tr>
+            <td class="body-map-item">
+              ${figureMarkup('depan', ids)}
+              <p class="body-map-label">TAMPAK DEPAN</p>
+            </td>
+            <td class="body-map-item">
+              ${figureMarkup('belakang', ids)}
+              <p class="body-map-label">TAMPAK BELAKANG</p>
+            </td>
+          </tr>
+        </tbody>
+      </table>
       <p class="body-map-summary">
         ${
           ids.length === 0
@@ -354,23 +358,28 @@ body { margin: 0; padding: 0; font-family: Inter, "Segoe UI", system-ui, -apple-
 .clinic-meta { margin: 0.6mm 0 0; font-size: 8pt; color: #6E5D4F; }
 .doc-badge { border: 1px solid #DC2626; background: #FEF2F2; color: #991B1B; padding: 1.4mm 2.6mm; font-size: 8pt; font-weight: 700; letter-spacing: 0.07em; text-transform: uppercase; white-space: nowrap; flex-shrink: 0; }
 .doc-title { margin: 3mm 0 2.5mm; text-align: center; font-size: 12pt; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #4A3525; }
-.identity { display: grid; grid-template-columns: 1fr 1fr; gap: 1mm 6mm; border: 1px solid #E6DDD0; background: #FAF7F2; padding: 2.5mm 3mm; margin-bottom: 3mm; break-inside: avoid; }
-.identity .row { display: flex; gap: 2mm; font-size: 8.6pt; min-width: 0; }
-.identity .label { color: #6E5D4F; min-width: 26mm; flex-shrink: 0; }
-.identity .value { color: #2C221B; font-weight: 500; overflow-wrap: anywhere; min-width: 0; }
+.identity-table { width: 100%; border-collapse: collapse; table-layout: fixed; border: 1px solid #E6DDD0; background: #FAF7F2; margin-bottom: 3mm; break-inside: avoid; page-break-inside: avoid; }
+.identity-table th, .identity-table td { padding: 1.2mm 2mm; vertical-align: top; text-align: left; font-size: 8.6pt; }
+.identity-table th { width: 20%; color: #6E5D4F; font-weight: 600; }
+.identity-table td { width: 30%; color: #2C221B; font-weight: 500; overflow-wrap: anywhere; }
+.identity-table tr { break-inside: avoid; page-break-inside: avoid; }
+.identity-table .nowrap { white-space: nowrap; }
 .section { margin-top: 3.5mm; break-inside: avoid; page-break-inside: avoid; }
 .section-title { margin: 0 0 1.5mm; padding: 1.4mm 2mm; background: #F5EFE6; border: 1px solid #E6DDD0; border-bottom: 1.5px solid #4A3525; font-size: 8.6pt; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #4A3525; }
 table.rows { width: 100%; border-collapse: collapse; }
 table.rows th, table.rows td { border: 0.6pt solid #E6DDD0; padding: 1.2mm 2mm; vertical-align: top; font-size: 8.8pt; text-align: left; }
 table.rows tr { break-inside: avoid; page-break-inside: avoid; }
-table.rows th { width: 42mm; color: #6E5D4F; background: #FAF7F2; font-weight: 600; }
+table.rows th { width: 46mm; color: #6E5D4F; background: #FAF7F2; font-weight: 600; }
+table.rows th, table.rows td { overflow-wrap: anywhere; }
 table.rows td { color: #2C221B; }
 table.rows.vital-grid { table-layout: fixed; }
-table.rows.vital-grid th { width: 18%; }
-table.rows.vital-grid td { width: 32%; overflow-wrap: anywhere; }
+table.rows.vital-grid { table-layout: fixed; }
+table.rows.vital-grid th { width: 22%; white-space: normal; }
+table.rows.vital-grid td { width: 28%; overflow-wrap: anywhere; }
 .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
 .body-map-section { break-inside: avoid; page-break-inside: avoid; }
-.body-map { display: grid; grid-template-columns: 1fr 1fr; gap: 4mm; align-items: end; background: #FAF7F2; border: 1px solid #E6DDD0; padding: 3mm 2mm 2mm; break-inside: avoid; page-break-inside: avoid; }
+.body-map { width: 100%; border-collapse: collapse; table-layout: fixed; background: #FAF7F2; border: 1px solid #E6DDD0; break-inside: avoid; page-break-inside: avoid; }
+.body-map td { width: 50%; padding: 3mm 2mm 2mm; text-align: center; vertical-align: bottom; }
 .body-map-item { text-align: center; break-inside: avoid; page-break-inside: avoid; }
 .body-figure { height: 74mm; width: auto; max-width: 100%; }
 .body-figure text { font-family: Inter, "Segoe UI", system-ui, -apple-system, sans-serif; }
@@ -391,8 +400,8 @@ table.rows.vital-grid td { width: 32%; overflow-wrap: anywhere; }
 }
 `;
 
-const identityRow = (label: string, value?: string, mono = false): string =>
-  `<div class="row"><span class="label">${escapeHtml(label)}</span><span class="value${mono ? ' mono' : ''}">${escapeHtml(value || '—')}</span></div>`;
+const identityCell = (label: string, value?: string, mono = false): string =>
+  `<th>${escapeHtml(label)}</th><td class="${mono ? 'mono nowrap' : ''}">${escapeHtml(value || '—')}</td>`;
 
 /** Pasangan field grid 2 kolom; memakai tabel agar aman saat dicetak dan di-PDF. */
 const vitalRows = (rows: RecordRow[]): string => {
@@ -470,25 +479,37 @@ export const buildVisitRecordBody = (
       </header>
       <p class="doc-title">REKAM MEDIS RAWAT JALAN</p>
 
-      <div class="identity">
-        <div>
-          ${identityRow('No. RM', booking.rm, true)}
-          ${identityRow('Nama Pasien', booking.name)}
-          ${identityRow('NIK', booking.nik, true)}
-          ${identityRow(
-            'Tanggal Lahir / Umur',
-            [booking.dob, booking.age ? `${booking.age} tahun` : ''].filter(Boolean).join(' / '),
-          )}
-          ${identityRow('Jenis Kelamin', booking.gender)}
-          ${identityRow('Alamat / No. HP', address, false)}
-        </div>
-        <div>
-          ${identityRow('Kode Kunjungan', visit.code ?? booking.code, true)}
-          ${identityRow('Tanggal & Jam', `${visitDate} · ${booking.time} WIB`)}
-          ${identityRow('Poli / Layanan', booking.category)}
-          ${identityRow('Dokter Pemeriksa', doctorName)}
-        </div>
-      </div>
+      <table class="identity-table">
+        <tbody>
+          <tr>
+            ${identityCell('No. RM', booking.rm, true)}
+            ${identityCell('Kode Kunjungan', visit.code ?? booking.code, true)}
+          </tr>
+          <tr>
+            ${identityCell('Nama Pasien', booking.name)}
+            ${identityCell('Tanggal & Jam', `${visitDate} · ${booking.time} WIB`)}
+          </tr>
+          <tr>
+            ${identityCell('NIK', booking.nik, true)}
+            ${identityCell('Dokter Pemeriksa', doctorName)}
+          </tr>
+          <tr>
+            ${identityCell(
+              'Tanggal Lahir / Umur',
+              [booking.dob, booking.age ? `${booking.age} tahun` : ''].filter(Boolean).join(' / '),
+            )}
+            <td colspan="2"></td>
+          </tr>
+          <tr>
+            ${identityCell('Jenis Kelamin', booking.gender)}
+            <td colspan="2"></td>
+          </tr>
+          <tr>
+            <th>Alamat / No. HP</th>
+            <td colspan="3">${escapeHtml(address || '—')}</td>
+          </tr>
+        </tbody>
+      </table>
 
       ${content}
 

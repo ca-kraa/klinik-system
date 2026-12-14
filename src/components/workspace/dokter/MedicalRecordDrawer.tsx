@@ -25,7 +25,7 @@ import {
   writeDraft,
   type DraftEnvelope,
 } from '../../../lib/draft';
-import { downloadBodyPdf, recordPdfFilename } from '../../../lib/htmlPdf';
+import { downloadMedicalRecordPdf, recordPdfFilename } from '../../../lib/medicalRecordPdf';
 import { useI18n } from '../../../lib/i18n';
 import { focusFirstInvalid } from '../../../lib/formFocus';
 import AllergyEditor from '../AllergyEditor';
@@ -820,9 +820,15 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
 
   const downloadRecordPdf = async () => {
     pushToast('Menyiapkan PDF rekam medis…', 'info');
-    const result = await downloadBodyPdf(
-      `${booking.name} - Rekam Medis`,
-      clinicalBody(),
+    const result = await downloadMedicalRecordPdf(
+      booking,
+      {
+        date: recordDate,
+        diagnosis: draft.primaryDiagnosis,
+        note: draft.therapy,
+        code: booking.code,
+      },
+      draft,
       recordPdfFilename(booking.rm ?? booking.code, booking.name),
       {
         footer: booking.rm ? `RM ${booking.rm}` : undefined,
@@ -1749,9 +1755,10 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
                             onClick={() => {
                               void (async () => {
                                 pushToast('Menyiapkan PDF rekam medis…', 'info');
-                                const result = await downloadBodyPdf(
-                                  `${booking.name} - Rekam Medis`,
-                                  buildVisitRecordBody(booking, visit, saved),
+                                const result = await downloadMedicalRecordPdf(
+                                  booking,
+                                  visit,
+                                  saved,
                                   recordPdfFilename(booking.rm ?? booking.code, booking.name),
                                   {
                                     footer: booking.rm ? `RM ${booking.rm}` : undefined,

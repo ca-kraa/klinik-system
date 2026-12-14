@@ -17,8 +17,7 @@ import ToastHost, { pushToast } from '../../ui/react/Toast';
 import MedicalRecordDrawer from './MedicalRecordDrawer';
 import AllergyEditor from '../AllergyEditor';
 import VisitServices from '../VisitServices';
-import { downloadBodyPdf, recordPdfFilename } from '../../../lib/htmlPdf';
-import { buildVisitRecordBody } from '../../../lib/medicalRecordDoc';
+import { downloadMedicalRecordPdf, recordPdfFilename } from '../../../lib/medicalRecordPdf';
 import {
   $activePatient,
   $bookings,
@@ -386,9 +385,10 @@ export default function DokterView() {
     if (!active) return;
     const record = visit.code ? medicalRecords[visit.code] : undefined;
     pushToast('Menyiapkan PDF rekam medis…', 'info');
-    const result = await downloadBodyPdf(
-      `${active.name} - Rekam Medis`,
-      buildVisitRecordBody(active, visit, record),
+    const result = await downloadMedicalRecordPdf(
+      active,
+      visit,
+      record,
       recordPdfFilename(active.rm ?? active.code, active.name),
       {
         footer: active.rm ? `RM ${active.rm}` : undefined,

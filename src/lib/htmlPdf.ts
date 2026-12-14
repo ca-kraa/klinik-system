@@ -25,7 +25,6 @@ export const recordPdfFilename = (rm: string | undefined, name: string): string 
 const inlineSvgImages = (html: string): string =>
   html.replace(/<svg\b[\s\S]*?<\/svg>/gi, (svg) => {
     try {
-      if (/\bxmlns=/.test(svg.split('>')[0] ?? '')) return svg;
       const width = svg.match(/\bwidth=["']([^"']+)["']/i)?.[1] ?? '';
       const height = svg.match(/\bheight=["']([^"']+)["']/i)?.[1] ?? '';
       const klass = svg.match(/\bclass=["']([^"']+)["']/i)?.[1] ?? '';

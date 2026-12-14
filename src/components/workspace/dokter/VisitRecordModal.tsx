@@ -2,7 +2,7 @@ import { Eye, Lock, Printer, X } from 'lucide-react';
 import Modal from '../../ui/react/Modal';
 import { buildDocumentHtml, printDocument } from '../../../lib/print';
 import { useI18n } from '../../../lib/i18n';
-import { downloadBodyPdf, recordPdfFilename } from '../../../lib/htmlPdf';
+import { downloadMedicalRecordPdf, recordPdfFilename } from '../../../lib/medicalRecordPdf';
 import { pushToast } from '../../ui/react/Toast';
 import { buildVisitRecordBody } from '../../../lib/medicalRecordDoc';
 import type { MedicalRecord } from '../../../stores/clinic';
@@ -39,9 +39,10 @@ export default function VisitRecordModal({ open, onClose, booking, visit, record
 
   const view = async () => {
     pushToast('Menyiapkan PDF rekam medis…', 'info');
-    const result = await downloadBodyPdf(
-      `${booking.name} - Rekam Medis`,
-      buildBody(),
+    const result = await downloadMedicalRecordPdf(
+      booking,
+      visit,
+      record,
       recordPdfFilename(booking.rm ?? booking.code, booking.name),
       {
         footer: booking.rm ? `RM ${booking.rm}` : undefined,
