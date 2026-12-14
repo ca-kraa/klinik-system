@@ -501,6 +501,48 @@ function PrintTable({
   );
 }
 
+interface VitalField {
+  label: string;
+  value?: string;
+}
+
+/** Tanda vital di pratinjau cetak: 2 kolom x 4 baris agar tidak menyisakan ruang kosong. */
+function PrintVitalGrid({ title, fields }: { title: string; fields: VitalField[] }) {
+  const rows: VitalField[][] = [];
+  for (let index = 0; index < fields.length; index += 2) {
+    rows.push(fields.slice(index, index + 2));
+  }
+  return (
+    <table className="print-table mt-3 w-full border-collapse text-left text-[10px]">
+      <thead>
+        <tr>
+          <th colSpan={4} className="border border-border px-2 py-1 text-[9px] font-semibold uppercase tracking-[0.1em]">
+            {title}
+          </th>
+        </tr>
+      </thead>
+      <tbody className="align-top">
+        {rows.map(([left, right], index) => (
+          <tr key={index}>
+            <th scope="row" className="print-label w-[30mm] border border-border px-2 py-1 font-medium">
+              {left.label}
+            </th>
+            <td className="whitespace-pre-wrap border border-border px-2 py-1">
+              {left.value?.trim() || '—'}
+            </td>
+            <th scope="row" className="print-label w-[30mm] border border-border px-2 py-1 font-medium">
+              {right?.label ?? ''}
+            </th>
+            <td className="whitespace-pre-wrap border border-border px-2 py-1">
+              {right?.value?.trim() || (right ? '—' : '')}
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
 interface Props {
   open: boolean;
   onClose: () => void;
@@ -1531,21 +1573,26 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
             ]}
           />
 
-          <PrintTable
+          <PrintVitalGrid
             title="C. Pemeriksaan fisik umum"
-            rows={[
-              ['Keadaan umum', draft.generalCondition],
-              [
-                'Kesadaran',
-                draft.consciousness === 'Lainnya'
-                  ? `Lainnya — ${draft.consciousnessNote}`
-                  : draft.consciousness,
-              ],
-              [
-                'Vital signs',
-                `TD ${draft.bloodPressure || '—'} mmHg · Nadi ${draft.pulse || '—'} x/menit · Suhu ${draft.temperature || '—'} °C · RR ${draft.respiratoryRate || '—'} x/menit · BB ${draft.weight || '—'} kg · TB ${draft.height || '—'} cm`,
-              ],
-              ['Catatan', draft.generalNotes],
+            fields={[
+              { label: 'Keadaan umum', value: draft.generalCondition },
+              {
+                label: 'Kesadaran',
+                value:
+                  draft.consciousness === 'Lainnya'
+                    ? `Lainnya — ${draft.consciousnessNote}`
+                    : draft.consciousness,
+              },
+              { label: 'Tekanan darah', value: draft.bloodPressure },
+              { label: 'Nadi', value: draft.pulse },
+              { label: 'Suhu', value: draft.temperature },
+              { label: 'Laju napas', value: draft.respiratoryRate },
+              {
+                label: 'Berat / tinggi badan',
+                value: [draft.weight, draft.height].filter(Boolean).join(' kg / '),
+              },
+              { label: 'Catatan umum', value: draft.generalNotes },
             ]}
           />
 

@@ -17,6 +17,8 @@ export interface RecordSection {
   letter: string;
   title: string;
   rows: RecordRow[];
+  /** Bagian dengan tata letak grid dua kolom (mis. tanda vital). */
+  grid?: boolean;
 }
 
 const filled = (value?: string): boolean => !!value && value.trim().length > 0;
@@ -92,16 +94,21 @@ export const recordSections = (record: MedicalRecord): RecordSection[] => {
     {
       letter: 'C',
       title: 'PEMERIKSAAN FISIK',
-      rows: rowsOf([
-        ['Keadaan umum', record.generalCondition],
-        ['Kesadaran', [record.consciousness, record.consciousnessNote].filter(filled).join(' — ')],
-        ['Tekanan darah', record.bloodPressure],
-        ['Nadi', record.pulse],
-        ['Suhu', record.temperature],
-        ['Laju napas', record.respiratoryRate],
-        ['Berat / tinggi badan', [record.weight, record.height].filter(filled).join(' kg / ')],
-        ['Catatan umum', record.generalNotes],
-      ]),
+      grid: true,
+      // Delapan field selalu tampil supaya grid 2 kolom x 4 baris tetap rapi;
+      // field kosong ditandai "—" alih-alih menghilang dan menggeser sel lain.
+      rows: (
+        [
+          ['Keadaan umum', record.generalCondition],
+          ['Kesadaran', [record.consciousness, record.consciousnessNote].filter(filled).join(' — ')],
+          ['Tekanan darah', record.bloodPressure],
+          ['Nadi', record.pulse],
+          ['Suhu', record.temperature],
+          ['Laju napas', record.respiratoryRate],
+          ['Berat / tinggi badan', [record.weight, record.height].filter(filled).join(' kg / ')],
+          ['Catatan umum', record.generalNotes],
+        ] as Array<[string, string | undefined]>
+      ).map(([label, value]) => [label, filled(value) ? value! : '—'] as RecordRow),
     },
     {
       letter: 'D',
@@ -358,6 +365,9 @@ table.rows th, table.rows td { border: 0.6pt solid #E6DDD0; padding: 1.2mm 2mm; 
 table.rows tr { break-inside: avoid; page-break-inside: avoid; }
 table.rows th { width: 42mm; color: #6E5D4F; background: #FAF7F2; font-weight: 600; }
 table.rows td { color: #2C221B; }
+table.rows.vital-grid { table-layout: fixed; }
+table.rows.vital-grid th { width: 18%; }
+table.rows.vital-grid td { width: 32%; overflow-wrap: anywhere; }
 .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
 .body-map-section { break-inside: avoid; page-break-inside: avoid; }
 .body-map { display: grid; grid-template-columns: 1fr 1fr; gap: 4mm; align-items: end; background: #FAF7F2; border: 1px solid #E6DDD0; padding: 3mm 2mm 2mm; break-inside: avoid; page-break-inside: avoid; }
@@ -384,19 +394,34 @@ table.rows td { color: #2C221B; }
 const identityRow = (label: string, value?: string, mono = false): string =>
   `<div class="row"><span class="label">${escapeHtml(label)}</span><span class="value${mono ? ' mono' : ''}">${escapeHtml(value || '—')}</span></div>`;
 
+/** Pasangan field grid 2 kolom; memakai tabel agar aman saat dicetak dan di-PDF. */
+const vitalRows = (rows: RecordRow[]): string => {
+  const result: string[] = [];
+  for (let index = 0; index < rows.length; index += 2) {
+    const [leftLabel, leftValue] = rows[index];
+    const right = rows[index + 1];
+    const rightLabel = right?.[0] ?? '';
+    const rightValue = right?.[1] ?? '';
+    result.push(
+      `<tr><th>${escapeHtml(leftLabel)}</th><td>${lines(leftValue)}</td><th>${escapeHtml(rightLabel)}</th><td>${lines(rightValue)}</td></tr>`,
+    );
+  }
+  return result.join('');
+};
+
 const sectionBlock = (section: RecordSection): string => `
   <div class="section">
     <p class="section-title">${escapeHtml(section.letter)}. ${escapeHtml(section.title)}</p>
-    <table class="rows">
-      <tbody>
-        ${section.rows
-          .map(
-            ([label, value]) =>
-              `<tr><th>${escapeHtml(label)}</th><td>${lines(value)}</td></tr>`,
-          )
-          .join('')}
-      </tbody>
-    </table>
+    ${
+      section.grid
+        ? `<table class="rows vital-grid"><tbody>${vitalRows(section.rows)}</tbody></table>`
+        : `<table class="rows"><tbody>${section.rows
+            .map(
+              ([label, value]) =>
+                `<tr><th>${escapeHtml(label)}</th><td>${lines(value)}</td></tr>`,
+            )
+            .join('')}</tbody></table>`
+    }
   </div>`;
 
 /** Body HTML dokumen rekam medis; dipakai sama persis oleh pratinjau, cetak, dan unduhan PDF. */
