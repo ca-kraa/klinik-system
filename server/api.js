@@ -690,7 +690,12 @@ export function createApiRouter({ store, auth, keys, audit, payments }) {
       const subtotal = invoiceSubtotalOf(invoice);
       const amount = Number(payment.amount ?? 0);
       invoice.status = 'Paid';
-      invoice.method = payment.method === 'qris' ? 'QRIS' : 'Debit / Credit Card';
+      invoice.method =
+        payment.method === 'qris'
+          ? 'QRIS'
+          : payment.method === 'card'
+            ? 'Debit / Credit Card'
+            : 'Cash (Tunai)';
       invoice.total = amount;
       invoice.tendered = amount;
       invoice.discountApplied = subtotal > 0 && amount < subtotal;
@@ -2655,7 +2660,7 @@ export function createApiRouter({ store, auth, keys, audit, payments }) {
           '080000000000',
         email: String(req.body?.customer?.email ?? 'customer@customer.com').trim(),
       };
-      const reference = `dv-trx-${Date.now()}-${randomBytes(3).toString('hex').toUpperCase()}`;
+      const reference = `DV-TRX-${Date.now()}-${randomBytes(3).toString('hex').toUpperCase()}`;
       // Nomor order DOKU harus unik untuk setiap percobaan bayar. Invoice yang
       // sama bisa dibayar ulang setelah checkout batal/kedaluwarsa.
       const gatewayInvoiceNo = `${invoice.invoiceNo}-${reference.slice(-6)}`.slice(0, 30);
@@ -2806,6 +2811,36 @@ export function createApiRouter({ store, auth, keys, audit, payments }) {
       await markPaymentPaid(updated ?? payment, paidAt);
       res.locals.auditDetail = `${payment.invoiceNo} · simulasi sandbox`;
       res.json({ payment: serializePayment(updated ?? { ...payment, status: 'paid', paidAt }) });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Ganti metode pending ke tunai tanpa membatalkan invoice. Pembayaran lama
+  // ditandai tunai dan invoice langsung lunas, sehingga kasir tidak perlu
+  // membuat tagihan baru.
+  router.post('/payments/:id/switch-cash', allow('apoteker', 'superadmin'), async (req, res, next) => {
+    try {
+      if (!requirePayments(req, res)) return;
+      const payment = await payments.get(String(req.params.id));
+      if (!payment) {
+        res.status(404).json({ error: { code: 'not_found' } });
+        return;
+      }
+      if (payment.status !== 'pending') {
+        res.status(409).json({ error: { code: 'payment_closed', message: 'Pembayaran sudah ditutup.' } });
+        return;
+      }
+      const paidAt = new Date().toISOString();
+      const updated = await payments.update(payment.id, {
+        method: 'cash',
+        status: 'paid',
+        paidAt,
+        source: 'switch-cash',
+      });
+      await markPaymentPaid(updated ?? { ...payment, method: 'cash', status: 'paid', paidAt }, paidAt);
+      res.locals.auditDetail = `${payment.invoiceNo} · TUNAI`;
+      res.json({ payment: serializePayment(updated ?? { ...payment, method: 'cash', status: 'paid', paidAt }) });
     } catch (error) {
       next(error);
     }

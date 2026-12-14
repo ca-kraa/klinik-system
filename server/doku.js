@@ -118,7 +118,7 @@ const numericId = () =>
 export const newPaymentReference = () => {
   const stamp = Date.now();
   const suffix = randomBytes(3).toString('hex').toUpperCase();
-  return `dv-trx-${stamp}-${suffix}`;
+  return `DV-TRX-${stamp}-${suffix}`;
 };
 
 const jsonRequest = async (target, headers, body, method = 'POST') => {

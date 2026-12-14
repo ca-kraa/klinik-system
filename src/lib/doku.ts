@@ -1,4 +1,5 @@
 export type DokuMethod = 'qris' | 'card';
+export type DokuPaymentMethod = DokuMethod | 'cash';
 export type DokuStatus = 'pending' | 'paid' | 'expired' | 'cancelled' | 'failed';
 
 export interface DokuPayment {
@@ -9,7 +10,7 @@ export interface DokuPayment {
   gatewayInvoiceNo?: string | null;
   code: string;
   patient: string;
-  method: DokuMethod;
+  method: DokuPaymentMethod;
   amount: number;
   status: DokuStatus;
   provider: 'doku';
@@ -89,3 +90,6 @@ export const simulateDokuPayment = (id: string): Promise<PaymentResult | null> =
 
 export const cancelDokuPayment = (id: string): Promise<PaymentResult | null> =>
   request(`/payments/${encodeURIComponent(id)}/cancel`, { method: 'POST' });
+
+export const switchDokuPaymentToCash = (id: string): Promise<PaymentResult | null> =>
+  request(`/payments/${encodeURIComponent(id)}/switch-cash`, { method: 'POST' });

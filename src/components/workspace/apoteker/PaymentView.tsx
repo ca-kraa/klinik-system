@@ -1,12 +1,18 @@
 import { useEffect, useRef, useState } from 'react';
+import { useStore } from '@nanostores/react';
 import QRCode from 'qrcode';
 import {
   ArrowLeft,
+  Banknote,
   Check,
   Copy,
   CreditCard,
+  Download,
   ExternalLink,
+  FileText,
   History,
+  MessageCircle,
+  Printer,
   QrCode,
   RefreshCw,
   Timer,
@@ -18,12 +24,19 @@ import ConfirmDialog from '../../ui/react/ConfirmDialog';
 import ToastHost, { pushToast } from '../../ui/react/Toast';
 import RefreshButton from '../../ui/react/RefreshButton';
 import { formatIDR } from '../../../lib/format';
+import { CLINIC, type Invoice } from '../../../stores/seed';
+import { $invoices, invoiceSubtotal } from '../../../stores/clinic';
+import { documentHead, escapeHtml, printReceipt } from '../../../lib/print';
+import { downloadBodyPdf } from '../../../lib/htmlPdf';
 import {
   cancelDokuPayment,
+  createDokuPayment,
   getDokuPayment,
   simulateDokuPayment,
+  switchDokuPaymentToCash,
   syncDokuPayment,
   type DokuPayment,
+  type DokuMethod,
 } from '../../../lib/doku';
 
 const copyText = async (value: string) => {
@@ -53,6 +66,34 @@ const clockOf = (ms: number): string => {
   return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
 };
 
+const waPhone = (phone: string): string => {
+  const digits = phone.replace(/\D/g, '');
+  if (!digits) return '';
+  if (digits.startsWith('62')) return digits;
+  if (digits.startsWith('0')) return `62${digits.slice(1)}`;
+  return digits;
+};
+
+const waLink = (phone: string, message: string): string => {
+  const target = waPhone(phone);
+  return target
+    ? `https://wa.me/${target}?text=${encodeURIComponent(message)}`
+    : `https://wa.me/?text=${encodeURIComponent(message)}`;
+};
+
+const paidTotalOf = (invoice: Invoice | undefined, payment: DokuPayment): number =>
+  invoice?.total ?? (invoice ? invoiceSubtotal(invoice) : payment.amount);
+
+const receiptLines = (invoice: Invoice | undefined, payment: DokuPayment) =>
+  invoice?.items.length
+    ? invoice.items
+    : [{ label: `Pembayaran ${payment.invoiceNo}`, qty: 1, unit: payment.amount }];
+
+const stampText = (iso: string | null): string =>
+  iso
+    ? new Date(iso).toLocaleString('id-ID', { dateStyle: 'long', timeStyle: 'short' })
+    : '—';
+
 export default function PaymentView() {
   const { mounted, me, allowed } = useWorkspaceAccess(['apoteker', 'superadmin']);
   const [id, setId] = useState('');
@@ -62,7 +103,12 @@ export default function PaymentView() {
   const [qrImage, setQrImage] = useState('');
   const [remaining, setRemaining] = useState(0);
   const [confirmAction, setConfirmAction] = useState<'simulate' | 'cancel' | null>(null);
+  const [switchOpen, setSwitchOpen] = useState(false);
+  const [switchBusy, setSwitchBusy] = useState<DokuMethod | 'cash' | null>(null);
+  const [receiptBusy, setReceiptBusy] = useState<'thermal' | 'pdf' | null>(null);
+  const invoices = useStore($invoices);
   const pollBusy = useRef(false);
+  const invoice = payment ? invoices.find((row) => row.id === payment.invoiceId) : undefined;
 
   const load = async () => {
     if (!id) return;
@@ -138,6 +184,222 @@ export default function PaymentView() {
   if (!me) return <AccessDenied signedIn={false} />;
   if (!allowed) return <AccessDenied signedIn role={me.role} />;
 
+  const methodLabel = (method: DokuPayment['method']): string =>
+    method === 'qris' ? 'QRIS' : method === 'card' ? 'Kartu' : 'Tunai';
+
+  const switchMethod = async (method: DokuMethod | 'cash') => {
+    if (!payment || switchBusy) return;
+    setSwitchBusy(method);
+    if (method === 'cash') {
+      const result = await switchDokuPaymentToCash(payment.id);
+      setSwitchBusy(null);
+      if (result?.ok) {
+        setPayment(result.payment);
+        setSwitchOpen(false);
+        pushToast('Metode diganti ke tunai dan tagihan dilunasi.');
+      } else {
+        pushToast(result && !result.ok ? result.message : 'Gagal mengganti metode.', 'warning');
+      }
+      return;
+    }
+    const result = await createDokuPayment({
+      invoiceId: payment.invoiceId,
+      method,
+      amount: payment.amount,
+      customer: {
+        name: payment.customer.name,
+        phone: payment.customer.phone,
+        email: payment.customer.email || 'customer@customer.com',
+      },
+    });
+    setSwitchBusy(null);
+    if (!result?.ok) {
+      pushToast(result && !result.ok ? result.message : 'Gagal mengganti metode.', 'warning');
+      return;
+    }
+    setSwitchOpen(false);
+    pushToast(`Metode pembayaran diganti ke ${method === 'qris' ? 'QRIS' : 'kartu'}.`);
+    window.location.href = `/workspace/pembayaran?id=${encodeURIComponent(result.payment.id)}`;
+  };
+
+  const downloadQrCard = async () => {
+    if (!payment || !qrImage) return;
+    const image = new Image();
+    image.src = qrImage;
+    try {
+      await image.decode();
+    } catch {
+      pushToast('QR belum siap diunduh.', 'warning');
+      return;
+    }
+    const canvas = document.createElement('canvas');
+    canvas.width = 720;
+    canvas.height = 1060;
+    const context = canvas.getContext('2d');
+    if (!context) return;
+    context.fillStyle = '#FFFFFF';
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.fillStyle = '#6B4C35';
+    context.fillRect(0, 0, canvas.width, 92);
+    context.fillStyle = '#FFFFFF';
+    context.textAlign = 'center';
+    context.font = '700 28px "Segoe UI", sans-serif';
+    context.fillText(CLINIC.name.toUpperCase(), canvas.width / 2, 44);
+    context.font = '400 15px "Segoe UI", sans-serif';
+    context.fillText('Pembayaran QRIS', canvas.width / 2, 70);
+    context.fillStyle = '#1F1D1A';
+    context.font = '600 20px "Segoe UI", sans-serif';
+    context.fillText(payment.invoiceNo, canvas.width / 2, 142);
+    context.font = '700 34px "Segoe UI", sans-serif';
+    context.fillText(formatIDR(payment.amount), canvas.width / 2, 188);
+    context.drawImage(image, 150, 222, 420, 420);
+    context.fillStyle = '#6E6A63';
+    context.font = '400 15px "Segoe UI", sans-serif';
+    context.fillText('Berlaku sampai', canvas.width / 2, 692);
+    context.fillStyle = '#1F1D1A';
+    context.font = '600 18px "Segoe UI", sans-serif';
+    context.fillText(
+      new Date(payment.expiresAt).toLocaleString('id-ID', {
+        dateStyle: 'medium',
+        timeStyle: 'short',
+      }),
+      canvas.width / 2,
+      718,
+    );
+    context.fillStyle = '#6E6A63';
+    context.font = '400 14px "Segoe UI", sans-serif';
+    context.fillText(`Ref ${payment.gatewayInvoiceNo ?? payment.referenceNo ?? payment.id}`, canvas.width / 2, 760);
+    context.fillText(CLINIC.address, canvas.width / 2, 1008);
+    context.fillText(`WhatsApp ${CLINIC.whatsapp}`, canvas.width / 2, 1032);
+    const blob = await new Promise<Blob | null>((resolve) =>
+      canvas.toBlob((value) => resolve(value), 'image/png'),
+    );
+    if (!blob) return;
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(blob);
+    link.download = `QRIS-${payment.invoiceNo}.png`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(link.href), 5000);
+  };
+
+  const sendBillWa = () => {
+    if (!payment) return;
+    const message = [
+      `${CLINIC.name} — Tagihan ${payment.invoiceNo}`,
+      `Pasien: ${payment.patient}`,
+      `Total: ${formatIDR(payment.amount)}`,
+      `Batas bayar: ${new Date(payment.expiresAt).toLocaleString('id-ID', { dateStyle: 'long', timeStyle: 'short' })}`,
+      `Metode: ${methodLabel(payment.method)}`,
+      payment.paymentUrl
+        ? `Link pembayaran: ${payment.paymentUrl}`
+        : 'Silakan tunjukkan pesan ini di kasir untuk memindai QRIS.',
+      '',
+      'Terima kasih.',
+    ].join('\n');
+    window.open(waLink(payment.customer.phone, message), '_blank', 'noopener,noreferrer');
+  };
+
+  const receiptBody = (): string => {
+    if (!payment) return '';
+    const rows = receiptLines(invoice, payment)
+      .map(
+        (item) => `<tr><td>${escapeHtml(item.label)}</td><td class="num">${item.qty}</td><td class="num">${escapeHtml(formatIDR(item.unit))}</td><td class="num">${escapeHtml(formatIDR(item.qty * item.unit))}</td></tr>`,
+      )
+      .join('');
+    const total = paidTotalOf(invoice, payment);
+    return `
+      <div style="position:relative;">
+      <p aria-hidden="true" style="position:absolute; top:74mm; left:12mm; z-index:0; transform:rotate(-18deg); border:2mm solid rgba(63,98,77,0.22); padding:3mm 8mm; color:rgba(63,98,77,0.22); font-size:54pt; font-weight:700; letter-spacing:0.12em; line-height:1;">
+        LUNAS<br><span style="font-size:9pt; letter-spacing:0.04em;">${escapeHtml(stampText(payment.paidAt))}</span>
+      </p>
+      <div style="position:relative; z-index:1;">
+      ${documentHead('Struk Pembayaran', payment.invoiceNo, stampText(payment.paidAt))}
+      <div class="section">
+        <table class="sheet"><tbody>
+          <tr><th class="label">Pasien</th><td>${escapeHtml(payment.patient)}</td><th class="label">Kode</th><td class="mono">${escapeHtml(payment.code)}</td></tr>
+          <tr><th class="label">Metode</th><td>${escapeHtml(methodLabel(payment.method))}</td><th class="label">Ref DOKU</th><td class="mono">${escapeHtml(payment.gatewayInvoiceNo ?? payment.referenceNo ?? payment.id)}</td></tr>
+        </tbody></table>
+      </div>
+      <div class="section">
+        <p class="section-title">Rincian layanan &amp; obat</p>
+        <table class="sheet"><thead><tr><th>Layanan / Obat</th><th class="num">Qty</th><th class="num">Harga</th><th class="num">Jumlah</th></tr></thead><tbody>${rows}</tbody><tfoot><tr><td colspan="3">Total dibayar</td><td class="num">${escapeHtml(formatIDR(total))}</td></tr></tfoot></table>
+      </div>
+      <p class="foot">Lunas pada ${escapeHtml(stampText(payment.paidAt))}. Simpan struk ini sebagai bukti pembayaran yang sah.</p>
+      </div>
+      </div>
+    `;
+  };
+
+  const printThermal = () => {
+    if (!payment) return;
+    setReceiptBusy('thermal');
+    const rows = receiptLines(invoice, payment)
+      .map(
+        (item) => `<div class="row"><span>${escapeHtml(item.label)}<br><span class="sub">${item.qty} × ${escapeHtml(formatIDR(item.unit))}</span></span><span class="value">${escapeHtml(formatIDR(item.qty * item.unit))}</span></div>`,
+      )
+      .join('');
+    const body = `
+      <div class="center"><p class="clinic">${escapeHtml(CLINIC.name)}</p><p class="sub">${escapeHtml(CLINIC.address)}</p><p class="sub">WhatsApp ${escapeHtml(CLINIC.whatsapp)}</p></div>
+      <div class="rule"></div>
+      <div class="row"><span class="label">Invoice</span><span class="value mono">${escapeHtml(payment.invoiceNo)}</span></div>
+      <div class="row"><span class="label">Pasien</span><span class="value">${escapeHtml(payment.patient)}</span></div>
+      <div class="row"><span class="label">Tanggal</span><span class="value">${escapeHtml(stampText(payment.paidAt))}</span></div>
+      <div class="row"><span class="label">Metode</span><span class="value">${escapeHtml(methodLabel(payment.method))}</span></div>
+      <div class="rule"></div>
+      ${rows}
+      <div class="rule"></div>
+      <div class="row"><span class="label">TOTAL</span><span class="value" style="font-size:11pt">${escapeHtml(formatIDR(paidTotalOf(invoice, payment)))}</span></div>
+      <div class="row"><span class="label">Status</span><span class="value">LUNAS</span></div>
+      <div class="rule"></div>
+      <p class="foot">Terima kasih. Struk ini bukti pembayaran yang sah.</p>
+    `;
+    const opened = printReceipt(`Struk ${payment.invoiceNo}`, body);
+    setReceiptBusy(null);
+    if (!opened) pushToast('Izinkan pop-up untuk mencetak struk.', 'warning');
+  };
+
+  const downloadReceiptPdf = async () => {
+    if (!payment) return;
+    setReceiptBusy('pdf');
+    const result = await downloadBodyPdf(
+      `Struk ${payment.invoiceNo}`,
+      receiptBody(),
+      `Struk-${payment.invoiceNo}.pdf`,
+      {
+        title: `Struk ${payment.invoiceNo}`,
+        footer: payment.invoiceNo,
+        footerNote: 'Bukti pembayaran sah — simpan untuk keperluan klaim.',
+      },
+    );
+    setReceiptBusy(null);
+    pushToast(
+      result === 'downloaded' ? 'Struk PDF diunduh.' : 'Struk PDF gagal dibuat.',
+      result === 'downloaded' ? 'success' : 'error',
+    );
+  };
+
+  const sendReceiptWa = () => {
+    if (!payment) return;
+    const total = paidTotalOf(invoice, payment);
+    const message = [
+      `${CLINIC.name} — Struk ${payment.invoiceNo}`,
+      `Pasien: ${payment.patient}`,
+      `Tanggal: ${stampText(payment.paidAt)}`,
+      `Metode: ${methodLabel(payment.method)}`,
+      `Total: ${formatIDR(total)}`,
+      'Status: LUNAS',
+      '',
+      ...receiptLines(invoice, payment).map(
+        (item) => `${item.label} — ${item.qty} × ${formatIDR(item.unit)} = ${formatIDR(item.qty * item.unit)}`,
+      ),
+      '',
+      'Terima kasih. Simpan pesan ini sebagai bukti pembayaran.',
+    ].join('\n');
+    window.open(waLink(payment.customer.phone, message), '_blank', 'noopener,noreferrer');
+  };
+
   const paymentWindow = payment
     ? Math.max(1, Date.parse(payment.expiresAt) - Date.parse(payment.createdAt))
     : 1;
@@ -177,10 +439,12 @@ export default function PaymentView() {
                 <p className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">
                   {payment.method === 'qris' ? (
                     <QrCode size={12} strokeWidth={1.9} aria-hidden="true" />
-                  ) : (
+                  ) : payment.method === 'card' ? (
                     <CreditCard size={12} strokeWidth={1.9} aria-hidden="true" />
+                  ) : (
+                    <Banknote size={12} strokeWidth={1.9} aria-hidden="true" />
                   )}
-                  Pembayaran {payment.method === 'qris' ? 'QRIS' : 'Kartu'}
+                  Pembayaran {methodLabel(payment.method)}
                 </p>
                 <p className="mt-1 font-mono text-[19px] font-semibold tabular-nums text-ink">
                   {formatIDR(payment.amount)}
@@ -207,13 +471,30 @@ export default function PaymentView() {
 
             <dl className="mt-3 grid gap-2 text-[11px] sm:grid-cols-2">
               <div>
-                <dt className="text-muted">ID transaksi</dt>
+                <dt className="text-muted">No. Invoice / Ref DOKU</dt>
                 <dd className="flex items-center gap-1.5 font-mono tabular-nums text-ink">
-                  {payment.id}
+                  {payment.gatewayInvoiceNo ?? payment.invoiceNo}
                   <button
                     type="button"
                     onClick={() => {
-                      void copyText(payment.id);
+                      void copyText(payment.gatewayInvoiceNo ?? payment.invoiceNo);
+                      pushToast('Ref DOKU disalin.');
+                    }}
+                    aria-label="Salin ref DOKU"
+                    className="inline-flex h-6 w-6 items-center justify-center rounded-sm border border-border text-ink hover:bg-sand"
+                  >
+                    <Copy size={10} strokeWidth={1.9} aria-hidden="true" />
+                  </button>
+                </dd>
+              </div>
+              <div>
+                <dt className="text-muted">ID transaksi</dt>
+                <dd className="flex items-center gap-1.5 font-mono tabular-nums text-ink">
+                  {payment.id.toUpperCase()}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void copyText(payment.id.toUpperCase());
                       pushToast('ID transaksi disalin.');
                     }}
                     aria-label="Salin ID transaksi"
@@ -237,9 +518,9 @@ export default function PaymentView() {
                 <dd className="text-ink">{payment.customer.name}</dd>
               </div>
               <div>
-                <dt className="text-muted">No. HP / email</dt>
+                <dt className="text-muted">No. WhatsApp pasien</dt>
                 <dd className="font-mono tabular-nums text-ink">
-                  {payment.customer.phone || '—'} · {payment.customer.email}
+                  {payment.customer.phone || '—'}
                 </dd>
               </div>
             </dl>
@@ -288,16 +569,21 @@ export default function PaymentView() {
               ) : (
                 <p className="mt-6 text-[12px] text-danger-ink">QR gagal dirender.</p>
               )}
-              {payment.qrContent && (
-                <div className="mx-auto mt-3 max-w-[420px]">
-                  <p className="text-[9px] font-semibold uppercase tracking-[0.1em] text-muted">
-                    QR content
-                  </p>
-                  <code className="mt-1 block max-h-[72px] overflow-y-auto break-all rounded-sm border border-border bg-bg px-2 py-1.5 text-left font-mono text-[9.5px] text-muted scroll-slim">
-                    {payment.qrContent}
-                  </code>
-                </div>
-              )}
+              <div className="mt-4 flex flex-wrap justify-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => void downloadQrCard()}
+                  disabled={!qrImage}
+                  className="btn btn-secondary btn-sm disabled:opacity-50"
+                >
+                  <Download size={13} strokeWidth={1.8} aria-hidden="true" />
+                  Download QR (PNG)
+                </button>
+                <button type="button" onClick={sendBillWa} className="btn btn-secondary btn-sm">
+                  <MessageCircle size={13} strokeWidth={1.8} aria-hidden="true" />
+                  Kirim Tagihan ke WhatsApp
+                </button>
+              </div>
             </section>
           )}
 
@@ -328,16 +614,42 @@ export default function PaymentView() {
           )}
 
           {payment.status === 'paid' && (
-            <section className="anim-fade-up rounded-md border border-ok-ink/30 bg-ok-bg p-5 text-[13px] text-ok-ink shadow-hairline">
-              <p className="flex items-center gap-2 font-semibold">
-                <Check size={16} strokeWidth={2.2} aria-hidden="true" />
-                Pembayaran lunas
-              </p>
-              <p className="mt-1 text-[12px]">
-                Dibayar {payment.paidAt ? new Date(payment.paidAt).toLocaleString('id-ID') : '—'} ·
-                invoice ditandai lunas dan kunjungan diselesaikan.
-              </p>
-            </section>
+            <>
+              <section className="anim-fade-up rounded-md border border-ok-ink/30 bg-ok-bg p-5 text-[13px] text-ok-ink shadow-hairline">
+                <p className="flex items-center gap-2 font-semibold">
+                  <Check size={16} strokeWidth={2.2} aria-hidden="true" />
+                  Pembayaran lunas
+                </p>
+                <p className="mt-1 text-[12px]">
+                  Dibayar {payment.paidAt ? new Date(payment.paidAt).toLocaleString('id-ID') : '—'} ·
+                  invoice ditandai lunas dan kunjungan diselesaikan.
+                </p>
+              </section>
+              <section className="anim-fade-up flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={printThermal}
+                  disabled={receiptBusy !== null}
+                  className="btn btn-secondary btn-sm"
+                >
+                  <Printer size={13} strokeWidth={1.8} aria-hidden="true" />
+                  Cetak Struk (Thermal)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void downloadReceiptPdf()}
+                  disabled={receiptBusy !== null}
+                  className="btn btn-secondary btn-sm"
+                >
+                  <FileText size={13} strokeWidth={1.8} aria-hidden="true" />
+                  Download Struk PDF
+                </button>
+                <button type="button" onClick={sendReceiptWa} className="btn btn-secondary btn-sm">
+                  <MessageCircle size={13} strokeWidth={1.8} aria-hidden="true" />
+                  Kirim Struk ke WhatsApp
+                </button>
+              </section>
+            </>
           )}
 
           {payment.events && payment.events.length > 0 && (
@@ -395,6 +707,14 @@ export default function PaymentView() {
                   Cek status
                 </button>
                 <RefreshButton />
+                <button
+                  type="button"
+                  onClick={() => setSwitchOpen(true)}
+                  className="btn btn-secondary btn-sm"
+                >
+                  <CreditCard size={13} strokeWidth={1.8} aria-hidden="true" />
+                  Ganti Metode
+                </button>
                 {payment.mode === 'sandbox' && (
                   <button
                     type="button"
@@ -417,6 +737,71 @@ export default function PaymentView() {
 
           </section>
         </>
+      )}
+
+      {switchOpen && payment && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-ink/35 p-4"
+          role="presentation"
+          onClick={() => (switchBusy ? undefined : setSwitchOpen(false))}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Ganti metode pembayaran"
+            onClick={(event) => event.stopPropagation()}
+            className="w-full max-w-[380px] rounded-md border border-border bg-surface p-4 shadow-hairline"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">
+                  Ganti metode
+                </p>
+                <p className="mt-0.5 text-[14px] font-semibold text-ink">Pilih metode pembayaran</p>
+                <p className="mt-1 text-[11px] text-muted">
+                  Invoice tetap terbuka. Pembayaran lama tidak lagi dipakai.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSwitchOpen(false)}
+                aria-label="Tutup"
+                className="inline-flex h-7 w-7 items-center justify-center rounded-sm text-muted hover:bg-sand"
+              >
+                <X size={14} strokeWidth={1.9} aria-hidden="true" />
+              </button>
+            </div>
+            <div className="mt-3 space-y-2">
+              {(['qris', 'card', 'cash'] as const).map((option) => (
+                <button
+                  key={option}
+                  type="button"
+                  onClick={() => void switchMethod(option)}
+                  disabled={switchBusy !== null || payment.method === option}
+                  className="flex w-full items-center justify-between gap-3 rounded-sm border border-border bg-surface px-3 py-2.5 text-left text-[12px] font-medium text-ink hover:bg-sand disabled:opacity-50"
+                >
+                  <span className="flex items-center gap-2">
+                    {option === 'qris' ? (
+                      <QrCode size={14} strokeWidth={1.8} aria-hidden="true" />
+                    ) : option === 'card' ? (
+                      <CreditCard size={14} strokeWidth={1.8} aria-hidden="true" />
+                    ) : (
+                      <Check size={14} strokeWidth={1.8} aria-hidden="true" />
+                    )}
+                    {option === 'qris' ? 'QRIS' : option === 'card' ? 'Kartu debit / kredit' : 'Tunai'}
+                  </span>
+                  <span className="text-[10px] text-muted">
+                    {switchBusy === option
+                      ? 'Memproses…'
+                      : payment.method === option
+                        ? 'Aktif'
+                        : ''}
+                  </span>
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
       )}
 
       <ConfirmDialog

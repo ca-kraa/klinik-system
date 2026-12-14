@@ -153,7 +153,7 @@ export default function KasirView() {
                 {visibleRows.map((invoice) => (
                   <tr key={invoice.id} className="border-b border-border last:border-b-0 hover:bg-surface-alt">
                     <td className="px-4 py-2.5 font-mono text-[12px] tabular-nums text-ink">
-                      {invoice.transactionId ?? '—'}
+                      {(invoice.transactionId ?? '—').toUpperCase()}
                     </td>
                     <td className="px-4 py-2.5 font-mono text-[11px] tabular-nums text-muted">{invoice.invoiceNo}</td>
                     <td className="px-4 py-2.5 font-mono text-[12px] tabular-nums text-ink">{invoice.code}</td>
