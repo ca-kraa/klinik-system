@@ -29,11 +29,11 @@ import {
   updatePrescription,
   updateVisitService,
 } from '../../../stores/clinic';
-import { CLINIC, DISCOUNT_RATE, PAYMENT_METHODS, type Invoice, type PaymentMethod } from '../../../stores/seed';
+import { CLINIC, DISCOUNT_RATE, DOCTOR, PAYMENT_METHODS, type Invoice, type PaymentMethod } from '../../../stores/seed';
 import { formatIDR } from '../../../lib/format';
 import { useI18n } from '../../../lib/i18n';
 import { documentHead, escapeHtml, printDocument } from '../../../lib/print';
-import { downloadBodyPdf } from '../../../lib/htmlPdf';
+import { downloadReceiptPdf as downloadReceiptPdfFile } from '../../../lib/receiptPdf';
 import { createDokuPayment } from '../../../lib/doku';
 
 const idr = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 });
@@ -384,56 +384,25 @@ export default function PharmacyPayment({
     const subtotalValue = invoiceSubtotal(receipt);
     const totalValue = receiptTotal(receipt);
     const discountValue = receipt.discountApplied ? subtotalValue - totalValue : 0;
-    const rows = receipt.items
-      .map(
-        (item) => `
-          <tr>
-            <td>${escapeHtml(item.label)}</td>
-            <td class="num">${item.qty}</td>
-            <td class="num">${escapeHtml(formatIDR(item.unit))}</td>
-            <td class="num">${escapeHtml(formatIDR(item.qty * item.unit))}</td>
-          </tr>`,
-      )
-      .join('');
-    const body = `
-      ${documentHead('Nota Pembayaran', receipt.invoiceNo, stamp)}
-      <div class="section">
-        <table class="sheet">
-          <tbody>
-            <tr><th class="label">Pasien</th><td>${escapeHtml(receipt.patient)}</td><th class="label">Kode</th><td class="mono">${escapeHtml(receipt.code)}</td></tr>
-            <tr><th class="label">Metode</th><td>${escapeHtml(receipt.method ?? '—')}</td><th class="label">Status</th><td><span class="badge">Lunas</span></td></tr>
-            <tr><th class="label">Waktu bayar</th><td colspan="3">${escapeHtml(stamp)}</td></tr>
-            <tr><th class="label">ID transaksi</th><td colspan="3" class="mono">${escapeHtml((receipt.transactionId ?? '—').toUpperCase())}</td></tr>
-          </tbody>
-        </table>
-      </div>
-      <div class="section">
-        <p class="section-title">Rincian layanan &amp; obat</p>
-        <table class="sheet">
-          <thead><tr><th>Layanan / Obat</th><th class="num">Qty</th><th class="num">Harga</th><th class="num">Jumlah</th></tr></thead>
-          <tbody>${rows}</tbody>
-          <tfoot>
-            <tr><td colspan="3">Subtotal</td><td class="num">${escapeHtml(formatIDR(subtotalValue))}</td></tr>
-            ${discountValue > 0 ? `<tr><td colspan="3">Diskon (${escapeHtml(String(receipt.discountPercent ?? 0))}%)</td><td class="num">− ${escapeHtml(formatIDR(discountValue))}</td></tr>` : ''}
-            <tr><td colspan="3">Total dibayar</td><td class="num">${escapeHtml(formatIDR(totalValue))}</td></tr>
-          </tfoot>
-        </table>
-      </div>
-      <div class="section">
-        <table class="sheet">
-          <tbody>
-            <tr><th class="label">Diterima</th><td class="mono">${escapeHtml(formatIDR(receipt.tendered ?? totalValue))}</td></tr>
-            <tr><th class="label">Kembalian</th><td class="mono">${escapeHtml(formatIDR(Math.max(0, (receipt.tendered ?? totalValue) - totalValue)))}</td></tr>
-          </tbody>
-        </table>
-      </div>
-      <p class="foot">Terima kasih. Nota ini adalah bukti pembayaran yang sah. Data kunjungan bersifat rahasia.</p>
-    `;
-    const result = await downloadBodyPdf(
-      `Nota ${receipt.invoiceNo}`,
-      body,
+    const booking = bookings.find((row) => row.code === receipt.code);
+    const result = await downloadReceiptPdfFile(
+      {
+        invoiceNo: receipt.invoiceNo,
+        ref: receipt.invoiceNo,
+        patient: receipt.patient,
+        rm: booking?.rm,
+        doctor: DOCTOR.name,
+        code: receipt.code,
+        method: receipt.method ?? '—',
+        paidAt: receipt.paidAt,
+        items: receipt.items,
+        subtotal: subtotalValue,
+        discount: discountValue,
+        total: totalValue,
+        tendered: receipt.tendered,
+        cashier: 'Kasir',
+      },
       `Nota-${receipt.invoiceNo}.pdf`,
-      { title: `Nota ${receipt.invoiceNo}`, footer: receipt.invoiceNo },
     );
     pushToast(
       result === 'downloaded' ? 'Nota PDF diunduh.' : 'Nota PDF gagal dibuat.',
