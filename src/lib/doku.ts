@@ -5,6 +5,8 @@ export interface DokuPayment {
   id: string;
   invoiceId: string;
   invoiceNo: string;
+  /** Nomor order yang dikirim ke DOKU (unik per percobaan bayar). */
+  gatewayInvoiceNo?: string | null;
   code: string;
   patient: string;
   method: DokuMethod;

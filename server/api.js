@@ -13,6 +13,7 @@ import {
   dokuQrisConfigured,
   queryCheckoutStatus,
   queryQrisPayment,
+  verifyDokuNotification,
 } from './doku.js';
 
 const PAYMENT_METHODS = ['Cash (Tunai)', 'QRIS', 'Debit / Credit Card'];
@@ -475,7 +476,15 @@ export function createApiRouter({ store, auth, keys, audit, payments }) {
     next();
   });
 
-  router.use(express.json({ limit: '2mb' }));
+  router.use(
+    express.json({
+      limit: '2mb',
+      // Simpan body mentah untuk verifikasi signature notifikasi DOKU.
+      verify: (req, _res, buffer) => {
+        req.rawBody = Buffer.from(buffer);
+      },
+    }),
+  );
 
   if (audit) {
     router.use((req, res, next) => {
@@ -1448,56 +1457,95 @@ export function createApiRouter({ store, auth, keys, audit, payments }) {
   });
 
   // Notifikasi DOKU (tanpa sesi staf). Body checkout non-SNAP maupun QRIS SNAP
-  // diterima, lalu invoice ditandai lunas bila status sukses.
-  router.post('/doku/notification', async (req, res) => {
+  // diterima, signature diverifikasi, lalu invoice ditandai lunas bila sukses.
+  const handleDokuNotification = async (req, res) => {
     try {
       if (!payments) {
         res.status(503).json({ error: { code: 'payments_disabled' } });
         return;
       }
-      // Di production, notifikasi wajib membawa token bersama yang diisi di
-      // env agar endpoint publik ini tidak bisa dipakai menandai invoice lunas.
+      const originalPath = String(req.originalUrl ?? '').split('?')[0];
+      const routerPath = `${req.baseUrl ?? ''}${req.path ?? ''}`;
+      const headerToken = String(req.headers['x-notify-token'] ?? '');
       const notifyToken = envValue('DOKU_NOTIFY_TOKEN');
-      if (dokuMode() === 'production') {
-        const received = String(req.query.token ?? req.headers['x-notify-token'] ?? '');
-        if (!notifyToken || received !== notifyToken) {
-          res.status(401).json({ error: { code: 'invalid_notification_token' } });
-          return;
-        }
+      const queryToken = String(req.query.token ?? '');
+      const tokenValid = Boolean(notifyToken) && (queryToken === notifyToken || headerToken === notifyToken);
+      const signature = verifyDokuNotification({
+        headers: req.headers,
+        rawBody: req.rawBody ?? Buffer.from(JSON.stringify(req.body ?? {})),
+        paths: [originalPath, routerPath, req.path],
+      });
+      // Notifikasi tanpa signature valid (atau token bersama) tidak boleh
+      // mengubah status pembayaran.
+      if (!signature.valid && !tokenValid) {
+        res.status(401).json({ error: { code: 'invalid_notification_signature' } });
+        return;
       }
       const body = req.body ?? {};
+      const query = req.query ?? {};
       const invoiceNo = String(
-        body.order?.invoice_number ?? body.invoice_number ?? body.INVOICE ?? '',
+        body.order?.invoice_number ?? body.invoice_number ?? body.INVOICE ?? query.INVOICE ?? '',
       ).trim();
       const partnerRef = String(
-        body.originalPartnerReferenceNo ?? body.partnerReferenceNo ?? body.invoice_number ?? '',
+        body.originalPartnerReferenceNo ??
+          body.partnerReferenceNo ??
+          body.invoice_number ??
+          query.PARTNERREFERENCENO ??
+          query.REFERENCEID ??
+          '',
       ).trim();
       const statusRaw = String(
-        body.transaction_status ?? body.order?.status ?? body.latestTransactionStatus ?? body.TXNSTATUS ?? '',
+        body.transaction?.status ??
+          body.transaction_status ??
+          body.order?.status ??
+          body.latestTransactionStatus ??
+          body.TXNSTATUS ??
+          query.TXNSTATUS ??
+          '',
       ).toUpperCase();
       const success = ['SUCCESS', 'PAID', 'SETTLEMENT', 'S', '00'].includes(statusRaw);
       const notifiedAmount = Number(
-        body.order?.amount ?? body.amount ?? body.total_amount ?? body.gross_amount ?? NaN,
+        body.order?.amount ??
+          body.amount?.value ??
+          body.amount ??
+          body.total_amount ??
+          body.gross_amount ??
+          query.AMOUNT ??
+          NaN,
       );
       const list = await payments.list({ limit: 200 });
-      const payment = list.find(
-        (row) =>
-          (partnerRef && (row.id === partnerRef || row.partnerReferenceNo === partnerRef)) ||
-          (invoiceNo && row.invoiceNo === invoiceNo),
+      const refs = new Set([partnerRef, invoiceNo].filter(Boolean));
+      const matches = list.filter((row) =>
+        [row.id, row.partnerReferenceNo, row.referenceNo, row.invoiceNo, row.gatewayInvoiceNo]
+          .filter(Boolean)
+          .some((value) => refs.has(String(value))),
       );
+      const payment = matches.find((row) => row.status === 'pending') ?? matches[0];
       const amountMatches =
+        !payment ||
         !Number.isFinite(notifiedAmount) ||
-        Math.round(notifiedAmount) === Math.round(Number(payment?.amount ?? 0));
-      if (payment && success && amountMatches && payment.status !== 'paid') {
-        const paidAt = new Date().toISOString();
-        await payments.update(payment.id, { status: 'paid', paidAt, source: 'webhook' });
-        await markPaymentPaid(payment, paidAt);
+        Math.round(notifiedAmount) === Math.round(Number(payment.amount ?? 0));
+      if (payment && success && amountMatches) {
+        const paidAt = payment.paidAt ?? new Date().toISOString();
+        const settled =
+          payment.status === 'paid'
+            ? payment
+            : ((await payments.update(payment.id, {
+                status: 'paid',
+                paidAt,
+                source: 'webhook',
+              })) ?? { ...payment, status: 'paid', paidAt });
+        await markPaymentPaid(settled, paidAt);
       }
-      res.json({ ok: true });
+      res.json({ ok: true, responseCode: '2000700', responseMessage: 'Success' });
     } catch {
       res.status(200).json({ ok: false });
     }
-  });
+  };
+
+  router.post('/doku/notification', handleDokuNotification);
+  // Alias yang dipakai beberapa panduan integrasi DOKU.
+  router.post('/payments/doku/webhook', handleDokuNotification);
 
   router.use(authGate);
 
@@ -2601,6 +2649,9 @@ export function createApiRouter({ store, auth, keys, audit, payments }) {
         email: String(req.body?.customer?.email ?? 'customer@customer.com').trim(),
       };
       const reference = `dv-trx-${Date.now()}-${randomBytes(3).toString('hex').toUpperCase()}`;
+      // Nomor order DOKU harus unik untuk setiap percobaan bayar. Invoice yang
+      // sama bisa dibayar ulang setelah checkout batal/kedaluwarsa.
+      const gatewayInvoiceNo = `${invoice.invoiceNo}-${reference.slice(-6)}`.slice(0, 30);
       const base = envValue('APP_URL', `${req.protocol}://${req.get('host')}`).replace(/\/$/, '');
       const notifyBase = envValue('DOKU_NOTIFY_URL', `${base}/api/doku/notification`);
       const notifyToken = envValue('DOKU_NOTIFY_TOKEN');
@@ -2633,7 +2684,7 @@ export function createApiRouter({ store, auth, keys, audit, payments }) {
         method === 'qris'
           ? await createQrisPayment({ referenceNo: reference, amount })
           : await createCheckoutPayment({
-              invoiceNo: invoice.invoiceNo,
+              invoiceNo: gatewayInvoiceNo,
               amount,
               customer,
               notifyUrl,
@@ -2651,6 +2702,7 @@ export function createApiRouter({ store, auth, keys, audit, payments }) {
         id: reference,
         invoiceId: invoice.id,
         invoiceNo: invoice.invoiceNo,
+        gatewayInvoiceNo,
         code: invoice.code,
         patient: invoice.patient,
         method,
@@ -2697,7 +2749,7 @@ export function createApiRouter({ store, auth, keys, audit, payments }) {
               referenceNo: payment.referenceNo,
               partnerReferenceNo: payment.partnerReferenceNo,
             })
-          : await queryCheckoutStatus(payment.invoiceNo);
+          : await queryCheckoutStatus(payment.gatewayInvoiceNo ?? payment.invoiceNo);
       if (!check.ok) {
         res.json({ payment: serializePayment(payment), warning: check.message });
         return;

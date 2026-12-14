@@ -1,4 +1,4 @@
-import { createHash, createHmac, createSign, randomBytes, randomUUID } from 'node:crypto';
+import { createHash, createHmac, createSign, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { mkdir, readFile, unlink, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
@@ -45,6 +45,67 @@ const sha256 = (value) => createHash('sha256').update(value).digest();
 const sha256Hex = (value) => createHash('sha256').update(value).digest('hex');
 const hmacBase64 = (algorithm, key, value) =>
   createHmac(algorithm, key).update(value).digest('base64');
+const safeEqual = (left, right) => {
+  const a = Buffer.from(String(left ?? ''));
+  const b = Buffer.from(String(right ?? ''));
+  return a.length === b.length && timingSafeEqual(a, b);
+};
+
+/**
+ * Verifikasi notifikasi DOKU. Non-SNAP memakai HMAC-SHA256 atas komponen
+ * Client-Id/Request-Id/Timestamp/Target/Digest; SNAP memakai HMAC-SHA512 atas
+ * POST:path:token:hex(SHA256(body)):timestamp. Body harus mentah.
+ */
+export const verifyDokuNotification = ({ headers = {}, rawBody = Buffer.alloc(0), paths = [] }) => {
+  const secret = secretKey();
+  if (!secret) return { valid: false, scheme: '' };
+  const body = Buffer.isBuffer(rawBody) ? rawBody : Buffer.from(String(rawBody ?? ''));
+  const targets = [
+    headers['request-target'],
+    headers['x-request-target'],
+    headers['x-original-url'],
+    ...paths,
+  ]
+    .map((value) => String(value ?? '').split('?')[0])
+    .filter(Boolean);
+  const uniqueTargets = [...new Set(targets)];
+
+  const nonSnap = String(headers.signature ?? '');
+  if (nonSnap) {
+    const received = nonSnap.replace(/^HMACSHA256=/i, '');
+    const digest = createHash('sha256').update(body).digest('base64');
+    for (const target of uniqueTargets) {
+      const component = [
+        `Client-Id:${headers['client-id'] ?? ''}`,
+        `Request-Id:${headers['request-id'] ?? ''}`,
+        `Request-Timestamp:${headers['request-timestamp'] ?? ''}`,
+        `Request-Target:${target}`,
+        `Digest:${digest}`,
+      ].join('\n');
+      if (safeEqual(received, hmacBase64('sha256', secret, component))) {
+        return { valid: true, scheme: 'non-snap' };
+      }
+    }
+  }
+
+  const snap = String(headers['x-signature'] ?? '');
+  if (snap) {
+    const timestamp = String(headers['x-timestamp'] ?? '');
+    const bearer = String(headers.authorization ?? '').replace(/^Bearer\s+/i, '');
+    const bodyHash = createHash('sha256').update(body).digest('hex').toLowerCase();
+    for (const target of uniqueTargets) {
+      // Token bisa kosong pada notifikasi; coba keduanya agar tetap cocok.
+      for (const token of [...new Set([bearer, ''])]) {
+        const stringToSign = `POST:${target}:${token}:${bodyHash}:${timestamp}`;
+        if (safeEqual(snap, hmacBase64('sha512', secret, stringToSign))) {
+          return { valid: true, scheme: 'snap' };
+        }
+      }
+    }
+  }
+
+  return { valid: false, scheme: '' };
+};
 
 const timestamp = () => new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
 const timestampWib = (date = new Date()) => {
