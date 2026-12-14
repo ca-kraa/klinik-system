@@ -50,7 +50,7 @@ import {
   type RxItem,
   type VisitCategory,
 } from '../../../stores/seed';
-import { ageDetail, maskNik } from '../../../lib/format';
+import { ageDetail } from '../../../lib/format';
 import { queueOf } from '../../../lib/queue';
 
 const PLAN_CHIPS = ['Chemical Peeling', 'Laser Nd:YAG', 'Kauterisasi', 'Injeksi Intralesi'];
@@ -530,7 +530,8 @@ export default function DokterView() {
                     {active.gender ?? (patient?.sex === 'P' ? 'Perempuan' : 'Laki-laki')}
                   </span>
                   <span aria-hidden="true">·</span>
-                  <span className="font-mono tabular-nums">NIK {maskNik(active.nik ?? patient?.nik)}</span>
+                  {/* Dokter perlu identitas lengkap; masking hanya untuk layar publik. */}
+                  <span className="font-mono tabular-nums">NIK {active.nik || patient?.nik || '—'}</span>
                   <span aria-hidden="true">·</span>
                   <span>{active.fitzpatrick ?? 'Fitzpatrick III'}</span>
                 </p>
