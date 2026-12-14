@@ -2,6 +2,7 @@
 import '../styles/global.css';
 import Analytics from '../components/ui/Analytics.astro';
 import AnalyticsNoScript from '../components/ui/AnalyticsNoScript.astro';
+import OfflineIndicator from '../components/ui/react/OfflineIndicator';
 import { CLINIC } from '../stores/seed';
 
 interface Props {
@@ -30,6 +31,7 @@ const { title } = Astro.props;
     <main class="min-h-screen">
       <slot />
     </main>
+    <OfflineIndicator client:load />
 
     <script>
       // Layar antrean sebelumnya tidak pernah menyinkronkan state, sehingga

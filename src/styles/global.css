@@ -402,6 +402,26 @@ html {
   to { opacity: 1; transform: translateY(0) scale(1); }
 }
 
+/* Indikator offline: cincin radar melebar + ikon Wi-Fi berdenyut pelan. */
+@keyframes clinic-offline-ring {
+  0% { transform: scale(0.75); opacity: 0.75; }
+  70% { transform: scale(1.9); opacity: 0; }
+  100% { transform: scale(1.9); opacity: 0; }
+}
+
+@keyframes clinic-offline-wifi {
+  0%, 100% { transform: translateY(0); opacity: 1; }
+  50% { transform: translateY(-1px); opacity: 0.55; }
+}
+
+.offline-ring { animation: clinic-offline-ring 1.8s cubic-bezier(0.22, 0.68, 0.24, 1) infinite; }
+.offline-wifi { animation: clinic-offline-wifi 1.8s ease-in-out infinite; }
+
+/* Peta Google diberi nuansa hangat agar menyatu dengan palet krem halaman. */
+.map-warm iframe {
+  filter: sepia(0.16) saturate(0.82) contrast(0.96) brightness(1.02);
+}
+
 @keyframes clinic-slide-left {
   from { opacity: 0.5; transform: translateX(-20px); }
   to { opacity: 1; transform: translateX(0); }

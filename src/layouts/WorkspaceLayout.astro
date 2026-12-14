@@ -6,6 +6,7 @@ import CredentialGate from '../components/workspace/CredentialGate';
 import SessionTimeout from '../components/workspace/SessionTimeout';
 import Topbar from '../components/workspace/Topbar.astro';
 import RouteProgress from '../components/ui/react/RouteProgress';
+import OfflineIndicator from '../components/ui/react/OfflineIndicator';
 import Analytics from '../components/ui/Analytics.astro';
 import AnalyticsNoScript from '../components/ui/AnalyticsNoScript.astro';
 import { CLINIC } from '../stores/seed';
@@ -58,6 +59,7 @@ const { title, active, subtitle } = Astro.props;
 
     <CredentialGate client:load />
     <SessionTimeout client:load />
+    <OfflineIndicator client:load />
 
     <script>
       import { startWorkspaceClock } from '../scripts/workspace-clock.js';

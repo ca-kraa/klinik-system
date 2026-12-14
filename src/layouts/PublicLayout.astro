@@ -4,6 +4,7 @@ import { ClientRouter } from 'astro:transitions';
 import SiteHeader from '../components/public/react/SiteHeader';
 import SiteFooter from '../components/public/react/SiteFooter';
 import RouteProgress from '../components/ui/react/RouteProgress';
+import OfflineIndicator from '../components/ui/react/OfflineIndicator';
 import ScrollReveal from '../components/public/react/ScrollReveal';
 import Analytics from '../components/ui/Analytics.astro';
 import AnalyticsNoScript from '../components/ui/AnalyticsNoScript.astro';
@@ -95,6 +96,7 @@ const structuredData = {
     </main>
 
     <SiteFooter client:idle />
+    <OfflineIndicator client:load />
 
   </body>
 </html>
