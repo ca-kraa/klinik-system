@@ -241,12 +241,16 @@ export default function VisitServices({ code, patient, createdBy, canManage }: P
   const subtotal =
     Math.max(1, Number(form.qty) || 1) * Math.max(0, Number(moneyDigits(form.price)) || 0);
 
-  const reset = () => {
+  const resetForm = () => {
     setForm(EMPTY_FORM);
     setQuery('');
     setDebouncedQuery('');
     setError('');
     setInvalidField(null);
+  };
+
+  const close = () => {
+    resetForm();
     setOpen(false);
   };
 
@@ -293,7 +297,9 @@ export default function VisitServices({ code, patient, createdBy, canManage }: P
       return;
     }
     pushToast(`${name} ditambahkan ke layanan kunjungan.`);
-    reset();
+    // Drawer tetap terbuka supaya kasir/dokter bisa menambah beberapa layanan
+    // berurutan. Hanya isian yang direset, daftar item di bawah tetap tampil.
+    resetForm();
   };
 
   const confirmDelete = () => {
@@ -383,14 +389,14 @@ export default function VisitServices({ code, patient, createdBy, canManage }: P
 
       <Drawer
         open={open}
-        onClose={reset}
+        onClose={close}
         eyebrow="Layanan kunjungan"
         title="Tambah layanan"
         widthClass="sm:w-[440px]"
         footer={
           <div className="flex items-center justify-end gap-2">
-            <button type="button" onClick={reset} className="btn btn-ghost">
-              Batal
+            <button type="button" onClick={close} className="btn btn-ghost">
+              Selesai
             </button>
             <button type="button" onClick={save} className="btn btn-primary">
               <Plus size={13} strokeWidth={2} aria-hidden="true" /> Tambah
@@ -399,6 +405,28 @@ export default function VisitServices({ code, patient, createdBy, canManage }: P
         }
       >
         <div className="space-y-3">
+          {lines.length > 0 && (
+            <div className="rounded-sm border border-border bg-surface-alt p-2.5">
+              <p className="px-1 pb-1 text-[10px] font-semibold uppercase tracking-[0.08em] text-muted">
+                Sudah ditambahkan ({lines.length})
+              </p>
+              <ul className="scroll-slim max-h-[150px] space-y-1 overflow-y-auto">
+                {lines.map((item) => (
+                  <li
+                    key={item.id ?? item.label}
+                    className="flex items-center justify-between gap-2 rounded-sm bg-surface px-2 py-1.5"
+                  >
+                    <span className="min-w-0 truncate text-[11px] text-ink">
+                      {item.qty} × {item.label}
+                    </span>
+                    <span className="shrink-0 font-mono text-[10.5px] tabular-nums text-muted">
+                      {formatIDR(item.qty * item.unit)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
           <label className="block" data-invalid={invalidField === 'name' || undefined}>
             <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
               Nama layanan
