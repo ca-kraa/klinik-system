@@ -23,10 +23,12 @@ import { RxStatusPill } from '../../ui/react/StatusPill';
 import {
   $bookings,
   $catalog,
+  $invoices,
   $prescriptions,
   $stock,
   createPrescriptionFromBooking,
   ensureInvoiceForCode,
+  invoiceSubtotal,
   payInvoice,
   requestCall,
   toggleRxCheck,
@@ -75,11 +77,13 @@ body { font-family: "Segoe UI", system-ui, -apple-system, sans-serif; }
 export default function ApotekerView() {
   const prescriptions = useStore($prescriptions);
   const bookings = useStore($bookings);
+  const invoices = useStore($invoices);
   const stock = useStore($stock);
   const catalog = useStore($catalog);
   const priceOf = (name: string) => catalog.find((drug) => drug.name === name)?.price ?? 0;
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [payOpen, setPayOpen] = useState(false);
+  const [serviceCode, setServiceCode] = useState<string | null>(null);
   const [onlineCode, setOnlineCode] = useState<string | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [drugSearch, setDrugSearch] = useState('');
@@ -111,6 +115,20 @@ export default function ApotekerView() {
     ? selected.items.filter((item) => (selected.checked ?? []).includes(item.name)).length
     : 0;
   const readyPrescriptions = activePrescriptions.filter((rx) => rx.status === 'Ready for Pickup');
+  // Kunjungan tanpa resep tetapi punya biaya layanan tetap harus dibayar
+  // di meja apotek. Daftar ini menjadi antrean "Siap bayar".
+  const openInvoices = invoices.filter((invoice) => invoice.status === 'Open');
+  const prescriptionCodes = new Set(activePrescriptions.map((rx) => rx.code));
+  const serviceOnly = bookings.filter(
+    (booking) =>
+      booking.consultationDone &&
+      booking.status !== 'Completed' &&
+      dateOfBooking(booking) === todayIso() &&
+      !prescriptionCodes.has(booking.code) &&
+      openInvoices.some(
+        (invoice) => invoice.code === booking.code && invoiceSubtotal(invoice) > 0,
+      ),
+  );
   const onlineRx = bookings.filter(
     (booking) =>
       booking.category === 'Resep' &&
@@ -370,6 +388,49 @@ export default function ApotekerView() {
             );
           })}
         </ul>
+
+        {serviceOnly.length > 0 && (
+          <div className="border-t border-border">
+            <div className="flex items-center justify-between gap-2 bg-surface-alt px-3 py-2">
+              <p className="flex items-center gap-1.5 text-[11.5px] font-semibold text-ink">
+                <Banknote size={12} strokeWidth={1.9} aria-hidden="true" /> Siap Bayar
+              </p>
+              <span className="rounded-sm border border-border bg-surface px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-muted">
+                {serviceOnly.length}
+              </span>
+            </div>
+            <ul className="scroll-slim max-h-[180px] divide-y divide-border overflow-y-auto">
+              {serviceOnly.map((booking) => {
+                const invoice = openInvoices.find((row) => row.code === booking.code);
+                return (
+                  <li key={booking.code} className="px-3 py-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono text-[11px] font-semibold tabular-nums text-ink">
+                        {booking.code}
+                      </span>
+                      <span className="rounded-sm bg-warn-bg px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-[0.06em] text-warn-ink">
+                        Siap Bayar
+                      </span>
+                    </div>
+                    <p className="mt-0.5 truncate text-[12px] font-medium text-ink">{booking.name}</p>
+                    <div className="mt-1 flex items-center justify-between gap-2">
+                      <span className="font-mono text-[11px] tabular-nums text-muted">
+                        {invoice ? formatIDR(invoiceSubtotal(invoice)) : '—'} · tanpa obat
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setServiceCode(booking.code)}
+                        className="inline-flex h-7 shrink-0 items-center gap-1 rounded-sm border border-brand bg-brand px-2 text-[10px] font-medium text-white hover:bg-brand-hover"
+                      >
+                        <Banknote size={10} strokeWidth={1.9} aria-hidden="true" /> Bayar
+                      </button>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        )}
 
         <div className="border-t border-border">
           <div className="flex items-center justify-between gap-2 bg-surface-alt px-3 py-2">
@@ -774,6 +835,22 @@ export default function ApotekerView() {
         {selected && (
           <PharmacyPayment
             focusCode={selected.code}
+            embedded
+            canComplete={canCompleteVisit(me.role)}
+          />
+        )}
+      </Drawer>
+
+      <Drawer
+        open={serviceCode !== null}
+        onClose={() => setServiceCode(null)}
+        eyebrow={serviceCode ? `${serviceCode} · tanpa resep` : undefined}
+        title="Pembayaran layanan"
+        widthClass="sm:w-[520px]"
+      >
+        {serviceCode && (
+          <PharmacyPayment
+            focusCode={serviceCode}
             embedded
             canComplete={canCompleteVisit(me.role)}
           />

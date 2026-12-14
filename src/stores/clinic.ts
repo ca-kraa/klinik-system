@@ -1054,6 +1054,23 @@ export const completeConsultation = (code: string, items: RxItem[]): Prescriptio
   const consulted = $bookings.get().find((row) => row.code === code);
   if (consulted) void api.addBooking(consulted);
   setRxDraft(code, []);
+
+  // Tanpa resep pun kunjungan harus masuk kasir bila ada biaya layanan.
+  // Invoice yang sudah dibuat (mis. konsultasi/tindakan) ditandai siap bayar.
+  const openInvoice = $invoices
+    .get()
+    .find((row) => row.code === code && row.status === 'Open');
+  const serviceTotal =
+    openInvoice?.items.reduce((sum, item) => sum + item.qty * item.unit, 0) ?? 0;
+  if (openInvoice && serviceTotal > 0 && openInvoice.stage !== 'Ready') {
+    $invoices.set(
+      $invoices
+        .get()
+        .map((row) => (row.id === openInvoice.id ? { ...row, stage: 'Ready' } : row)),
+    );
+    void api.updateInvoice(openInvoice.id, { stage: 'Ready' });
+  }
+
   if (!booking || rxItems.length === 0) return null;
 
   const prescription: Prescription = {
