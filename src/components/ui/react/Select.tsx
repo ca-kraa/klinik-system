@@ -15,6 +15,8 @@ interface SelectProps {
   ariaLabel?: string;
   className?: string;
   disabled?: boolean;
+  /** Varian ringkas untuk toolbar/kalender. */
+  size?: 'sm' | 'md';
 }
 
 const LIST_MAX = 224;
@@ -49,6 +51,7 @@ export default function Select({
   ariaLabel,
   className = '',
   disabled = false,
+  size = 'md',
 }: SelectProps) {
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
@@ -128,9 +131,9 @@ export default function Select({
         aria-expanded={open}
         aria-controls={open ? listId : undefined}
         aria-label={ariaLabel}
-        className={`tap flex h-10 w-full items-center justify-between gap-2 rounded-sm border bg-surface px-3 text-left text-sm focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg disabled:cursor-not-allowed disabled:opacity-50 ${
-          open ? 'border-brand' : 'border-border'
-        }`}
+        className={`tap flex w-full items-center justify-between gap-2 rounded-sm border bg-surface text-left focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg disabled:cursor-not-allowed disabled:opacity-50 ${
+          size === 'sm' ? 'h-8 px-2 text-[11px]' : 'h-10 px-3 text-sm'
+        } ${open ? 'border-brand' : 'border-border'}`}
       >
         <span className={selected ? 'truncate text-ink' : 'truncate text-muted'}>
           {selected ? selected.label : placeholder}

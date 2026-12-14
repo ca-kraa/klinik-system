@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
+import Select from './Select';
 import { useI18n } from '../../../lib/i18n';
 import { localeOf } from '../../../lib/i18n';
 import {
@@ -108,34 +109,25 @@ export default function Calendar({
         </button>
         {view === 'days' ? (
           <div className="flex min-w-0 items-center gap-1">
-            <select
-              value={month.getMonth()}
-              onChange={(event) =>
-                onMonthChange(new Date(year, Number(event.target.value), 1))
-              }
-              aria-label={t('cal.pickMonth')}
-              className="h-8 max-w-[96px] rounded-sm border border-border bg-surface px-1 font-mono text-[11px] capitalize tabular-nums text-ink focus:border-brand focus-visible:ring-2 focus-visible:ring-brand"
-            >
-              {monthNames.map((label, index) => (
-                <option key={label} value={index}>
-                  {label}
-                </option>
-              ))}
-            </select>
-            <select
-              value={year}
-              onChange={(event) =>
-                onMonthChange(new Date(Number(event.target.value), month.getMonth(), 1))
-              }
-              aria-label={t('cal.pickYear')}
-              className="h-8 rounded-sm border border-border bg-surface px-1 font-mono text-[11px] tabular-nums text-ink focus:border-brand focus-visible:ring-2 focus-visible:ring-brand"
-            >
-              {yearChoices.map((value) => (
-                <option key={value} value={value}>
-                  {value}
-                </option>
-              ))}
-            </select>
+            <Select
+              size="sm"
+              value={String(month.getMonth())}
+              onChange={(value) => onMonthChange(new Date(year, Number(value), 1))}
+              ariaLabel={t('cal.pickMonth')}
+              className="w-[92px]"
+              options={monthNames.map((label, index) => ({
+                value: String(index),
+                label,
+              }))}
+            />
+            <Select
+              size="sm"
+              value={String(year)}
+              onChange={(value) => onMonthChange(new Date(Number(value), month.getMonth(), 1))}
+              ariaLabel={t('cal.pickYear')}
+              className="w-[76px]"
+              options={yearChoices.map((value) => ({ value: String(value), label: String(value) }))}
+            />
           </div>
         ) : (
           <button
