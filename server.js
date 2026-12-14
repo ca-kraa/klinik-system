@@ -1,5 +1,7 @@
 import express from 'express';
+import fs from 'node:fs';
 import path from 'node:path';
+import { randomBytes } from 'node:crypto';
 import { brotliCompressSync, gzipSync, constants } from 'node:zlib';
 import { createStore } from './server/store.js';
 import { createApiRouter } from './server/api.js';
@@ -20,8 +22,24 @@ const TRUST_PROXY = ['1', 'true', 'yes'].includes(String(process.env.TRUST_PROXY
 const app = express();
 app.disable('x-powered-by');
 app.set('trust proxy', TRUST_PROXY ? 1 : false);
+// Secret refresh harus bertahan setelah server restart; simpan di .data bila
+// env AUTH_REFRESH_SECRET tidak diisi.
+const refreshSecret = (() => {
+  if (process.env.AUTH_REFRESH_SECRET) return process.env.AUTH_REFRESH_SECRET;
+  const file = path.join(path.dirname(STATE_FILE), 'auth-refresh-secret');
+  try {
+    const saved = fs.readFileSync(file, 'utf8').trim();
+    if (saved) return saved;
+  } catch {
+  }
+  const secret = randomBytes(32).toString('base64url');
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, secret, { mode: 0o600 });
+  return secret;
+})();
+
 const store = createStore({ file: STATE_FILE, seed: createSeedState, migrate: migrateState });
-const auth = createAuth({ trustProxy: TRUST_PROXY });
+const auth = createAuth({ trustProxy: TRUST_PROXY, refreshSecret });
 const keys = createKeyStore({ file: path.join(path.dirname(STATE_FILE), 'api-keys.json') });
 const audit = createAuditLog({ file: path.join(path.dirname(STATE_FILE), 'audit-log.json') });
 const payments = createPaymentStore({ file: path.join(path.dirname(STATE_FILE), 'payments.json') });

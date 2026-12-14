@@ -18,14 +18,43 @@ const timers = new Map<string, number>();
 
 const segment = (value: string): string => encodeURIComponent(value);
 
+/**
+ * Fetch terpusat untuk endpoint /api. Cookie sesi selalu ikut. Bila server
+ * menjawab 401 (sesi kedaluwarsa atau dev server restart), minta token baru
+ * lewat /api/auth/refresh lalu ulangi permintaan yang sama sekali lagi.
+ */
+export const apiFetch = async (
+  input: string,
+  init: RequestInit = {},
+): Promise<Response> => {
+  const run = (): Promise<Response> =>
+    fetch(input, { ...init, credentials: 'include', cache: 'no-store' });
+  let response = await run();
+  if (
+    response.status === 401 &&
+    input.startsWith('/api/') &&
+    !input.startsWith('/api/auth/')
+  ) {
+    try {
+      const refreshed = await fetch('/api/auth/refresh', {
+        method: 'POST',
+        credentials: 'include',
+        cache: 'no-store',
+      });
+      if (refreshed.ok) response = await run();
+    } catch {
+      // Biarkan respons 401 asli dipakai pemanggil.
+    }
+  }
+  return response;
+};
+
 const send = async (method: string, path: string, body?: JsonObject): Promise<unknown | null> => {
   try {
-    const response = await fetch(`${ENDPOINT}${path}`, {
+    const response = await apiFetch(`${ENDPOINT}${path}`, {
       method,
       headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
       body: body === undefined ? undefined : JSON.stringify(body),
-      cache: 'no-store',
-      credentials: 'same-origin',
     });
     if (!response.ok) return null;
     return (await response.json().catch(() => ({}))) as unknown;
@@ -110,12 +139,10 @@ export const api = {
   addStaff: (staff: StaffMember) => void send('POST', '/staff', { staff }),
   createStaff: async (staff: StaffMember): Promise<'ok' | 'network' | 'unauthorized' | 'error'> => {
     try {
-      const response = await fetch(`${ENDPOINT}/staff`, {
+      const response = await apiFetch(`${ENDPOINT}/staff`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ staff }),
-        cache: 'no-store',
-        credentials: 'same-origin',
       });
       if (response.ok) return 'ok';
       if (response.status === 401) return 'unauthorized';
@@ -131,12 +158,10 @@ export const api = {
     password: string,
   ): Promise<'ok' | 'network' | 'unauthorized' | 'error'> => {
     try {
-      const response = await fetch(`${ENDPOINT}/staff/${segment(id)}`, {
+      const response = await apiFetch(`${ENDPOINT}/staff/${segment(id)}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ patch: { password, mustChangePassword: true } }),
-        cache: 'no-store',
-        credentials: 'same-origin',
       });
       if (response.ok) return 'ok';
       if (response.status === 401) return 'unauthorized';
@@ -160,12 +185,10 @@ export const api = {
     password: string,
   ): Promise<{ ok: boolean; message?: string }> => {
     try {
-      const response = await fetch(`${ENDPOINT}/auth/password`, {
+      const response = await apiFetch(`${ENDPOINT}/auth/password`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ password }),
-        cache: 'no-store',
-        credentials: 'same-origin',
       });
       if (response.ok) return { ok: true };
       const data = (await response.json().catch(() => ({}))) as {
@@ -214,7 +237,7 @@ export interface ApiKeyMeta {
 
 export const listApiKeys = async (): Promise<ApiKeyMeta[]> => {
   try {
-    const response = await fetch(`${ENDPOINT}/keys`, { cache: 'no-store', credentials: 'same-origin' });
+    const response = await apiFetch(`${ENDPOINT}/keys`);
     if (!response.ok) return [];
     const data = (await response.json()) as { items?: ApiKeyMeta[] };
     return Array.isArray(data.items) ? data.items.filter((item) => !item.revokedAt) : [];
@@ -227,12 +250,10 @@ export const createApiKey = async (
   name: string,
 ): Promise<{ key: string; meta: ApiKeyMeta } | null> => {
   try {
-    const response = await fetch(`${ENDPOINT}/keys`, {
+    const response = await apiFetch(`${ENDPOINT}/keys`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ name }),
-      cache: 'no-store',
-      credentials: 'same-origin',
     });
     if (!response.ok) return null;
     return (await response.json()) as { key: string; meta: ApiKeyMeta };
@@ -243,10 +264,8 @@ export const createApiKey = async (
 
 export const revokeApiKey = async (id: string): Promise<boolean> => {
   try {
-    const response = await fetch(`${ENDPOINT}/keys/${encodeURIComponent(id)}`, {
+    const response = await apiFetch(`${ENDPOINT}/keys/${encodeURIComponent(id)}`, {
       method: 'DELETE',
-      cache: 'no-store',
-      credentials: 'same-origin',
     });
     return response.ok;
   } catch {
@@ -266,10 +285,7 @@ export interface AuditEntry {
 
 export const fetchAuditLog = async (limit = 200): Promise<AuditEntry[] | null> => {
   try {
-    const response = await fetch(`${ENDPOINT}/audit?limit=${limit}`, {
-      cache: 'no-store',
-      credentials: 'same-origin',
-    });
+    const response = await apiFetch(`${ENDPOINT}/audit?limit=${limit}`);
     if (!response.ok) return null;
     const data = (await response.json()) as { items?: AuditEntry[] };
     return Array.isArray(data.items) ? data.items : [];

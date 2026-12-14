@@ -1337,7 +1337,43 @@ export function createApiRouter({ store, auth, keys, audit, payments }) {
       const token = auth.create(member);
       res.locals.auditActor = member;
       res.locals.auditDetail = `Staff ID ${member.id}`;
-      res.setHeader('Set-Cookie', auth.cookie(token, req));
+      res.setHeader('Set-Cookie', [
+        auth.cookie(token, req),
+        auth.refreshCookie(auth.createRefresh(member), req),
+      ]);
+      res.json({
+        ok: true,
+        id: member.id,
+        name: member.name,
+        role: member.role,
+        mustChangePassword: member.mustChangePassword === true,
+      });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Perbarui sesi tanpa meminta login ulang. Dipakai apiFetch saat menerima
+  // 401, termasuk setelah dev server restart (sesi in-memory hilang).
+  router.post('/auth/refresh', async (req, res, next) => {
+    try {
+      if (limited(req, res, 'auth-refresh', 60, 15 * 60 * 1000)) return;
+      const data = auth.verifyRefresh(req);
+      if (!data) {
+        res.status(401).json({ ok: false });
+        return;
+      }
+      const state = await readState();
+      const member = state.staff.find((row) => String(row.id) === String(data.sub));
+      if (!member || !member.active || auth.refreshVersion(member) !== data.pv) {
+        res.status(401).json({ ok: false });
+        return;
+      }
+      const token = auth.create(member);
+      res.setHeader('Set-Cookie', [
+        auth.cookie(token, req),
+        auth.refreshCookie(auth.createRefresh(member), req),
+      ]);
       res.json({
         ok: true,
         id: member.id,
@@ -1354,7 +1390,7 @@ export function createApiRouter({ store, auth, keys, audit, payments }) {
     res.locals.auditActor = auth.get(req) ?? null;
     res.locals.auditDetail = 'Keluar dari workspace';
     auth.destroy(req);
-    res.setHeader('Set-Cookie', auth.clearCookie(req));
+    res.setHeader('Set-Cookie', [auth.clearCookie(req), auth.clearRefreshCookie(req)]);
     res.json({ ok: true });
   });
 
@@ -1510,8 +1546,17 @@ export function createApiRouter({ store, auth, keys, audit, payments }) {
         delete target.mustChangePassword;
       });
       // Password berubah: sesi lain milik staf ini harus mati, sementara sesi
-      // yang sedang dipakai untuk mengganti password tetap aktif.
+      // yang sedang dipakai untuk mengganti password tetap aktif. Refresh token
+      // lama gugur karena versi kredensial berubah; terbitkan yang baru.
       auth.revokeStaff(staffId, req.staff.token);
+      const refreshed = await readState();
+      const updatedMember = refreshed.staff.find((row) => row.id === staffId);
+      if (updatedMember) {
+        res.setHeader(
+          'Set-Cookie',
+          auth.refreshCookie(auth.createRefresh(updatedMember), req),
+        );
+      }
       res.locals.auditDetail = `Staff ID ${staffId} · ganti password`;
       res.json({ ok: true });
     } catch (error) {

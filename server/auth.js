@@ -1,9 +1,18 @@
-import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 
 export const SESSION_COOKIE = 'dv_session';
 export const DISPLAY_COOKIE = 'dv_display';
+export const REFRESH_COOKIE = 'dv_refresh';
 export const SESSION_TTL_MS = 2 * 60 * 60 * 1000;
 export const DISPLAY_TTL_MS = 12 * 60 * 60 * 1000;
+export const REFRESH_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+
+/** Sidik versi kredensial; ganti password membuat refresh token lama gugur. */
+const credentialVersion = (member) =>
+  createHash('sha256')
+    .update(String(member?.passwordHash ?? member?.password ?? ''))
+    .digest('base64url')
+    .slice(0, 16);
 
 export const hashPassword = (password) => {
   const salt = randomBytes(16).toString('hex');
@@ -56,9 +65,13 @@ const isSecure = (req, trustProxy) =>
   (trustProxy === true &&
     String(req.headers['x-forwarded-proto'] ?? '').split(',')[0].trim() === 'https');
 
-export function createAuth({ trustProxy = false } = {}) {
+export function createAuth({ trustProxy = false, refreshSecret } = {}) {
   const sessions = new Map();
   const displays = new Map();
+  // Secret harus stabil antar-restart agar refresh token tetap sah.
+  const refreshKey = refreshSecret || randomBytes(32);
+  const signRefresh = (payload) =>
+    createHmac('sha256', refreshKey).update(payload).digest('base64url');
 
   const prune = () => {
     const now = Date.now();
@@ -99,6 +112,51 @@ export function createAuth({ trustProxy = false } = {}) {
     destroy(req) {
       const token = parseCookies(req.headers.cookie)[SESSION_COOKIE];
       if (token) sessions.delete(token);
+    },
+
+    /** Token refresh berumur panjang, ditandatangani, dan terikat versi kredensial. */
+    createRefresh(member) {
+      const payload = Buffer.from(
+        JSON.stringify({
+          sub: member.id,
+          exp: Date.now() + REFRESH_TTL_MS,
+          pv: credentialVersion(member),
+        }),
+      ).toString('base64url');
+      return `${payload}.${signRefresh(payload)}`;
+    },
+
+    verifyRefresh(req) {
+      const token = parseCookies(req.headers.cookie)[REFRESH_COOKIE];
+      if (!token) return null;
+      const [payload, mac] = String(token).split('.');
+      if (!payload || !mac) return null;
+      const expected = signRefresh(payload);
+      if (expected.length !== mac.length) return null;
+      if (!timingSafeEqual(Buffer.from(expected), Buffer.from(mac))) return null;
+      try {
+        const data = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
+        if (!data?.sub || !Number.isFinite(data?.exp) || data.exp <= Date.now()) return null;
+        return data;
+      } catch {
+        return null;
+      }
+    },
+
+    refreshVersion(member) {
+      return credentialVersion(member);
+    },
+
+    refreshCookie(token, req) {
+      const secure = isSecure(req, trustProxy) ? '; Secure' : '';
+      return `${REFRESH_COOKIE}=${token}; HttpOnly; Path=/; SameSite=Strict; Max-Age=${
+        REFRESH_TTL_MS / 1000
+      }${secure}`;
+    },
+
+    clearRefreshCookie(req) {
+      const secure = isSecure(req, trustProxy) ? '; Secure' : '';
+      return `${REFRESH_COOKIE}=; HttpOnly; Path=/; SameSite=Strict; Max-Age=0${secure}`;
     },
 
     revokeStaff(staffId, exceptToken = null) {

@@ -20,6 +20,7 @@ import {
   migratePhoneState,
 } from '../stores/clinic';
 import { $displayCode, $settings, DEFAULT_SETTINGS } from '../stores/settings';
+import { apiFetch } from './api';
 
 type SyncAtom = {
   get: () => unknown;
@@ -136,7 +137,7 @@ export async function refreshFromServer(): Promise<boolean> {
   if (typeof window === 'undefined') return false;
   const startedAt = performance.now();
   try {
-    const response = await fetch(ENDPOINT, { cache: 'no-store', credentials: 'same-origin' });
+    const response = await apiFetch(ENDPOINT);
     logRequest('GET', ENDPOINT, response.status, startedAt);
     if (response.status === 401) {
       expireSession();
@@ -256,12 +257,10 @@ export function startSync(): void {
     const startedAt = performance.now();
     let ok = false;
     try {
-      const response = await fetch(ENDPOINT, {
+      const response = await apiFetch(ENDPOINT, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body,
-        cache: 'no-store',
-        credentials: 'same-origin',
       });
       logRequest('PUT', ENDPOINT, response.status, startedAt);
       if (response.status === 401) {
@@ -312,7 +311,7 @@ export function startSync(): void {
     pullInFlight = true;
     const startedAt = performance.now();
     try {
-      const response = await fetch(ENDPOINT, { cache: 'no-store', credentials: 'same-origin' });
+      const response = await apiFetch(ENDPOINT);
       logRequest('GET', ENDPOINT, response.status, startedAt);
       if (response.status === 401) {
         markFailure();
@@ -418,7 +417,7 @@ export function startSync(): void {
   const boot = async () => {
     const startedAt = performance.now();
     try {
-      const response = await fetch(ENDPOINT, { cache: 'no-store', credentials: 'same-origin' });
+      const response = await apiFetch(ENDPOINT);
       logRequest('GET', ENDPOINT, response.status, startedAt);
       if (response.status === 401) {
         expireSession();
