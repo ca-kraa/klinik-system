@@ -5,6 +5,7 @@ import {
   Banknote,
   Check,
   CreditCard,
+  FileDown,
   Layers3,
   Mail,
   Percent,
@@ -32,6 +33,7 @@ import { CLINIC, DISCOUNT_RATE, PAYMENT_METHODS, type Invoice, type PaymentMetho
 import { formatIDR } from '../../../lib/format';
 import { useI18n } from '../../../lib/i18n';
 import { documentHead, escapeHtml, printDocument } from '../../../lib/print';
+import { downloadBodyPdf } from '../../../lib/htmlPdf';
 import { createDokuPayment } from '../../../lib/doku';
 
 const idr = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 });
@@ -374,6 +376,68 @@ export default function PharmacyPayment({
     pushToast(
       opened ? 'Struk dikirim ke dialog cetak.' : 'Izinkan pop-up di browser ini untuk mencetak struk.',
       opened ? 'success' : 'warning',
+    );
+  };
+
+  const downloadReceiptPdf = async () => {
+    if (!receipt) return;
+    const subtotalValue = invoiceSubtotal(receipt);
+    const totalValue = receiptTotal(receipt);
+    const discountValue = receipt.discountApplied ? subtotalValue - totalValue : 0;
+    const rows = receipt.items
+      .map(
+        (item) => `
+          <tr>
+            <td>${escapeHtml(item.label)}</td>
+            <td class="num">${item.qty}</td>
+            <td class="num">${escapeHtml(formatIDR(item.unit))}</td>
+            <td class="num">${escapeHtml(formatIDR(item.qty * item.unit))}</td>
+          </tr>`,
+      )
+      .join('');
+    const body = `
+      ${documentHead('Nota Pembayaran', receipt.invoiceNo, stamp)}
+      <div class="section">
+        <table class="sheet">
+          <tbody>
+            <tr><th class="label">Pasien</th><td>${escapeHtml(receipt.patient)}</td><th class="label">Kode</th><td class="mono">${escapeHtml(receipt.code)}</td></tr>
+            <tr><th class="label">Metode</th><td>${escapeHtml(receipt.method ?? '—')}</td><th class="label">Status</th><td><span class="badge">Lunas</span></td></tr>
+            <tr><th class="label">Waktu bayar</th><td colspan="3">${escapeHtml(stamp)}</td></tr>
+            <tr><th class="label">ID transaksi</th><td colspan="3" class="mono">${escapeHtml((receipt.transactionId ?? '—').toUpperCase())}</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="section">
+        <p class="section-title">Rincian layanan &amp; obat</p>
+        <table class="sheet">
+          <thead><tr><th>Layanan / Obat</th><th class="num">Qty</th><th class="num">Harga</th><th class="num">Jumlah</th></tr></thead>
+          <tbody>${rows}</tbody>
+          <tfoot>
+            <tr><td colspan="3">Subtotal</td><td class="num">${escapeHtml(formatIDR(subtotalValue))}</td></tr>
+            ${discountValue > 0 ? `<tr><td colspan="3">Diskon (${escapeHtml(String(receipt.discountPercent ?? 0))}%)</td><td class="num">− ${escapeHtml(formatIDR(discountValue))}</td></tr>` : ''}
+            <tr><td colspan="3">Total dibayar</td><td class="num">${escapeHtml(formatIDR(totalValue))}</td></tr>
+          </tfoot>
+        </table>
+      </div>
+      <div class="section">
+        <table class="sheet">
+          <tbody>
+            <tr><th class="label">Diterima</th><td class="mono">${escapeHtml(formatIDR(receipt.tendered ?? totalValue))}</td></tr>
+            <tr><th class="label">Kembalian</th><td class="mono">${escapeHtml(formatIDR(Math.max(0, (receipt.tendered ?? totalValue) - totalValue)))}</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="foot">Terima kasih. Nota ini adalah bukti pembayaran yang sah. Data kunjungan bersifat rahasia.</p>
+    `;
+    const result = await downloadBodyPdf(
+      `Nota ${receipt.invoiceNo}`,
+      body,
+      `Nota-${receipt.invoiceNo}.pdf`,
+      { title: `Nota ${receipt.invoiceNo}`, footer: receipt.invoiceNo },
+    );
+    pushToast(
+      result === 'downloaded' ? 'Nota PDF diunduh.' : 'Nota PDF gagal dibuat.',
+      result === 'downloaded' ? 'success' : 'error',
     );
   };
 
@@ -866,19 +930,27 @@ export default function PharmacyPayment({
                 {t('pharmacy.completedOnPay')}
               </p>
             )}
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               <button
                 type="button"
                 onClick={printReceipt}
-                className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-sm border border-border bg-surface px-4 text-sm font-medium text-ink hover:bg-sand"
+                className="inline-flex h-10 min-w-[120px] flex-1 items-center justify-center gap-2 rounded-sm border border-border bg-surface px-3 text-sm font-medium text-ink hover:bg-sand"
               >
                 <Printer size={14} strokeWidth={1.7} aria-hidden="true" />
-                Cetak
+                Cetak Struk
+              </button>
+              <button
+                type="button"
+                onClick={() => void downloadReceiptPdf()}
+                className="inline-flex h-10 min-w-[120px] flex-1 items-center justify-center gap-2 rounded-sm border border-border bg-surface px-3 text-sm font-medium text-ink hover:bg-sand"
+              >
+                <FileDown size={14} strokeWidth={1.7} aria-hidden="true" />
+                Unduh PDF
               </button>
               <button
                 type="button"
                 onClick={emailReceipt}
-                className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-sm border border-border bg-surface px-4 text-sm font-medium text-ink hover:bg-sand"
+                className="inline-flex h-10 min-w-[100px] flex-1 items-center justify-center gap-2 rounded-sm border border-border bg-surface px-3 text-sm font-medium text-ink hover:bg-sand"
               >
                 <Mail size={14} strokeWidth={1.7} aria-hidden="true" />
                 Email
