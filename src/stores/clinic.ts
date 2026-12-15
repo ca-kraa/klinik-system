@@ -1159,11 +1159,38 @@ export const advancePrescription = (id: string, status: Prescription['status']):
   }
 };
 
-export const toggleRxCheck = (id: string, itemName: string): void => {
+export const toggleRxCheck = (
+  id: string,
+  itemName: string,
+): { ok: boolean; error?: string } => {
   const target = $prescriptions.get().find((rx) => rx.id === id);
-  if (!target) return;
+  if (!target) return { ok: false, error: 'Resep tidak ditemukan.' };
   const checked = target.checked ?? [];
   const wasChecked = checked.includes(itemName);
+  const rxItem = target.items.find((item) => item.name === itemName);
+  const qty = Math.max(1, Math.round(Number(rxItem?.qty) || 1));
+  const stockItem = $stock.get().find((item) => item.name === itemName);
+
+  // Stok terbatas divalidasi dan dikurangi/dikembalikan saat item dicentang.
+  // Stok tidak terbatas (null) tidak pernah memblokir atau berkurang.
+  let stockUpdated: StockItem | null = null;
+  if (stockItem && stockItem.count !== null) {
+    if (!wasChecked) {
+      if (stockItem.count < qty) {
+        return {
+          ok: false,
+          error: `Stok ${itemName} tidak mencukupi (tersisa ${stockItem.count} ${stockItem.unit}).`,
+        };
+      }
+      stockUpdated = { ...stockItem, count: stockItem.count - qty };
+    } else {
+      stockUpdated = { ...stockItem, count: stockItem.count + qty };
+    }
+    $stock.set($stock.get().map((item) => (item.name === itemName ? stockUpdated! : item)));
+    // Persistensi stok dilakukan server saat PATCH /prescriptions/:id agar
+    // validasi dan pengurangan tidak berjalan dua kali.
+  }
+
   const nextChecked = wasChecked
     ? checked.filter((name) => name !== itemName)
     : [...checked, itemName];
@@ -1184,7 +1211,7 @@ export const toggleRxCheck = (id: string, itemName: string): void => {
   void api.updatePrescription(id, { checked: nextChecked, status: nextStatus });
   if (complete && target.status !== 'Ready for Pickup') {
     advancePrescription(id, 'Ready for Pickup');
-    return;
+    return { ok: true };
   }
   if (nextStatus !== target.status) {
     $invoices.set(
@@ -1199,6 +1226,7 @@ export const toggleRxCheck = (id: string, itemName: string): void => {
     const invoice = $invoices.get().find((row) => row.code === target.code && row.status === 'Open');
     if (invoice) void api.updateInvoice(invoice.id, { stage: 'Waiting Pharmacy' });
   }
+  return { ok: true };
 };
 
 export const updatePrescription = (id: string, patch: Partial<Prescription>): void => {
@@ -1705,27 +1733,33 @@ export const toggleStaffActive = (id: string): void => {
   if (updated) void api.updateStaff(id, { active: updated.active });
 };
 
-export const addStock = (name: string, amount: number, unit?: string): void => {
+export const addStock = (name: string, amount: number, unit?: string): boolean => {
   const stock = $stock.get();
   const target = stock.find((item) => item.name === name);
   if (target) {
+    // Stok tidak terbatas (null) tidak boleh diubah menjadi terbatas lewat
+    // penambahan stok; admin harus mengubahnya lewat form edit terlebih dulu.
+    if (target.count === null) return false;
+    const currentCount = target.count;
     $stock.set(
       stock.map((item) =>
-        item.name === name ? { ...item, count: Math.max(0, item.count + amount) } : item,
+        item.name === name ? { ...item, count: Math.max(0, currentCount + amount) } : item,
       ),
     );
     const updated = $stock.get().find((item) => item.name === name);
     if (updated) void api.addStock(updated);
-    return;
+    return true;
   }
   const nextStock = { name, count: Math.max(0, amount), unit: unit ?? 'unit' };
   $stock.set([...stock, nextStock]);
   void api.addStock(nextStock);
+  return true;
 };
 
 export interface StockEntryInput {
   name: string;
-  count: number;
+  /** null = stok tidak terbatas. */
+  count: number | null;
   unit: string;
   price: number;
 }
@@ -1733,7 +1767,7 @@ export interface StockEntryInput {
 export const saveStockEntry = (originalName: string, input: StockEntryInput): void => {
   const name = input.name.trim();
   if (!name) return;
-  const count = Math.max(0, Math.round(input.count));
+  const count = input.count === null ? null : Math.max(0, Math.round(input.count));
   const price = Math.max(0, Math.round(input.price));
   const unit = input.unit.trim() || 'unit';
 
@@ -1766,7 +1800,8 @@ export interface DrugEntryInput {
   dosage: string;
   application: string;
   price: number;
-  count: number;
+  /** null = stok tidak terbatas. */
+  count: number | null;
   unit: string;
 }
 
@@ -1781,12 +1816,15 @@ export const addDrugEntry = (input: DrugEntryInput): { ok: boolean; error?: stri
   if (!Number.isFinite(input.price) || input.price < 0) {
     return { ok: false, error: 'Harga obat harus berupa angka 0 atau lebih.' };
   }
-  if (!Number.isFinite(input.count) || input.count < 0) {
-    return { ok: false, error: 'Jumlah stok harus berupa angka 0 atau lebih.' };
+  if (
+    input.count !== null &&
+    (!Number.isFinite(input.count) || input.count < 0 || !Number.isInteger(input.count))
+  ) {
+    return { ok: false, error: 'Jumlah stok harus berupa bilangan bulat 0 atau lebih.' };
   }
 
   const price = Math.round(input.price);
-  const count = Math.round(input.count);
+  const count = input.count === null ? null : Math.round(input.count);
   const unit = input.unit.trim() || 'unit';
 
   $catalog.set([

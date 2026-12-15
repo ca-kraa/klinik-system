@@ -181,7 +181,7 @@ model Drug {
 model StockItem {
   drugId    Int      @id
   drug      Drug     @relation(fields: [drugId], references: [id], onDelete: Cascade)
-  count     Int      @default(0)
+  count     Int?     // null = stok tidak terbatas
   unit      String   @default("unit")
   threshold Int      @default(20)
   updatedAt DateTime @updatedAt

@@ -114,7 +114,7 @@ CREATE TABLE "Drug" (
 -- CreateTable
 CREATE TABLE "StockItem" (
     "drugId" INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
-    "count" INTEGER NOT NULL DEFAULT 0,
+    "count" INTEGER,
     "unit" TEXT NOT NULL DEFAULT 'unit',
     "threshold" INTEGER NOT NULL DEFAULT 20,
     "updatedAt" DATETIME NOT NULL,

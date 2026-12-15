@@ -2896,16 +2896,49 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf }) {
       const state = await apply((draft) => {
         const index = draft.prescriptions.findIndex((row) => row.id === req.params.id);
         if (index < 0) throw new Error('not_found');
+        const current = draft.prescriptions[index];
+        if (Array.isArray(patch.checked)) {
+          const previous = Array.isArray(current.checked) ? current.checked : [];
+          const next = patch.checked;
+          const itemsByName = new Map(
+            (Array.isArray(current.items) ? current.items : []).map((item) => [item.name, item]),
+          );
+          const adjustStock = (name, delta) => {
+            const stockItem = draft.stock.find((row) => row.name === name);
+            // Stok tidak terbatas (null) tidak pernah dikurangi atau diblokir.
+            if (!stockItem || stockItem.count === null || stockItem.count === undefined) return;
+            const rxItem = itemsByName.get(name);
+            const qty = Math.max(1, Math.round(Number(rxItem?.qty) || 1));
+            const nextCount = stockItem.count + delta * qty;
+            if (nextCount < 0) {
+              throw reject(
+                409,
+                `Stok ${name} tidak mencukupi (tersisa ${stockItem.count} ${stockItem.unit}).`,
+              );
+            }
+            stockItem.count = nextCount;
+          };
+          for (const name of next) {
+            if (!previous.includes(name)) adjustStock(name, -1);
+          }
+          for (const name of previous) {
+            if (!next.includes(name)) adjustStock(name, 1);
+          }
+        }
         draft.prescriptions[index] = {
-          ...draft.prescriptions[index],
+          ...current,
           ...patch,
-          id: draft.prescriptions[index].id,
+          id: current.id,
         };
       });
       res.json({ prescription: state.prescriptions.find((row) => row.id === req.params.id) });
     } catch (error) {
       if (error.message === 'not_found') {
         res.status(404).json({ error: { code: 'not_found' } });
+        return;
+      }
+      if (error.status) {
+        res.status(error.status).json({ error: { code: 'rejected', message: error.message } });
         return;
       }
       next(error);
@@ -3570,17 +3603,29 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf }) {
     }
   });
 
+  const normalizeStockCount = (value) => {
+    // null = stok tidak terbatas; angka = stok terbatas (bilangan bulat >= 0).
+    if (value === null) return null;
+    if (value === undefined || value === '') return null;
+    const count = Number(value);
+    if (!Number.isFinite(count) || count < 0 || !Number.isInteger(count)) {
+      throw reject(400, 'Jumlah stok harus berupa bilangan bulat 0 atau lebih, atau null untuk tidak terbatas.');
+    }
+    return count;
+  };
+
   router.post('/stock', allow('apoteker', 'superadmin'), async (req, res, next) => {
     try {
-      const item = req.body?.item;
-      if (!item?.name || typeof item !== 'object' || Array.isArray(item)) {
+      const incoming = req.body?.item;
+      if (!incoming?.name || typeof incoming !== 'object' || Array.isArray(incoming)) {
         bad(res, 'item.name wajib diisi');
         return;
       }
-      if (String(item.name).trim().length > 160) {
+      if (String(incoming.name).trim().length > 160) {
         bad(res, 'Nama item stok maksimal 160 karakter.');
         return;
       }
+      const item = { ...incoming, count: normalizeStockCount(incoming.count) };
       await apply((state) => {
         upsert(state.stock, 'name', item);
       });
@@ -3590,17 +3635,22 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf }) {
         bad(res, error.message);
         return;
       }
+      if (error.status) {
+        res.status(error.status).json({ error: { code: 'rejected', message: error.message } });
+        return;
+      }
       next(error);
     }
   });
 
   router.post('/stock-entry', allow('apoteker', 'superadmin'), async (req, res, next) => {
     try {
-      const { originalName, drug, item } = req.body ?? {};
-      if (!originalName || !item) {
+      const { originalName, drug, item: incomingItem } = req.body ?? {};
+      if (!originalName || !incomingItem) {
         bad(res, 'originalName dan item wajib diisi');
         return;
       }
+      const item = { ...incomingItem, count: normalizeStockCount(incomingItem.count) };
       await apply((state) => {
         if (drug) {
           const index = state.catalog.findIndex((row) => row.name === originalName);
@@ -3621,6 +3671,10 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf }) {
       });
       res.json({ ok: true });
     } catch (error) {
+      if (error.status) {
+        res.status(error.status).json({ error: { code: 'rejected', message: error.message } });
+        return;
+      }
       next(error);
     }
   });
@@ -3635,7 +3689,7 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf }) {
 
   router.post('/drugs', allow('apoteker', 'superadmin'), async (req, res, next) => {
     try {
-      const { drug, item } = req.body ?? {};
+      const { drug, item: incomingItem } = req.body ?? {};
       if (!drug?.name || typeof drug !== 'object' || Array.isArray(drug)) {
         bad(res, 'drug.name wajib diisi');
         return;
@@ -3644,6 +3698,9 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf }) {
         bad(res, 'Nama obat maksimal 160 karakter.');
         return;
       }
+      const item = incomingItem
+        ? { ...incomingItem, count: normalizeStockCount(incomingItem.count) }
+        : undefined;
       await apply((state) => {
         upsert(state.catalog, 'name', drug);
         if (item) upsert(state.stock, 'name', item);
@@ -3652,6 +3709,10 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf }) {
     } catch (error) {
       if (error instanceof TypeError) {
         bad(res, error.message);
+        return;
+      }
+      if (error.status) {
+        res.status(error.status).json({ error: { code: 'rejected', message: error.message } });
         return;
       }
       next(error);

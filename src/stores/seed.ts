@@ -136,13 +136,27 @@ export const etiketOf = (route: DrugRoute): string =>
 
 export interface StockItem {
   name: string;
-  count: number;
+  /** null = stok tidak terbatas (tidak dilacak); number = stok terbatas. */
+  count: number | null;
   unit: string;
 }
 
 export const STOCK_WATCHLIST: StockItem[] = [];
 
 export const STOCK_THRESHOLD = 20;
+
+export type StockStatus = 'unlimited' | 'out' | 'low' | 'ok';
+
+/** Status stok: null = tidak dibatasi, 0 = habis, < ambang = rendah, sisanya aman. */
+export const stockStatusOf = (count: number | null | undefined): StockStatus => {
+  if (count === null || count === undefined) return 'unlimited';
+  if (count <= 0) return 'out';
+  if (count < STOCK_THRESHOLD) return 'low';
+  return 'ok';
+};
+
+export const isLowStock = (count: number | null | undefined): boolean =>
+  typeof count === 'number' && count > 0 && count < STOCK_THRESHOLD;
 
 export interface RxItem {
   name: string;

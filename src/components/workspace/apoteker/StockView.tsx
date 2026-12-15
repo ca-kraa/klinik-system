@@ -10,7 +10,13 @@ import { usePagination } from '../../../lib/usePagination';
 import { $catalog, $stock, addDrugEntry, addStock, saveStockEntry } from '../../../stores/clinic';
 import AccessDenied from '../AccessDenied';
 import { SessionCheck, useWorkspaceAccess } from '../WorkspaceGate';
-import { STOCK_THRESHOLD, etiketOf, type DrugRoute } from '../../../stores/seed';
+import {
+  STOCK_THRESHOLD,
+  etiketOf,
+  isLowStock,
+  stockStatusOf,
+  type DrugRoute,
+} from '../../../stores/seed';
 import { formatIDR } from '../../../lib/format';
 import { focusFirstInvalid } from '../../../lib/formFocus';
 
@@ -37,6 +43,20 @@ const ROUTE_OPTIONS: { value: DrugRoute; label: string }[] = [
   { value: 'compounded', label: 'Racikan' },
   { value: 'skincare', label: 'Skincare' },
 ];
+
+const stockDisplay = (count: number | null, unit: string) => {
+  const status = stockStatusOf(count);
+  if (status === 'unlimited') {
+    return { text: '∞ (Tidak dibatasi)', badge: 'TERSEDIA', danger: false };
+  }
+  if (status === 'out') {
+    return { text: `0 ${unit}`, badge: 'HABIS', danger: true };
+  }
+  if (status === 'low') {
+    return { text: `${count} ${unit}`, badge: 'STOK RENDAH', danger: true };
+  }
+  return { text: `${count} ${unit}`, badge: 'TERSEDIA', danger: false };
+};
 
 export default function StockView() {
   const stock = useStore($stock);
@@ -73,8 +93,10 @@ export default function StockView() {
   if (!mounted) return <SessionCheck />;
   if (!me) return <AccessDenied signedIn={false} />;
   if (!allowed) return <AccessDenied signedIn role={me.role} />;
-  const lowCount = stock.filter((item) => item.count < STOCK_THRESHOLD).length;
-  const totalUnits = stock.reduce((sum, item) => sum + item.count, 0);
+  const lowCount = stock.filter((item) => isLowStock(item.count)).length;
+  const totalUnits = stock.reduce((sum, item) => sum + (item.count ?? 0), 0);
+  const selectedStock = pick ? stock.find((item) => item.name === pick) : undefined;
+  const selectedUnlimited = selectedStock?.count === null;
 
   const submit = () => {
     const name = pick.trim();
@@ -91,8 +113,20 @@ export default function StockView() {
       focusFirstInvalid();
       return;
     }
-    const unit = stock.find((item) => item.name === name)?.unit ?? 'unit';
-    addStock(name, value, unit);
+    if (selectedStock?.count === null) {
+      setError(
+        'Stok obat ini tidak dibatasi (∞). Ubah dulu menjadi stok terbatas lewat menu Edit.',
+      );
+      setInvalidField('pick');
+      focusFirstInvalid();
+      return;
+    }
+    const unit = selectedStock?.unit ?? 'unit';
+    const applied = addStock(name, value, unit);
+    if (!applied) {
+      setError('Stok obat tidak dibatasi (∞) dan tidak bisa ditambah.');
+      return;
+    }
     pushToast(`Stok ${name} ditambah ${value} ${unit}.`);
     setPick('');
     setAmount('');
@@ -108,7 +142,7 @@ export default function StockView() {
       original: name,
       name,
       price: String(drugOf(name)?.price ?? 0),
-      count: String(item.count),
+      count: item.count === null ? '' : String(item.count),
       unit: item.unit,
     });
     setEditError('');
@@ -118,7 +152,7 @@ export default function StockView() {
     if (!editing) return;
     const name = editing.name.trim();
     const price = Number(editing.price.replace(/\D/g, ''));
-    const count = Number(editing.count.replace(/\D/g, ''));
+    const rawCount = editing.count.trim();
     if (!name) {
       setEditError('Nama obat wajib diisi.');
       return;
@@ -134,9 +168,16 @@ export default function StockView() {
       setEditError('Harga obat wajib diisi.');
       return;
     }
-    if (!editing.count.trim()) {
-      setEditError('Jumlah stok wajib diisi.');
-      return;
+    let count: number | null;
+    if (rawCount === '') {
+      count = null;
+    } else {
+      const parsed = Number(rawCount);
+      if (!Number.isFinite(parsed) || parsed < 0 || !Number.isInteger(parsed)) {
+        setEditError('Jumlah stok harus berupa bilangan bulat 0 atau lebih.');
+        return;
+      }
+      count = parsed;
     }
     saveStockEntry(editing.original, { name, price, count, unit: editing.unit });
     if (pick === editing.original) setPick(name);
@@ -160,6 +201,18 @@ export default function StockView() {
       setDraftError('Harga obat wajib diisi.');
       return;
     }
+    const rawCount = draft.count.trim();
+    let count: number | null;
+    if (rawCount === '') {
+      count = null;
+    } else {
+      const parsed = Number(rawCount);
+      if (!Number.isFinite(parsed) || parsed < 0 || !Number.isInteger(parsed)) {
+        setDraftError('Jumlah stok harus berupa bilangan bulat 0 atau lebih.');
+        return;
+      }
+      count = parsed;
+    }
     const result = addDrugEntry({
       name: draft.name,
       route: draft.route,
@@ -167,8 +220,8 @@ export default function StockView() {
       // Aturan pakai ditulis dokter pada resep, bukan saat menambah obat.
       application: '',
       price: Number(draft.price) || 0,
-      // Stok awal opsional: kosong berarti 0.
-      count: Number(draft.count) || 0,
+      // Stok awal opsional: kosong berarti stok tidak terbatas (null).
+      count,
       unit: draft.unit,
     });
     if (!result.ok) {
@@ -281,7 +334,7 @@ export default function StockView() {
                 <tbody>
                   {visibleRows.map((item) => {
                     const drug = drugOf(item.name);
-                    const low = item.count < STOCK_THRESHOLD;
+                    const view = stockDisplay(item.count, item.unit);
                     return (
                       <tr key={item.name} className="border-b border-border last:border-b-0 hover:bg-surface-alt">
                         <td className="px-4 py-2.5 text-[12px] text-ink">{item.name}</td>
@@ -293,18 +346,18 @@ export default function StockView() {
                         </td>
                         <td
                           className={`px-4 py-2.5 text-right font-mono text-[12px] tabular-nums ${
-                            low ? 'text-danger-ink' : 'text-ink'
+                            view.danger ? 'text-danger-ink' : 'text-ink'
                           }`}
                         >
-                          {item.count} {item.unit}
+                          {view.text}
                         </td>
                         <td className="px-4 py-2.5">
                           <span
                             className={`rounded-sm px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-[0.05em] ${
-                              low ? 'bg-danger-bg text-danger-ink' : 'bg-ok-bg text-ok-ink'
+                              view.danger ? 'bg-danger-bg text-danger-ink' : 'bg-ok-bg text-ok-ink'
                             }`}
                           >
-                            {low ? 'Stok Rendah' : 'Available'}
+                            {view.badge}
                           </span>
                         </td>
                         <td className="px-4 py-2.5 text-right">
@@ -342,17 +395,17 @@ export default function StockView() {
 
             <ul className="divide-y divide-border md:hidden">
               {visibleRows.map((item) => {
-                const low = item.count < STOCK_THRESHOLD;
+                const view = stockDisplay(item.count, item.unit);
                 return (
                   <li key={item.name} className="flex items-start justify-between gap-3 px-4 py-3">
                     <div className="min-w-0">
                       <p className="text-[12px] text-ink">{item.name}</p>
                       <p className="mt-0.5 text-[11px] text-muted">
-                        <span className={`font-mono tabular-nums ${low ? 'text-danger-ink' : 'text-ink'}`}>
-                          {item.count} {item.unit}
+                        <span className={`font-mono tabular-nums ${view.danger ? 'text-danger-ink' : 'text-ink'}`}>
+                          {view.text}
                         </span>
                         {' · '}
-                        {low ? 'Stok Rendah' : 'Available'}
+                        {view.badge}
                       </p>
                     </div>
                     <div className="flex shrink-0 items-center gap-1.5">
@@ -450,6 +503,12 @@ export default function StockView() {
               }}
             />
           </label>
+          {selectedUnlimited && (
+            <p className="rounded-sm border border-border bg-surface-alt px-2.5 py-2 text-[11px] leading-relaxed text-muted">
+              Obat ini berstok tidak terbatas (∞). Penambahan stok tidak berlaku; ubah dulu menjadi
+              stok terbatas lewat menu Edit bila ingin melacaknya.
+            </p>
+          )}
           <label className="block" data-invalid={invalidField === 'amount' || undefined}>
             <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
               Jumlah masuk
@@ -591,7 +650,7 @@ export default function StockView() {
                     setDraftError('');
                   }}
                   inputMode="numeric"
-                  placeholder="0"
+                  placeholder="Kosongkan untuk stok tidak terbatas (∞)"
                   aria-label="Stok awal obat baru"
                   className="h-9 w-full rounded-sm border border-border bg-surface px-3 font-mono text-[12px] tabular-nums text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
                 />
@@ -599,8 +658,9 @@ export default function StockView() {
             </div>
             {draftError && <p className="text-[11px] text-danger-ink">{draftError}</p>}
             <p className="text-[10.5px] leading-relaxed text-muted">
-              Obat baru langsung muncul di katalog resep dokter dan daftar stok apotek. Dosis
-              bawaan hanya saran; dokter tetap bisa mengubahnya per resep.
+              Kosongkan stok awal untuk stok tidak terbatas (∞). Obat baru langsung muncul di
+              katalog resep dokter dan daftar stok apotek. Dosis bawaan hanya saran; dokter tetap
+              bisa mengubahnya per resep.
             </p>
           </div>
         )}
@@ -683,8 +743,9 @@ export default function StockView() {
                     setEditError('');
                   }}
                   inputMode="numeric"
+                  placeholder="Kosongkan untuk stok tidak terbatas (∞)"
                   aria-label="Jumlah stok"
-                  className="h-9 w-full rounded-sm border border-border bg-surface px-3 font-mono text-[12px] tabular-nums text-ink focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
+                  className="h-9 w-full rounded-sm border border-border bg-surface px-3 font-mono text-[12px] tabular-nums text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
                 />
               </label>
               <label className="block">
@@ -702,8 +763,20 @@ export default function StockView() {
                 />
               </label>
             </div>
+            <button
+              type="button"
+              onClick={() => {
+                setEditing({ ...editing, count: '' });
+                setEditError('');
+              }}
+              disabled={editing.count.trim() === ''}
+              className="inline-flex h-8 w-full items-center justify-center gap-1.5 rounded-sm border border-border bg-surface px-3 text-[11px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              Set Tidak Terbatas (∞)
+            </button>
             {editError && <p className="text-[11px] text-danger-ink">{editError}</p>}
             <p className="text-[10.5px] leading-relaxed text-muted">
+              Kosongkan jumlah stok atau klik Set Tidak Terbatas (∞) untuk stok tanpa batas.
               Perubahan nama ikut dipakai resep yang sudah masuk. Ambang stok rendah tetap{' '}
               <span className="font-mono tabular-nums">{STOCK_THRESHOLD}</span> unit.
             </p>

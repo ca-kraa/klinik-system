@@ -42,9 +42,9 @@ import RefreshButton from '../../ui/react/RefreshButton';
 import WhatsAppActions from '../../ui/react/WhatsAppActions';
 import {
   CLINIC,
-  STOCK_THRESHOLD,
   dateOfBooking,
   etiketOf,
+  stockStatusOf,
   type RxItem,
 } from '../../../stores/seed';
 import { formatDmy, todayIso } from '../../../lib/date';
@@ -215,7 +215,11 @@ export default function ApotekerView() {
   const toggleItem = (itemName: string) => {
     if (!selected) return;
     const wasChecked = (selected.checked ?? []).includes(itemName);
-    toggleRxCheck(selected.id, itemName);
+    const result = toggleRxCheck(selected.id, itemName);
+    if (!result.ok) {
+      pushToast(result.error ?? 'Stok obat tidak mencukupi.', 'error');
+      return;
+    }
     if (!wasChecked && checkedCount + 1 >= selected.items.length) {
       pushToast(`${selected.id} siap · lanjut pembayaran di kasir apotek.`);
     }
@@ -236,6 +240,8 @@ export default function ApotekerView() {
 
   const removeRxItem = (name: string) => {
     if (!selected) return;
+    // Bila item sudah dicentang, kembalikan stok terbatas sebelum dihapus.
+    if ((selected.checked ?? []).includes(name)) toggleRxCheck(selected.id, name);
     updatePrescription(selected.id, {
       items: selected.items.filter((item) => item.name !== name),
       checked: (selected.checked ?? []).filter((item) => item !== name),
@@ -588,7 +594,22 @@ export default function ApotekerView() {
                   {selected.items.map((item, itemIndex) => {
                     const checked = (selected.checked ?? []).includes(item.name);
                     const itemStock = stockOf(item.name);
-                    const low = itemStock ? itemStock.count < STOCK_THRESHOLD : false;
+                    const status = stockStatusOf(itemStock?.count);
+                    const blocked = status === 'out';
+                    const low = status === 'low' || status === 'out';
+                    const stockText =
+                      status === 'unlimited'
+                        ? '∞ (Tidak dibatasi)'
+                        : itemStock
+                          ? `${itemStock.count ?? 0} ${itemStock.unit}`
+                          : '—';
+                    const badge = blocked
+                      ? 'Habis'
+                      : status === 'low'
+                        ? 'Stok Rendah'
+                        : status === 'unlimited'
+                          ? 'Tersedia'
+                          : 'Available';
                     return (
                       <li key={`${item.name}-${itemIndex}`} className="rounded-sm border border-border">
                         <label className="flex cursor-pointer items-start gap-2 px-2.5 py-2">
@@ -645,11 +666,10 @@ export default function ApotekerView() {
                                   low ? 'bg-danger-bg text-danger-ink' : 'bg-ok-bg text-ok-ink'
                                 }`}
                               >
-                                {low ? 'Stok Rendah' : 'Available'}
+                                {badge}
                               </span>
                               <span className="font-mono text-[10px] tabular-nums text-muted">
-                                {itemStock ? `${itemStock.count} ${itemStock.unit}` : '—'} ·{' '}
-                                {formatIDR(priceFor(item))}
+                                {stockText} · {formatIDR(priceFor(item))}
                               </span>
                             </span>
                           </span>
