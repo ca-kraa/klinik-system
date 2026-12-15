@@ -40,86 +40,125 @@ interface NavItem {
   newTab?: boolean;
 }
 
-const ITEMS: NavItem[] = [
+interface NavGroup {
+  key: string;
+  label: string;
+  items: NavItem[];
+}
+
+const GROUPS: NavGroup[] = [
   {
-    key: 'register',
-    label: 'Register',
-    href: '/workspace/register',
-    roles: ['register', 'dokter', 'superadmin'],
-    icon: ClipboardList,
+    key: 'frontdesk',
+    label: 'FRONTDESK',
+    items: [
+      {
+        key: 'register',
+        label: 'Register',
+        href: '/workspace/register',
+        roles: ['register', 'dokter', 'superadmin'],
+        icon: ClipboardList,
+      },
+      {
+        key: 'pasien',
+        label: 'Data Pasien',
+        href: '/workspace/pasien',
+        roles: ['register', 'dokter', 'superadmin'],
+        icon: IdCard,
+      },
+      {
+        key: 'panggilan',
+        label: 'Panggilan',
+        href: '/workspace/panggilan',
+        roles: ['register', 'dokter', 'apoteker', 'superadmin'],
+        icon: Megaphone,
+        newTab: true,
+      },
+    ],
   },
   {
-    key: 'panggilan',
-    label: 'Panggilan',
-    href: '/workspace/panggilan',
-    roles: ['register', 'dokter', 'apoteker', 'superadmin'],
-    icon: Megaphone,
-    newTab: true,
+    key: 'klinis',
+    label: 'KLINIS',
+    items: [
+      {
+        key: 'dokter',
+        label: 'Dokter Utama',
+        href: '/workspace/dokter',
+        roles: ['dokter', 'superadmin'],
+        icon: Stethoscope,
+      },
+    ],
   },
   {
-    key: 'dokter',
-    label: 'Dokter Utama',
-    href: '/workspace/dokter',
-    roles: ['dokter', 'superadmin'],
-    icon: Stethoscope,
+    key: 'farmasi',
+    label: 'FARMASI & KASIR',
+    items: [
+      {
+        key: 'apoteker',
+        label: 'Apoteker',
+        href: '/workspace/apoteker',
+        roles: ['apoteker', 'dokter', 'superadmin'],
+        icon: FlaskConical,
+      },
+      {
+        key: 'kasir',
+        label: 'Kasir Apotek',
+        href: '/workspace/kasir',
+        roles: ['apoteker', 'superadmin'],
+        icon: Banknote,
+      },
+      {
+        key: 'stok',
+        label: 'Stok Obat',
+        href: '/workspace/stok',
+        roles: ['apoteker', 'superadmin'],
+        icon: Boxes,
+      },
+    ],
   },
   {
-    key: 'pasien',
-    label: 'Data Pasien',
-    href: '/workspace/pasien',
-    roles: ['register', 'dokter', 'superadmin'],
-    icon: IdCard,
-  },
-  {
-    key: 'apoteker',
-    label: 'Apoteker',
-    href: '/workspace/apoteker',
-    roles: ['apoteker', 'dokter', 'superadmin'],
-    icon: FlaskConical,
-  },
-  {
-    key: 'kasir',
-    label: 'Kasir Apotek',
-    href: '/workspace/kasir',
-    roles: ['apoteker', 'superadmin'],
-    icon: Banknote,
-  },
-  {
-    key: 'layanan',
-    label: 'Layanan & Tarif',
-    href: '/workspace/layanan',
-    roles: ['dokter', 'superadmin'],
-    icon: Layers3,
-  },
-  {
-    key: 'stok',
-    label: 'Stok Obat',
-    href: '/workspace/stok',
-    roles: ['apoteker', 'superadmin'],
-    icon: Boxes,
-  },
-  {
-    key: 'staf',
-    label: 'Manajemen Staf',
-    href: '/workspace/staf',
-    roles: ['superadmin'],
-    icon: Users,
-  },
-  {
-    key: 'log',
-    label: 'Log Aktivitas',
-    href: '/workspace/log',
-    roles: ['superadmin'],
-    icon: ScrollText,
-  },
-  {
-    key: 'pengaturan',
-    label: 'Pengaturan',
-    href: '/workspace/pengaturan',
-    roles: ['register', 'dokter', 'superadmin'],
-    icon: Settings2,
+    key: 'manajemen',
+    label: 'MANAJEMEN & SISTEM',
+    items: [
+      {
+        key: 'layanan',
+        label: 'Layanan & Tarif',
+        href: '/workspace/layanan',
+        roles: ['dokter', 'superadmin'],
+        icon: Layers3,
+      },
+      {
+        key: 'staf',
+        label: 'Manajemen Staf',
+        href: '/workspace/staf',
+        roles: ['superadmin'],
+        icon: Users,
+      },
+      {
+        key: 'log',
+        label: 'Log Aktivitas',
+        href: '/workspace/log',
+        roles: ['superadmin'],
+        icon: ScrollText,
+      },
+      {
+        key: 'pengaturan',
+        label: 'Pengaturan',
+        href: '/workspace/pengaturan',
+        roles: ['register', 'dokter', 'superadmin'],
+        icon: Settings2,
+      },
+    ],
   },
 ];
+
+// Dokter hanya membuka menu klinis yang relevan untuknya.
+const DOKTER_KEYS: NavKey[] = ['dokter', 'pasien', 'layanan', 'pengaturan'];
+
+const visibleToRole = (item: NavItem, role: StaffRole): boolean => {
+  if (!item.roles.includes(role)) return false;
+  if (role === 'dokter') return DOKTER_KEYS.includes(item.key);
+  return true;
+};
 
 const initialsOf = (name: string) =>
   name
@@ -136,19 +175,12 @@ export default function Sidebar({ active }: { active: NavKey }) {
   const mounted = useMounted();
   const me = mounted ? staff.find((member) => member.id === sessionId) ?? null : null;
 
-  const items = me
-    ? ITEMS.filter(
-        (item) =>
-          item.roles.includes(me.role) &&
-          (me.role !== 'dokter' ||
-            item.key === 'dokter' ||
-            item.key === 'pasien' ||
-            item.key === 'layanan' ||
-            item.key === 'pengaturan'),
-      )
+  const groups = me
+    ? GROUPS.map((group) => ({
+        ...group,
+        items: group.items.filter((item) => visibleToRole(item, me.role)),
+      })).filter((group) => group.items.length > 0)
     : [];
-  const callItem = items.find((item) => item.key === 'panggilan') ?? null;
-  const navItems = items.filter((item) => item.key !== 'panggilan');
 
   const handleLogout = () => {
     logout();
@@ -168,72 +200,65 @@ export default function Sidebar({ active }: { active: NavKey }) {
         </span>
       </a>
 
-      <nav className="scroll-slim flex-1 overflow-y-auto px-2 py-4" aria-label="Workspace">
-        <p className="px-2 pb-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted max-[899px]:hidden">
+      <nav
+        className="scroll-slim min-h-0 flex-1 overflow-y-auto px-2 py-4"
+        aria-label="Workspace"
+      >
+        <p className="px-2 pb-3 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted max-[899px]:hidden">
           {me ? ROLE_LABEL[me.role] : 'Workspace'}
         </p>
-        <ul className="space-y-1">
-          {navItems.map((item) => {
-            const Icon = item.icon;
-            const isActive = active === item.key;
-            return (
-              <li key={item.key}>
-                <a
-                  href={item.href}
-                  title={item.newTab ? `${item.label} (tab baru)` : item.label}
-                  target={item.newTab ? '_blank' : undefined}
-                  rel={item.newTab ? 'noopener' : undefined}
-                  aria-current={isActive ? 'page' : undefined}
-                  className={`tap flex h-10 items-center gap-3 border-l-2 px-3 text-[13px] font-medium transition-colors focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface-alt ${
-                    isActive
-                      ? 'border-brand bg-surface text-ink'
-                      : 'border-transparent text-muted hover:bg-surface hover:text-ink'
-                  } max-[899px]:justify-center max-[899px]:gap-0 max-[899px]:px-0`}
-                >
-                  <Icon size={17} strokeWidth={1.6} className="shrink-0" aria-hidden="true" />
-                  <span className="max-[899px]:hidden">{item.label}</span>
-                </a>
-              </li>
-            );
-          })}
 
-          {callItem && (
-            <li className="!mt-4 pt-4 before:block before:border-t before:border-border">
-              <a
-                href={callItem.href}
-                title={`${callItem.label} — buka di tab baru`}
-                target="_blank"
-                rel="noopener"
-                aria-current={active === callItem.key ? 'page' : undefined}
-                className={`tap flex h-11 items-center gap-3 border-l-2 px-3 text-[13px] font-medium transition-colors focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface-alt ${
-                  active === callItem.key
-                    ? 'border-brand bg-surface text-ink'
-                    : 'border-transparent text-muted hover:bg-surface hover:text-ink'
-                } max-[899px]:justify-center max-[899px]:gap-0 max-[899px]:px-0`}
-              >
-                <Megaphone size={17} strokeWidth={1.6} className="shrink-0" aria-hidden="true" />
-                <span className="flex min-w-0 flex-1 items-center justify-between gap-1.5 max-[899px]:hidden">
-                  <span>{callItem.label}</span>
-                  <span className="inline-flex shrink-0 items-center gap-1 rounded-sm border border-border bg-surface-alt px-1.5 py-0.5 text-[10px] font-medium text-muted">
-                    <ExternalLink size={10} strokeWidth={2} aria-hidden="true" /> Tab baru
-                  </span>
-                </span>
-              </a>
-              <p className="mt-1.5 px-3 text-[10px] leading-snug text-muted max-[899px]:hidden">
-                Layar antrean untuk monitor ruang tunggu.
-              </p>
-            </li>
-          )}
-        </ul>
+        {groups.map((group) => (
+          <div key={group.key} className="mb-4 last:mb-0">
+            <p className="px-2 pb-1.5 text-[9.5px] font-semibold uppercase tracking-[0.14em] text-muted max-[899px]:hidden">
+              {group.label}
+            </p>
+            <ul className="space-y-1">
+              {group.items.map((item) => {
+                const Icon = item.icon;
+                const isActive = active === item.key;
+                return (
+                  <li key={item.key}>
+                    <a
+                      href={item.href}
+                      title={item.newTab ? `${item.label} (tab baru)` : item.label}
+                      target={item.newTab ? '_blank' : undefined}
+                      rel={item.newTab ? 'noopener' : undefined}
+                      aria-current={isActive ? 'page' : undefined}
+                      className={`tap flex h-10 items-center gap-3 border-l-2 px-3 text-[13px] font-medium transition-colors focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface-alt ${
+                        isActive
+                          ? 'border-brand bg-surface text-ink'
+                          : 'border-transparent text-muted hover:bg-surface hover:text-ink'
+                      } max-[899px]:justify-center max-[899px]:gap-0 max-[899px]:px-0`}
+                    >
+                      <Icon size={17} strokeWidth={1.6} className="shrink-0" aria-hidden="true" />
+                      <span className="min-w-0 flex-1 truncate max-[899px]:hidden">
+                        {item.label}
+                      </span>
+                      {item.newTab && (
+                        <ExternalLink
+                          size={11}
+                          strokeWidth={1.8}
+                          className="shrink-0 text-muted max-[899px]:hidden"
+                          aria-hidden="true"
+                        />
+                      )}
+                    </a>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        ))}
 
-        {me && items.length === 0 && (
+        {me && groups.length === 0 && (
           <p className="px-2 pt-2 text-[11px] text-muted max-[899px]:hidden">
             Belum ada menu untuk peran ini.
           </p>
         )}
       </nav>
 
-      <div className="border-t border-border p-3">
+      <div className="shrink-0 border-t border-border p-3">
         <div className="flex items-center gap-2.5 max-[899px]:justify-center">
           <span
             className="flex h-8 w-8 shrink-0 items-center justify-center rounded-sm bg-sand text-[11px] font-semibold text-sand-ink"
