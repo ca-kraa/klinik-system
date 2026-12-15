@@ -21,7 +21,7 @@ const parseLine = (line) => {
 
 /**
  * Muat `.env`/`.env.local` tanpa dependency tambahan. Vite hanya menyuntikkan
- * variabel PUBLIC_*, sedangkan kredensial server (DOKU, ImgBB) harus dibaca
+ * variabel PUBLIC_*, sedangkan kredensial server (DOKU, Cloudflare R2) harus dibaca
  * process.env saat `npm start`.
  */
 export const loadEnv = (root = process.cwd()) => {
