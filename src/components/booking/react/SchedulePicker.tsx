@@ -215,12 +215,10 @@ export default function SchedulePicker() {
       <div className="space-y-6">
         {header}
         <SkeletonScreen label={t('common.loading')}>
-          <div className="grid gap-4 lg:grid-cols-[300px_minmax(0,1fr)]">
-            <Skeleton className="h-[330px] w-full" />
-            <div className="space-y-4">
-              <Skeleton className="h-[230px] w-full" />
-              <Skeleton className="h-[260px] w-full" />
-            </div>
+          <div className="grid items-start gap-4 lg:grid-cols-12">
+            <Skeleton className="h-[330px] w-full lg:col-span-3" />
+            <Skeleton className="h-[460px] w-full lg:col-span-6" />
+            <Skeleton className="h-[260px] w-full lg:col-span-3" />
           </div>
         </SkeletonScreen>
       </div>
@@ -237,76 +235,21 @@ export default function SchedulePicker() {
       <ToastHost />
       {header}
 
-      <div className="grid gap-4 lg:grid-cols-[300px_minmax(0,1fr)]">
-        <div className="space-y-4">
-          <div className="anim-fade-up anim-delay-1">
-            <Calendar
-              month={month}
-              onMonthChange={setMonth}
-              selected={date}
-              onSelect={pickDate}
-              markers={markers}
-              closedDays={settings.closedDays}
-              holidays={settings.holidays}
-              maxDate={maxDate}
-            />
-          </div>
-
-          <section className="anim-fade-up anim-delay-2 rounded-md border border-border bg-surface-alt p-4">
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">{t('booking.summary')}</p>
-                <p className="mt-1 text-[14px] font-medium text-ink">{DOCTOR.name}</p>
-                <p className="text-[12px] text-muted">{DOCTOR.title}</p>
-              </div>
-              <span className="rounded-sm border border-border bg-surface px-2 py-0.5 font-mono text-[10px] uppercase tracking-[0.08em] text-muted">
-                {t('time.wib')}
-              </span>
-            </div>
-
-            <dl className="mt-4 grid grid-cols-1 gap-3">
-              <div>
-                <dt className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">{t('booking.date')}</dt>
-                <dd className="mt-0.5 font-mono text-[12px] tabular-nums text-ink">{formatDateLong(date, lang)}</dd>
-              </div>
-              <div>
-                <dt className="flex items-center gap-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">
-                  <Clock size={10} strokeWidth={2} aria-hidden="true" /> {t('booking.time')}
-                </dt>
-                <dd className="mt-0.5 font-mono text-[12px] tabular-nums text-ink">
-                  {time ? `${formatTime(time, lang)} ${t('time.wib')}` : '—'}
-                </dd>
-              </div>
-            </dl>
-
-            <p className="mt-2 text-[10px] leading-relaxed text-muted">
-              {t('time.wibNote')}
-              {!isDeviceWib() && ` ${t('time.localNote', { offset: deviceOffsetLabel() })}`}
-            </p>
-
-            <p className="mt-3 flex items-start gap-2 rounded-sm border border-border bg-surface p-2.5 text-[11px] leading-relaxed text-muted">
-              <ShieldCheck size={13} strokeWidth={1.8} className="mt-0.5 shrink-0 text-ok-ink" aria-hidden="true" />
-              {t('booking.privacyBody')}
-            </p>
-
-            {bookHref ? (
-              <a href={bookHref} className={`${primary} mt-4 hidden lg:flex`}>
-                {t('common.book')} · {formatTime(time as string, lang)}
-                <ArrowRight size={15} strokeWidth={1.9} aria-hidden="true" />
-              </a>
-            ) : (
-              <button type="button" disabled className={`${primary} mt-4 hidden cursor-not-allowed opacity-45 lg:flex`}>
-                {t('common.book')}
-                <ArrowRight size={15} strokeWidth={1.9} aria-hidden="true" />
-              </button>
-            )}
-            {!time && (
-              <p className="mt-2 hidden text-center text-[11px] text-muted lg:block">{t('booking.noSlotHint')}</p>
-            )}
-          </section>
+      <div className="grid items-start gap-4 lg:grid-cols-12">
+        <div className="anim-fade-up anim-delay-1 lg:col-span-3 lg:sticky lg:top-6">
+          <Calendar
+            month={month}
+            onMonthChange={setMonth}
+            selected={date}
+            onSelect={pickDate}
+            markers={markers}
+            closedDays={settings.closedDays}
+            holidays={settings.holidays}
+            maxDate={maxDate}
+          />
         </div>
 
-        <div className="space-y-4">
+        <div className="lg:col-span-6">
           <section className="anim-fade-up anim-delay-2 rounded-md border border-border bg-surface p-4 shadow-hairline">
             <div className="flex flex-wrap items-end justify-between gap-2">
               <div>
@@ -405,6 +348,59 @@ export default function SchedulePicker() {
             </div>
           </section>
         </div>
+
+        <section className="anim-fade-up anim-delay-2 rounded-md border border-border bg-surface-alt p-4 lg:col-span-3 lg:sticky lg:top-6">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">{t('booking.summary')}</p>
+              <p className="mt-1 text-[14px] font-medium text-ink">{DOCTOR.name}</p>
+              <p className="text-[12px] text-muted">{DOCTOR.title}</p>
+            </div>
+            <span className="rounded-sm border border-border bg-surface px-2 py-0.5 font-mono text-[10px] uppercase tracking-[0.08em] text-muted">
+              {t('time.wib')}
+            </span>
+          </div>
+
+          <dl className="mt-4 grid grid-cols-1 gap-3">
+            <div>
+              <dt className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">{t('booking.date')}</dt>
+              <dd className="mt-0.5 font-mono text-[12px] tabular-nums text-ink">{formatDateLong(date, lang)}</dd>
+            </div>
+            <div>
+              <dt className="flex items-center gap-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">
+                <Clock size={10} strokeWidth={2} aria-hidden="true" /> {t('booking.time')}
+              </dt>
+              <dd className="mt-0.5 font-mono text-[12px] tabular-nums text-ink">
+                {time ? `${formatTime(time, lang)} ${t('time.wib')}` : '—'}
+              </dd>
+            </div>
+          </dl>
+
+          <p className="mt-2 text-[10px] leading-relaxed text-muted">
+            {t('time.wibNote')}
+            {!isDeviceWib() && ` ${t('time.localNote', { offset: deviceOffsetLabel() })}`}
+          </p>
+
+          <p className="mt-3 flex items-start gap-2 rounded-sm border border-border bg-surface p-2.5 text-[11px] leading-relaxed text-muted">
+            <ShieldCheck size={13} strokeWidth={1.8} className="mt-0.5 shrink-0 text-ok-ink" aria-hidden="true" />
+            {t('booking.privacyBody')}
+          </p>
+
+          {bookHref ? (
+            <a href={bookHref} className={`${primary} mt-4 hidden lg:flex`}>
+              {t('common.book')} · {formatTime(time as string, lang)}
+              <ArrowRight size={15} strokeWidth={1.9} aria-hidden="true" />
+            </a>
+          ) : (
+            <button type="button" disabled className={`${primary} mt-4 hidden cursor-not-allowed opacity-45 lg:flex`}>
+              {t('common.book')}
+              <ArrowRight size={15} strokeWidth={1.9} aria-hidden="true" />
+            </button>
+          )}
+          {!time && (
+            <p className="mt-2 hidden text-center text-[11px] text-muted lg:block">{t('booking.noSlotHint')}</p>
+          )}
+        </section>
       </div>
 
       {bookHref && (
