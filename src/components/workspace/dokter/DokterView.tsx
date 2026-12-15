@@ -391,7 +391,7 @@ export default function DokterView() {
       record,
       recordPdfFilename(active.rm ?? active.code, active.name),
       {
-        footer: active.rm ? `RM ${active.rm}` : undefined,
+        footer: active.rm ?? active.code,
         footerNote: 'Dokumen rahasia medis — jaga kerahasiaan dan akses sesuai ketentuan.',
       },
     );

@@ -22,7 +22,7 @@ export const recordPdfFilename = (rm: string | undefined, name: string): string 
  * html2canvas sering menggambar SVG inline sebagai kotak kosong. SVG diubah
  * menjadi data URL <img> agar logo, peta tubuh, dan tanda tangan tetap utuh.
  */
-const inlineSvgImages = (html: string): string =>
+export const inlineSvgImages = (html: string): string =>
   html.replace(/<svg\b[\s\S]*?<\/svg>/gi, (svg) => {
     try {
       const width = svg.match(/\bwidth=["']([^"']+)["']/i)?.[1] ?? '';
@@ -39,7 +39,7 @@ const inlineSvgImages = (html: string): string =>
     }
   });
 
-const downloadBlob = (blob: Blob, filename: string): void => {
+export const downloadBlob = (blob: Blob, filename: string): void => {
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
@@ -51,7 +51,7 @@ const downloadBlob = (blob: Blob, filename: string): void => {
   window.setTimeout(() => URL.revokeObjectURL(url), 5_000);
 };
 
-const waitForImages = async (doc: Document): Promise<void> => {
+export const waitForImages = async (doc: Document): Promise<void> => {
   await Promise.all(
     Array.from(doc.images).map(
       (image) =>

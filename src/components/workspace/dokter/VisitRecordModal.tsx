@@ -1,6 +1,7 @@
 import { Eye, Lock, Printer, X } from 'lucide-react';
 import Modal from '../../ui/react/Modal';
-import { buildDocumentHtml, printDocument } from '../../../lib/print';
+import { buildDocumentHtml } from '../../../lib/print';
+import { printMedicalRecord } from '../../../lib/medicalRecordPrint';
 import { useI18n } from '../../../lib/i18n';
 import { downloadMedicalRecordPdf, recordPdfFilename } from '../../../lib/medicalRecordPdf';
 import { pushToast } from '../../ui/react/Toast';
@@ -22,19 +23,18 @@ export default function VisitRecordModal({ open, onClose, booking, visit, record
   const buildBody = () => buildVisitRecordBody(booking, visit, record);
   const previewHtml = buildDocumentHtml(`${booking.name} - Rekam Medis`, buildBody());
 
-  const print = () => {
-    const ok = printDocument(
-      `${booking.name} - Rekam Medis`,
-      buildBody(),
-      '',
-      onClose,
-    );
+  const print = async () => {
+    const ok = await printMedicalRecord(booking, visit, record, {
+      footer: booking.rm ?? booking.code,
+      footerNote: 'Dokumen rahasia medis — jaga kerahasiaan dan akses sesuai ketentuan.',
+    });
     pushToast(
       ok
         ? 'Rekam medis dikirim ke dialog cetak. Jendela cetak menutup otomatis setelah selesai.'
         : 'Izinkan pop-up di browser ini untuk mencetak rekam medis.',
       ok ? 'success' : 'warning',
     );
+    if (ok) onClose();
   };
 
   const view = async () => {
@@ -45,7 +45,7 @@ export default function VisitRecordModal({ open, onClose, booking, visit, record
       record,
       recordPdfFilename(booking.rm ?? booking.code, booking.name),
       {
-        footer: booking.rm ? `RM ${booking.rm}` : undefined,
+        footer: booking.rm ?? booking.code,
         footerNote: 'Dokumen rahasia medis — jaga kerahasiaan dan akses sesuai ketentuan.',
       },
     );

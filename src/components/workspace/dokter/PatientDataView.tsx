@@ -242,7 +242,7 @@ export default function PatientDataView() {
   ) => {
     pushToast('Menyiapkan PDF rekam medis…', 'info');
     const result = await downloadMedicalRecordPdf(booking, visit, record, filename, {
-      footer: rm ? `RM ${rm}` : undefined,
+      footer: rm ?? booking.rm ?? booking.code,
       footerNote: 'Dokumen rahasia medis — jaga kerahasiaan dan akses sesuai ketentuan.',
     });
     pushToast(

@@ -351,7 +351,7 @@ const bodyMapBlock = (record: MedicalRecord): string => {
     </div>`;
 };
 
-const clinicalStyles = `
+export const medicalRecordStyles = `
 @page { size: A4; margin: 15mm; }
 html, body { background: #fff; color: #2C221B; }
 body { margin: 0; padding: 0; font-family: Inter, "Segoe UI", system-ui, -apple-system, sans-serif; font-size: 9.5pt; line-height: 1.4; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
@@ -361,8 +361,14 @@ body { margin: 0; padding: 0; font-family: Inter, "Segoe UI", system-ui, -apple-
 .clinic-logo { width: 12mm; height: 12mm; border-radius: 2mm; background: #5C4033; color: #FAF7F2; display: flex; align-items: center; justify-content: center; font-size: 12pt; font-weight: 700; flex-shrink: 0; }
 .clinic-name { margin: 0; font-size: 14pt; font-weight: 700; letter-spacing: 0.02em; color: #4A3525; }
 .clinic-meta { margin: 0.6mm 0 0; font-size: 8pt; color: #6E5D4F; }
-.doc-badge { border: 1px solid #DC2626; background: #FEF2F2; color: #991B1B; padding: 1.4mm 2.6mm; font-size: 8pt; font-weight: 700; letter-spacing: 0.07em; text-transform: uppercase; white-space: nowrap; flex-shrink: 0; }
 .doc-title { margin: 3mm 0 2.5mm; text-align: center; font-size: 12pt; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #4A3525; }
+.header-blocks { display: grid; grid-template-columns: 1.25fr 1fr 1.25fr 1.35fr; gap: 2mm; margin-bottom: 3mm; break-inside: avoid; page-break-inside: avoid; }
+.header-block { border: 1px solid #E6DDD0; background: #FAF7F2; padding: 1.6mm 2mm; min-width: 0; }
+.header-block.secret { border-color: #DC2626; background: #FEF2F2; }
+.header-block-label { display: block; margin: 0 0 0.7mm; font-size: 6.6pt; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #6E5D4F; }
+.header-block.secret .header-block-label { color: #991B1B; }
+.header-block-value { display: block; font-size: 8.4pt; font-weight: 700; color: #2C221B; overflow-wrap: anywhere; }
+.header-block.secret .header-block-value { color: #991B1B; letter-spacing: 0.05em; text-transform: uppercase; }
 .identity-table { width: 100%; border-collapse: collapse; table-layout: fixed; border: 1px solid #E6DDD0; background: #FAF7F2; margin-bottom: 3mm; break-inside: avoid; page-break-inside: avoid; }
 .identity-table th, .identity-table td { padding: 1.2mm 2mm; vertical-align: top; text-align: left; font-size: 8.6pt; }
 .identity-table th { width: 20%; color: #6E5D4F; font-weight: 600; }
@@ -465,7 +471,7 @@ export const buildVisitRecordBody = (
   const content = mapPlaced || !map ? sectionsHtml : sectionsHtml + map;
 
   return `
-    <style>${clinicalStyles}</style>
+    <style>${medicalRecordStyles}</style>
     <div class="clinical-doc">
       <header class="clinical-head">
         <div class="clinic-mark">
@@ -480,30 +486,40 @@ export const buildVisitRecordBody = (
             )} WIB</p>
           </div>
         </div>
-        <div class="doc-badge">Dokumen Rahasia Medis</div>
       </header>
       <p class="doc-title">REKAM MEDIS RAWAT JALAN</p>
+
+      <div class="header-blocks">
+        <div class="header-block secret">
+          <span class="header-block-label">Dokumen</span>
+          <span class="header-block-value">Dokumen Rahasia Medis</span>
+        </div>
+        <div class="header-block">
+          <span class="header-block-label">Kode Kunjungan</span>
+          <span class="header-block-value mono">${escapeHtml(visit.code ?? booking.code ?? '—')}</span>
+        </div>
+        <div class="header-block">
+          <span class="header-block-label">Tanggal &amp; Jam</span>
+          <span class="header-block-value">${escapeHtml(`${visitDate} · ${booking.time} WIB`)}</span>
+        </div>
+        <div class="header-block">
+          <span class="header-block-label">Dokter Pemeriksa</span>
+          <span class="header-block-value">${escapeHtml(doctorName)}</span>
+        </div>
+      </div>
 
       <table class="identity-table">
         <tbody>
           <tr>
             ${identityCell('No. RM', booking.rm, true)}
-            ${identityCell('Kode Kunjungan', visit.code ?? booking.code, true)}
-          </tr>
-          <tr>
             ${identityCell('Nama Pasien', booking.name)}
-            ${identityCell('Tanggal & Jam', `${visitDate} · ${booking.time} WIB`)}
           </tr>
           <tr>
             ${identityCell('NIK', booking.nik, true)}
-            ${identityCell('Dokter Pemeriksa', doctorName)}
-          </tr>
-          <tr>
             ${identityCell(
               'Tanggal Lahir / Umur',
               [booking.dob, booking.age ? `${booking.age} tahun` : ''].filter(Boolean).join(' / '),
             )}
-            <td colspan="2"></td>
           </tr>
           <tr>
             ${identityCell('Jenis Kelamin', booking.gender)}
