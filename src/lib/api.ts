@@ -128,6 +128,8 @@ export const api = {
 
   saveMedicalRecord: (code: string, record: MedicalRecord) =>
     debounced('PUT', `/medical-records/${segment(code)}`, { record }, 300),
+  saveMedicalRecordNow: async (code: string, record: MedicalRecord): Promise<boolean> =>
+    (await send('PUT', `/medical-records/${segment(code)}`, { record })) !== null,
   saveSoap: (code: string, soap: Soap) => debounced('PUT', `/soap/${segment(code)}`, { soap }, 400),
   setBookingAllergies: (code: string, allergies: string[]) =>
     void send('PUT', `/bookings/${segment(code)}/allergies`, { allergies }),

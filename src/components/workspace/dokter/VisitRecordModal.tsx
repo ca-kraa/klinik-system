@@ -1,12 +1,11 @@
 import { Eye, Lock, Printer, X } from 'lucide-react';
 import Modal from '../../ui/react/Modal';
-import { buildDocumentHtml } from '../../../lib/print';
 import { printMedicalRecord } from '../../../lib/medicalRecordPrint';
 import { useI18n } from '../../../lib/i18n';
 import { downloadMedicalRecordPdf, recordPdfFilename } from '../../../lib/medicalRecordPdf';
 import { pushToast } from '../../ui/react/Toast';
-import { buildVisitRecordBody } from '../../../lib/medicalRecordDoc';
-import type { MedicalRecord } from '../../../stores/clinic';
+import { buildMedicalRecordDocumentHtml } from '../../../lib/medicalRecordDoc';
+import { findPatientByRm, type MedicalRecord } from '../../../stores/clinic';
 import { DOCTOR, type Booking, type PastVisit } from '../../../stores/seed';
 
 interface VisitRecordModalProps {
@@ -20,8 +19,10 @@ interface VisitRecordModalProps {
 export default function VisitRecordModal({ open, onClose, booking, visit, record }: VisitRecordModalProps) {
   const { t } = useI18n();
 
-  const buildBody = () => buildVisitRecordBody(booking, visit, record);
-  const previewHtml = buildDocumentHtml(`${booking.name} - Rekam Medis`, buildBody());
+  const previewHtml = buildMedicalRecordDocumentHtml(booking, visit, record, {
+    patient: booking.rm ? findPatientByRm(booking.rm) : undefined,
+    title: `${booking.name} - Rekam Medis`,
+  });
 
   const print = async () => {
     const ok = await printMedicalRecord(booking, visit, record, {

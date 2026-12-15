@@ -12,11 +12,12 @@ import {
   $medicalRecords,
   $services,
   $sessionId,
+  findPatientByRm,
 } from '../../../stores/clinic';
 import type { CurrentMedication, MedicalRecord, TherapyItem } from '../../../stores/clinic';
 import type { Booking, PastVisit } from '../../../stores/seed';
-import { buildDocumentHtml } from '../../../lib/print';
-import { buildVisitRecordBody } from '../../../lib/medicalRecordDoc';
+import { buildMedicalRecordDocumentHtml } from '../../../lib/medicalRecordDoc';
+import { api } from '../../../lib/api';
 import { printMedicalRecord } from '../../../lib/medicalRecordPrint';
 import {
   clearDraft,
@@ -668,18 +669,23 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
     }, 40);
   };
 
-  // Sumber dokumen yang sama untuk pratinjau PDF dan cetak: template rekam
-  // medis klinis, bukan salinan DOM formulir.
-  const clinicalBody = (): string =>
-    buildVisitRecordBody(
+  // Sumber dokumen yang sama untuk pratinjau, cetak, dan PDF server: template
+  // rekam medis klinis, bukan salinan DOM formulir.
+  const visitOfDraft = () => ({
+    date: recordDate,
+    diagnosis: draft.primaryDiagnosis,
+    note: draft.therapy,
+    code: booking.code,
+  });
+  const clinicalHtml = (): string =>
+    buildMedicalRecordDocumentHtml(
       booking,
-      {
-        date: recordDate,
-        diagnosis: draft.primaryDiagnosis,
-        note: draft.therapy,
-        code: booking.code,
-      },
+      visitOfDraft(),
       draft,
+      {
+        patient: booking.rm ? findPatientByRm(booking.rm) : undefined,
+        title: `${booking.name} - Rekam Medis`,
+      },
     );
 
   // Cetak memakai HTML halaman A4 yang sama dengan Download PDF.
@@ -716,14 +722,11 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
 
   const downloadRecordPdf = async () => {
     pushToast('Menyiapkan PDF rekam medis…', 'info');
+    // Simpan draf terbaru ke server agar PDF memuat isian yang sedang tampil.
+    await api.saveMedicalRecordNow(booking.code, draft);
     const result = await downloadMedicalRecordPdf(
       booking,
-      {
-        date: recordDate,
-        diagnosis: draft.primaryDiagnosis,
-        note: draft.therapy,
-        code: booking.code,
-      },
+      visitOfDraft(),
       draft,
       recordPdfFilename(booking.rm ?? booking.code, booking.name),
       {
@@ -1548,7 +1551,7 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
               <div className="scroll-slim flex-1 overflow-auto bg-bg p-3 sm:p-4">
                 <iframe
                   title="Pratinjau rekam medis"
-                  srcDoc={buildDocumentHtml('Rekam Medis', clinicalBody())}
+                  srcDoc={clinicalHtml()}
                   className="mx-auto block w-full max-w-[794px] rounded-sm border border-border bg-white"
                   style={{ aspectRatio: '210 / 297', minHeight: 480 }}
                 />
