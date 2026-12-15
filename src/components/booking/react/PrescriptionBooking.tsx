@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type ComponentProps } from 'react';
 import { navigate } from 'astro:transitions/client';
-import { Camera, Clock, FileText, MapPin, Pill } from 'lucide-react';
+import { Camera, Check, Clock, FileText, MapPin, Pill, ScanLine, Trash2, X, ZoomIn } from 'lucide-react';
 import Skeleton from '../../ui/react/Skeleton';
 import PhoneInput from '../../forms/PhoneInput';
 import {
@@ -17,7 +17,7 @@ import { formatTime } from '../../../lib/format';
 import { useI18n } from '../../../lib/i18n';
 import { useHydrated, useHydratedStore } from '../../../lib/useHydrated';
 import { createPublicBooking } from '../../../lib/api';
-import { preparePrescriptionPhoto } from '../../../lib/image';
+import { MAX_PRESCRIPTION_BYTES, uploadPrescriptionPhoto } from '../../../lib/image';
 import { focusFirstInvalid } from '../../../lib/formFocus';
 
 type Field = 'name' | 'phone' | 'photo';
@@ -41,11 +41,16 @@ export default function PrescriptionBooking() {
   const [photoUrl, setPhotoUrl] = useState('');
   const [photoData, setPhotoData] = useState('');
   const [photoBusy, setPhotoBusy] = useState(false);
+  const [photoStage, setPhotoStage] = useState<'uploading' | 'saving' | null>(null);
+  const [photoProgress, setPhotoProgress] = useState(0);
+  const [photoDrag, setPhotoDrag] = useState(false);
+  const [photoLightbox, setPhotoLightbox] = useState(false);
   const [errors, setErrors] = useState<Partial<Record<Field, string>>>({});
   const [formError, setFormError] = useState('');
   const [website, setWebsite] = useState('');
   const [busy, setBusy] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
+  const photoInputRef = useRef<HTMLInputElement>(null);
 
   const pickup = useMemo(() => {
     if (!hydrated) return null;
@@ -62,25 +67,74 @@ export default function PrescriptionBooking() {
     };
   }, [photoUrl]);
 
-  const pickPhoto = (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
+  useEffect(() => {
+    if (!photoLightbox) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setPhotoLightbox(false);
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [photoLightbox]);
+
+  const removePhoto = () => {
+    if (photoUrl) URL.revokeObjectURL(photoUrl);
+    setPhotoName('');
+    setPhotoUrl('');
+    setPhotoData('');
+    setPhotoProgress(0);
+    setPhotoStage(null);
+    setPhotoLightbox(false);
+    setErrors((current) => ({ ...current, photo: undefined }));
+  };
+
+  const pickPhotoFile = (file?: File | null) => {
     if (!file) return;
-    if (file.size > 5 * 1024 * 1024) {
-      setPhotoName('');
-      setPhotoData('');
+    if (file.size > MAX_PRESCRIPTION_BYTES) {
       setErrors((current) => ({ ...current, photo: t('rx.photoTooLarge') }));
       return;
     }
+    if (photoUrl) URL.revokeObjectURL(photoUrl);
     setPhotoName(file.name);
     setPhotoUrl(URL.createObjectURL(file));
     setPhotoData('');
     setPhotoBusy(true);
+    setPhotoStage('uploading');
+    setPhotoProgress(0);
     setErrors((current) => ({ ...current, photo: undefined }));
-    // WebP + ImgBB; bila layanan belum dikonfigurasi, helper mengembalikan
-    // data URL lokal sehingga booking resep tetap bisa dikirim.
-    void preparePrescriptionPhoto(file)
-      .then((prepared) => setPhotoData(prepared.url))
-      .finally(() => setPhotoBusy(false));
+    void uploadPrescriptionPhoto(file, {
+      onProgress: (percent) => setPhotoProgress(Math.min(88, Math.round(percent * 0.88))),
+      onStage: (stage) => {
+        setPhotoStage(stage);
+        if (stage === 'saving') setPhotoProgress(92);
+      },
+    })
+      .then((prepared) => {
+        setPhotoProgress(100);
+        setPhotoData(prepared.url);
+      })
+      .catch((error: { code?: string }) => {
+        const code = error?.code;
+        setPhotoData('');
+        setPhotoUrl((current) => {
+          if (current) URL.revokeObjectURL(current);
+          return '';
+        });
+        setPhotoName('');
+        setErrors((current) => ({
+          ...current,
+          photo: code === 'image_too_large' ? t('rx.photoTooLarge') : t('rx.photoUploadError'),
+        }));
+      })
+      .finally(() => {
+        setPhotoBusy(false);
+        setPhotoStage(null);
+      });
+  };
+
+  const pickPhoto = (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    pickPhotoFile(file);
   };
 
   const submit: NonNullable<ComponentProps<'form'>['onSubmit']> = async (event) => {
@@ -89,7 +143,7 @@ export default function PrescriptionBooking() {
     if (name.trim().length < 3) nextErrors.name = t('rx.errName');
     if (!phoneValid) nextErrors.phone = t('phone.invalid');
     if (!photoName || !photoData) nextErrors.photo = t('rx.errPhoto');
-    if (photoBusy) nextErrors.photo = 'Foto sedang diunggah, tunggu sebentar.';
+    if (photoBusy) nextErrors.photo = t('rx.photoBusy');
     setErrors(nextErrors);
     setFormError('');
     if (Object.keys(nextErrors).length > 0) {
@@ -195,27 +249,131 @@ export default function PrescriptionBooking() {
             <span className="mb-1.5 block text-[13px] font-medium text-ink">
               {t('rx.photo')} <span className="text-danger-ink">*</span>
             </span>
+            <input
+              ref={photoInputRef}
+              id="rx-photo-input"
+              type="file"
+              accept="image/jpeg,image/png,image/webp,image/heic,image/heif"
+              capture="environment"
+              onChange={pickPhoto}
+              className="hidden"
+            />
             {photoUrl ? (
-              <div className="overflow-hidden rounded-sm border border-border">
-                <img src={photoUrl} alt={t('rx.photo')} className="max-h-[260px] w-full object-contain bg-surface-alt" />
-                <div className="flex items-center justify-between gap-2 border-t border-border px-2.5 py-2">
-                  <span className="min-w-0 truncate text-[11px] text-muted">
-                    {photoName}
-                  </span>
-                  <label className="inline-flex min-h-9 shrink-0 cursor-pointer items-center px-1 text-[11px] font-medium text-brand hover:text-brand-hover">
-                    {t('rx.photo')}
-                    <input type="file" accept="image/*" capture="environment" onChange={pickPhoto} className="hidden" />
-                  </label>
+              <div className="anim-fade overflow-hidden rounded-sm border border-border bg-surface">
+                <div className="relative">
+                  <button
+                    type="button"
+                    onClick={() => !photoBusy && setPhotoLightbox(true)}
+                    disabled={photoBusy}
+                    aria-label={`Perbesar ${t('rx.photo')}`}
+                    className="group relative block w-full cursor-zoom-in disabled:cursor-default"
+                  >
+                    <img
+                      src={photoUrl}
+                      alt={t('rx.photo')}
+                      className="max-h-[260px] w-full bg-surface-alt object-contain"
+                    />
+                    {photoBusy && (
+                      <span className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
+                        <span className="upload-scan absolute left-0 right-0 top-0 h-0.5 bg-brand/80" />
+                        <span className="upload-scan absolute left-0 right-0 top-0 h-10 bg-white/25" />
+                        <span className="absolute inset-0 bg-ink/15" />
+                        <span className="absolute inset-0 flex items-center justify-center">
+                          <span className="inline-flex h-9 w-9 items-center justify-center rounded-sm border border-brand bg-surface text-brand shadow-hairline">
+                            <ScanLine size={17} strokeWidth={1.8} />
+                          </span>
+                        </span>
+                      </span>
+                    )}
+                    {!photoBusy && (
+                      <span className="pointer-events-none absolute bottom-2 right-2 inline-flex h-7 w-7 items-center justify-center rounded-sm border border-border bg-surface text-ink opacity-0 transition-opacity group-hover:opacity-100">
+                        <ZoomIn size={13} strokeWidth={1.8} aria-hidden="true" />
+                      </span>
+                    )}
+                  </button>
                 </div>
+
+                {photoBusy ? (
+                  <div className="border-t border-border px-3 py-2.5">
+                    <div className="flex items-center justify-between gap-2 text-[11px] text-muted">
+                      <span className="flex items-center gap-1.5 font-medium">
+                        <ScanLine size={12} strokeWidth={1.8} aria-hidden="true" />
+                        {photoStage === 'saving' ? t('rx.photoSaving') : t('rx.photoUploading')}
+                      </span>
+                      <span className="font-mono text-[11px] tabular-nums">{photoProgress}%</span>
+                    </div>
+                    <div className="mt-2 h-1.5 overflow-hidden rounded-sm bg-border">
+                      <div
+                        className="h-full rounded-sm bg-brand transition-[width] duration-300 ease-out"
+                        style={{ width: `${Math.max(4, Math.min(100, photoProgress))}%` }}
+                      />
+                    </div>
+                  </div>
+                ) : (
+                  <div className="anim-fade flex flex-wrap items-center justify-between gap-2 border-t border-border px-3 py-2.5">
+                    <span className="anim-pop inline-flex items-center gap-1.5 text-[12px] font-semibold text-ok-ink">
+                      <span className="inline-flex h-4 w-4 items-center justify-center rounded-full border border-ok-ink bg-ok-bg">
+                        <Check size={10} strokeWidth={2.6} aria-hidden="true" />
+                      </span>
+                      {t('rx.photoUploaded')}
+                    </span>
+                    <span className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => photoInputRef.current?.click()}
+                        className="btn btn-secondary btn-sm"
+                      >
+                        {t('rx.photoChange')}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={removePhoto}
+                        className="btn btn-ghost btn-sm text-danger-ink hover:bg-danger-bg"
+                      >
+                        <Trash2 size={12} strokeWidth={1.8} aria-hidden="true" />
+                        {t('rx.photoRemove')}
+                      </button>
+                    </span>
+                  </div>
+                )}
               </div>
             ) : (
-              <label className="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-sm border border-dashed border-border bg-surface-alt px-4 py-7 text-center hover:bg-sand">
-                <Camera size={20} strokeWidth={1.7} className="text-brand" aria-hidden="true" />
-                <span className="text-[12px] font-medium text-ink">{t('rx.photo')}</span>
-                <input type="file" accept="image/*" capture="environment" onChange={pickPhoto} className="hidden" />
+              <label
+                htmlFor="rx-photo-input"
+                onDragOver={(event) => {
+                  event.preventDefault();
+                  setPhotoDrag(true);
+                }}
+                onDragLeave={(event) => {
+                  event.preventDefault();
+                  setPhotoDrag(false);
+                }}
+                onDrop={(event) => {
+                  event.preventDefault();
+                  setPhotoDrag(false);
+                  pickPhotoFile(event.dataTransfer.files?.[0]);
+                }}
+                className={`flex cursor-pointer flex-col items-center justify-center gap-2 rounded-sm border px-4 py-8 text-center transition-all duration-200 ${
+                  photoDrag
+                    ? 'scale-[1.01] border-solid border-brand bg-sand'
+                    : 'border-dashed border-border bg-surface-alt hover:border-brand/60 hover:bg-sand'
+                }`}
+              >
+                <span
+                  className={`inline-flex h-11 w-11 items-center justify-center rounded-sm border transition-colors ${
+                    photoDrag ? 'border-brand bg-surface text-brand' : 'border-border bg-surface text-brand'
+                  }`}
+                >
+                  <Camera size={19} strokeWidth={1.7} aria-hidden="true" />
+                </span>
+                <span className="max-w-[260px] text-[12px] font-medium leading-relaxed text-ink">
+                  {t('rx.photoDrop')}
+                </span>
               </label>
             )}
-            {errors.photo && <span className="mt-1 block text-[11px] text-danger-ink">{errors.photo}</span>}
+            {errors.photo && (
+              <span className="anim-fade mt-1 block text-[11px] text-danger-ink">{errors.photo}</span>
+            )}
           </div>
 
           {formError && (
@@ -269,6 +427,32 @@ export default function PrescriptionBooking() {
           </dl>
         </aside>
       </form>
+
+      {photoLightbox && photoUrl && (
+        <div
+          className="anim-fade fixed inset-0 z-[80] flex items-center justify-center bg-ink/75 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label={t('rx.photo')}
+          onClick={() => setPhotoLightbox(false)}
+        >
+          <div className="anim-scale relative max-h-full max-w-[920px]" onClick={(event) => event.stopPropagation()}>
+            <img
+              src={photoUrl}
+              alt={t('rx.photo')}
+              className="max-h-[86vh] w-auto max-w-full rounded-sm border border-border bg-surface object-contain"
+            />
+            <button
+              type="button"
+              onClick={() => setPhotoLightbox(false)}
+              aria-label="Tutup"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-sm border border-border bg-surface text-ink transition-colors hover:bg-sand absolute right-2 top-2"
+            >
+              <X size={16} strokeWidth={1.9} aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

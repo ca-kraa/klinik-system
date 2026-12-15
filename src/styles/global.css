@@ -427,6 +427,20 @@ html {
   to { opacity: 1; transform: translateX(0); }
 }
 
+@keyframes clinic-pop {
+  0% { opacity: 0; transform: scale(0.7); }
+  60% { opacity: 1; transform: scale(1.12); }
+  100% { opacity: 1; transform: scale(1); }
+}
+
+@keyframes clinic-scan {
+  0% { transform: translateY(-120%); }
+  100% { transform: translateY(320%); }
+}
+
+.anim-pop { animation: clinic-pop 0.38s cubic-bezier(0.22, 1.2, 0.36, 1) backwards; }
+.upload-scan { animation: clinic-scan 1.5s ease-in-out infinite; }
+
 .anim-rise { animation: clinic-rise 0.5s cubic-bezier(0.22, 0.68, 0.24, 1) backwards; }
 .anim-slide-left { animation: clinic-slide-left 0.32s cubic-bezier(0.22, 0.68, 0.24, 1) backwards; }
 
