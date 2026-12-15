@@ -24,8 +24,8 @@ import ConfirmDialog from '../../ui/react/ConfirmDialog';
 import ToastHost, { pushToast } from '../../ui/react/Toast';
 import RefreshButton from '../../ui/react/RefreshButton';
 import { formatIDR } from '../../../lib/format';
-import { CLINIC, DOCTOR, type Invoice } from '../../../stores/seed';
-import { $bookings, $invoices, invoiceSubtotal } from '../../../stores/clinic';
+import { CLINIC, type Invoice } from '../../../stores/seed';
+import { $invoices, invoiceSubtotal } from '../../../stores/clinic';
 import { escapeHtml, printReceipt } from '../../../lib/print';
 import { downloadReceiptPdf as downloadReceiptPdfFile } from '../../../lib/receiptPdf';
 import {
@@ -107,10 +107,8 @@ export default function PaymentView() {
   const [switchBusy, setSwitchBusy] = useState<DokuMethod | 'cash' | null>(null);
   const [receiptBusy, setReceiptBusy] = useState<'thermal' | 'pdf' | null>(null);
   const invoices = useStore($invoices);
-  const bookings = useStore($bookings);
   const pollBusy = useRef(false);
   const invoice = payment ? invoices.find((row) => row.id === payment.invoiceId) : undefined;
-  const booking = payment ? bookings.find((row) => row.code === payment.code) : undefined;
 
   const load = async () => {
     if (!id) return;
@@ -336,25 +334,8 @@ export default function PaymentView() {
   const downloadReceiptPdf = async () => {
     if (!payment) return;
     setReceiptBusy('pdf');
-    const total = paidTotalOf(invoice, payment);
-    const subtotal = invoice ? invoiceSubtotal(invoice) : total;
     const result = await downloadReceiptPdfFile(
-      {
-        invoiceNo: payment.invoiceNo,
-        ref: payment.gatewayInvoiceNo ?? payment.invoiceNo,
-        patient: payment.patient,
-        rm: booking?.rm,
-        doctor: DOCTOR.name,
-        code: payment.code,
-        method: methodLabel(payment.method),
-        paidAt: payment.paidAt,
-        items: receiptLines(invoice, payment),
-        subtotal,
-        discount: Math.max(0, subtotal - total),
-        total,
-        tendered: payment.amount,
-        cashier: payment.cashier ?? 'Kasir',
-      },
+      payment.invoiceId,
       `Nota-${payment.invoiceNo}.pdf`,
     );
     setReceiptBusy(null);

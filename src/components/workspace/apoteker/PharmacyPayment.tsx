@@ -32,8 +32,8 @@ import {
 import { CLINIC, DISCOUNT_RATE, DOCTOR, PAYMENT_METHODS, type Invoice, type PaymentMethod } from '../../../stores/seed';
 import { formatIDR } from '../../../lib/format';
 import { useI18n } from '../../../lib/i18n';
-import { documentHead, escapeHtml, printDocument } from '../../../lib/print';
-import { downloadReceiptPdf as downloadReceiptPdfFile } from '../../../lib/receiptPdf';
+import { printHtmlWindow } from '../../../lib/print';
+import { buildReceiptDocumentHtml, downloadReceiptPdf as downloadReceiptPdfFile } from '../../../lib/receiptPdf';
 import { createDokuPayment } from '../../../lib/doku';
 
 const idr = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 });
@@ -276,132 +276,47 @@ export default function PharmacyPayment({
     setEmailError('');
   };
 
+  const receiptDocumentData = (invoice: Invoice) => {
+    const subtotalValue = invoiceSubtotal(invoice);
+    const totalValue = receiptTotal(invoice);
+    const discountValue = invoice.discountApplied ? subtotalValue - totalValue : 0;
+    const booking = bookings.find((row) => row.code === invoice.code);
+    return {
+      invoiceNo: invoice.invoiceNo,
+      ref: invoice.invoiceNo,
+      patient: invoice.patient,
+      rm: booking?.rm,
+      doctor: DOCTOR.name,
+      code: invoice.code,
+      method: invoice.method ?? '—',
+      paidAt: invoice.paidAt,
+      items: invoice.items,
+      subtotal: subtotalValue,
+      discount: discountValue,
+      total: totalValue,
+      tendered: invoice.tendered,
+      cashier: invoice.cashier ?? 'Kasir',
+    };
+  };
+
   const printReceipt = () => {
     if (!receipt) return;
-    const subtotalValue = invoiceSubtotal(receipt);
-    const totalValue = receiptTotal(receipt);
-    const discountValue = receipt.discountApplied ? subtotalValue - totalValue : 0;
-    const changeValue =
-      receipt.tendered !== undefined ? Math.max(0, receipt.tendered - totalValue) : undefined;
-    const rows = receipt.items
-      .map(
-        (item) => `
-          <tr>
-            <td>${escapeHtml(item.label)}</td>
-            <td class="num">${item.qty}</td>
-            <td class="num">${escapeHtml(formatIDR(item.unit))}</td>
-            <td class="num">${escapeHtml(formatIDR(item.qty * item.unit))}</td>
-          </tr>`,
-      )
-      .join('');
-
-    const body = `
-      ${documentHead('Struk Pembayaran', receipt.invoiceNo, stamp)}
-      <p class="watermark" aria-hidden="true">LUNAS</p>
-      <div class="section">
-        <table class="sheet">
-          <thead>
-            <tr><th colspan="2">Pasien</th><th colspan="2">Transaksi</th></tr>
-          </thead>
-          <tbody>
-            <tr>
-              <th class="label">Nama</th><td>${escapeHtml(receipt.patient)}</td>
-              <th class="label">Kode antrean</th><td class="mono">${escapeHtml(receipt.code)}</td>
-            </tr>
-            <tr>
-              <th class="label">Metode</th><td>${escapeHtml(receipt.method ?? '—')}</td>
-              <th class="label">Status</th><td>Lunas</td>
-            </tr>
-            <tr>
-              <th class="label">Waktu bayar</th><td colspan="3">${escapeHtml(stamp)}</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-      <div class="section">
-        <p class="section-title">Rincian layanan &amp; obat</p>
-        <table class="sheet">
-          <thead>
-            <tr>
-              <th>Layanan / Obat</th>
-              <th class="num">Qty</th>
-              <th class="num">Harga</th>
-              <th class="num">Jumlah</th>
-            </tr>
-          </thead>
-          <tbody>${rows}</tbody>
-          <tfoot>
-            <tr>
-              <td colspan="3">Subtotal</td>
-              <td class="num">${escapeHtml(formatIDR(subtotalValue))}</td>
-            </tr>
-            ${discountValue > 0
-              ? `<tr>
-                  <td colspan="3">Diskon (${escapeHtml(String(receipt.discountPercent ?? 0))}%)</td>
-                  <td class="num">− ${escapeHtml(formatIDR(discountValue))}</td>
-                </tr>`
-              : ''}
-            <tr>
-              <td colspan="3">Total dibayar</td>
-              <td class="num">${escapeHtml(formatIDR(totalValue))}</td>
-            </tr>
-          </tfoot>
-        </table>
-      </div>
-      <div class="section">
-        <table class="sheet">
-          <tbody>
-            <tr><th class="label">Diterima</th><td class="mono">${escapeHtml(formatIDR(receipt.tendered ?? totalValue))}</td></tr>
-            ${changeValue !== undefined ? `<tr><th class="label">Kembalian</th><td class="mono">${escapeHtml(formatIDR(changeValue))}</td></tr>` : ''}
-            <tr><th class="label">Apoteker</th><td>Apoteker</td></tr>
-          </tbody>
-        </table>
-      </div>
-      <div class="sign">
-        <div class="box">
-          <p>Pasien / Keluarga</p>
-          <p class="line">${escapeHtml(receipt.patient)}</p>
-        </div>
-        <div class="box">
-          <p>Apoteker</p>
-          <p class="line">Apoteker</p>
-        </div>
-      </div>
-      <p class="foot">
-        Terima kasih. Simpan struk ini sebagai bukti pembayaran yang sah.
-        Data kunjungan dan rekam medis bersifat rahasia.
-      </p>
-    `;
-    const opened = printDocument(`Struk — ${receipt.invoiceNo}`, body, '.watermark { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; transform: rotate(-18deg); font-size: 110pt; font-weight: 700; letter-spacing: 0.14em; color: rgba(63,98,77,0.10); pointer-events: none; z-index: 0; } .doc { position: relative; z-index: 1; }', closeReceipt);
+    const opened = printHtmlWindow(
+      `Nota ${receipt.invoiceNo}`,
+      buildReceiptDocumentHtml(receiptDocumentData(receipt)),
+      'width=900,height=820',
+      closeReceipt,
+    );
     pushToast(
-      opened ? 'Struk dikirim ke dialog cetak.' : 'Izinkan pop-up di browser ini untuk mencetak struk.',
+      opened ? 'Nota dikirim ke dialog cetak.' : 'Izinkan pop-up di browser ini untuk mencetak nota.',
       opened ? 'success' : 'warning',
     );
   };
 
   const downloadReceiptPdf = async () => {
     if (!receipt) return;
-    const subtotalValue = invoiceSubtotal(receipt);
-    const totalValue = receiptTotal(receipt);
-    const discountValue = receipt.discountApplied ? subtotalValue - totalValue : 0;
-    const booking = bookings.find((row) => row.code === receipt.code);
     const result = await downloadReceiptPdfFile(
-      {
-        invoiceNo: receipt.invoiceNo,
-        ref: receipt.invoiceNo,
-        patient: receipt.patient,
-        rm: booking?.rm,
-        doctor: DOCTOR.name,
-        code: receipt.code,
-        method: receipt.method ?? '—',
-        paidAt: receipt.paidAt,
-        items: receipt.items,
-        subtotal: subtotalValue,
-        discount: discountValue,
-        total: totalValue,
-        tendered: receipt.tendered,
-        cashier: 'Kasir',
-      },
+      receipt.id,
       `Nota-${receipt.invoiceNo}.pdf`,
     );
     pushToast(
