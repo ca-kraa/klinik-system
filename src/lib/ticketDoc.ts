@@ -28,6 +28,8 @@ export const ticketStyles = `
 .tk-qr p { margin: 0 0 1.5mm; font-size: 8pt; line-height: 1.45; color: #6E5D4F; }
 .tk-note { margin: 3mm 0 0; font-size: 8pt; color: #8A5A19; }
 .tk-url { margin: 3mm 0 0; font-size: 7.6pt; color: #6E5D4F; overflow-wrap: anywhere; }
+.tk-url + .tk-url { margin-top: 1mm; }
+.tk-link { color: #6B4C35; font-weight: 600; text-decoration: underline; }
 .tk-foot { margin-top: 5mm; border-top: 0.2mm solid #E6DDD0; padding-top: 2mm; text-align: center; font-size: 7.4pt; color: #6E5D4F; }
 `;
 
@@ -114,7 +116,8 @@ export const buildTicketBody = (
               )}</p>`
             : ''
       }
-      <p class="tk-url">Ubah jadwal: ${escapeHtml(rescheduleUrl)}</p>
+      <p class="tk-url">Ubah jadwal: <a class="tk-link" href="${escapeHtml(rescheduleUrl)}" target="_blank" rel="noopener">Klik di sini untuk mengubah jadwal / cek status tiket</a></p>
+      <p class="tk-url">${escapeHtml(rescheduleUrl)}</p>
     </section>
     <p class="tk-foot">Tunjukkan tiket ini di resepsionis. Simpan sebagai bukti booking yang sah.</p>
   `;
