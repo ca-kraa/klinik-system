@@ -83,8 +83,69 @@ const PHOTO_VALUE = /^\/api\/media\/resep\/[A-Za-z0-9-]+\.webp$/;
 const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
 const ALLOWED_IMAGE_FORMATS = new Set(['jpeg', 'png', 'webp', 'heif']);
 
-const isIsoDate = (value) => /^\d{4}-\d{2}-\d{2}$/.test(String(value ?? ''));
-const isClock = (value) => /^\d{2}:\d{2}$/.test(String(value ?? ''));
+const isIsoDate = (value) => {
+  const text = String(value ?? '');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) return false;
+  const date = new Date(`${text}T00:00:00Z`);
+  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === text;
+};
+const isClock = (value) => {
+  const text = String(value ?? '');
+  if (!/^\d{2}:\d{2}$/.test(text)) return false;
+  const [hour, minute] = text.split(':').map(Number);
+  return hour >= 0 && hour <= 23 && minute >= 0 && minute <= 59;
+};
+const BOOKING_STATUSES = new Set(['Booked', 'Checked-In', 'In Room', 'Completed']);
+const SLOT_STATES = new Set(['available', 'booked']);
+
+const validTimeZone = (value) => {
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: value });
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+/** Bersihkan & validasi objek pengaturan klinik; null bila ada isian tidak sah. */
+const normalizeClinicSettings = (input) => {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return null;
+  const openTime = input.openTime ?? '09:00';
+  const closeTime = input.closeTime ?? '21:00';
+  if (!isClock(openTime) || !isClock(closeTime)) return null;
+  if (minutesOf(openTime) >= minutesOf(closeTime)) return null;
+  const slotMinutes = Number(input.slotMinutes ?? 30);
+  if (!Number.isInteger(slotMinutes) || slotMinutes < 5 || slotMinutes > 240) return null;
+  const closedDays = input.closedDays ?? [0];
+  if (
+    !Array.isArray(closedDays) ||
+    closedDays.length > 7 ||
+    closedDays.some((day) => !Number.isInteger(day) || day < 0 || day > 6)
+  ) {
+    return null;
+  }
+  const holidays = input.holidays ?? [];
+  if (
+    !Array.isArray(holidays) ||
+    holidays.length > 366 ||
+    holidays.some((date) => !isIsoDate(date))
+  ) {
+    return null;
+  }
+  const timezone = String(input.timezone ?? 'Asia/Jakarta').trim();
+  if (!timezone || timezone.length > 64 || !validTimeZone(timezone)) return null;
+  const confidentialPrint = input.confidentialPrint ?? true;
+  if (typeof confidentialPrint !== 'boolean') return null;
+  return {
+    openTime,
+    closeTime,
+    slotMinutes,
+    closedDays: [...new Set(closedDays)].sort(),
+    holidays: [...new Set(holidays)].sort(),
+    timezone,
+    confidentialPrint,
+  };
+};
 const digitsOf = (value) => String(value ?? '').replace(/\D/g, '');
 
 // Hanya dipakai untuk layar publik. Sesi staf menerima nama asli dari
@@ -1325,7 +1386,11 @@ export function createApiRouter({ store, auth, keys, audit, payments }) {
 
   router.get('/integration/bookings', integrationKey('bookings:read'), async (req, res, next) => {
     try {
-      const date = req.query.date;
+      const date = req.query.date ? String(req.query.date) : '';
+      if (date && !isIsoDate(date)) {
+        bad(res, 'date harus YYYY-MM-DD');
+        return;
+      }
       const items = (await readState()).bookings
         .filter((booking) => !date || booking.date === date)
         .map(({ code, date: bookingDate, time, status, category }) => ({
@@ -1858,17 +1923,33 @@ export function createApiRouter({ store, auth, keys, audit, payments }) {
         bad(res, 'staff.id wajib diisi');
         return;
       }
+      const staffId = String(incoming.id).trim();
+      if (staffId.length > 32 || !/^[A-Za-z0-9-]+$/.test(staffId)) {
+        bad(res, 'staff.id tidak valid');
+        return;
+      }
+      incoming.id = staffId;
       if (!['register', 'dokter', 'apoteker', 'superadmin'].includes(incoming.role)) {
         bad(res, 'Peran staf harus register, dokter, apoteker, atau superadmin.');
         return;
       }
-      if (String(incoming.name ?? '').trim().length < 3) {
-        bad(res, 'Nama staf minimal 3 karakter.');
+      const staffName = String(incoming.name ?? '').trim();
+      if (staffName.length < 3 || staffName.length > 120) {
+        bad(res, 'Nama staf 3–120 karakter.');
+        return;
+      }
+      if (incoming.password !== undefined && String(incoming.password).length < 6) {
+        bad(res, 'Password minimal 6 karakter.');
+        return;
+      }
+      if (incoming.active !== undefined && typeof incoming.active !== 'boolean') {
+        bad(res, 'Status aktif staf tidak valid.');
         return;
       }
       const state = await apply((draft) => {
         const previous = draft.staff.find((row) => row.id === incoming.id);
         const member = { ...previous, ...incoming, id: incoming.id };
+        if (member.active === undefined) member.active = true;
         if (incoming.password) member.passwordHash = hashPassword(incoming.password);
         else if (previous?.passwordHash) member.passwordHash = previous.passwordHash;
         else if (previous?.password) member.passwordHash = hashPassword(previous.password);
@@ -1889,8 +1970,24 @@ export function createApiRouter({ store, auth, keys, audit, payments }) {
   router.patch('/staff/:id', allow('superadmin'), async (req, res, next) => {
     try {
       const patch = req.body?.patch ?? req.body ?? {};
+      if (!patch || typeof patch !== 'object' || Array.isArray(patch)) {
+        bad(res, 'patch staf tidak valid.');
+        return;
+      }
       if (patch.role !== undefined && !['register', 'dokter', 'apoteker', 'superadmin'].includes(patch.role)) {
         bad(res, 'Peran staf harus register, dokter, apoteker, atau superadmin.');
+        return;
+      }
+      if (patch.name !== undefined && (String(patch.name).trim().length < 3 || String(patch.name).trim().length > 120)) {
+        bad(res, 'Nama staf 3–120 karakter.');
+        return;
+      }
+      if (patch.password !== undefined && String(patch.password).length < 6) {
+        bad(res, 'Password minimal 6 karakter.');
+        return;
+      }
+      if (patch.active !== undefined && typeof patch.active !== 'boolean') {
+        bad(res, 'Status aktif staf tidak valid.');
         return;
       }
       let revoke = patch.active === false || Boolean(patch.password);
@@ -2078,7 +2175,8 @@ export function createApiRouter({ store, auth, keys, audit, payments }) {
     return error;
   };
 
-  // Aturan ubah jadwal: hanya sekali per tiket dan slot tujuan harus kosong.
+  // Aturan ubah jadwal: hanya sekali per tiket, status masih Booked, dan slot
+  // tujuan harus valid (tidak lewat, bukan hari libur/tutup, masih ada kursi).
   // Dipakai juga saat front desk menyimpan booking lewat API.
   const guardSlotChange = (state, existing, next) => {
     const nextDate = next.date ?? existing.date;
@@ -2090,6 +2188,34 @@ export function createApiRouter({ store, auth, keys, audit, payments }) {
         422,
         'Tiket ini sudah pernah dijadwalkan ulang. Silakan buat booking baru.',
       );
+    }
+    if (existing.status !== 'Booked') {
+      throw reject(422, 'Jadwal hanya bisa diubah selama status masih Booked.');
+    }
+    if (!isIsoDate(nextDate) || !isClock(nextTime)) {
+      throw reject(400, 'Tanggal atau jam tujuan tidak valid.');
+    }
+    const settings = settingsOf(state);
+    const clock = clinicClockOf(settings);
+    const maxDate = new Date(`${clock.date}T00:00:00Z`);
+    maxDate.setUTCDate(maxDate.getUTCDate() + 6);
+    const latestDate = maxDate.toISOString().slice(0, 10);
+    if (nextDate < clock.date || nextDate > latestDate) {
+      throw reject(400, 'Tanggal di luar rentang booking yang tersedia.');
+    }
+    const day = new Date(`${nextDate}T00:00:00Z`).getUTCDay();
+    const holidays = Array.isArray(settings.holidays) ? settings.holidays : [];
+    if (
+      (Array.isArray(settings.closedDays) && settings.closedDays.includes(day)) ||
+      holidays.includes(nextDate)
+    ) {
+      throw reject(400, 'Klinik tutup pada tanggal tersebut.');
+    }
+    if (!slotTimesOf(settings).includes(nextTime)) {
+      throw reject(400, 'Jam yang dipilih tidak tersedia.');
+    }
+    if (nextDate === clock.date && minutesOf(nextTime) < minutesOf(clock.time) + SLOT_PAST_BUFFER_MINUTES) {
+      throw reject(400, 'Jam yang dipilih sudah lewat.');
     }
     const taken = state.bookings.filter(
       (row) =>
@@ -2132,6 +2258,10 @@ export function createApiRouter({ store, auth, keys, audit, payments }) {
       }
       if (booking.time !== undefined && !isClock(booking.time)) {
         bad(res, 'Jam booking tidak valid.');
+        return;
+      }
+      if (booking.status !== undefined && !BOOKING_STATUSES.has(booking.status)) {
+        bad(res, 'Status booking tidak valid.');
         return;
       }
       if (booking.phone !== undefined && booking.phone !== '') {
@@ -2198,6 +2328,42 @@ export function createApiRouter({ store, auth, keys, audit, payments }) {
   router.patch('/bookings/:code', allow('register', 'dokter', 'apoteker', 'superadmin'), async (req, res, next) => {
     try {
       const patch = req.body?.patch ?? {};
+      if (!patch || typeof patch !== 'object' || Array.isArray(patch)) {
+        bad(res, 'patch booking tidak valid.');
+        return;
+      }
+      if (patch.status !== undefined && !BOOKING_STATUSES.has(patch.status)) {
+        bad(res, 'Status booking tidak valid.');
+        return;
+      }
+      if (patch.name !== undefined && String(patch.name).trim().length > 0 && (String(patch.name).trim().length < 3 || String(patch.name).trim().length > 120)) {
+        bad(res, 'Nama pasien 3–120 karakter.');
+        return;
+      }
+      if (patch.nik !== undefined && String(patch.nik).trim() && nikKey(patch.nik).length !== 16) {
+        bad(res, 'NIK harus 16 digit.');
+        return;
+      }
+      if (patch.date !== undefined && !isIsoDate(patch.date)) {
+        bad(res, 'Tanggal booking tidak valid.');
+        return;
+      }
+      if (patch.time !== undefined && !isClock(patch.time)) {
+        bad(res, 'Jam booking tidak valid.');
+        return;
+      }
+      if (patch.phone !== undefined && patch.phone !== '') {
+        const normalized = normalizePhone(patch.phone);
+        if (!normalized) {
+          unprocessable(res, 'Nomor WhatsApp tidak valid untuk negara yang dipilih.');
+          return;
+        }
+        patch.phone = normalized;
+      }
+      if (patch.concern !== undefined && String(patch.concern ?? '').length > MAX_CONCERN_CHARS) {
+        bad(res, `Keluhan maksimal ${MAX_CONCERN_CHARS} karakter.`);
+        return;
+      }
       const state = await apply((draft) => {
         const index = draft.bookings.findIndex((row) => row.code === req.params.code);
         if (index < 0) throw new Error('not_found');
@@ -2265,8 +2431,12 @@ export function createApiRouter({ store, auth, keys, audit, payments }) {
   router.post('/slots', allow('register', 'dokter', 'apoteker', 'superadmin'), async (req, res, next) => {
     try {
       const { date, time, state: slotState } = req.body ?? {};
-      if (!date || !time) {
-        bad(res, 'date dan time wajib diisi');
+      if (!isIsoDate(date) || !isClock(time)) {
+        bad(res, 'date dan time tidak valid');
+        return;
+      }
+      if (slotState !== undefined && !SLOT_STATES.has(slotState)) {
+        bad(res, 'state slot tidak valid');
         return;
       }
       await apply((draft) => {
@@ -2284,7 +2454,7 @@ export function createApiRouter({ store, auth, keys, audit, payments }) {
   router.get('/availability', allow('register', 'dokter', 'apoteker', 'superadmin'), async (req, res, next) => {
     try {
       const date = String(req.query.date ?? '');
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+      if (!isIsoDate(date)) {
         bad(res, 'date harus YYYY-MM-DD');
         return;
       }
@@ -2395,12 +2565,27 @@ export function createApiRouter({ store, auth, keys, audit, payments }) {
         bad(res, 'prescription.id wajib diisi');
         return;
       }
-      if (prescription.patient !== undefined && String(prescription.patient).trim().length < 3) {
-        bad(res, 'Nama pasien minimal 3 karakter.');
+      if (String(prescription.id).length > 80) {
+        bad(res, 'prescription.id terlalu panjang');
+        return;
+      }
+      if (
+        prescription.patient !== undefined &&
+        (String(prescription.patient).trim().length < 3 || String(prescription.patient).trim().length > 120)
+      ) {
+        bad(res, 'Nama pasien 3–120 karakter.');
         return;
       }
       if (String(prescription.note ?? '').length > 2000) {
         bad(res, 'Catatan resep maksimal 2000 karakter.');
+        return;
+      }
+      if (prescription.items !== undefined && !Array.isArray(prescription.items)) {
+        bad(res, 'Item resep harus berupa array.');
+        return;
+      }
+      if (prescription.expiryDate !== undefined && String(prescription.expiryDate).trim() && !isIsoDate(prescription.expiryDate)) {
+        bad(res, 'Tanggal kedaluwarsa tidak valid.');
         return;
       }
       await apply((state) => {
@@ -2419,6 +2604,29 @@ export function createApiRouter({ store, auth, keys, audit, payments }) {
   router.patch('/prescriptions/:id', allow('dokter', 'apoteker', 'superadmin'), async (req, res, next) => {
     try {
       const patch = req.body?.patch ?? {};
+      if (!patch || typeof patch !== 'object' || Array.isArray(patch)) {
+        bad(res, 'patch resep tidak valid.');
+        return;
+      }
+      if (
+        patch.patient !== undefined &&
+        (String(patch.patient).trim().length < 3 || String(patch.patient).trim().length > 120)
+      ) {
+        bad(res, 'Nama pasien 3–120 karakter.');
+        return;
+      }
+      if (String(patch.note ?? '').length > 2000) {
+        bad(res, 'Catatan resep maksimal 2000 karakter.');
+        return;
+      }
+      if (patch.items !== undefined && !Array.isArray(patch.items)) {
+        bad(res, 'Item resep harus berupa array.');
+        return;
+      }
+      if (patch.expiryDate !== undefined && String(patch.expiryDate).trim() && !isIsoDate(patch.expiryDate)) {
+        bad(res, 'Tanggal kedaluwarsa tidak valid.');
+        return;
+      }
       const state = await apply((draft) => {
         const index = draft.prescriptions.findIndex((row) => row.id === req.params.id);
         if (index < 0) throw new Error('not_found');
@@ -2666,6 +2874,15 @@ export function createApiRouter({ store, auth, keys, audit, payments }) {
         bad(res, 'call.code dan call.point wajib diisi');
         return;
       }
+      if (
+        String(call.code).length > 80 ||
+        String(call.point).length > 120 ||
+        String(call.name ?? '').length > 120 ||
+        (call.codes !== undefined && (!Array.isArray(call.codes) || call.codes.length > 200))
+      ) {
+        bad(res, 'Data panggilan terlalu panjang atau tidak valid.');
+        return;
+      }
       const stored = {
         ...call,
         status: call.status === 'pending' ? 'pending' : call.status === 'rejected' ? 'rejected' : 'approved',
@@ -2737,9 +2954,23 @@ export function createApiRouter({ store, auth, keys, audit, payments }) {
     async (req, res, next) => {
     try {
       const { settings, displayCode } = req.body ?? {};
+      if (settings === undefined && displayCode === undefined) {
+        bad(res, 'settings atau displayCode wajib diisi');
+        return;
+      }
+      const cleanSettings = settings === undefined ? undefined : normalizeClinicSettings(settings);
+      if (settings !== undefined && !cleanSettings) {
+        bad(res, 'Pengaturan klinik tidak valid.');
+        return;
+      }
+      const cleanCode = displayCode === undefined ? undefined : String(displayCode).trim();
+      if (cleanCode !== undefined && !/^\d{4,12}$/.test(cleanCode)) {
+        bad(res, 'Kode display harus 4–12 digit angka.');
+        return;
+      }
       await apply((state) => {
-        if (settings !== undefined) state.settings = settings;
-        if (displayCode !== undefined) state.displayCode = displayCode;
+        if (cleanSettings !== undefined) state.settings = cleanSettings;
+        if (cleanCode !== undefined) state.displayCode = cleanCode;
       });
       res.json({ ok: true });
     } catch (error) {
@@ -3076,8 +3307,12 @@ export function createApiRouter({ store, auth, keys, audit, payments }) {
   router.post('/stock', allow('apoteker', 'superadmin'), async (req, res, next) => {
     try {
       const item = req.body?.item;
-      if (!item?.name) {
+      if (!item?.name || typeof item !== 'object' || Array.isArray(item)) {
         bad(res, 'item.name wajib diisi');
+        return;
+      }
+      if (String(item.name).trim().length > 160) {
+        bad(res, 'Nama item stok maksimal 160 karakter.');
         return;
       }
       await apply((state) => {
@@ -3135,8 +3370,12 @@ export function createApiRouter({ store, auth, keys, audit, payments }) {
   router.post('/drugs', allow('apoteker', 'superadmin'), async (req, res, next) => {
     try {
       const { drug, item } = req.body ?? {};
-      if (!drug?.name) {
+      if (!drug?.name || typeof drug !== 'object' || Array.isArray(drug)) {
         bad(res, 'drug.name wajib diisi');
+        return;
+      }
+      if (String(drug.name).trim().length > 160) {
+        bad(res, 'Nama obat maksimal 160 karakter.');
         return;
       }
       await apply((state) => {
