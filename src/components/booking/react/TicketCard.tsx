@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useStore } from '@nanostores/react';
 import { ArrowRight, CalendarClock, Check, Copy, Download, Printer } from 'lucide-react';
-import { jsPDF } from 'jspdf';
 import QRCode from 'qrcode';
 import BookingSteps from './BookingSteps';
 import QrCode from './QrCode';
@@ -12,6 +11,36 @@ import { CLINIC, DOCTOR, type Booking } from '../../../stores/seed';
 import { formatDateLong } from '../../../lib/date';
 import { categoryKey, useI18n } from '../../../lib/i18n';
 import { ageDetail, formatTime } from '../../../lib/format';
+import { escapeHtml, printDocument } from '../../../lib/print';
+import { downloadBodyPdf } from '../../../lib/htmlPdf';
+
+const ticketStyles = `
+.tk-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 6mm; border-bottom: 0.7mm solid #6B4C35; padding-bottom: 3mm; }
+.tk-clinic { display: flex; gap: 3mm; align-items: flex-start; }
+.tk-mark { width: 13mm; height: 13mm; border-radius: 2mm; background: #6B4C35; color: #FAF7F2; display: flex; align-items: center; justify-content: center; font-size: 13pt; font-weight: 700; flex-shrink: 0; }
+.tk-name { margin: 0; font-size: 14pt; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: #4A3423; }
+.tk-meta { margin: 0.6mm 0 0; font-size: 8pt; color: #6E5D4F; }
+.tk-title { margin: 0; font-size: 13pt; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: #4A3423; text-align: right; }
+.tk-sub { margin: 0.8mm 0 0; font-size: 8pt; color: #6E5D4F; text-align: right; }
+.tk-card { margin-top: 5mm; border: 0.25mm solid #D8D2C6; border-radius: 2mm; padding: 5mm; background: #FBF8F4; }
+.tk-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 4mm; border-bottom: 0.25mm solid #E2D7C9; padding-bottom: 3mm; }
+.tk-eyebrow { margin: 0; font-size: 7pt; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: #6E5D4F; }
+.tk-code { margin: 1mm 0 0; font-family: Consolas, ui-monospace, monospace; font-size: 28pt; font-weight: 700; line-height: 1; color: #1F1D1A; }
+.tk-public { margin: 1.2mm 0 0; font-family: Consolas, ui-monospace, monospace; font-size: 7.6pt; color: #6E5D4F; }
+.tk-badge { display: inline-block; border: 0.25mm solid #3F624D; border-radius: 1mm; background: #EBF2EE; color: #3F624D; padding: 0.6mm 2mm; font-size: 7pt; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
+.tk-rows { width: 100%; border-collapse: collapse; margin-top: 3mm; }
+.tk-rows th, .tk-rows td { padding: 1.6mm 0; border-bottom: 0.2mm solid #EDE6DB; font-size: 9pt; vertical-align: top; }
+.tk-rows th { text-align: left; font-size: 8pt; font-weight: 500; color: #6E5D4F; width: 42%; }
+.tk-rows td { text-align: right; font-weight: 600; color: #1F1D1A; }
+.tk-rows tr:last-child th, .tk-rows tr:last-child td { border-bottom: 0; }
+.tk-qr { margin-top: 3.5mm; display: flex; gap: 5mm; align-items: flex-start; border: 0.25mm solid #E2D7C9; border-radius: 2mm; padding: 4mm; background: #fff; }
+.tk-qr img { width: 36mm; height: 36mm; flex-shrink: 0; }
+.tk-qr strong { display: block; font-size: 9pt; color: #1F1D1A; margin-bottom: 1.5mm; }
+.tk-qr p { margin: 0 0 1.5mm; font-size: 8pt; line-height: 1.45; color: #6E5D4F; }
+.tk-note { margin: 3mm 0 0; font-size: 8pt; color: #8A5A19; }
+.tk-url { margin: 3mm 0 0; font-size: 7.6pt; color: #6E5D4F; overflow-wrap: anywhere; }
+.tk-foot { margin-top: 5mm; border-top: 0.2mm solid #E6DDD0; padding-top: 2mm; text-align: center; font-size: 7.4pt; color: #6E5D4F; }
+`;
 
 export default function TicketCard() {
   const { lang, t } = useI18n();
@@ -108,110 +137,112 @@ export default function TicketCard() {
     `DOKTER|${DOCTOR.name}`,
   ].join('\n');
 
+  const ticketQr = () =>
+    QRCode.toDataURL(qrPayload, {
+      margin: 1,
+      width: 420,
+      errorCorrectionLevel: 'Q',
+      color: { dark: '#1F1D1A', light: '#FFFFFF' },
+    });
+
+  const buildTicketBody = (qrDataUrl: string): string => {
+    const rescheduleUrl = `${window.location.origin}/booking/reschedule?ticket=${encodeURIComponent(
+      booking.publicId ?? booking.code,
+    )}`;
+    const rows: Array<[string, string]> = [
+      [t('booking.date'), formatDateLong(date, lang)],
+      [t('booking.time'), `${formatTime(booking.time, lang)} WIB`],
+      [t('booking.doctor'), DOCTOR.name],
+      [t('booking.visit'), t(categoryKey(booking.category))],
+      [t('status.patient'), booking.name],
+      [t('booking.rm'), booking.rm ?? '—'],
+    ];
+    const rowHtml = rows
+      .map(
+        ([label, value]) =>
+          `<tr><th>${escapeHtml(label)}</th><td>${escapeHtml(value)}</td></tr>`,
+      )
+      .join('');
+    return `
+      <header class="tk-head">
+        <div class="tk-clinic">
+          <div class="tk-mark" aria-hidden="true">${escapeHtml(DOCTOR.initials || 'NK')}</div>
+          <div>
+            <p class="tk-name">${escapeHtml(CLINIC.name)}</p>
+            <p class="tk-meta">${escapeHtml(CLINIC.address)}</p>
+            <p class="tk-meta">WhatsApp ${escapeHtml(CLINIC.whatsapp)} · ${escapeHtml(CLINIC.hours)} WIB</p>
+          </div>
+        </div>
+        <div>
+          <p class="tk-title">${escapeHtml(t('booking.ticketEyebrow'))}</p>
+          <p class="tk-sub">${escapeHtml(CLINIC.name)}</p>
+        </div>
+      </header>
+      <section class="tk-card">
+        <div class="tk-top">
+          <div>
+            <p class="tk-eyebrow">${escapeHtml(t('booking.ticketEyebrow'))}</p>
+            <p class="tk-code">${escapeHtml(booking.code)}</p>
+            <p class="tk-public">ID tiket: ${escapeHtml(booking.publicId ?? booking.code)}</p>
+          </div>
+          <span class="tk-badge">${escapeHtml(t('booking.confirmed'))}</span>
+        </div>
+        <table class="tk-rows"><tbody>${rowHtml}</tbody></table>
+        <div class="tk-qr">
+          <img src="${qrDataUrl}" alt="QR tiket" />
+          <div>
+            <strong>${escapeHtml(t('booking.bringProof'))}</strong>
+            <p>${escapeHtml(t('booking.qrHint'))}</p>
+            <p>${escapeHtml(t('booking.ticketNote'))}</p>
+          </div>
+        </div>
+        ${
+          booking.category === 'Resep'
+            ? `<p class="tk-note">${escapeHtml(
+                booking.prescriptionVerified ? t('rx.ticketVerified') : t('rx.ticketBring'),
+              )}</p>`
+            : booking.profileIncomplete
+              ? `<p class="tk-note">${escapeHtml(t('booking.verifyFirst'))}</p>`
+              : ''
+        }
+        <p class="tk-url">Ubah jadwal: ${escapeHtml(rescheduleUrl)}</p>
+      </section>
+      <p class="tk-foot">Tunjukkan tiket ini di resepsionis. Simpan sebagai bukti booking yang sah.</p>
+    `;
+  };
+
   const downloadPdf = async () => {
     if (downloading) return;
     setDownloading(true);
     setPdfError('');
     try {
-      // Kompresi wajib: tanpa ini QR PNG membuat file >500 KB dan viewer
-      // lambat merender teks saat di-zoom. Izin hanya cetak: dokumen tidak bisa
-      // diubah, dianotasi, atau ditambahi teks.
-      const doc = new jsPDF({
-        unit: 'mm',
-        format: 'a5',
-        compress: true,
-        encryption: {
-          userPassword: '',
-          ownerPassword: `owner-${booking.code}-${Date.now()}`,
-          userPermissions: ['print'],
-        },
-      });
-      const width = doc.internal.pageSize.getWidth();
-      const margin = 14;
-      let y = 18;
-
-      doc.setFont('helvetica', 'bold');
-      doc.setFontSize(13);
-      doc.setTextColor('#6B4C35');
-      doc.text(CLINIC.name.toUpperCase(), margin, y);
-      y += 6;
-      doc.setFont('helvetica', 'normal');
-      doc.setFontSize(8);
-      doc.setTextColor('#4A453B');
-      doc.text(doc.splitTextToSize(CLINIC.address, width - margin * 2), margin, y);
-      y += 10;
-
-      doc.setDrawColor('#D6D1C6');
-      doc.line(margin, y, width - margin, y);
-      y += 7;
-
-      doc.setFont('helvetica', 'bold');
-      doc.setFontSize(11);
-      doc.setTextColor('#1F1D1A');
-      doc.text(t('booking.ticketEyebrow'), margin, y);
-      y += 8;
-      doc.setFont('courier', 'bold');
-      doc.setFontSize(20);
-      doc.text(booking.code, margin, y);
-      y += 9;
-
-      const rows: Array<[string, string]> = [
-        [t('booking.date'), formatDateLong(date, lang)],
-        [t('booking.time'), `${formatTime(booking.time, lang)} WIB`],
-        [t('booking.doctor'), DOCTOR.name],
-        [t('booking.visit'), t(categoryKey(booking.category))],
-        [t('status.patient'), booking.name],
-        [t('booking.rm'), booking.rm ?? '—'],
-      ];
-      doc.setFontSize(9.5);
-      rows.forEach(([label, value]) => {
-        doc.setFont('helvetica', 'normal');
-        doc.setTextColor('#6E6A63');
-        doc.text(label, margin, y);
-        doc.setTextColor('#1F1D1A');
-        const lines = doc.splitTextToSize(value, width - margin - 48);
-        doc.text(lines, width - margin, y, { align: 'right' });
-        y += 6 + (lines.length - 1) * 4.5;
-      });
-
-      y += 3;
-      doc.setDrawColor('#D6D1C6');
-      doc.line(margin, y, width - margin, y);
-      y += 6;
-
-      const qrData = await QRCode.toDataURL(qrPayload, {
-        margin: 1,
-        width: 420,
-        errorCorrectionLevel: 'Q',
-        color: { dark: '#1F1D1A', light: '#FFFFFF' },
-      });
-      doc.addImage(qrData, 'PNG', margin, y, 36, 36);
-      doc.setFont('helvetica', 'bold');
-      doc.setFontSize(9);
-      doc.setTextColor('#1F1D1A');
-      doc.text(t('booking.bringProof'), margin + 42, y + 6, {
-        maxWidth: width - margin * 2 - 42,
-      });
-      doc.setFont('helvetica', 'normal');
-      doc.setFontSize(7.5);
-      doc.setTextColor('#6E6A63');
-      doc.text(t('booking.ticketNote'), margin + 42, y + 22, {
-        maxWidth: width - margin * 2 - 42,
-      });
-
-      const rescheduleUrl = `${window.location.origin}/booking/reschedule?ticket=${encodeURIComponent(
-        booking.publicId ?? booking.code,
-      )}`;
-      doc.setFontSize(7.5);
-      doc.setTextColor('#6E6A63');
-      doc.text(doc.splitTextToSize(`Ubah jadwal: ${rescheduleUrl}`, width - margin * 2), margin, y + 42);
-
+      const qrData = await ticketQr();
       const stamp = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '');
-      doc.save(`Tiket_${booking.publicId ?? booking.code}_${stamp}.pdf`);
+      const result = await downloadBodyPdf(
+        `Tiket ${booking.code}`,
+        buildTicketBody(qrData),
+        `Tiket_${booking.publicId ?? booking.code}_${stamp}.pdf`,
+        { title: `Tiket ${booking.code}`, footerNote: 'Tiket read-only', extraStyles: ticketStyles },
+      );
+      if (result !== 'downloaded') setPdfError(t('booking.pdfError'));
     } catch {
       setPdfError(t('booking.pdfError'));
     } finally {
       setDownloading(false);
+    }
+  };
+
+  const printTicket = async () => {
+    try {
+      const qrData = await ticketQr();
+      const opened = printDocument(
+        `Tiket ${booking.code}`,
+        buildTicketBody(qrData),
+        ticketStyles,
+      );
+      if (!opened) pushToast(t('booking.pdfError'), 'warning');
+    } catch {
+      pushToast(t('booking.pdfError'), 'warning');
     }
   };
 
@@ -351,7 +382,7 @@ export default function TicketCard() {
             </button>
             <button
               type="button"
-              onClick={() => window.print()}
+              onClick={() => void printTicket()}
               className="tap flex h-11 items-center justify-center gap-2 rounded-sm border border-border bg-surface px-2 text-[12px] font-medium text-ink hover:bg-sand sm:text-[13px]"
             >
               <Printer size={15} strokeWidth={1.8} aria-hidden="true" />

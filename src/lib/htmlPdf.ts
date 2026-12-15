@@ -5,11 +5,11 @@ export type PdfResult = 'downloaded' | 'failed';
 const A4_RATIO = 297 / 210;
 const RENDER_WIDTH_PX = 794; // 210 mm pada 96 dpi
 const PDF_WIDTH_MM = 210;
-// 1,5x ≈ 144 dpi: teks tetap tajam untuk A4, tapi ukuran file jauh lebih
-// kecil daripada render 2x. JPEG 0,8 menghindari file membengkak tanpa
-// membuat teks kecil pecah.
-const RENDER_SCALE = 1.5;
-const JPEG_QUALITY = 0.8;
+// 2,5x ≈ 240 dpi: seluruh dokumen (termasuk teks, logo, cap, dan SVG peta
+// tubuh) dirasterisasi menjadi gambar sehingga isi PDF tidak bisa dipilih,
+// disalin, atau diedit di aplikasi PDF.
+const RENDER_SCALE = 2.5;
+const JPEG_QUALITY = 0.82;
 
 const safeName = (value: string): string =>
   value.replace(/[\\/:*?"<>|]/g, '').trim().replace(/\s+/g, '-').slice(0, 80) || 'dokumen';
@@ -74,6 +74,8 @@ export interface PdfOptions {
   footer?: string;
   /** Teks catatan kecil yang diulang pada setiap halaman. */
   footerNote?: string;
+  /** Gaya tambahan untuk dokumen (mis. nota pembayaran). */
+  extraStyles?: string;
 }
 
 /**
@@ -154,11 +156,26 @@ export const htmlToPdfBlob = async (html: string, options: PdfOptions = {}): Pro
       .filter((top) => Number.isFinite(top) && top > 0)
       .sort((a, b) => a - b);
 
-    // Tanpa password/izin terbatas: file harus terbuka bersih di semua pembaca PDF.
-    const pdf = new jsPDF({ unit: 'mm', format: 'a4', compress: true });
-    if (options.title) {
-      pdf.setProperties({ title: options.title, creator: 'Rekam Medis Elektronik' });
-    }
+    // Izin dikunci: PDF hanya boleh dicetak. Menyalin, mengubah, menganotasi,
+    // atau merakit ulang halaman ditolak oleh pembaca PDF. File tetap terbuka
+    // tanpa password karena userPassword kosong.
+    const pdf = new jsPDF({
+      unit: 'mm',
+      format: 'a4',
+      compress: true,
+      encryption: {
+        userPassword: '',
+        ownerPassword: `clinic-doc-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`,
+        userPermissions: ['print'],
+      },
+    });
+    pdf.setProperties({
+      title: options.title ?? 'Dokumen Klinik',
+      subject: options.footerNote ?? 'Dokumen klinik read-only',
+      author: options.footer ?? 'Klinik',
+      creator: 'Klinik Sistem',
+      keywords: 'read-only, flattened, klinik',
+    });
     const scale = canvas.width / width;
     const pageHeightPx = width * A4_RATIO;
     let start = 0;
@@ -242,7 +259,11 @@ export const bodyToPdfBlob = (
   title: string,
   bodyHtml: string,
   options: PdfOptions = {},
-): Promise<Blob | null> => htmlToPdfBlob(buildDocumentHtml(title, bodyHtml), { title, ...options });
+): Promise<Blob | null> =>
+  htmlToPdfBlob(buildDocumentHtml(title, bodyHtml, options.extraStyles ?? ''), {
+    title,
+    ...options,
+  });
 
 /** Unduh PDF dokumen langsung ke perangkat — tanpa tab baru dan tanpa preview. */
 export const downloadBodyPdf = async (
