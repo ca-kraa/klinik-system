@@ -5,7 +5,7 @@ import { AlertTriangle, Check, Eye, History, Lock, Plus, Printer, Save, Trash2, 
 import DateField from '../../ui/react/DateField';
 import Drawer from '../../ui/react/Drawer';
 import Modal from '../../ui/react/Modal';
-import BodyMap, { describeBodyMap, BodyFigure } from './BodyMap';
+import BodyMap from './BodyMap';
 import {
   $bookings,
   $catalog,
@@ -14,9 +14,10 @@ import {
   $sessionId,
 } from '../../../stores/clinic';
 import type { CurrentMedication, MedicalRecord, TherapyItem } from '../../../stores/clinic';
-import { CLINIC, DOCTOR, type Booking, type PastVisit } from '../../../stores/seed';
-import { buildDocumentHtml, printDocument } from '../../../lib/print';
+import type { Booking, PastVisit } from '../../../stores/seed';
+import { buildDocumentHtml } from '../../../lib/print';
 import { buildVisitRecordBody } from '../../../lib/medicalRecordDoc';
+import { printMedicalRecord } from '../../../lib/medicalRecordPrint';
 import {
   clearDraft,
   draftKey,
@@ -460,89 +461,6 @@ function SignaturePad({ value, onChange }: { value?: string; onChange: (value: s
   );
 }
 
-function printRows(rows: Array<[string, string | undefined]>): Array<[string, string]> {
-  return rows
-    .map(([label, value]) => [label, (value ?? '').trim()] as [string, string])
-    .filter(([, value]) => value.length > 0);
-}
-
-function PrintTable({
-  title,
-  rows,
-  children,
-}: {
-  title: string;
-  rows?: Array<[string, string | undefined]>;
-  children?: ReactNode;
-}) {
-  const visible = printRows(rows ?? []);
-  if (visible.length === 0 && !children) return null;
-  return (
-    <table className="print-table mt-3 w-full border-collapse text-left text-[10px]">
-      <thead>
-        <tr>
-          <th colSpan={2} className="border border-border px-2 py-1 text-[9px] font-semibold uppercase tracking-[0.1em]">
-            {title}
-          </th>
-        </tr>
-      </thead>
-      <tbody className="align-top">
-        {visible.map(([label, value]) => (
-          <tr key={label}>
-            <th scope="row" className="print-label w-[38mm] border border-border px-2 py-1 font-medium">
-              {label}
-            </th>
-            <td className="whitespace-pre-wrap border border-border px-2 py-1">{value}</td>
-          </tr>
-        ))}
-        {children}
-      </tbody>
-    </table>
-  );
-}
-
-interface VitalField {
-  label: string;
-  value?: string;
-}
-
-/** Tanda vital di pratinjau cetak: 2 kolom x 4 baris agar tidak menyisakan ruang kosong. */
-function PrintVitalGrid({ title, fields }: { title: string; fields: VitalField[] }) {
-  const rows: VitalField[][] = [];
-  for (let index = 0; index < fields.length; index += 2) {
-    rows.push(fields.slice(index, index + 2));
-  }
-  return (
-    <table className="print-table mt-3 w-full border-collapse text-left text-[10px]">
-      <thead>
-        <tr>
-          <th colSpan={4} className="border border-border px-2 py-1 text-[9px] font-semibold uppercase tracking-[0.1em]">
-            {title}
-          </th>
-        </tr>
-      </thead>
-      <tbody className="align-top">
-        {rows.map(([left, right], index) => (
-          <tr key={index}>
-            <th scope="row" className="print-label w-[30mm] border border-border px-2 py-1 font-medium">
-              {left.label}
-            </th>
-            <td className="whitespace-pre-wrap border border-border px-2 py-1">
-              {left.value?.trim() || '—'}
-            </td>
-            <th scope="row" className="print-label w-[30mm] border border-border px-2 py-1 font-medium">
-              {right?.label ?? ''}
-            </th>
-            <td className="whitespace-pre-wrap border border-border px-2 py-1">
-              {right?.value?.trim() || (right ? '—' : '')}
-            </td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
-  );
-}
-
 interface Props {
   open: boolean;
   onClose: () => void;
@@ -568,7 +486,6 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
   const [pendingDraft, setPendingDraft] = useState<DraftEnvelope<MedicalRecord> | null>(null);
   const [signOpen, setSignOpen] = useState(false);
   const [viewOpen, setViewOpen] = useState(false);
-  const printRef = useRef<HTMLDivElement>(null);
   const latestDraft = useRef<MedicalRecord>(draft);
   const dirty = useRef(false);
   const sessionId = useStore($sessionId);
@@ -736,28 +653,9 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
     );
   };
 
-  const medicationLines = medications
-    .map((medication) =>
-      [medication.name.trim(), medication.dose.trim(), medication.frequency.trim(), medication.notes?.trim()]
-        .filter(Boolean)
-        .join(' — '),
-    )
-    .filter(Boolean);
-  const medsText = [...medicationLines, draft.currentMeds.trim()].filter(Boolean).join('; ');
-
-  const therapyText = therapyItems
-    .map((item) =>
-      [item.kind, item.name.trim(), item.qty > 0 ? `x${item.qty}` : '', item.instruction.trim()]
-        .filter(Boolean)
-        .join(' · '),
-    )
-    .filter(Boolean)
-    .join('\n');
-
   const recordDate = booking.date
     ? new Date(`${booking.date}T00:00:00`).toLocaleDateString('id-ID', { dateStyle: 'long' })
     : new Date().toLocaleDateString('id-ID', { dateStyle: 'long' });
-  const bodyMapText = describeBodyMap(draft.bodyMap);
 
   const jumpTo = (id: string) => {
     setActiveTab(id);
@@ -784,15 +682,23 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
       draft,
     );
 
-  // Cetak: jendela popup baru, menutup sendiri setelah dialog cetak selesai.
-  const printRecord = () => {
+  // Cetak memakai HTML halaman A4 yang sama dengan Download PDF.
+  const printRecord = async () => {
     // Jangan tutup drawer setelah mencetak: pengguna mungkin ingin lanjut
     // melihat atau menyimpan rekam medis.
-    const ok = printDocument(
-      `${booking.name} - Rekam Medis`,
-      clinicalBody(),
-      '',
-      () => {},
+    const ok = await printMedicalRecord(
+      booking,
+      {
+        date: recordDate,
+        diagnosis: draft.primaryDiagnosis,
+        note: draft.therapy,
+        code: booking.code,
+      },
+      draft,
+      {
+        footer: booking.rm ?? booking.code,
+        footerNote: 'Dokumen rahasia medis — jaga kerahasiaan dan akses sesuai ketentuan.',
+      },
     );
     pushToast(
       ok
@@ -821,7 +727,7 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
       draft,
       recordPdfFilename(booking.rm ?? booking.code, booking.name),
       {
-        footer: booking.rm ? `RM ${booking.rm}` : undefined,
+        footer: booking.rm ?? booking.code,
         footerNote: 'Dokumen rahasia medis — jaga kerahasiaan dan akses sesuai ketentuan.',
       },
     );
@@ -1514,173 +1420,6 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
           )}
         </Section>
 
-        <div ref={printRef} className="print-area print-only">
-          <div className="border-b border-border pb-2">
-            <p className="text-[12px] font-semibold uppercase tracking-[0.14em] text-ink">{CLINIC.name}</p>
-            <p className="mt-0.5 text-[10px] text-muted">{CLINIC.address}</p>
-            <p className="mt-1 text-[11px] font-semibold tracking-[0.1em] text-ink">REKAM MEDIS RAWAT JALAN</p>
-          </div>
-
-          <div className="mt-2 grid grid-cols-2 gap-x-6 text-[11px]">
-            <div>
-              <p className="text-muted">No. RM</p>
-              <p className="font-mono text-ink">{booking.rm ?? '—'}</p>
-            </div>
-            <div>
-              <p className="text-muted">Kode kunjungan</p>
-              <p className="font-mono text-ink">{booking.code}</p>
-            </div>
-            <div>
-              <p className="text-muted">Nama pasien</p>
-              <p className="text-ink">{booking.name}</p>
-            </div>
-            <div>
-              <p className="text-muted">Tanggal / jam</p>
-              <p className="font-mono text-ink">
-                {recordDate} · {booking.time}
-              </p>
-            </div>
-          </div>
-
-          <PrintTable
-            title="B. Anamnesis"
-            rows={[
-              ['Keluhan utama', draft.chiefComplaint],
-              ['Riwayat sekarang', draft.presentIllness],
-              ['Riwayat dahulu', draft.pastHistory],
-              ['Riwayat keluarga', draft.familyHistory],
-              ['Alergi', draft.allergies],
-              ['Obat digunakan', medsText],
-            ]}
-          />
-
-          <PrintVitalGrid
-            title="C. Pemeriksaan fisik umum"
-            fields={[
-              { label: 'Keadaan umum', value: draft.generalCondition },
-              {
-                label: 'Kesadaran',
-                value:
-                  draft.consciousness === 'Lainnya'
-                    ? `Lainnya — ${draft.consciousnessNote}`
-                    : draft.consciousness,
-              },
-              { label: 'Tekanan darah', value: draft.bloodPressure },
-              { label: 'Nadi', value: draft.pulse },
-              { label: 'Suhu', value: draft.temperature },
-              { label: 'Laju napas', value: draft.respiratoryRate },
-              {
-                label: 'Berat / tinggi badan',
-                value: [draft.weight, draft.height].filter(Boolean).join(' kg / '),
-              },
-              { label: 'Catatan umum', value: draft.generalNotes },
-            ]}
-          />
-
-          <PrintTable
-            title="D. Pemeriksaan dermatologi — kulit dan adneksa"
-            rows={[
-              ['Lokasi lesi', draft.lesionLocation],
-              ['Jumlah/distribusi', draft.lesionDistribution],
-              ['Bentuk dan Susunan', draft.lesionMorphology],
-              ['Batas Lesi', draft.lesionCharacter],
-              ['Efloresensi', draft.skinDescription],
-              ['Adneksa', draft.adnexa.join(', ')],
-              ['Penunjang', draft.dermSupport.join(', ')],
-              ['Peta lokasi lesi', bodyMapText],
-            ]}
-          />
-          <div className="avoid-break mt-2 grid grid-cols-2 gap-3 rounded-sm border border-border p-2">
-            <div>
-              <p className="text-center text-[9px] uppercase tracking-[0.08em] text-muted">Tampak depan</p>
-              <BodyFigure view="depan" value={draft.bodyMap} className="mx-auto h-[200px] w-auto" />
-            </div>
-            <div>
-              <p className="text-center text-[9px] uppercase tracking-[0.08em] text-muted">Tampak belakang</p>
-              <BodyFigure view="belakang" value={draft.bodyMap} className="mx-auto h-[200px] w-auto" />
-            </div>
-          </div>
-
-          <PrintTable
-            title="E. Pemeriksaan venereologi"
-            rows={[
-              ['Riwayat/keluhan', draft.veneralHistory],
-              ['Gejala', draft.veneralSymptoms.join(', ')],
-              ['Pemeriksaan', draft.genitalExam],
-              ['Penunjang', draft.veneralSupport.join(', ')],
-              ['Hasil/konseling', draft.veneralResult],
-            ]}
-          />
-
-          <PrintTable
-            title="F. Pemeriksaan estetika"
-            rows={[
-              ['Tujuan/ekspektasi', draft.aestheticGoals],
-              ['Jenis kulit', draft.skinType],
-              ['Temuan', draft.aestheticFindings.join(', ')],
-              ['Fitzpatrick', draft.fitzpatrick],
-              ['Skor/derajat', draft.aestheticScore],
-              ['Riwayat tindakan', draft.aestheticHistory],
-              ['Foto klinis', draft.clinicalPhoto === 'Ada' ? (draft.clinicalPhotos ?? []).join(', ') || 'Ada' : draft.clinicalPhoto],
-              ['Penilaian/area', draft.aestheticAssessment],
-              ['Rencana tindakan', draft.aestheticPlan],
-            ]}
-          />
-
-          <PrintTable
-            title="G. Diagnosis"
-            rows={[
-              ['Diagnosis utama', draft.primaryDiagnosis],
-              ['Tambahan/banding', draft.secondaryDiagnosis],
-              ['Kode ICD-10', draft.icd10],
-            ]}
-          />
-
-          <PrintTable
-            title="H. Pemeriksaan penunjang"
-            rows={[['Jenis/hasil', draft.supportExamResults]]}
-          />
-
-          <PrintTable
-            title="I. Terapi dan tatalaksana"
-            rows={[
-              ['Obat/tindakan', therapyText || draft.therapy],
-              ['Edukasi', draft.education],
-            ]}
-          />
-
-          <PrintTable
-            title="J. Rencana kontrol dan pengesahan"
-            rows={[
-              [
-                'Tanggal kontrol',
-                draft.followUpDate
-                  ? new Date(`${draft.followUpDate}T00:00:00`).toLocaleDateString('id-ID', {
-                      dateStyle: 'long',
-                    })
-                  : '',
-              ],
-              ['Evaluasi', draft.followUpPlan],
-            ]}
-          />
-
-          <div className="mt-6 flex items-end justify-between text-[11px]">
-            <p className="text-muted">Dokumen rahasia medis — jaga kerahasiaan dan akses sesuai ketentuan.</p>
-            <div className="text-center">
-              <p className="text-muted">Pemeriksa</p>
-              {draft.signature ? (
-                <img
-                  src={draft.signature}
-                  alt="Tanda tangan dokter"
-                  className="mx-auto mt-1 h-14 w-auto"
-                />
-              ) : (
-                <div className="mt-8" />
-              )}
-              <div className="mt-1 border-t border-border pt-1 text-ink">{DOCTOR.name}</div>
-            </div>
-          </div>
-        </div>
       </div>
 
       <Modal
@@ -1735,7 +1474,7 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
                                   saved,
                                   recordPdfFilename(booking.rm ?? booking.code, booking.name),
                                   {
-                                    footer: booking.rm ? `RM ${booking.rm}` : undefined,
+                                    footer: booking.rm ?? booking.code,
                                     footerNote:
                                       'Dokumen rahasia medis — jaga kerahasiaan dan akses sesuai ketentuan.',
                                   },
