@@ -27,7 +27,7 @@
   "status.inRoom": "In room",
   "status.completed": "Completed",
   "register.stageWithDoctor": "With doctor",
-  "register.stageWaitingDoctor": "Waiting for doctor",
+  "register.stageWaitingDoctor": "Waiting",
   "register.stageWaitingMedicine": "Waiting for medicine",
   "register.stageWithPharmacy": "At pharmacy",
   "rx.statusPending": "Pending",

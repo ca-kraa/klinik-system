@@ -742,12 +742,22 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf }) {
     for (const client of sseClients) sendEvent(client.res, payload);
   };
 
-  const apply = async (mutate) => {
-    const state = await readState();
-    const result = await mutate(state);
-    const data = await store.put(state);
-    broadcast({ version: data.version, kind: result === 'call' ? 'call' : 'state' });
-    return state;
+  // Serialisasi read-modify-write agar dua permintaan yang hampir bersamaan
+  // (mis. lengkapi profil lalu check-in) tidak saling menimpa snapshot lama.
+  let applyQueue = Promise.resolve();
+  const apply = (mutate) => {
+    const run = applyQueue.then(async () => {
+      const state = await readState();
+      const result = await mutate(state);
+      const data = await store.put(state);
+      broadcast({ version: data.version, kind: result === 'call' ? 'call' : 'state' });
+      return state;
+    });
+    applyQueue = run.then(
+      () => undefined,
+      () => undefined,
+    );
+    return run;
   };
 
   /** Tandai invoice lunas saat pembayaran DOKU sukses (webhook/sync/simulasi). */

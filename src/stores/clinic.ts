@@ -855,6 +855,7 @@ export interface BookingProfilePatch {
   dob?: string;
   nik?: string;
   gender?: Booking['gender'];
+  status?: BookingStatus;
 }
 
 export const completeBookingProfile = (code: string, patch: BookingProfilePatch = {}): void => {
@@ -868,6 +869,7 @@ export const completeBookingProfile = (code: string, patch: BookingProfilePatch 
       if (patch.dob) next.dob = patch.dob;
       if (patch.nik) next.nik = patch.nik;
       if (patch.gender) next.gender = patch.gender;
+      if (patch.status) next.status = patch.status;
       return next;
     }),
   );

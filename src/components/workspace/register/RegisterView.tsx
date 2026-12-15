@@ -640,9 +640,9 @@ export default function RegisterView() {
       nik: completeForm.nik || undefined,
       gender:
         completeForm.sex === 'P' ? 'Perempuan' : completeForm.sex === 'L' ? 'Laki-laki' : undefined,
+      status: completeCheckIn ? 'Checked-In' : undefined,
     });
     if (completeCheckIn) {
-      updateBookingStatus(completeTarget.code, 'Checked-In');
       pushToast(`Data ${completeTarget.code} terverifikasi · pasien check-in.`);
     } else {
       pushToast(`Data ${completeTarget.code} dilengkapi.`);
@@ -1201,7 +1201,7 @@ export default function RegisterView() {
                         >
                           <span className="inline-flex items-center gap-1">
                             <Check size={11} strokeWidth={2.2} aria-hidden="true" />
-                            {booking.profileIncomplete ? t('register.verifyData') : t('register.checkIn')}
+                            {t('register.verifyBooking')}
                           </span>
                         </button>
                       )}
@@ -1334,7 +1334,7 @@ export default function RegisterView() {
                       onClick={() => checkInBooking(booking)}
                       className="h-9 rounded-sm border border-brand bg-brand px-2.5 text-[11px] font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
                     >
-                      {booking.profileIncomplete ? t('register.verifyData') : t('register.checkIn')}
+                      {t('register.verifyBooking')}
                     </button>
                   )}
                   {booking.status === 'In Room' && (
