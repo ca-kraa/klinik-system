@@ -3,6 +3,7 @@ import { ChevronDown, MessageCircle, Send, X } from 'lucide-react';
 import { pushToast } from './Toast';
 import ConfirmDialog from './ConfirmDialog';
 import Modal from './Modal';
+import Select from './Select';
 import { useI18n } from '../../../lib/i18n';
 import { CLINIC, DOCTOR } from '../../../stores/seed';
 import { buildWhatsAppChatUrl, buildWhatsAppTemplateUrl, isE164 } from '../../../lib/whatsapp';
@@ -207,22 +208,20 @@ export default function WhatsAppActions({
               </button>
             </div>
 
-            <label className="mt-4 block">
+            <div className="mt-4">
               <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
                 {t('whatsapp.templateLabel')}
               </span>
-              <select
+              <Select
                 value={templateId}
-                onChange={(event) => switchTemplate(event.target.value)}
-                className="h-11 w-full rounded-sm border border-border bg-surface px-3 text-sm text-ink focus:border-brand focus-visible:ring-2 focus-visible:ring-brand"
-              >
-                {WHATSAPP_TEMPLATES.map((template) => (
-                  <option key={template.id} value={template.id}>
-                    {template.label}
-                  </option>
-                ))}
-              </select>
-            </label>
+                ariaLabel={t('whatsapp.templateLabel')}
+                options={WHATSAPP_TEMPLATES.map((template) => ({
+                  value: template.id,
+                  label: template.label,
+                }))}
+                onChange={switchTemplate}
+              />
+            </div>
 
             <label className="mt-3 block">
               <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">

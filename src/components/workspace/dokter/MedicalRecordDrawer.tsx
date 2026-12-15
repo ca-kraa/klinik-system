@@ -5,6 +5,7 @@ import { AlertTriangle, Check, Eye, History, Lock, Plus, Printer, Save, Trash2, 
 import DateField from '../../ui/react/DateField';
 import Drawer from '../../ui/react/Drawer';
 import Modal from '../../ui/react/Modal';
+import Select from '../../ui/react/Select';
 import BodyMap from './BodyMap';
 import {
   $bookings,
@@ -1319,20 +1320,21 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
                 {therapyItems.map((item, index) => (
                   <li key={item.id} className="rounded-sm border border-border p-2">
                     <div className="grid gap-1.5 sm:grid-cols-[92px_minmax(0,1.4fr)_60px_minmax(0,1fr)_28px] sm:items-center">
-                      <select
+                      <Select
                         value={item.kind}
-                        onChange={(event) =>
+                        ariaLabel={`Jenis terapi ${index + 1}`}
+                        size="xs"
+                        options={[
+                          { value: 'Obat', label: 'Obat' },
+                          { value: 'Tindakan', label: 'Tindakan' },
+                        ]}
+                        onChange={(next) =>
                           updateTherapy(index, {
-                            kind: event.target.value as TherapyItem['kind'],
+                            kind: next as TherapyItem['kind'],
                             name: '',
                           })
                         }
-                        aria-label={`Jenis terapi ${index + 1}`}
-                        className={smallInput}
-                      >
-                        <option value="Obat">Obat</option>
-                        <option value="Tindakan">Tindakan</option>
-                      </select>
+                      />
                       <input
                         list="therapy-options"
                         value={item.name}

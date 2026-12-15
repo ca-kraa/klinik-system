@@ -16,6 +16,7 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import Drawer from '../../ui/react/Drawer';
+import Select from '../../ui/react/Select';
 import { pushToast } from '../../ui/react/Toast';
 import {
   $bookings,
@@ -481,14 +482,25 @@ export default function PharmacyPayment({
                     <p className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.1em] text-muted">
                       <Layers3 size={11} strokeWidth={1.9} aria-hidden="true" /> Tambah ke tagihan
                     </p>
-                    <label className="mt-2 block">
+                    <div className="mt-2">
                       <span className="mb-1 block text-[10px] font-medium text-muted">
                         Layanan dari katalog
                       </span>
-                      <select
+                      <Select
                         value={serviceId}
-                        onChange={(event) => {
-                          const nextId = event.target.value;
+                        ariaLabel="Layanan dari katalog"
+                        size="xs"
+                        placeholder="Nominal / layanan bebas"
+                        options={[
+                          { value: '', label: 'Nominal / layanan bebas' },
+                          ...services
+                            .filter((row) => row.active)
+                            .map((row) => ({
+                              value: row.id,
+                              label: `${row.category} · ${row.name} — ${formatIDR(row.price)}`,
+                            })),
+                        ]}
+                        onChange={(nextId) => {
                           setServiceId(nextId);
                           const service = services.find((row) => row.id === nextId);
                           if (service) {
@@ -501,24 +513,8 @@ export default function PharmacyPayment({
                           }
                           setItemError('');
                         }}
-                        className="h-9 w-full rounded-sm border border-border bg-surface px-2.5 text-[12px] text-ink focus:border-brand focus-visible:ring-2 focus-visible:ring-brand"
-                      >
-                        <option value="">Nominal / layanan bebas</option>
-                        {[...new Set(services.filter((row) => row.active).map((row) => row.category))].map(
-                          (category) => (
-                            <optgroup key={category} label={category}>
-                              {services
-                                .filter((row) => row.active && row.category === category)
-                                .map((row) => (
-                                  <option key={row.id} value={row.id}>
-                                    {row.name} — {formatIDR(row.price)}
-                                  </option>
-                                ))}
-                            </optgroup>
-                          ),
-                        )}
-                      </select>
-                    </label>
+                      />
+                    </div>
                     <div className="mt-2 grid gap-2 sm:grid-cols-[minmax(0,1fr)_64px_130px]">
                       <label className="block">
                         <span className="mb-1 block text-[10px] font-medium text-muted">Nama item</span>

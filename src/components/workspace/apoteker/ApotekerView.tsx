@@ -15,6 +15,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import DateField from '../../ui/react/DateField';
+import Select from '../../ui/react/Select';
 import Drawer from '../../ui/react/Drawer';
 import ToastHost, { pushToast } from '../../ui/react/Toast';
 import PharmacyPayment from './PharmacyPayment';
@@ -1019,22 +1020,24 @@ export default function ApotekerView() {
                     className="h-9 w-full rounded-sm border border-border bg-surface px-2.5 text-[12px] text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand"
                   />
                 </label>
-                <label className="block">
+                <div>
                   <span className="mb-1 block text-[11px] font-medium text-ink">Jenis</span>
-                  <select
+                  <Select
                     value={manual.route}
-                    onChange={(event) =>
+                    ariaLabel="Jenis obat"
+                    size="xs"
+                    options={[
+                      { value: 'oral', label: 'Oral (etiket putih)' },
+                      { value: 'topikal', label: 'Topikal (etiket biru)' },
+                    ]}
+                    onChange={(next) =>
                       setManual((current) => ({
                         ...current,
-                        route: event.target.value as RxItem['route'],
+                        route: next as RxItem['route'],
                       }))
                     }
-                    className="h-9 w-full rounded-sm border border-border bg-surface px-2 text-[12px] text-ink focus:border-brand focus-visible:ring-2 focus-visible:ring-brand"
-                  >
-                    <option value="oral">Oral (etiket putih)</option>
-                    <option value="topikal">Topikal (etiket biru)</option>
-                  </select>
-                </label>
+                  />
+                </div>
                 <label className="block sm:col-span-2">
                   <span className="mb-1 block text-[11px] font-medium text-ink">Aturan pakai</span>
                   <input

@@ -10,11 +10,12 @@ export const DOCTOR = {
   services: ['Konsultasi Kulit', 'Konsultasi Kelamin', 'Tindakan Estetika'],
 };
 
-const envClinicName = (() => {
-  const meta = import.meta as unknown as { env?: Record<string, string | undefined> };
-  const proc = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process;
-  return (meta.env?.PUBLIC_CLINIC_NAME ?? proc?.env?.PUBLIC_CLINIC_NAME ?? '').trim();
-})();
+// Akses harus statis agar Vite bisa mengganti nilainya di klien; fallback
+// process.env dipakai saat modul yang sama diimpor server Node.
+const viteClinicName = (import.meta.env?.PUBLIC_CLINIC_NAME as string | undefined) ?? '';
+const nodeClinicName =
+  (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.PUBLIC_CLINIC_NAME ?? '';
+const envClinicName = (viteClinicName || nodeClinicName).trim();
 
 export const CLINIC = {
   name: envClinicName || 'Klinik Badag',

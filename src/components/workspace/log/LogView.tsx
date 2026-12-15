@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { RefreshCw, ScrollText, Search } from 'lucide-react';
+import Select from '../../ui/react/Select';
 import TablePagination from '../../ui/react/TablePagination';
 import { usePagination } from '../../../lib/usePagination';
 import AccessDenied from '../AccessDenied';
@@ -109,21 +110,16 @@ export default function LogView() {
                 className="h-10 w-full rounded-sm border border-border bg-surface pl-9 pr-3 text-sm text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
               />
             </div>
-            <select
+            <Select
               value={role}
-              onChange={(event) => {
-                setRole(event.target.value);
+              ariaLabel="Filter peran"
+              className="w-full sm:w-[190px]"
+              options={ROLE_FILTERS}
+              onChange={(next) => {
+                setRole(next);
                 page.setPage(1);
               }}
-              aria-label="Filter peran"
-              className="h-10 rounded-sm border border-border bg-surface px-3 text-sm text-ink focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
-            >
-              {ROLE_FILTERS.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
+            />
             <button
               type="button"
               onClick={() => void load()}

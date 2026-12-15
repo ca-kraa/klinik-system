@@ -2,6 +2,7 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { useStore } from '@nanostores/react';
 import { CalendarDays, ClipboardList, Eye, IdCard, Pencil, Plus, Search, Users } from 'lucide-react';
 import DateField from '../../ui/react/DateField';
+import Select from '../../ui/react/Select';
 import Drawer from '../../ui/react/Drawer';
 import RefreshButton from '../../ui/react/RefreshButton';
 import TablePagination from '../../ui/react/TablePagination';
@@ -31,6 +32,19 @@ const inputClass =
 
 const sexLabel = (sex: Patient['sex']) =>
   sex === 'P' ? 'Perempuan' : sex === 'L' ? 'Laki-laki' : '—';
+
+const SEX_OPTIONS = [
+  { value: '', label: '—' },
+  { value: 'P', label: 'Perempuan' },
+  { value: 'L', label: 'Laki-laki' },
+];
+
+const MARITAL_OPTIONS = [
+  { value: '', label: '—' },
+  { value: 'Belum menikah', label: 'Belum menikah' },
+  { value: 'Menikah', label: 'Menikah' },
+  { value: 'Cerai', label: 'Cerai' },
+];
 
 const profileComplete = (patient: Patient): boolean =>
   (patient.nik ?? '').replace(/\D/g, '').length === 16 &&
@@ -741,20 +755,18 @@ export default function PatientDataView() {
                   ariaLabel="Tanggal lahir pasien"
                 />
               </label>
-              <label className="block">
+              <div>
                 <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
                   Jenis kelamin
                 </span>
-                <select
+                <Select
                   value={editForm.sex}
-                  onChange={(event) => setEditForm({ ...editForm, sex: event.target.value as Patient['sex'] })}
-                  className="h-9 w-full rounded-sm border border-border bg-surface px-2.5 text-[12px] text-ink focus:border-brand focus-visible:ring-2 focus-visible:ring-brand"
-                >
-                  <option value="">—</option>
-                  <option value="P">Perempuan</option>
-                  <option value="L">Laki-laki</option>
-                </select>
-              </label>
+                  ariaLabel="Jenis kelamin"
+                  size="xs"
+                  options={SEX_OPTIONS}
+                  onChange={(next) => setEditForm({ ...editForm, sex: next as Patient['sex'] })}
+                />
+              </div>
               <label className="block">
                 <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
                   Pekerjaan
@@ -765,21 +777,18 @@ export default function PatientDataView() {
                   className="h-9 w-full rounded-sm border border-border bg-surface px-3 text-[12px] text-ink focus:border-brand focus-visible:ring-2 focus-visible:ring-brand"
                 />
               </label>
-              <label className="col-span-2 block">
+              <div className="col-span-2">
                 <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
                   Status perkawinan
                 </span>
-                <select
+                <Select
                   value={editForm.maritalStatus}
-                  onChange={(event) => setEditForm({ ...editForm, maritalStatus: event.target.value })}
-                  className="h-9 w-full rounded-sm border border-border bg-surface px-2.5 text-[12px] text-ink focus:border-brand focus-visible:ring-2 focus-visible:ring-brand"
-                >
-                  <option value="">—</option>
-                  <option value="Belum menikah">Belum menikah</option>
-                  <option value="Menikah">Menikah</option>
-                  <option value="Cerai">Cerai</option>
-                </select>
-              </label>
+                  ariaLabel="Status perkawinan"
+                  size="xs"
+                  options={MARITAL_OPTIONS}
+                  onChange={(next) => setEditForm({ ...editForm, maritalStatus: next })}
+                />
+              </div>
               <label className="col-span-2 block">
                 <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
                   Alamat
@@ -948,20 +957,18 @@ export default function PatientDataView() {
                 ariaLabel="Tanggal lahir pasien baru"
               />
             </label>
-            <label className="block">
+            <div>
               <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
                 Jenis kelamin
               </span>
-              <select
+              <Select
                 value={addForm.sex}
-                onChange={(event) => setAddForm({ ...addForm, sex: event.target.value as Patient['sex'] })}
-                className="h-9 w-full rounded-sm border border-border bg-surface px-2.5 text-[12px] text-ink focus:border-brand focus-visible:ring-2 focus-visible:ring-brand"
-              >
-                <option value="">—</option>
-                <option value="P">Perempuan</option>
-                <option value="L">Laki-laki</option>
-              </select>
-            </label>
+                ariaLabel="Jenis kelamin pasien baru"
+                size="xs"
+                options={SEX_OPTIONS}
+                onChange={(next) => setAddForm({ ...addForm, sex: next as Patient['sex'] })}
+              />
+            </div>
           </div>
           <label className="block">
             <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">

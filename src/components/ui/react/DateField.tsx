@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { CalendarDays, ChevronLeft, ChevronRight, X } from 'lucide-react';
+import Select from './Select';
 import {
   formatDmy,
   formatMonthYear,
@@ -108,6 +109,7 @@ export default function DateField({
     const onPointerDown = (event: MouseEvent) => {
       const target = event.target as Node;
       if (rootRef.current?.contains(target) || popRef.current?.contains(target)) return;
+      if (target instanceof Element && target.closest('[data-select-menu]')) return;
       setOpen(false);
     };
     const onKeyDown = (event: KeyboardEvent) => {
@@ -116,6 +118,7 @@ export default function DateField({
     const onScroll = (event: Event) => {
       const target = event.target as Node | null;
       if (target && popRef.current?.contains(target)) return;
+      if (target instanceof Element && target.closest('[data-select-menu]')) return;
       setOpen(false);
     };
     const onResize = () => setOpen(false);
@@ -305,30 +308,31 @@ export default function DateField({
               </button>
               {view === 'days' ? (
                 <div className="flex min-w-0 items-center gap-1">
-                  <select
-                    value={month.getMonth()}
-                    onChange={(event) => setMonthYear(Number(event.target.value), year)}
-                    aria-label="Pilih bulan"
-                    className="h-7 max-w-[92px] rounded-sm border border-border bg-surface px-1 font-mono text-[11px] capitalize tabular-nums text-ink focus:border-brand focus-visible:ring-2 focus-visible:ring-brand"
-                  >
-                    {monthChoices.map((label, index) => (
-                      <option key={label} value={index}>
-                        {label}
-                      </option>
-                    ))}
-                  </select>
-                  <select
-                    value={year}
-                    onChange={(event) => setMonthYear(month.getMonth(), Number(event.target.value))}
-                    aria-label="Pilih tahun"
-                    className="h-7 rounded-sm border border-border bg-surface px-1 font-mono text-[11px] tabular-nums text-ink focus:border-brand focus-visible:ring-2 focus-visible:ring-brand"
-                  >
-                    {yearChoices.map((candidate) => (
-                      <option key={candidate} value={candidate}>
-                        {candidate}
-                      </option>
-                    ))}
-                  </select>
+                  <Select
+                    value={String(month.getMonth())}
+                    onChange={(next) => setMonthYear(Number(next), year)}
+                    ariaLabel="Pilih bulan"
+                    size="sm"
+                    className="w-[96px]"
+                    options={monthChoices.map((label, index) => ({
+                      value: String(index),
+                      label,
+                      disabled:
+                        new Date(year, index, 1) < new Date(minMonth.getFullYear(), minMonth.getMonth(), 1) ||
+                        new Date(year, index, 1) > new Date(maxMonth.getFullYear(), maxMonth.getMonth(), 1),
+                    }))}
+                  />
+                  <Select
+                    value={String(year)}
+                    onChange={(next) => setMonthYear(month.getMonth(), Number(next))}
+                    ariaLabel="Pilih tahun"
+                    size="sm"
+                    className="w-[80px]"
+                    options={yearChoices.map((candidate) => ({
+                      value: String(candidate),
+                      label: String(candidate),
+                    }))}
+                  />
                 </div>
               ) : (
                 <button

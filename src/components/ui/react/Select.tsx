@@ -5,6 +5,7 @@ import { Check, ChevronDown } from 'lucide-react';
 export interface SelectOption {
   value: string;
   label: string;
+  disabled?: boolean;
 }
 
 interface SelectProps {
@@ -15,8 +16,8 @@ interface SelectProps {
   ariaLabel?: string;
   className?: string;
   disabled?: boolean;
-  /** Varian ringkas untuk toolbar/kalender. */
-  size?: 'sm' | 'md';
+  /** Varian ukuran: xs untuk formulir padat, sm untuk toolbar/kalender. */
+  size?: 'xs' | 'sm' | 'md';
 }
 
 const LIST_MAX = 224;
@@ -93,9 +94,18 @@ export default function Select({
 
   const choose = (index: number) => {
     const option = options[index];
-    if (!option) return;
+    if (!option || option.disabled) return;
     onChange(option.value);
     setOpen(false);
+  };
+
+  const nextEnabled = (from: number, delta: number): number => {
+    if (options.length === 0) return from;
+    for (let step = 1; step <= options.length; step += 1) {
+      const candidate = (from + delta * step + options.length) % options.length;
+      if (!options[candidate]?.disabled) return candidate;
+    }
+    return from;
   };
 
   const onKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>) => {
@@ -110,7 +120,7 @@ export default function Select({
         return;
       }
       const delta = event.key === 'ArrowDown' ? 1 : -1;
-      setActive((current) => (current + delta + options.length) % options.length);
+      setActive((current) => nextEnabled(current, delta));
       return;
     }
     if ((event.key === 'Enter' || event.key === ' ') && open) {
@@ -132,7 +142,11 @@ export default function Select({
         aria-controls={open ? listId : undefined}
         aria-label={ariaLabel}
         className={`tap flex w-full items-center justify-between gap-2 rounded-sm border bg-surface text-left focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg disabled:cursor-not-allowed disabled:opacity-50 ${
-          size === 'sm' ? 'h-8 px-2 text-[11px]' : 'h-10 px-3 text-sm'
+          size === 'xs'
+            ? 'h-9 px-2.5 text-[12px]'
+            : size === 'sm'
+              ? 'h-8 px-2 text-[11px]'
+              : 'h-10 px-3 text-sm'
         } ${open ? 'border-brand' : 'border-border'}`}
       >
         <span className={selected ? 'truncate text-ink' : 'truncate text-muted'}>
@@ -163,7 +177,8 @@ export default function Select({
               maxHeight: menu.maxHeight,
               transform: menu.above ? 'translateY(-100%)' : undefined,
             }}
-            className="anim-fade-up scroll-slim z-[60] overflow-y-auto rounded-sm border border-border bg-surface p-1 shadow-hairline"
+            data-select-menu="true"
+            className="anim-fade-up scroll-slim z-[95] overflow-y-auto rounded-sm border border-border bg-surface p-1 shadow-hairline"
           >
             {options.map((option, index) => {
               const isSelected = option.value === value;
@@ -173,10 +188,17 @@ export default function Select({
                     type="button"
                     role="option"
                     aria-selected={isSelected}
-                    onMouseEnter={() => setActive(index)}
+                    disabled={option.disabled}
+                    onMouseEnter={() => {
+                      if (!option.disabled) setActive(index);
+                    }}
                     onClick={() => choose(index)}
-                    className={`tap flex w-full items-center justify-between gap-2 rounded-sm px-2 py-1.5 text-left text-[13px] focus-visible:ring-2 focus-visible:ring-brand ${
-                      index === active ? 'bg-sand text-sand-ink' : 'text-ink'
+                    className={`tap flex w-full items-center justify-between gap-2 rounded-sm px-2 py-1.5 text-left text-[13px] focus-visible:ring-2 focus-visible:ring-brand disabled:cursor-not-allowed disabled:opacity-45 ${
+                      option.disabled
+                        ? 'text-muted'
+                        : index === active
+                          ? 'bg-sand text-sand-ink'
+                          : 'text-ink'
                     }`}
                   >
                     <span className="truncate">{option.label}</span>
