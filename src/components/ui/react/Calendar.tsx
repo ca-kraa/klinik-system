@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
-import Select from './Select';
 import { useI18n } from '../../../lib/i18n';
 import { localeOf } from '../../../lib/i18n';
 import {
@@ -49,7 +48,6 @@ export default function Calendar({
   const { lang, t } = useI18n();
   const [view, setView] = useState<PickerView>('days');
   const today = todayIso();
-  const currentYear = Number(today.slice(0, 4));
   const cells = monthCells(month);
   const weekdays = weekdayNarrow(lang);
   const year = month.getFullYear();
@@ -58,10 +56,6 @@ export default function Calendar({
     new Intl.DateTimeFormat(localeOf(lang), { month: 'short' }).format(new Date(year, index, 1)),
   );
   const years = Array.from({ length: 12 }, (_, index) => decade + index);
-  const yearChoices = Array.from(
-    { length: Math.max(1, currentYear - 1920 + 1) },
-    (_, index) => 1920 + index,
-  ).reverse();
 
   const shiftYear = (delta: number) =>
     onMonthChange(new Date(year + delta, month.getMonth(), 1));
@@ -107,38 +101,14 @@ export default function Calendar({
         <button type="button" onClick={() => step(-1)} aria-label={prevLabel} className={navButton}>
           <ChevronLeft size={14} strokeWidth={1.8} aria-hidden="true" />
         </button>
-        {view === 'days' ? (
-          <div className="flex min-w-0 items-center gap-1">
-            <Select
-              size="sm"
-              value={String(month.getMonth())}
-              onChange={(value) => onMonthChange(new Date(year, Number(value), 1))}
-              ariaLabel={t('cal.pickMonth')}
-              className="w-[92px]"
-              options={monthNames.map((label, index) => ({
-                value: String(index),
-                label,
-              }))}
-            />
-            <Select
-              size="sm"
-              value={String(year)}
-              onChange={(value) => onMonthChange(new Date(Number(value), month.getMonth(), 1))}
-              ariaLabel={t('cal.pickYear')}
-              className="w-[76px]"
-              options={yearChoices.map((value) => ({ value: String(value), label: String(value) }))}
-            />
-          </div>
-        ) : (
-          <button
-            type="button"
-            onClick={titleAction}
-            aria-label={view === 'months' ? t('cal.pickYear') : t('cal.yearView')}
-            className="tap rounded-sm px-2 py-1 font-mono text-[12px] capitalize tabular-nums text-ink transition-colors hover:bg-surface-alt focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-1 focus-visible:ring-offset-surface"
-          >
-            {title}
-          </button>
-        )}
+        <button
+          type="button"
+          onClick={titleAction}
+          aria-label={view === 'days' ? t('cal.pickMonth') : view === 'months' ? t('cal.pickYear') : t('cal.yearView')}
+          className="tap rounded-sm px-2 py-1 font-mono text-[12px] capitalize tabular-nums text-ink transition-colors hover:bg-surface-alt focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-1 focus-visible:ring-offset-surface"
+        >
+          {title}
+        </button>
         <button
           type="button"
           onClick={() => step(1)}
