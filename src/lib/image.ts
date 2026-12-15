@@ -1,93 +1,85 @@
-const MAX_DIMENSION = 1200;
-const JPEG_QUALITY = 0.72;
-const WEBP_QUALITY = 0.82;
-
-const loadImage = (source: string): Promise<HTMLImageElement> =>
-  new Promise((resolve, reject) => {
-    const image = new Image();
-    image.onload = () => resolve(image);
-    image.onerror = () => reject(new Error('Gambar tidak bisa dibaca.'));
-    image.src = source;
-  });
-
-const drawTo = (
-  image: HTMLImageElement,
-  type: string,
-  quality?: number,
-  maxDimension = MAX_DIMENSION,
-): string => {
-  const ratio = Math.min(1, maxDimension / Math.max(image.width, image.height));
-  const canvas = document.createElement('canvas');
-  canvas.width = Math.max(1, Math.round(image.width * ratio));
-  canvas.height = Math.max(1, Math.round(image.height * ratio));
-  const context = canvas.getContext('2d');
-  if (!context) return '';
-  context.drawImage(image, 0, 0, canvas.width, canvas.height);
-  return canvas.toDataURL(type, quality);
-};
-
-export const fileToDataUrl = (file: File): Promise<string> =>
-  new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = async () => {
-      const source = String(reader.result ?? '');
-      try {
-        const image = await loadImage(source);
-        resolve(drawTo(image, 'image/jpeg', JPEG_QUALITY) || source);
-      } catch {
-        resolve(source);
-      }
-    };
-    reader.onerror = () => reject(reader.error);
-    reader.readAsDataURL(file);
-  });
-
-/** Konversi foto ke WebP sebelum dikirim/disimpan. */
-export const fileToWebpDataUrl = (file: File): Promise<string> =>
-  new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = async () => {
-      const source = String(reader.result ?? '');
-      try {
-        const image = await loadImage(source);
-        let webp = drawTo(image, 'image/webp', WEBP_QUALITY);
-        // Jaga payload tetap kecil walau foto asal mendekati 5 MB.
-        if (webp.length > 1_400_000) {
-          webp = drawTo(image, 'image/webp', 0.62, 800);
-        }
-        resolve(webp || source);
-      } catch {
-        resolve(source);
-      }
-    };
-    reader.onerror = () => reject(reader.error);
-    reader.readAsDataURL(file);
-  });
+export const MAX_PRESCRIPTION_BYTES = 10 * 1024 * 1024;
 
 export interface PreparedPhoto {
-  dataUrl: string;
-  /** URL ImgBB bila unggahan berhasil; fallback ke data URL lokal. */
+  /** URL media internal hasil unggahan ke arsip R2. */
   url: string;
 }
 
-/**
- * WebP-kan lalu unggah ke ImgBB lewat backend. Tanpa IMGBB_API_KEY (atau saat
- * jaringan gagal) foto tetap tersimpan sebagai data URL agar alur tidak putus.
- */
-export const preparePrescriptionPhoto = async (file: File): Promise<PreparedPhoto> => {
-  const dataUrl = await fileToWebpDataUrl(file);
-  try {
-    const response = await fetch('/api/uploads/image', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      credentials: 'same-origin',
-      body: JSON.stringify({ image: dataUrl, name: file.name.replace(/\.[^.]+$/, '') }),
-    });
-    if (response.ok) {
-      const data = (await response.json()) as { url?: string };
-      if (data.url) return { dataUrl, url: data.url };
-    }
-  } catch {
+export interface UploadPhotoOptions {
+  onProgress?: (percent: number) => void;
+  onStage?: (stage: 'uploading' | 'saving') => void;
+}
+
+export class PhotoUploadError extends Error {
+  code: string;
+
+  constructor(code: string, message: string) {
+    super(message);
+    this.name = 'PhotoUploadError';
+    this.code = code;
   }
-  return { dataUrl, url: dataUrl };
-};
+}
+
+/**
+ * Unggah foto resep ke server. Server mengonversi ke WebP dan menyimpannya di
+ * arsip; klien hanya menerima URL media internal.
+ */
+export const uploadPrescriptionPhoto = (
+  file: File,
+  options: UploadPhotoOptions = {},
+): Promise<PreparedPhoto> =>
+  new Promise((resolve, reject) => {
+    if (!file || file.size === 0) {
+      reject(new PhotoUploadError('file_required', 'Pilih foto resep terlebih dahulu.'));
+      return;
+    }
+    if (file.size > MAX_PRESCRIPTION_BYTES) {
+      reject(new PhotoUploadError('image_too_large', 'Ukuran foto terlalu besar.'));
+      return;
+    }
+    const form = new FormData();
+    form.append('file', file, file.name || 'resep.jpg');
+
+    const request = new XMLHttpRequest();
+    request.open('POST', '/api/upload/resep');
+    request.withCredentials = true;
+    request.responseType = 'json';
+
+    request.upload.onprogress = (event) => {
+      if (event.lengthComputable && event.total > 0) {
+        options.onProgress?.(Math.round((event.loaded / event.total) * 100));
+      }
+    };
+    request.upload.onload = () => {
+      options.onProgress?.(100);
+      options.onStage?.('saving');
+    };
+    request.onload = () => {
+      const data = (request.response ?? {}) as {
+        url?: string;
+        error?: { code?: string; message?: string };
+      };
+      if (request.status >= 200 && request.status < 300 && data.url) {
+        options.onProgress?.(100);
+        resolve({ url: data.url });
+        return;
+      }
+      reject(
+        new PhotoUploadError(
+          data.error?.code ?? 'upload_failed',
+          data.error?.message ?? 'Foto gagal diunggah. Coba lagi.',
+        ),
+      );
+    };
+    request.onerror = () => {
+      reject(new PhotoUploadError('upload_unreachable', 'Foto gagal diunggah. Periksa koneksi Anda.'));
+    };
+    request.onabort = () => {
+      reject(new PhotoUploadError('upload_aborted', 'Unggahan dibatalkan.'));
+    };
+    request.ontimeout = () => {
+      reject(new PhotoUploadError('upload_timeout', 'Unggahan terlalu lama. Coba lagi.'));
+    };
+    options.onStage?.('uploading');
+    request.send(form);
+  });

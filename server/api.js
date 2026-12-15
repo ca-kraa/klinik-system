@@ -3,7 +3,9 @@ import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypt
 import { hashPassword, sanitizeStaff, sanitizeState, verifyPassword } from './auth.js';
 import { normalizePhone, phoneTaken } from './phone.js';
 import { envValue } from './env.js';
-import { imgbbConfigured, uploadToImgbb } from './imgbb.js';
+import multer from 'multer';
+import sharp from 'sharp';
+import { getR2Object, r2Configured, uploadR2Object } from './r2.js';
 import { discordConfigured, notifyCashPayment, notifyPayment } from './discord.js';
 import {
   createCheckoutPayment,
@@ -76,8 +78,10 @@ const normalizeInvoiceItems = (value) => {
   }
   return items;
 };
-// Foto resep boleh berupa data URL (fallback lokal) atau URL ImgBB (https).
-const PHOTO_VALUE = /^(?:data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+=*|https:\/\/i\.ibb\.co\/[\w./-]+)$/;
+// Foto resep disimpan di R2 dan disajikan lewat endpoint media internal.
+const PHOTO_VALUE = /^\/api\/media\/resep\/[A-Za-z0-9-]+\.webp$/;
+const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
+const ALLOWED_IMAGE_FORMATS = new Set(['jpeg', 'png', 'webp', 'heif']);
 
 const isIsoDate = (value) => /^\d{4}-\d{2}-\d{2}$/.test(String(value ?? ''));
 const isClock = (value) => /^\d{2}:\d{2}$/.test(String(value ?? ''));
@@ -820,6 +824,7 @@ export function createApiRouter({ store, auth, keys, audit, payments }) {
 
   router.post('/public/display/unlock', async (req, res, next) => {
     try {
+      if (limited(req, res, 'display-unlock', 20, 15 * 60 * 1000)) return;
       if (limited(req, res, 'display-unlock', 10, 15 * 60 * 1000)) return;
       const state = await readState();
       const expected = String(state.displayCode ?? '').trim();
@@ -978,7 +983,9 @@ export function createApiRouter({ store, auth, keys, audit, payments }) {
         return;
       }
       const name = String(body.name ?? '').trim();
-      const phone = normalizePhone(body.phone) ?? '';
+      const normalizedPhone = normalizePhone(body.phone) ?? '';
+      // Booking publik hanya untuk nomor WhatsApp Indonesia (+62).
+      const phone = normalizedPhone.startsWith('+62') ? normalizedPhone : '';
       const category = String(body.category ?? 'Kulit');
       const date = String(body.date ?? '');
       const time = String(body.time ?? '');
@@ -1029,6 +1036,11 @@ export function createApiRouter({ store, auth, keys, audit, payments }) {
         bad(res, 'Tanggal lahir tidak valid.');
         return;
       }
+      const nik = nikKey(body.nik);
+      if (String(body.nik ?? '').trim() && nik.length !== 16) {
+        bad(res, 'NIK harus 16 digit.');
+        return;
+      }
       const prescription = body.prescription ?? null;
       const photoName = String(prescription?.photoName ?? '').trim();
       const rxDoctorName = String(prescription?.doctorName ?? '').trim();
@@ -1051,15 +1063,28 @@ export function createApiRouter({ store, auth, keys, audit, payments }) {
         bad(res, 'Format foto resep tidak valid.');
         return;
       }
-      if (category === 'Resep' && !photoName) {
+      if (category === 'Resep' && (!photoName || !rxPhoto)) {
         bad(res, 'Foto resep wajib diisi.');
         return;
       }
 
       const state = await readState();
+      const settings = settingsOf(state);
+      const clock = clinicClockOf(settings);
+      if (date < clock.date) {
+        bad(res, 'Tanggal yang dipilih sudah lewat.');
+        return;
+      }
+      const maxDate = new Date(`${clock.date}T00:00:00Z`);
+      maxDate.setUTCDate(maxDate.getUTCDate() + 6);
+      const latestDate = maxDate.toISOString().slice(0, 10);
+      if (date > latestDate) {
+        bad(res, 'Tanggal di luar rentang booking yang tersedia.');
+        return;
+      }
       const availability = availabilityOf(state, date);
       const slot = availability.slots.find((row) => row.time === time);
-      const holidays = Array.isArray(settingsOf(state).holidays) ? settingsOf(state).holidays : [];
+      const holidays = Array.isArray(settings.holidays) ? settings.holidays : [];
       if (availability.closed || holidays.includes(date)) {
         bad(res, 'Klinik tutup pada tanggal tersebut.');
         return;
@@ -1419,54 +1444,130 @@ export function createApiRouter({ store, auth, keys, audit, payments }) {
     res.json({ ok: true });
   });
 
-  // Unggah foto resep (publik untuk alur booking resep). Rate limit per IP
-  // mencegah endpoint ini dipakai sebagai proxy unggah bebas.
-  const uploadHits = new Map();
-  const uploadRateLimited = (req) => {
-    const key = String(req.ip ?? req.socket?.remoteAddress ?? '-');
-    const now = Date.now();
-    const windowMs = 15 * 60 * 1000;
-    const hits = (uploadHits.get(key) ?? []).filter((at) => now - at < windowMs);
-    if (hits.length >= 20) {
-      uploadHits.set(key, hits);
-      return true;
-    }
-    hits.push(now);
-    uploadHits.set(key, hits);
-    return false;
+  // ── Foto resep: unggah ke Cloudflare R2 (auto-WebP) & media internal ─────
+  const upload = multer({
+    storage: multer.memoryStorage(),
+    limits: { fileSize: MAX_UPLOAD_BYTES, files: 1 },
+  });
+
+  const receiveResepFile = (req, res, next) => {
+    upload.single('file')(req, res, (error) => {
+      if (!error) {
+        next();
+        return;
+      }
+      if (error.code === 'LIMIT_FILE_SIZE') {
+        res.status(413).json({
+          error: { code: 'image_too_large', message: 'Ukuran foto melebihi batas 10 MB.' },
+        });
+        return;
+      }
+      res.status(400).json({
+        error: { code: 'invalid_upload', message: 'Foto gagal diproses. Coba pilih ulang.' },
+      });
+    });
   };
 
-  router.post('/uploads/image', async (req, res, next) => {
+  // Media internal: hanya melayani path resep/<file>.webp yang lolos validasi.
+  router.get('/media/*key', async (req, res, next) => {
     try {
-      if (!imgbbConfigured()) {
-        res.status(503).json({
-          error: { code: 'upload_not_configured', message: 'IMGBB_API_KEY belum diisi di .env.' },
+      if (limited(req, res, 'media-read', 600, 15 * 60 * 1000)) return;
+      const raw = Array.isArray(req.params.key)
+        ? req.params.key.join('/')
+        : String(req.params.key ?? '');
+      let key = raw;
+      try {
+        key = decodeURIComponent(raw);
+      } catch {
+        // Biarkan key mentah; validasi regex di bawah akan menolaknya.
+      }
+      if (!/^resep\/[A-Za-z0-9-]+\.webp$/.test(key)) {
+        res.status(404).json({ error: { code: 'not_found', message: 'Foto tidak ditemukan.' } });
+        return;
+      }
+      const object = await getR2Object(key);
+      if (!object.ok) {
+        res.status(object.code === 'not_found' ? 404 : 502).json({
+          error: { code: object.code, message: object.message },
         });
         return;
       }
-      if (uploadRateLimited(req)) {
-        res.setHeader('Retry-After', '900');
-        res.status(429).json({
-          error: { code: 'upload_rate_limited', message: 'Terlalu banyak unggahan. Coba lagi nanti.' },
-        });
-        return;
-      }
-      const result = await uploadToImgbb(req.body?.image, req.body?.name);
-      if (!result.ok) {
-        res.status(result.code === 'image_too_large' ? 413 : 400).json({
-          error: { code: result.code, message: result.message },
-        });
-        return;
-      }
-      res.status(201).json({
-        url: result.url,
-        displayUrl: result.displayUrl,
-        mime: result.mime,
-      });
+      res.setHeader('Content-Type', 'image/webp');
+      res.setHeader('Cache-Control', 'private, max-age=3600');
+      res.send(object.body);
     } catch (error) {
       next(error);
     }
   });
+
+  router.post(
+    '/upload/resep',
+    (req, res, next) => {
+      if (limited(req, res, 'upload-resep', 12, 15 * 60 * 1000)) return;
+      next();
+    },
+    receiveResepFile,
+    async (req, res, next) => {
+    try {
+      if (!r2Configured()) {
+        res.status(503).json({
+          error: {
+            code: 'upload_not_configured',
+            message: 'Penyimpanan foto resep belum dikonfigurasi di server.',
+          },
+        });
+        return;
+      }
+      const file = req.file;
+      if (!file?.buffer?.length) {
+        res.status(400).json({
+          error: { code: 'file_required', message: 'Pilih foto resep yang akan diunggah.' },
+        });
+        return;
+      }
+      if (file.size > MAX_UPLOAD_BYTES) {
+        res.status(413).json({
+          error: { code: 'image_too_large', message: 'Ukuran foto melebihi batas 10 MB.' },
+        });
+        return;
+      }
+      // Verifikasi tipe asli dari isi file, bukan sekadar MIME/ekstensi klien.
+      let pipeline;
+      try {
+        const probe = sharp(file.buffer, { failOn: 'none' });
+        const meta = await probe.metadata();
+        if (!ALLOWED_IMAGE_FORMATS.has(String(meta.format ?? '').toLowerCase())) {
+          res.status(415).json({
+            error: {
+              code: 'invalid_image',
+              message: 'Format foto harus JPG, PNG, WEBP, atau HEIC.',
+            },
+          });
+          return;
+        }
+        pipeline = probe.rotate().resize({ width: 1600, withoutEnlargement: true });
+      } catch {
+        res.status(415).json({
+          error: { code: 'invalid_image', message: 'File yang dipilih bukan gambar yang valid.' },
+        });
+        return;
+      }
+      const webp = await pipeline.webp({ quality: 84 }).toBuffer();
+      const filename = `${Date.now()}-${randomBytes(6).toString('hex')}.webp`;
+      const key = `resep/${filename}`;
+      const uploaded = await uploadR2Object(key, webp, 'image/webp');
+      if (!uploaded.ok) {
+        res.status(uploaded.code === 'upload_not_configured' ? 503 : 502).json({
+          error: { code: uploaded.code, message: uploaded.message },
+        });
+        return;
+      }
+      res.status(201).json({ url: `/api/media/${key}`, filename, mime: 'image/webp' });
+    } catch (error) {
+      next(error);
+    }
+    },
+  );
 
   // Notifikasi DOKU (tanpa sesi staf). Body checkout non-SNAP maupun QRIS SNAP
   // diterima, signature diverifikasi, lalu invoice ditandai lunas bila sukses.
@@ -1825,6 +1926,14 @@ export function createApiRouter({ store, auth, keys, audit, payments }) {
         bad(res, 'patient.rm wajib diisi');
         return;
       }
+      if (patient.name !== undefined && (String(patient.name).trim().length < 3 || String(patient.name).trim().length > 120)) {
+        bad(res, 'Nama pasien 3–120 karakter.');
+        return;
+      }
+      if (patient.nik !== undefined && String(patient.nik).trim() && nikKey(patient.nik).length !== 16) {
+        bad(res, 'NIK harus 16 digit.');
+        return;
+      }
       if (patient.phone !== undefined && patient.phone !== '') {
         const normalized = normalizePhone(patient.phone);
         if (!normalized) {
@@ -1859,6 +1968,14 @@ export function createApiRouter({ store, auth, keys, audit, payments }) {
   router.patch('/patients/:rm', allow('register', 'dokter', 'apoteker', 'superadmin'), async (req, res, next) => {
     try {
       const patch = req.body?.patch ?? {};
+      if (patch.name !== undefined && (String(patch.name).trim().length < 3 || String(patch.name).trim().length > 120)) {
+        bad(res, 'Nama pasien 3–120 karakter.');
+        return;
+      }
+      if (patch.nik !== undefined && String(patch.nik).trim() && nikKey(patch.nik).length !== 16) {
+        bad(res, 'NIK harus 16 digit.');
+        return;
+      }
       if (patch.phone !== undefined && patch.phone !== '') {
         const normalized = normalizePhone(patch.phone);
         if (!normalized) {
@@ -2236,6 +2353,14 @@ export function createApiRouter({ store, auth, keys, audit, payments }) {
       const prescription = req.body?.prescription;
       if (!prescription?.id) {
         bad(res, 'prescription.id wajib diisi');
+        return;
+      }
+      if (prescription.patient !== undefined && String(prescription.patient).trim().length < 3) {
+        bad(res, 'Nama pasien minimal 3 karakter.');
+        return;
+      }
+      if (String(prescription.note ?? '').length > 2000) {
+        bad(res, 'Catatan resep maksimal 2000 karakter.');
         return;
       }
       await apply((state) => {
