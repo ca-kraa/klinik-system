@@ -1,6 +1,7 @@
 import { envValue } from './env.js';
 
 const CF_API = 'https://api.cloudflare.com/client/v4';
+const USER_FRIENDLY = 'Gagal mengunggah foto resep. Coba lagi atau hubungi admin.';
 
 const accountId = () => envValue('CLOUDFLARE_ACCOUNT_ID');
 const apiToken = () => envValue('CLOUDFLARE_API_TOKEN');
@@ -10,7 +11,34 @@ export const r2Bucket = () => envValue('CLOUDFLARE_R2_BUCKET', 'klinik-media');
 /** Konfigurasi R2 dianggap siap bila account ID dan API token tersedia. */
 export const r2Configured = () => Boolean(accountId() && apiToken());
 
-const authHeaders = () => ({ Authorization: `Bearer ${apiToken()}` });
+/**
+ * Laporan env yang aman dicetak ke log: hanya status dan panjang nilai,
+ * tidak pernah memuat isi token.
+ */
+export const r2EnvReport = () => {
+  const id = accountId();
+  const token = apiToken();
+  const bucket = r2Bucket();
+  const issues = [];
+  if (!id) issues.push('CLOUDFLARE_ACCOUNT_ID belum diisi.');
+  else if (!/^[a-f0-9]{32}$/i.test(id)) {
+    issues.push('CLOUDFLARE_ACCOUNT_ID harus 32 karakter heksadesimal (Account ID Cloudflare).');
+  }
+  if (!token) issues.push('CLOUDFLARE_API_TOKEN belum diisi.');
+  else if (/\s/.test(token)) issues.push('CLOUDFLARE_API_TOKEN mengandung spasi/baris baru.');
+
+  return {
+    accountId: id ? `SET (${id.length} chars)` : 'MISSING',
+    apiToken: token ? `SET (${token.length} chars)` : 'MISSING',
+    bucket,
+    issues,
+  };
+};
+
+const authHeaders = (extra = {}) => ({
+  Authorization: `Bearer ${apiToken()}`,
+  ...extra,
+});
 
 const encodeKey = (key) =>
   String(key)
@@ -19,15 +47,63 @@ const encodeKey = (key) =>
     .map((part) => encodeURIComponent(part))
     .join('/');
 
+const accountUrl = () => `${CF_API}/accounts/${encodeURIComponent(accountId())}`;
+const bucketsUrl = () => `${accountUrl()}/r2/buckets`;
 const bucketUrl = (bucket = r2Bucket()) =>
-  `${CF_API}/accounts/${encodeURIComponent(accountId())}/r2/buckets/${encodeURIComponent(bucket)}`;
+  `${bucketsUrl()}/${encodeURIComponent(bucket)}`;
 
 const objectUrl = (key, bucket = r2Bucket()) =>
   `${bucketUrl(bucket)}/objects/${encodeKey(key)}`;
 
-const cloudflareError = (data, fallback) => {
-  const first = Array.isArray(data?.errors) ? data.errors[0] : null;
-  return String(first?.message ?? data?.message ?? fallback ?? 'Permintaan Cloudflare gagal.');
+const firstCloudflareError = (data) =>
+  Array.isArray(data?.errors) && data.errors.length ? data.errors[0] : null;
+
+/** Ambil status, kode, dan pesan asli Cloudflare tanpa membocorkan token. */
+const cloudflareDetails = (status, data, fallbackMessage) => {
+  const first = firstCloudflareError(data);
+  return {
+    cloudflareStatus: status,
+    cloudflareCode: first?.code ?? data?.code ?? null,
+    cloudflareMessage: String(
+      first?.message ?? data?.message ?? fallbackMessage ?? 'Permintaan Cloudflare gagal.',
+    ),
+  };
+};
+
+/** Pesan developer yang lebih jelas untuk kode error Cloudflare yang umum. */
+const developerMessage = ({ cloudflareStatus, cloudflareCode, cloudflareMessage }) => {
+  switch (Number(cloudflareCode)) {
+    case 10000:
+      return 'Token API Cloudflare ditolak. Buat token dengan izin Account > Workers R2 Storage: Edit, pastikan Account Resources mencakup akun ini, lalu perbarui CLOUDFLARE_API_TOKEN dan restart server.';
+    case 10042:
+      return 'CLOUDFLARE_ACCOUNT_ID tidak valid. Salin Account ID (32 karakter) dari dasbor Cloudflare.';
+    case 10006:
+      return 'Bucket tidak ditemukan dan token tidak diizinkan membuat bucket. Beri izin Workers R2 Storage: Edit atau buat bucket secara manual.';
+    default:
+      if (cloudflareStatus === 403) {
+        return `Cloudflare menolak permintaan (${cloudflareCode ?? 'tanpa kode'}): ${cloudflareMessage}. Periksa izin token R2.`;
+      }
+      return cloudflareMessage || 'Permintaan Cloudflare gagal.';
+  }
+};
+
+const logFailure = (stage, details, extra = {}) => {
+  console.error('[r2]', stage, {
+    ...extra,
+    ...details,
+    developerMessage: developerMessage(details),
+  });
+};
+
+const failure = (code, details, { friendly = USER_FRIENDLY } = {}) => {
+  logFailure(code, details);
+  return {
+    ok: false,
+    code,
+    message: friendly,
+    developerMessage: developerMessage(details),
+    ...details,
+  };
 };
 
 // Status bucket di-cache per akun/bucket agar pengecekan hanya terjadi pada
@@ -35,46 +111,68 @@ const cloudflareError = (data, fallback) => {
 const bucketChecks = new Map();
 
 const createBucketIfNeeded = async (bucket) => {
-  const check = await fetch(bucketUrl(bucket), {
-    headers: authHeaders(),
-    signal: AbortSignal.timeout(15_000),
-  });
-  if (check.ok) return { ok: true };
-  if (check.status !== 404) {
-    const data = await check.json().catch(() => ({}));
+  let check;
+  try {
+    check = await fetch(`${bucketsUrl()}?per_page=100`, {
+      headers: authHeaders(),
+      signal: AbortSignal.timeout(15_000),
+    });
+  } catch (error) {
     return {
       ok: false,
-      code: 'r2_bucket_check_failed',
-      message: cloudflareError(data, 'Gagal memeriksa bucket R2.'),
+      code: 'upload_unreachable',
+      message: 'Penyimpanan foto tidak terjangkau.',
+      developerMessage:
+        error?.name === 'TimeoutError'
+          ? 'Cloudflare R2 tidak merespons saat memeriksa bucket.'
+          : 'Cloudflare R2 tidak terjangkau saat memeriksa bucket.',
     };
   }
-  const created = await fetch(`${CF_API}/accounts/${encodeURIComponent(accountId())}/r2/buckets`, {
-    method: 'POST',
-    headers: { ...authHeaders(), 'Content-Type': 'application/json' },
-    body: JSON.stringify({ name: bucket }),
-    signal: AbortSignal.timeout(15_000),
-  });
+  const listData = await check.json().catch(() => ({}));
+  if (!check.ok) {
+    return failure('r2_bucket_check_failed', cloudflareDetails(check.status, listData, 'Gagal memeriksa bucket R2.'));
+  }
+  const buckets = Array.isArray(listData?.result) ? listData.result : [];
+  if (buckets.some((item) => item?.name === bucket)) return { ok: true };
+
+  let created;
+  try {
+    created = await fetch(bucketsUrl(), {
+      method: 'POST',
+      headers: authHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ name: bucket }),
+      signal: AbortSignal.timeout(15_000),
+    });
+  } catch (error) {
+    return {
+      ok: false,
+      code: 'upload_unreachable',
+      message: 'Penyimpanan foto tidak terjangkau.',
+      developerMessage:
+        error?.name === 'TimeoutError'
+          ? 'Cloudflare R2 tidak merespons saat membuat bucket.'
+          : 'Cloudflare R2 tidak terjangkau saat membuat bucket.',
+    };
+  }
+  const createdData = await created.json().catch(() => ({}));
   if (created.ok) return { ok: true };
-  const data = await created.json().catch(() => ({}));
   // Balapan dua unggahan pertama: bucket sudah dibuat oleh proses lain.
-  const message = cloudflareError(data, '');
-  if (created.status === 409 || /already exists|sudah ada/i.test(message)) {
+  const rawMessage = String(firstCloudflareError(createdData)?.message ?? '');
+  if (created.status === 409 || /already exists|sudah ada/i.test(rawMessage)) {
     return { ok: true };
   }
-  return {
-    ok: false,
-    code: 'r2_bucket_create_failed',
-    message: message || 'Gagal membuat bucket R2.',
-  };
+  return failure('r2_bucket_create_failed', cloudflareDetails(created.status, createdData, 'Gagal membuat bucket R2.'));
 };
 
 /** Pastikan bucket ada; buat otomatis lewat API Cloudflare bila belum ada. */
 export const ensureR2Bucket = async () => {
   if (!r2Configured()) {
+    console.error('[r2] upload belum dikonfigurasi:', r2EnvReport());
     return {
       ok: false,
       code: 'upload_not_configured',
       message: 'Penyimpanan foto resep belum dikonfigurasi di server.',
+      developerMessage: r2EnvReport().issues.join(' '),
     };
   }
   const bucket = r2Bucket();
@@ -87,15 +185,28 @@ export const ensureR2Bucket = async () => {
   const promise = createBucketIfNeeded(bucket).catch((error) => ({
     ok: false,
     code: 'upload_unreachable',
-    message:
+    message: 'Penyimpanan foto tidak terjangkau.',
+    developerMessage:
       error?.name === 'TimeoutError'
-        ? 'Penyimpanan foto tidak merespons.'
-        : 'Penyimpanan foto tidak terjangkau.',
+        ? 'Cloudflare R2 tidak merespons.'
+        : 'Cloudflare R2 tidak terjangkau.',
   }));
   bucketChecks.set(cacheKey, promise);
   const result = await promise;
   if (!result.ok) bucketChecks.delete(cacheKey);
   return result;
+};
+
+const uploadFailure = (status, data, fallback) => {
+  const details = cloudflareDetails(status, data, fallback);
+  logFailure('r2_upload_failed', details);
+  return {
+    ok: false,
+    code: 'upload_failed',
+    message: USER_FRIENDLY,
+    developerMessage: developerMessage(details),
+    ...details,
+  };
 };
 
 /** Unggah objek ke R2 memakai REST API Cloudflare (Bearer API token). */
@@ -105,27 +216,31 @@ export const uploadR2Object = async (key, body, contentType = 'image/webp') => {
   try {
     const response = await fetch(objectUrl(key), {
       method: 'PUT',
-      headers: { ...authHeaders(), 'Content-Type': contentType },
+      headers: authHeaders({ 'Content-Type': contentType }),
       body,
       signal: AbortSignal.timeout(30_000),
     });
     if (!response.ok) {
       const data = await response.json().catch(() => ({}));
-      return {
-        ok: false,
-        code: 'upload_failed',
-        message: cloudflareError(data, 'Gagal menyimpan foto ke arsip.'),
-      };
+      return uploadFailure(response.status, data, 'Gagal menyimpan foto ke arsip.');
     }
     return { ok: true, url: `/api/media/${key}` };
   } catch (error) {
+    const details = {
+      cloudflareStatus: null,
+      cloudflareCode: null,
+      cloudflareMessage:
+        error?.name === 'TimeoutError'
+          ? 'Cloudflare R2 tidak merespons saat mengunggah objek.'
+          : 'Cloudflare R2 tidak terjangkau saat mengunggah objek.',
+    };
+    logFailure('r2_upload_unreachable', details);
     return {
       ok: false,
       code: 'upload_unreachable',
-      message:
-        error?.name === 'TimeoutError'
-          ? 'Penyimpanan foto tidak merespons.'
-          : 'Penyimpanan foto tidak terjangkau.',
+      message: 'Penyimpanan foto tidak terjangkau.',
+      developerMessage: details.cloudflareMessage,
+      ...details,
     };
   }
 };
@@ -145,7 +260,19 @@ export const getR2Object = async (key) => {
       signal: AbortSignal.timeout(20_000),
     });
     if (!response.ok) {
-      return { ok: false, code: 'not_found', message: 'Foto tidak ditemukan.' };
+      const data = await response.json().catch(() => ({}));
+      if (response.status === 404) {
+        return { ok: false, code: 'not_found', message: 'Foto tidak ditemukan.' };
+      }
+      const details = cloudflareDetails(response.status, data, 'Gagal mengambil foto dari arsip.');
+      logFailure('r2_media_read_failed', details, { key });
+      return {
+        ok: false,
+        code: 'upload_failed',
+        message: 'Gagal memuat foto resep.',
+        developerMessage: developerMessage(details),
+        ...details,
+      };
     }
     const buffer = Buffer.from(await response.arrayBuffer());
     return {
@@ -154,13 +281,45 @@ export const getR2Object = async (key) => {
       contentType: response.headers.get('content-type') || 'image/webp',
     };
   } catch (error) {
+    const details = {
+      cloudflareStatus: null,
+      cloudflareCode: null,
+      cloudflareMessage:
+        error?.name === 'TimeoutError'
+          ? 'Cloudflare R2 tidak merespons saat mengambil foto.'
+          : 'Cloudflare R2 tidak terjangkau saat mengambil foto.',
+    };
+    logFailure('r2_media_read_unreachable', details, { key });
     return {
       ok: false,
       code: 'upload_unreachable',
-      message:
-        error?.name === 'TimeoutError'
-          ? 'Penyimpanan foto tidak merespons.'
-          : 'Penyimpanan foto tidak terjangkau.',
+      message: 'Penyimpanan foto tidak terjangkau.',
+      developerMessage: details.cloudflareMessage,
+      ...details,
     };
   }
+};
+
+/**
+ * Validasi kredensial R2 saat server mulai. Aman dipanggil tanpa kredensial:
+ * hasilnya hanya laporan status, bukan error fatal.
+ */
+export const checkR2AtStartup = async () => {
+  const report = r2EnvReport();
+  console.log('R2 ENV CHECK:', report);
+  if (report.issues.length) console.error('[r2] masalah env:', report.issues);
+  if (!r2Configured()) return { ok: false, code: 'upload_not_configured' };
+  const result = await ensureR2Bucket();
+  if (result.ok) {
+    console.log(`R2 siap: bucket "${r2Bucket()}" tersedia.`);
+  } else {
+    console.error('[r2] pemeriksaan awal gagal:', {
+      code: result.code,
+      cloudflareStatus: result.cloudflareStatus ?? null,
+      cloudflareCode: result.cloudflareCode ?? null,
+      cloudflareMessage: result.cloudflareMessage ?? null,
+      developerMessage: result.developerMessage ?? null,
+    });
+  }
+  return result;
 };

@@ -1487,9 +1487,19 @@ export function createApiRouter({ store, auth, keys, audit, payments }) {
       }
       const object = await getR2Object(key);
       if (!object.ok) {
-        res.status(object.code === 'not_found' ? 404 : 502).json({
-          error: { code: object.code, message: object.message },
-        });
+        const detail = {
+          code: object.code,
+          message: object.message,
+          ...(object.developerMessage ? { developerMessage: object.developerMessage } : {}),
+          ...(object.cloudflareStatus !== undefined
+            ? {
+                cloudflareStatus: object.cloudflareStatus,
+                cloudflareCode: object.cloudflareCode,
+                cloudflareMessage: object.cloudflareMessage,
+              }
+            : {}),
+        };
+        res.status(object.code === 'not_found' ? 404 : 502).json({ error: detail });
         return;
       }
       res.setHeader('Content-Type', 'image/webp');
@@ -1557,9 +1567,19 @@ export function createApiRouter({ store, auth, keys, audit, payments }) {
       const key = `resep/${filename}`;
       const uploaded = await uploadR2Object(key, webp, 'image/webp');
       if (!uploaded.ok) {
-        res.status(uploaded.code === 'upload_not_configured' ? 503 : 502).json({
-          error: { code: uploaded.code, message: uploaded.message },
-        });
+        const detail = {
+          code: uploaded.code,
+          message: uploaded.message,
+          ...(uploaded.developerMessage ? { developerMessage: uploaded.developerMessage } : {}),
+          ...(uploaded.cloudflareStatus !== undefined
+            ? {
+                cloudflareStatus: uploaded.cloudflareStatus,
+                cloudflareCode: uploaded.cloudflareCode,
+                cloudflareMessage: uploaded.cloudflareMessage,
+              }
+            : {}),
+        };
+        res.status(uploaded.code === 'upload_not_configured' ? 503 : 502).json({ error: detail });
         return;
       }
       res.status(201).json({ url: `/api/media/${key}`, filename, mime: 'image/webp' });

@@ -10,6 +10,7 @@ import { createKeyStore } from './server/keys.js';
 import { createSeedState, migrateState } from './server/seed.js';
 import { createAuditLog } from './server/audit.js';
 import { createPaymentStore } from './server/payments.js';
+import { checkR2AtStartup } from './server/r2.js';
 
 const ROOT = process.cwd();
 const DIST = path.join(ROOT, 'dist');
@@ -206,4 +207,7 @@ app.use((error, req, res, _next) => {
 app.listen(PORT, HOST, () => {
   console.log(`Klinik lokal berjalan di http://localhost:${PORT}`);
   console.log(`State tersimpan di ${STATE_FILE}`);
+  // Validasi env R2 dan bucket saat mulai agar kesalahan token langsung terlihat
+  // di log, bukan baru muncul saat pasien mengunggah foto resep.
+  void checkR2AtStartup();
 });
