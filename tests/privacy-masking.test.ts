@@ -11,7 +11,8 @@ import { isInternalRole, maskName } from '../src/lib/format.ts';
 
 const PASSWORD = 'rahasia-uji-123';
 const PATIENT_NAME = 'Nadia Putri Anggraini';
-const today = new Date().toISOString().slice(0, 10);
+// Layar antrean memfilter booking dengan tanggal WIB (UTC+7), bukan UTC.
+const today = new Date(Date.now() + 7 * 60 * 60 * 1000).toISOString().slice(0, 10);
 
 let base = '';
 let server: any = null;
