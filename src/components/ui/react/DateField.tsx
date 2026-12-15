@@ -103,6 +103,19 @@ export default function DateField({
   const rootRef = useRef<HTMLDivElement>(null);
   const popRef = useRef<HTMLDivElement>(null);
 
+  const measureMenu = () => {
+    const rect = rootRef.current?.getBoundingClientRect();
+    if (!rect) return null;
+    const width = Math.min(268, Math.max(160, window.innerWidth - 16));
+    const spaceBelow = window.innerHeight - rect.bottom - 8;
+    const above = spaceBelow < 350 && rect.top > 350;
+    return {
+      top: above ? rect.top - 4 : rect.bottom + 4,
+      left: Math.max(8, Math.min(rect.left, window.innerWidth - width - 8)),
+      above,
+    };
+  };
+
   useEffect(() => {
     if (!open) return;
 
@@ -115,23 +128,26 @@ export default function DateField({
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') setOpen(false);
     };
+    const reposition = () => {
+      const next = measureMenu();
+      if (next) setMenu(next);
+    };
     const onScroll = (event: Event) => {
       const target = event.target as Node | null;
       if (target && popRef.current?.contains(target)) return;
       if (target instanceof Element && target.closest('[data-select-menu]')) return;
-      setOpen(false);
+      reposition();
     };
-    const onResize = () => setOpen(false);
 
     document.addEventListener('mousedown', onPointerDown);
     document.addEventListener('keydown', onKeyDown);
     window.addEventListener('scroll', onScroll, true);
-    window.addEventListener('resize', onResize);
+    window.addEventListener('resize', reposition);
     return () => {
       document.removeEventListener('mousedown', onPointerDown);
       document.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('scroll', onScroll, true);
-      window.removeEventListener('resize', onResize);
+      window.removeEventListener('resize', reposition);
     };
   }, [open]);
 
@@ -212,17 +228,8 @@ export default function DateField({
       setTypedError('');
       // Bila ruang di bawah field tidak cukup (mis. di dalam drawer yang
       // bisa di-scroll), buka kalender ke atas agar tidak terpotong.
-      const rect = rootRef.current?.getBoundingClientRect();
-      if (rect) {
-        const width = Math.min(268, window.innerWidth - 16);
-        const spaceBelow = window.innerHeight - rect.bottom - 8;
-        const above = spaceBelow < 350 && rect.top > 350;
-        setMenu({
-          top: above ? rect.top - 4 : rect.bottom + 4,
-          left: Math.max(8, Math.min(rect.left, window.innerWidth - width - 8)),
-          above,
-        });
-      }
+      const next = measureMenu();
+      if (next) setMenu(next);
     }
     setOpen((current) => !current);
   };

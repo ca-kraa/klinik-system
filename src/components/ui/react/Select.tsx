@@ -35,10 +35,12 @@ const measure = (element: HTMLElement): MenuRect => {
   const spaceBelow = window.innerHeight - rect.bottom - 8;
   const spaceAbove = rect.top - 8;
   const above = spaceBelow < 168 && spaceAbove > spaceBelow;
+  const width = Math.min(rect.width, Math.max(120, window.innerWidth - 16));
+  const left = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8));
   return {
     top: above ? rect.top - 4 : rect.bottom + 4,
-    left: rect.left,
-    width: rect.width,
+    left,
+    width,
     maxHeight: Math.max(140, Math.min(LIST_MAX, (above ? spaceAbove : spaceBelow) - 4)),
     above,
   };
@@ -70,24 +72,31 @@ export default function Select({
     setActive(index >= 0 ? index : 0);
     if (buttonRef.current) setMenu(measure(buttonRef.current));
 
+    const reposition = () => {
+      if (buttonRef.current) setMenu(measure(buttonRef.current));
+    };
     const onPointerDown = (event: MouseEvent) => {
       const target = event.target as Node;
       if (rootRef.current?.contains(target) || listRef.current?.contains(target)) return;
       setOpen(false);
     };
-    const close = () => setOpen(false);
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setOpen(false);
+    };
     const onScroll = (event: Event) => {
       const target = event.target as Node | null;
       if (target && listRef.current?.contains(target)) return;
-      close();
+      reposition();
     };
 
     document.addEventListener('mousedown', onPointerDown);
-    window.addEventListener('resize', close);
+    document.addEventListener('keydown', onKeyDown);
+    window.addEventListener('resize', reposition);
     window.addEventListener('scroll', onScroll, true);
     return () => {
       document.removeEventListener('mousedown', onPointerDown);
-      window.removeEventListener('resize', close);
+      document.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('resize', reposition);
       window.removeEventListener('scroll', onScroll, true);
     };
   }, [open, options, value]);

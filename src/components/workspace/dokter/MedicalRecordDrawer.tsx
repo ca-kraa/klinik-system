@@ -267,33 +267,43 @@ function Icd10Field({ value, onChange }: { value: string; onChange: (value: stri
 
   // Popup dirender lewat portal dengan posisi fixed supaya tidak terpotong
   // kotak section atau area scroll drawer.
-  const openList = () => {
+  const measureList = () => {
     const rect = rootRef.current?.getBoundingClientRect();
-    if (!rect) return;
+    if (!rect) return null;
+    const width = Math.min(rect.width, Math.max(120, window.innerWidth - 16));
     const spaceBelow = window.innerHeight - rect.bottom - 8;
     const above = spaceBelow < 230 && rect.top > 230;
-    setMenu({
+    return {
       top: above ? rect.top - 4 : rect.bottom + 4,
-      left: Math.max(8, Math.min(rect.left, window.innerWidth - rect.width - 8)),
-      width: rect.width,
+      left: Math.max(8, Math.min(rect.left, window.innerWidth - width - 8)),
+      width,
       above,
-    });
+    };
+  };
+
+  const openList = () => {
+    const next = measureList();
+    if (!next) return;
+    setMenu(next);
     setOpen(true);
   };
 
   useEffect(() => {
     if (!open) return;
+    const reposition = () => {
+      const next = measureList();
+      if (next) setMenu(next);
+    };
     const onScroll = (event: Event) => {
       const target = event.target as Node | null;
       if (target && listRef.current?.contains(target)) return;
-      setOpen(false);
+      reposition();
     };
-    const onResize = () => setOpen(false);
     window.addEventListener('scroll', onScroll, true);
-    window.addEventListener('resize', onResize);
+    window.addEventListener('resize', reposition);
     return () => {
       window.removeEventListener('scroll', onScroll, true);
-      window.removeEventListener('resize', onResize);
+      window.removeEventListener('resize', reposition);
     };
   }, [open]);
 
