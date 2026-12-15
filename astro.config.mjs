@@ -43,68 +43,6 @@ const handleTicketPath = (req, _res, next) => {
   next();
 };
 
-const listFiles = async (folder) => {
-  const files = [];
-  const walk = async (current) => {
-    const entries = await readdir(current, { withFileTypes: true });
-    for (const entry of entries) {
-      const target = path.join(current, entry.name);
-      if (entry.isDirectory()) await walk(target);
-      else files.push(target);
-    }
-  };
-  await walk(folder);
-  return files;
-};
-
-// Nama chunk bawaan Astro memuat nama framework (mis. ClientRouter.astro_astro_...).
-// Setelah build selesai, ganti nama file seperti itu dan perbarui semua referensinya
-// di HTML/JS/CSS agar aset produksi tidak membocorkan detail framework.
-const sanitizeAssetName = (name) =>
-  name.replace(/\.astro(?:_[^.]*)*(?=\.)/gi, '').replace(/astro/gi, 'client');
-
-const cleanBuildOutput = {
-  name: 'clean-build-output',
-  hooks: {
-    'astro:build:done': async ({ dir, logger }) => {
-      const root = fileURLToPath(dir);
-      const renames = new Map();
-      for (const file of await listFiles(root)) {
-        const base = path.basename(file);
-        if (!/\.(js|css)$/i.test(base) || !/astro/i.test(base)) continue;
-        const next = sanitizeAssetName(base);
-        if (!next || next === base) continue;
-        let candidate = next;
-        for (let index = 2; renames.has(candidate) || candidate === base; index += 1) {
-          candidate = next.replace(/(\.(?:js|css))$/i, `-${index}$1`);
-        }
-        renames.set(base, candidate);
-      }
-      for (const [from, to] of renames) {
-        const files = await listFiles(root);
-        const source = files.find((file) => path.basename(file) === from);
-        if (source) await rename(source, path.join(path.dirname(source), to));
-      }
-
-      const textFiles = /^(js|mjs|cjs|html|css|json|xml|txt|webmanifest|svg)$/i;
-      for (const file of await listFiles(root)) {
-        if (!textFiles.test(path.extname(file).slice(1))) continue;
-        const original = await readFile(file, 'utf8');
-        // Jangan hapus komentar HTML: React memakai penanda seperti `<!-- -->`
-        // dan `<!--$-->` sebagai batas text node/suspense. Menghapusnya membuat
-        // hidrasi gagal (React error #418) karena jumlah text node berbeda.
-        let cleaned = original;
-        for (const [from, to] of renames) cleaned = cleaned.split(from).join(to);
-        if (cleaned !== original) await writeFile(file, cleaned, 'utf8');
-      }
-
-      if (renames.size > 0) {
-        logger.info(`Nama aset dibersihkan: ${[...renames.keys()].join(', ')}`);
-      }
-    },
-  },
-};
-
 // Astro/Vite dev menyajikan file apa pun di bawah root proyek. Tanpa guard ini,
 // siapa pun yang membuka dev server (termasuk lewat tunnel publik) bisa mengunduh
 // `.data/clinic-state.json`, `.data/api-keys.json`, dan source server.
@@ -157,6 +95,77 @@ const blockInternalPaths = (req, res, next) => {
   res.end('Not found');
 };
 
+const listFiles = async (folder) => {
+  const files = [];
+  const walk = async (current) => {
+    const entries = await readdir(current, { withFileTypes: true });
+    for (const entry of entries) {
+      const target = path.join(current, entry.name);
+      if (entry.isDirectory()) await walk(target);
+      else files.push(target);
+    }
+  };
+  await walk(folder);
+  return files;
+};
+
+// Rollup entry/chunk naming tidak berlaku untuk island dan script Astro yang
+// dibangkitkan terpisah. Ganti semua nama JS hasil build menjadi app.<hash>.js
+// (entri yang dirujuk HTML) atau vendor.<hash>.js (chunk) agar nama komponen
+// internal tidak muncul di URL publik.
+const cleanBuildOutput = {
+  name: 'clean-build-output',
+  hooks: {
+    'astro:build:done': async ({ dir, logger }) => {
+      const root = fileURLToPath(dir);
+      const files = await listFiles(root);
+      const htmlFiles = files.filter((file) => path.extname(file).toLowerCase() === '.html');
+      const entryNames = new Set();
+      for (const htmlFile of htmlFiles) {
+        const html = await readFile(htmlFile, 'utf8');
+        for (const match of html.matchAll(/(?:src|href)="\/assets\/([^"\/]+\.js)"/g)) {
+          entryNames.add(match[1]);
+        }
+      }
+
+      const renames = new Map();
+      const used = new Set();
+      for (const file of files) {
+        if (path.extname(file).toLowerCase() !== '.js') continue;
+        const base = path.basename(file);
+        const hashMatch = base.match(/([A-Za-z0-9_-]{6,})\.js$/);
+        const hash = hashMatch ? hashMatch[1] : 'chunk';
+        const prefix = entryNames.has(base) ? 'app' : 'vendor';
+        let next = `${prefix}.${hash}.js`;
+        for (let index = 2; used.has(next); index += 1) {
+          next = `${prefix}.${hash}-${index}.js`;
+        }
+        used.add(next);
+        if (next === base) continue;
+        renames.set(base, next);
+      }
+
+      for (const file of files) {
+        const to = renames.get(path.basename(file));
+        if (to) await rename(file, path.join(path.dirname(file), to));
+      }
+
+      const textFiles = /^(js|mjs|cjs|html|css|json|xml|txt|webmanifest|svg)$/i;
+      for (const file of await listFiles(root)) {
+        if (!textFiles.test(path.extname(file).slice(1))) continue;
+        const original = await readFile(file, 'utf8');
+        let cleaned = original;
+        for (const [from, to] of renames) cleaned = cleaned.split(from).join(to);
+        if (cleaned !== original) await writeFile(file, cleaned, 'utf8');
+      }
+
+      if (renames.size > 0) {
+        logger.info(`Nama aset dibersihkan: ${renames.size} berkas JS`);
+      }
+    },
+  },
+};
+
 const localApiPlugin = {
   name: 'clinic-local-api',
   configureServer(server) {
@@ -175,7 +184,7 @@ export default defineConfig({
   integrations: [react(), cleanBuildOutput],
   compressHTML: true,
   prefetch: { prefetchAll: true, defaultStrategy: 'hover' },
-  build: { assets: 'dv', inlineStylesheets: 'auto' },
+  build: { assets: 'assets', inlineStylesheets: 'always' },
   vite: {
     plugins: [tailwindcss(), localApiPlugin],
     build: {
@@ -184,6 +193,13 @@ export default defineConfig({
       // Astro meng-inline script kecil ke HTML. Matikan agar kode seperti
       // boot-lang tidak lagi muncul saat melihat source halaman.
       assetsInlineLimit: 0,
+      rollupOptions: {
+        output: {
+          entryFileNames: 'assets/app.[hash].js',
+          chunkFileNames: 'assets/vendor.[hash].js',
+          assetFileNames: 'assets/[name].[hash][extname]',
+        },
+      },
     },
   },
 });

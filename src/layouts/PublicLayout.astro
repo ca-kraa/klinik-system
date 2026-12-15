@@ -7,7 +7,6 @@ import RouteProgress from '../components/ui/react/RouteProgress';
 import OfflineIndicator from '../components/ui/react/OfflineIndicator';
 import ScrollReveal from '../components/public/react/ScrollReveal';
 import Analytics from '../components/ui/Analytics.astro';
-import AnalyticsNoScript from '../components/ui/AnalyticsNoScript.astro';
 import { CLINIC } from '../stores/seed';
 
 interface Props {
@@ -86,7 +85,6 @@ const structuredData = {
     <Analytics />
   </head>
   <body class="min-h-screen bg-bg">
-    <AnalyticsNoScript />
     <SiteHeader client:load />
     <RouteProgress client:load />
     <ScrollReveal client:idle />
