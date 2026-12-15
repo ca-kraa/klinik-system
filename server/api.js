@@ -2094,6 +2094,26 @@ export function createApiRouter({ store, auth, keys, audit, payments }) {
         bad(res, 'booking.code wajib diisi');
         return;
       }
+      if (
+        booking.name !== undefined &&
+        String(booking.name).trim() &&
+        (String(booking.name).trim().length < 3 || String(booking.name).trim().length > 120)
+      ) {
+        bad(res, 'Nama pasien 3–120 karakter.');
+        return;
+      }
+      if (booking.nik !== undefined && String(booking.nik).trim() && nikKey(booking.nik).length !== 16) {
+        bad(res, 'NIK harus 16 digit.');
+        return;
+      }
+      if (booking.date !== undefined && !isIsoDate(booking.date)) {
+        bad(res, 'Tanggal booking tidak valid.');
+        return;
+      }
+      if (booking.time !== undefined && !isClock(booking.time)) {
+        bad(res, 'Jam booking tidak valid.');
+        return;
+      }
       if (booking.phone !== undefined && booking.phone !== '') {
         const normalized = normalizePhone(booking.phone);
         if (!normalized) {
