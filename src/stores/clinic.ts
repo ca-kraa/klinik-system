@@ -1255,7 +1255,7 @@ export const ensureInvoiceForCode = (
   const year = new Date().getFullYear();
   const created: Invoice = {
     id: `in-${Date.now()}`,
-    invoiceNo: `INV-${year}-${String(invoices.length + 1).padStart(4, '0')}`,
+    invoiceNo: `DV-INV-${year}-${String(invoices.length + 1).padStart(4, '0')}`,
     code,
     patient,
     items,
@@ -1445,7 +1445,7 @@ export const syncTherapyToInvoice = (
 
   if (!existing) {
     const year = new Date().getFullYear();
-    const invoiceNo = `INV-${year}-${String(invoices.length + 1).padStart(4, '0')}`;
+    const invoiceNo = `DV-INV-${year}-${String(invoices.length + 1).padStart(4, '0')}`;
     const created: Invoice = {
       id: `in-${Date.now()}`,
       invoiceNo,
