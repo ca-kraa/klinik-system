@@ -8,17 +8,7 @@ export type RxStatus = 'Pending' | 'Compounding' | 'Ready for Pickup' | 'Complet
 export type DrugRoute = 'oral' | 'topical' | 'compounded' | 'skincare';
 export type SlotState = 'available' | 'booked';
 
-export const DOCTOR = {
-  id: 'd1',
-  name: 'dr. Nadine Kusuma, Sp.DVE',
-  title: 'Spesialis Dermatologi, Venereologi & Estetika',
-  initials: 'NK',
-  room: 'Ruang konsultasi',
-  bio: 'Praktik dermatologi medis, venereologi dengan protokol privasi, dan estetika berbasis bukti.',
-  hours: '09:00 – 21:00',
-  sip: 'SIP. 503/DINKES/2026/0142',
-  services: ['Konsultasi Kulit', 'Konsultasi Kelamin', 'Tindakan Estetika'],
-};
+export { CLINIC, DOCTOR } from '../lib/clinicConfig.ts';
 
 export const TIME_SLOTS = [
   '09:30',
@@ -244,14 +234,6 @@ export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
 
 export const DISCOUNT_RATE = 0.1;
 
-const envClinicName = (import.meta.env?.PUBLIC_CLINIC_NAME as string | undefined)?.trim();
-
-export const CLINIC = {
-  name: envClinicName || 'Klinik Badag',
-  address: 'Jl. Cendana Raya No. 24, Kebayoran Baru, Jakarta Selatan',
-  whatsapp: '+62 811 9000 214',
-  hours: '09:00 – 21:00',
-};
 
 export interface UiState {
   day: DayKey;

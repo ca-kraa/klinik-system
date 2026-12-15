@@ -1,14 +1,14 @@
-import { CLINIC } from '../stores/seed';
+import { CLINIC } from './clinicConfig.ts';
+import { escapeHtml } from './escapeHtml.ts';
 
-const escapeMap: Record<string, string> = {
-  '&': '&amp;',
-  '<': '&lt;',
-  '>': '&gt;',
-  '"': '&quot;',
-  "'": '&#39;',
-};
+export { escapeHtml };
 
-export const escapeHtml = (value: string): string => value.replace(/[&<>"']/g, (char) => escapeMap[char] ?? char);
+export interface PdfOptions {
+  title?: string;
+  footer?: string;
+  footerNote?: string;
+  extraStyles?: string;
+}
 
 const baseStyles = `
 @page { size: A4; margin: 0; }

@@ -7,6 +7,13 @@ import multer from 'multer';
 import sharp from 'sharp';
 import { getR2Object, r2Configured, uploadR2Object } from './r2.js';
 import { discordConfigured, notifyCashPayment, notifyPayment } from './discord.js';
+import QRCode from 'qrcode';
+import { buildReceiptDocumentHtml } from '../src/lib/receiptDoc.ts';
+import { buildMedicalRecordDocumentHtml } from '../src/lib/medicalRecordDoc.ts';
+import { buildTicketDocumentHtml } from '../src/lib/ticketDoc.ts';
+import { escapeHtml } from '../src/lib/escapeHtml.ts';
+import { recordPdfFilename, safePdfFilename } from '../src/lib/pdfFilename.ts';
+import { CLINIC, DOCTOR } from '../src/lib/clinicConfig.ts';
 import {
   createCheckoutPayment,
   createQrisPayment,
@@ -512,7 +519,7 @@ const nextTransactionId = (invoices) => {
   return candidate;
 };
 
-export function createApiRouter({ store, auth, keys, audit, payments }) {
+export function createApiRouter({ store, auth, keys, audit, payments, pdf }) {
   if (!store) throw new Error('createApiRouter: store wajib diisi');
   if (!auth) throw new Error('createApiRouter: auth wajib diisi');
 
@@ -789,6 +796,39 @@ export function createApiRouter({ store, auth, keys, audit, payments }) {
     }
     return invoice;
   };
+
+  const sendPdfResponse = (res, bytes, filename) => {
+    const safe = safePdfFilename(filename);
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename="${safe}"`);
+    res.setHeader('Content-Length', String(bytes.length));
+    res.send(bytes);
+  };
+
+  const requirePdfService = (res) => {
+    if (pdf) return true;
+    res.status(503).json({
+      error: { code: 'pdf_unavailable', message: 'Layanan PDF belum dikonfigurasi di server.' },
+    });
+    return false;
+  };
+
+  const recordFooterTemplate = ({ footer, footerNote }) => {
+    const note = escapeHtml(
+      footerNote || 'Dokumen rahasia medis — jaga kerahasiaan dan akses sesuai ketentuan.',
+    );
+    const meta = footer ? ` · ${escapeHtml(footer)}` : '';
+    return `<div style="width:100%;padding:0 15mm;font-family:'Segoe UI',system-ui,-apple-system,sans-serif;font-size:7px;line-height:1.35;color:#6E5D4F;display:flex;justify-content:space-between;align-items:flex-start;gap:4mm;"><span>${note}</span><span style="flex-shrink:0;text-align:right;">Halaman <span class="pageNumber"></span> dari <span class="totalPages"></span>${meta}</span></div>`;
+  };
+
+  const paymentMethodLabel = (method) =>
+    method === 'qris'
+      ? 'QRIS'
+      : method === 'card'
+        ? 'Debit / Credit Card'
+        : method === 'cash'
+          ? 'Cash (Tunai)'
+          : String(method || '—');
 
   const deviceOf = (req) => {
     const agent = String(req.headers['user-agent'] ?? '').trim();
@@ -1779,7 +1819,223 @@ export function createApiRouter({ store, auth, keys, audit, payments }) {
     }
   });
 
+  // Tiket publik: ID tiket (publicId) adalah token akses yang dibawa pasien.
+  router.get('/pdf/ticket/:ticketId', async (req, res, next) => {
+    try {
+      if (!requirePdfService(res)) return;
+      if (limited(req, res, 'pdf-ticket', 30, 15 * 60 * 1000)) return;
+      let id = String(req.params.ticketId ?? '').trim();
+      try {
+        id = decodeURIComponent(id);
+      } catch {
+        // Biarkan nilai mentah; pencocokan di bawah akan menolak bila tidak cocok.
+      }
+      const wanted = id.toUpperCase();
+      if (!wanted || wanted.length > 60) {
+        res.status(404).json({ error: { code: 'not_found', message: 'Tiket tidak ditemukan.' } });
+        return;
+      }
+      const state = await readState();
+      const booking = state.bookings.find(
+        (row) =>
+          String(row.publicId ?? '').toUpperCase() === wanted ||
+          (!row.publicId && String(row.code ?? '').toUpperCase() === wanted),
+      );
+      if (!booking) {
+        res.status(404).json({ error: { code: 'not_found', message: 'Tiket tidak ditemukan.' } });
+        return;
+      }
+      const base = envValue('APP_URL', `${req.protocol}://${req.get('host')}`).replace(/\/$/, '');
+      const rescheduleUrl = `${base}/booking/reschedule?ticket=${encodeURIComponent(
+        booking.publicId ?? booking.code,
+      )}`;
+      const qrPayload = [
+        `TVS|${CLINIC.name}`,
+        `KODE|${booking.code}`,
+        `RM|${booking.rm ?? '-'}`,
+        `NAMA|${booking.name}`,
+        `HP|${booking.phone}`,
+        `JADWAL|${booking.date ?? ''} ${booking.time}`,
+        `DOKTER|${DOCTOR.name}`,
+      ].join('\n');
+      const qrSvg = (await QRCode.toString(qrPayload, {
+        type: 'svg',
+        margin: 1,
+        width: 420,
+        errorCorrectionLevel: 'Q',
+        color: { dark: '#1F1D1A', light: '#FFFFFF' },
+      })).replace(/^<\?xml[^>]*\?>\s*/i, '');
+      const html = buildTicketDocumentHtml(booking, qrSvg, rescheduleUrl);
+      const result = await pdf.renderPdf(html, { title: `Tiket ${booking.code}` });
+      sendPdfResponse(res, result.bytes, `Tiket_${booking.publicId ?? booking.code}.pdf`);
+    } catch (error) {
+      if (error?.code === 'pdf_browser_unavailable') {
+        res.status(503).json({ error: { code: 'pdf_unavailable', message: error.message } });
+        return;
+      }
+      next(error);
+    }
+  });
+
   router.use(authGate);
+
+  router.get('/pdf/nota/:invoiceId', allow('apoteker', 'superadmin'), async (req, res, next) => {
+    try {
+      if (!requirePdfService(res)) return;
+      let id = String(req.params.invoiceId ?? '').trim();
+      try {
+        id = decodeURIComponent(id);
+      } catch {
+        // Nilai mentah akan ditolak saat pencarian.
+      }
+      const state = await readState();
+      const invoice = state.invoices.find(
+        (row) =>
+          String(row.id ?? '').toUpperCase() === id.toUpperCase() ||
+          String(row.invoiceNo ?? '').toUpperCase() === id.toUpperCase(),
+      );
+      if (!invoice) {
+        res.status(404).json({ error: { code: 'not_found', message: 'Invoice tidak ditemukan.' } });
+        return;
+      }
+      if (invoice.status !== 'Paid') {
+        res.status(409).json({
+          error: { code: 'not_paid', message: 'Nota hanya tersedia untuk invoice yang sudah lunas.' },
+        });
+        return;
+      }
+      const booking = state.bookings.find((row) => row.code === invoice.code);
+      const paymentRows = payments ? await payments.list({ invoiceId: invoice.id, limit: 20 }) : [];
+      const paidPayment = paymentRows.find((row) => row.status === 'paid') ?? paymentRows[0];
+      const subtotal = invoiceSubtotalOf(invoice);
+      const total = Number(invoice.total ?? subtotal);
+      const discount = Math.max(0, subtotal - total);
+      const ref =
+        paidPayment?.gatewayInvoiceNo?.trim() ||
+        invoice.invoiceNo;
+      const data = {
+        invoiceNo: invoice.invoiceNo,
+        ref,
+        patient: invoice.patient,
+        rm: booking?.rm,
+        code: invoice.code,
+        method: invoice.method || (paidPayment ? paymentMethodLabel(paidPayment.method) : '—'),
+        paidAt: invoice.paidAt ?? paidPayment?.paidAt ?? null,
+        items: (invoice.items ?? []).map((item) => ({
+          label: item.label,
+          qty: Number(item.qty) || 0,
+          unit: Number(item.unit) || 0,
+        })),
+        subtotal,
+        discount,
+        total,
+        tendered: invoice.tendered,
+        cashier: invoice.cashier ?? paidPayment?.cashier ?? req.staff?.name ?? 'Kasir',
+      };
+      const html = buildReceiptDocumentHtml(data);
+      const result = await pdf.renderPdf(html, { title: `Nota ${invoice.invoiceNo}` });
+      sendPdfResponse(res, result.bytes, `Nota-${invoice.invoiceNo}.pdf`);
+    } catch (error) {
+      if (error?.code === 'pdf_browser_unavailable') {
+        res.status(503).json({ error: { code: 'pdf_unavailable', message: error.message } });
+        return;
+      }
+      next(error);
+    }
+  });
+
+  router.get('/pdf/medical-record/:id', allow('dokter', 'superadmin'), async (req, res, next) => {
+    try {
+      if (!requirePdfService(res)) return;
+      let id = String(req.params.id ?? '').trim();
+      try {
+        id = decodeURIComponent(id);
+      } catch {
+        // Nilai mentah akan ditolak saat pencarian.
+      }
+      const wanted = id.toUpperCase();
+      if (!wanted) {
+        res.status(404).json({ error: { code: 'not_found', message: 'Rekam medis tidak ditemukan.' } });
+        return;
+      }
+      const state = await readState();
+      let booking = state.bookings.find((row) => String(row.code ?? '').toUpperCase() === wanted);
+      let historyVisit = null;
+      if (!booking) {
+        booking = state.bookings.find((row) =>
+          (row.history ?? []).some((visit) => String(visit.code ?? '').toUpperCase() === wanted),
+        );
+        if (booking) {
+          historyVisit =
+            (booking.history ?? []).find(
+              (visit) => String(visit.code ?? '').toUpperCase() === wanted,
+            ) ?? null;
+        }
+      }
+
+      let record;
+      let visit;
+      if (booking) {
+        const visitCode = historyVisit?.code ?? booking.code;
+        record = state.medicalRecords[visitCode] ?? state.medicalRecords[booking.code];
+        visit = {
+          date: historyVisit?.date ?? '',
+          diagnosis:
+            record?.primaryDiagnosis || historyVisit?.diagnosis || booking.concern || '—',
+          note: record?.therapy || historyVisit?.note || '',
+          code: visitCode,
+        };
+      } else {
+        const patient = state.patients.find((row) => String(row.rm ?? '').toUpperCase() === wanted);
+        if (!patient) {
+          res.status(404).json({ error: { code: 'not_found', message: 'Rekam medis tidak ditemukan.' } });
+          return;
+        }
+        const date = patient.createdAt ? String(patient.createdAt).slice(0, 10) : '';
+        record = state.medicalRecords[patient.rm];
+        booking = {
+          code: patient.rm,
+          rm: patient.rm,
+          name: patient.name,
+          phone: patient.phone,
+          category: 'Kulit',
+          time: '—',
+          status: 'Completed',
+          day: 'today',
+          date,
+          online: false,
+        };
+        visit = {
+          date: date || 'Belum ada kunjungan',
+          diagnosis: record?.primaryDiagnosis || 'Belum ada rekam medis',
+          note: record?.therapy || '',
+        };
+      }
+      const patient = booking.rm
+        ? state.patients.find((row) => String(row.rm ?? '').toUpperCase() === String(booking.rm).toUpperCase())
+        : undefined;
+      const footer = booking.rm ?? booking.code;
+      const footerNote = 'Dokumen rahasia medis — jaga kerahasiaan dan akses sesuai ketentuan.';
+      const html = buildMedicalRecordDocumentHtml(booking, visit, record, {
+        patient,
+        footer,
+        footerNote,
+        title: `${booking.name} - Rekam Medis`,
+      });
+      const result = await pdf.renderPdf(html, {
+        title: `${booking.name} - Rekam Medis`,
+        footerTemplate: recordFooterTemplate({ footer, footerNote }),
+        margin: { top: '15mm', bottom: '18mm', left: '15mm', right: '15mm' },
+      });
+      sendPdfResponse(res, result.bytes, recordPdfFilename(booking.rm ?? booking.code, booking.name));
+    } catch (error) {
+      if (error?.code === 'pdf_browser_unavailable') {
+        res.status(503).json({ error: { code: 'pdf_unavailable', message: error.message } });
+        return;
+      }
+      next(error);
+    }
+  });
 
   router.get('/auth/me', authGate, async (req, res, next) => {
     try {

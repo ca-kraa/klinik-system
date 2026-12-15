@@ -1,7 +1,7 @@
-import { formatDateLong } from './date';
-import { escapeHtml } from './print';
-import { findPatientByRm, type MedicalRecord } from '../stores/clinic';
-import { CLINIC, DOCTOR, type Booking, type PastVisit } from '../stores/seed';
+import { escapeHtml } from './escapeHtml.ts';
+import { CLINIC, DOCTOR } from './clinicConfig.ts';
+import type { MedicalRecord } from '../stores/clinic.ts';
+import type { Booking, PastVisit, Patient } from '../stores/seed.ts';
 import {
   BODY_OUTLINE,
   BODY_VIEW_ZONES,
@@ -9,7 +9,7 @@ import {
   bodyZoneLabel,
   type BodyView,
   type BodyZoneShape,
-} from './bodyMap';
+} from './bodyMap.ts';
 
 export type RecordRow = [label: string, value: string];
 
@@ -22,6 +22,14 @@ export interface RecordSection {
 }
 
 const filled = (value?: string): boolean => !!value && value.trim().length > 0;
+
+/** Tanggal ISO (YYYY-MM-DD) menjadi DD-MM-YYYY; nilai non-ISO dibiarkan. */
+const formatDmyDate = (iso: string): string => {
+  const value = String(iso ?? '');
+  return /^\d{4}-\d{2}-\d{2}/.test(value)
+    ? `${value.slice(8, 10)}-${value.slice(5, 7)}-${value.slice(0, 4)}`
+    : value;
+};
 
 const lines = (value?: string): string =>
   filled(value)
@@ -352,7 +360,7 @@ const bodyMapBlock = (record: MedicalRecord): string => {
 };
 
 export const medicalRecordStyles = `
-@page { size: A4; margin: 15mm; }
+@page { size: A4; margin: 15mm 15mm 18mm; }
 html, body { background: #fff; color: #2C221B; }
 body { margin: 0; padding: 0; font-family: Inter, "Segoe UI", system-ui, -apple-system, sans-serif; font-size: 9.5pt; line-height: 1.4; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 .clinical-doc { width: 100%; color: #2C221B; }
@@ -389,6 +397,9 @@ table.rows.vital-grid th { width: 22%; white-space: normal; }
 table.rows.vital-grid td { width: 28%; overflow-wrap: anywhere; }
 .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
 .body-map-section { break-inside: avoid; page-break-inside: avoid; }
+.section-title { break-after: avoid; page-break-after: avoid; }
+.body-map { break-before: avoid; page-break-before: avoid; }
+* { box-sizing: border-box; }
 .body-map { width: 100%; border-collapse: collapse; table-layout: fixed; background: #FAF7F2; border: 1px solid #E6DDD0; break-inside: avoid; page-break-inside: avoid; }
 .body-map td { width: 50%; padding: 3mm 2mm 2mm; text-align: center; vertical-align: bottom; }
 .body-map-item { text-align: center; break-inside: avoid; page-break-inside: avoid; }
@@ -405,9 +416,13 @@ table.rows.vital-grid td { width: 28%; overflow-wrap: anywhere; }
 .signature-space { height: 15mm; }
 .endorse-name { margin: 1mm 0 0; font-size: 9pt; font-weight: 700; color: #2C221B; }
 .endorse-sip { margin: 0.4mm 0 0; font-size: 8pt; color: #6E5D4F; }
-.doc-foot { margin-top: 5mm; border-top: 0.6pt solid #E6DDD0; padding-top: 1.5mm; text-align: center; font-size: 8pt; color: #6E5D4F; }
+.doc-foot { margin-top: 5mm; border-top: 0.6pt solid #E6DDD0; padding-top: 1.5mm; text-align: center; font-size: 8pt; color: #6E5D4F; break-inside: avoid; page-break-inside: avoid; }
 @media print {
-  .doc-foot { position: fixed; left: 0; right: 0; bottom: 0; margin: 0; background: #fff; }
+  .clinical-head, .header-blocks, .identity-table, .section, .body-map-section, .endorse, .doc-foot { break-inside: avoid; page-break-inside: avoid; }
+  .section-title { break-after: avoid; page-break-after: avoid; }
+  table.rows tr, .identity-table tr { break-inside: avoid; page-break-inside: avoid; }
+  .body-map { break-before: avoid; page-break-before: avoid; }
+  .doc-foot { display: none; }
 }
 `;
 
@@ -449,11 +464,16 @@ export const buildVisitRecordBody = (
   booking: Booking,
   visit: PastVisit,
   record: MedicalRecord | undefined,
+  patient?: Patient,
 ): string => {
   const sections = visitSections(record, visit);
-  const visitDate = booking.date ? formatDateLong(booking.date, 'id') : visit.date;
+  const visitDate =
+    visit.code && visit.code !== booking.code && visit.date
+      ? visit.date
+      : booking.date
+        ? formatDmyDate(booking.date)
+        : visit.date;
   const doctorName = DOCTOR.name;
-  const patient = booking.rm ? findPatientByRm(booking.rm) : undefined;
   const address = [patient?.address, booking.phone].filter(Boolean).join(' · ');
   const map = record ? bodyMapBlock(record) : '';
 
@@ -471,7 +491,6 @@ export const buildVisitRecordBody = (
   const content = mapPlaced || !map ? sectionsHtml : sectionsHtml + map;
 
   return `
-    <style>${medicalRecordStyles}</style>
     <div class="clinical-doc">
       <header class="clinical-head">
         <div class="clinic-mark">
@@ -552,4 +571,21 @@ export const buildVisitRecordBody = (
       </p>
     </div>
   `;
+};
+
+/** Dokumen HTML utuh (sumber sama untuk Pratinjau, Cetak, dan PDF server). */
+export const buildMedicalRecordDocumentHtml = (
+  booking: Booking,
+  visit: PastVisit,
+  record: MedicalRecord | undefined,
+  options: {
+    patient?: Patient;
+    footer?: string;
+    footerNote?: string;
+    title?: string;
+  } = {},
+): string => {
+  const title = options.title ?? `${booking.name} - Rekam Medis`;
+  const body = buildVisitRecordBody(booking, visit, record, options.patient);
+  return `<!doctype html><html lang="id"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" /><title>${escapeHtml(title)}</title><style>${medicalRecordStyles}</style></head><body>${body}</body></html>`;
 };
