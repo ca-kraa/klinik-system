@@ -93,3 +93,38 @@ export const cancelDokuPayment = (id: string): Promise<PaymentResult | null> =>
 
 export const switchDokuPaymentToCash = (id: string): Promise<PaymentResult | null> =>
   request(`/payments/${encodeURIComponent(id)}/switch-cash`, { method: 'POST' });
+
+export interface PublicDokuPayment {
+  id: string;
+  invoiceNo: string;
+  ref: string;
+  code: string;
+  patient: string;
+  method: DokuPaymentMethod;
+  amount: number;
+  status: DokuStatus;
+  createdAt: string;
+  expiresAt: string;
+  paidAt: string | null;
+  paymentUrl: string | null;
+  qrContent: string | null;
+  mode: 'sandbox' | 'production';
+}
+
+/** Status pembayaran publik untuk halaman /bayar/[trxId] (tanpa sesi staf). */
+export const getPublicDokuPayment = async (
+  id: string,
+): Promise<{ ok: true; payment: PublicDokuPayment } | Failure | null> => {
+  try {
+    const response = await fetch(`/api/payments/public/${encodeURIComponent(id)}`, {
+      credentials: 'omit',
+      cache: 'no-store',
+    });
+    if (!response.ok) return parseError(response);
+    const data = (await response.json()) as { payment?: PublicDokuPayment };
+    if (!data.payment) return { ok: false, message: 'Respons pembayaran tidak valid.' };
+    return { ok: true, payment: data.payment };
+  } catch {
+    return null;
+  }
+};

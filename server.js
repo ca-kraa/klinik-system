@@ -159,6 +159,12 @@ app.get('/booking/tiket/:token', (_req, res) => {
   res.sendFile(path.join(DIST, 'booking', 'tiket', 'index.html'));
 });
 
+// Halaman pembayaran publik: /bayar/<trxId> memakai shell statis yang sama
+// dan membaca ID transaksi dari URL di sisi klien.
+app.get('/bayar/:trxId', (_req, res) => {
+  res.sendFile(path.join(DIST, 'bayar', 'index.html'));
+});
+
 // Tanpa garis miring di akhir agar /booking/reschedule?ticket=… tetap URL-nya
 // (bukan dialihkan 301 ke versi bertrailing slash).
 app.get('/booking/reschedule', (_req, res) => {

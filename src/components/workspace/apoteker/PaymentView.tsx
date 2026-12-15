@@ -288,16 +288,18 @@ export default function PaymentView() {
 
   const sendBillWa = () => {
     if (!payment) return;
+    const paymentLink = `${window.location.origin}/bayar/${encodeURIComponent(payment.id)}`;
     const message = [
       `${CLINIC.name} — Tagihan ${payment.invoiceNo}`,
       `Pasien: ${payment.patient}`,
+      `No. Invoice: ${payment.invoiceNo}`,
       `Total: ${formatIDR(payment.amount)}`,
-      `Batas bayar: ${new Date(payment.expiresAt).toLocaleString('id-ID', { dateStyle: 'long', timeStyle: 'short' })}`,
       `Metode: ${methodLabel(payment.method)}`,
-      payment.paymentUrl
-        ? `Link pembayaran: ${payment.paymentUrl}`
-        : 'Silakan tunjukkan pesan ini di kasir untuk memindai QRIS.',
+      `Batas bayar: ${new Date(payment.expiresAt).toLocaleString('id-ID', { dateStyle: 'long', timeStyle: 'short' })} WIB`,
       '',
+      `Link pembayaran: ${paymentLink}`,
+      '',
+      'Jika link tidak bisa dibuka atau tidak bisa diklik, balas pesan ini dengan apa saja agar kami bantu proses pembayaran.',
       'Terima kasih.',
     ].join('\n');
     window.open(waLink(payment.customer.phone, message), '_blank', 'noopener,noreferrer');

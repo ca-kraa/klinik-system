@@ -1,0 +1,393 @@
+import { useEffect, useRef, useState } from 'react';
+import QRCode from 'qrcode';
+import {
+  ArrowLeft,
+  Check,
+  Clock3,
+  CreditCard,
+  Download,
+  ExternalLink,
+  QrCode,
+  RefreshCw,
+  ShieldCheck,
+  Timer,
+  X,
+} from 'lucide-react';
+import { CLINIC } from '../../stores/seed';
+import { formatIDR } from '../../lib/format';
+import { getPublicDokuPayment, type PublicDokuPayment } from '../../lib/doku';
+
+const remainingOf = (expiresAt?: string): number => {
+  const time = Date.parse(expiresAt ?? '');
+  if (!Number.isFinite(time)) return 0;
+  return Math.max(0, time - Date.now());
+};
+
+const clockOf = (ms: number): string => {
+  const total = Math.floor(ms / 1000);
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.floor((total % 3600) / 60);
+  const seconds = total % 60;
+  const mm = String(minutes).padStart(2, '0');
+  const ss = String(seconds).padStart(2, '0');
+  return hours > 0 ? `${hours}:${mm}:${ss}` : `${mm}:${ss}`;
+};
+
+const formatDateTime = (iso?: string | null): string =>
+  iso
+    ? new Date(iso).toLocaleString('id-ID', {
+        dateStyle: 'long',
+        timeStyle: 'short',
+        timeZone: 'Asia/Jakarta',
+      })
+    : '—';
+
+const methodLabel = (method: PublicDokuPayment['method']): string =>
+  method === 'qris' ? 'QRIS' : method === 'card' ? 'Kartu Debit / Kredit' : 'Tunai';
+
+export default function PublicPayment() {
+  const [trxId, setTrxId] = useState('');
+  const [payment, setPayment] = useState<PublicDokuPayment | null>(null);
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [qrImage, setQrImage] = useState('');
+  const [remaining, setRemaining] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const pollBusy = useRef(false);
+
+  useEffect(() => {
+    const segments = window.location.pathname.split('/').filter(Boolean);
+    const index = segments.indexOf('bayar');
+    const fromPath = index >= 0 ? segments[index + 1] : '';
+    const params = new URLSearchParams(window.location.search);
+    const id = decodeURIComponent(fromPath || params.get('id') || '');
+    setTrxId(id);
+    setLoading(Boolean(id));
+    if (!id) setLoading(false);
+  }, []);
+
+  const load = async (silent = false) => {
+    if (!trxId) return;
+    if (!silent) setLoading(true);
+    const result = await getPublicDokuPayment(trxId);
+    if (result?.ok) {
+      setPayment(result.payment);
+      setError('');
+    } else if (!silent) {
+      setError(result && !result.ok ? result.message : 'Tagihan tidak ditemukan.');
+    }
+    if (!silent) setLoading(false);
+  };
+
+  useEffect(() => {
+    if (!trxId) return;
+    void load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [trxId]);
+
+  // Poll status agar perubahan dari webhook DOKU tampil otomatis sebagai LUNAS.
+  useEffect(() => {
+    if (!trxId) return;
+    const timer = window.setInterval(async () => {
+      if (pollBusy.current) return;
+      pollBusy.current = true;
+      try {
+        const result = await getPublicDokuPayment(trxId);
+        if (result?.ok) setPayment(result.payment);
+      } finally {
+        pollBusy.current = false;
+      }
+    }, 3000);
+    return () => window.clearInterval(timer);
+  }, [trxId]);
+
+  useEffect(() => {
+    if (!payment) return;
+    setRemaining(remainingOf(payment.expiresAt));
+    const timer = window.setInterval(() => {
+      setRemaining(remainingOf(payment.expiresAt));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [payment?.expiresAt]);
+
+  useEffect(() => {
+    if (!payment?.qrContent) {
+      setQrImage('');
+      return;
+    }
+    let cancelled = false;
+    void QRCode.toDataURL(payment.qrContent, {
+      margin: 1,
+      width: 520,
+      errorCorrectionLevel: 'M',
+      color: { dark: '#1F1D1A', light: '#FFFFFF' },
+    })
+      .then((value) => {
+        if (!cancelled) setQrImage(value);
+      })
+      .catch(() => {
+        if (!cancelled) setQrImage('');
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [payment?.qrContent]);
+
+  const refresh = async () => {
+    setBusy(true);
+    await load(true);
+    setBusy(false);
+  };
+
+  const downloadQr = async () => {
+    if (!payment || !qrImage) return;
+    const image = new Image();
+    image.src = qrImage;
+    try {
+      await image.decode();
+    } catch {
+      return;
+    }
+    const canvas = document.createElement('canvas');
+    canvas.width = 720;
+    canvas.height = 1060;
+    const context = canvas.getContext('2d');
+    if (!context) return;
+    context.fillStyle = '#FFFFFF';
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.fillStyle = '#6B4C35';
+    context.fillRect(0, 0, canvas.width, 92);
+    context.fillStyle = '#FFFFFF';
+    context.textAlign = 'center';
+    context.font = '700 28px "Segoe UI", sans-serif';
+    context.fillText(CLINIC.name.toUpperCase(), canvas.width / 2, 44);
+    context.font = '400 15px "Segoe UI", sans-serif';
+    context.fillText('Pembayaran QRIS', canvas.width / 2, 70);
+    context.fillStyle = '#1F1D1A';
+    context.font = '600 20px "Segoe UI", sans-serif';
+    context.fillText(payment.invoiceNo, canvas.width / 2, 142);
+    context.font = '700 34px "Segoe UI", sans-serif';
+    context.fillText(formatIDR(payment.amount), canvas.width / 2, 188);
+    context.drawImage(image, 150, 222, 420, 420);
+    context.fillStyle = '#6E6A63';
+    context.font = '400 15px "Segoe UI", sans-serif';
+    context.fillText('Berlaku sampai', canvas.width / 2, 692);
+    context.fillStyle = '#1F1D1A';
+    context.font = '600 18px "Segoe UI", sans-serif';
+    context.fillText(formatDateTime(payment.expiresAt), canvas.width / 2, 718);
+    context.fillStyle = '#6E6A63';
+    context.font = '400 14px "Segoe UI", sans-serif';
+    context.fillText(`Ref ${payment.ref}`, canvas.width / 2, 760);
+    context.fillText(CLINIC.address, canvas.width / 2, 1008);
+    context.fillText(`WhatsApp ${CLINIC.whatsapp}`, canvas.width / 2, 1032);
+    const blob = await new Promise<Blob | null>((resolve) =>
+      canvas.toBlob((value) => resolve(value), 'image/png'),
+    );
+    if (!blob) return;
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(blob);
+    link.download = `QRIS-${payment.invoiceNo}.png`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(link.href), 5000);
+  };
+
+  const status = payment?.status;
+  const paid = status === 'paid';
+  const pending = status === 'pending';
+  const closed = status === 'expired' || status === 'cancelled' || status === 'failed';
+
+  return (
+    <div className="mx-auto w-full max-w-[640px] space-y-4">
+      <a
+        href="/"
+        className="inline-flex items-center gap-1.5 text-[12px] font-medium text-muted hover:text-ink focus-visible:ring-2 focus-visible:ring-brand"
+      >
+        <ArrowLeft size={13} strokeWidth={1.9} aria-hidden="true" />
+        Kembali ke beranda
+      </a>
+
+      {loading ? (
+        <section className="rounded-md border border-border bg-surface p-6 shadow-hairline">
+          <p className="text-[12px] text-muted">Memuat tagihan…</p>
+        </section>
+      ) : !payment ? (
+        <section className="rounded-md border border-border bg-surface p-6 shadow-hairline">
+          <p className="text-[15px] font-semibold text-ink">Tagihan tidak ditemukan</p>
+          <p className="mt-1 text-[12px] text-muted">
+            {error || 'Tautan pembayaran tidak valid atau sudah kedaluwarsa.'}
+          </p>
+        </section>
+      ) : (
+        <>
+          <section className="anim-fade-up rounded-md border border-border bg-surface p-5 shadow-hairline sm:p-6">
+            <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border pb-4">
+              <div>
+                <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted">
+                  {CLINIC.name}
+                </p>
+                <p className="mt-1 text-[13px] text-ink">{payment.patient}</p>
+                <p className="mt-0.5 font-mono text-[11px] tabular-nums text-muted">
+                  {payment.invoiceNo} · {payment.code}
+                </p>
+              </div>
+              <span
+                className={`rounded-sm px-2 py-1 text-[10px] font-semibold uppercase tracking-[0.08em] ${
+                  paid
+                    ? 'bg-ok-bg text-ok-ink'
+                    : pending
+                      ? 'bg-warn-bg text-warn-ink'
+                      : 'bg-danger-bg text-danger-ink'
+                }`}
+              >
+                {paid
+                  ? 'LUNAS'
+                  : pending
+                    ? 'Menunggu'
+                    : status === 'expired'
+                      ? 'Kedaluwarsa'
+                      : status === 'cancelled'
+                        ? 'Dibatalkan'
+                        : 'Gagal'}
+              </span>
+            </div>
+
+            <div className="mt-4 flex flex-wrap items-end justify-between gap-3">
+              <div>
+                <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">
+                  Total tagihan
+                </p>
+                <p className="mt-1 font-mono text-[28px] font-semibold leading-none tabular-nums text-ink">
+                  {formatIDR(payment.amount)}
+                </p>
+              </div>
+              <p className="text-right text-[11px] text-muted">
+                Metode: <span className="font-medium text-ink">{methodLabel(payment.method)}</span>
+                <br />
+                Batas bayar: <span className="font-mono tabular-nums text-ink">{formatDateTime(payment.expiresAt)}</span>
+              </p>
+            </div>
+
+            {pending && (
+              <div className="mt-4 rounded-sm border border-border bg-surface-alt px-3 py-2.5">
+                <div className="flex items-center justify-between gap-3">
+                  <span className="flex items-center gap-1.5 text-[11px] font-medium text-muted">
+                    <Timer size={13} strokeWidth={1.8} aria-hidden="true" />
+                    Sisa waktu pembayaran
+                  </span>
+                  <span
+                    className={`font-mono text-[18px] font-semibold tabular-nums ${
+                      remaining <= 120_000 ? 'text-danger-ink' : 'text-ink'
+                    }`}
+                  >
+                    {clockOf(remaining)}
+                  </span>
+                </div>
+              </div>
+            )}
+
+            {paid && (
+              <div className="mt-4 rounded-sm border border-ok-ink/30 bg-ok-bg px-3 py-2.5 text-[12px] text-ok-ink">
+                <p className="flex items-center gap-2 font-semibold">
+                  <Check size={15} strokeWidth={2.2} aria-hidden="true" />
+                  Pembayaran LUNAS
+                </p>
+                <p className="mt-1">Dibayar {formatDateTime(payment.paidAt)} WIB.</p>
+              </div>
+            )}
+
+            {closed && (
+              <div className="mt-4 rounded-sm border border-danger-ink/30 bg-danger-bg px-3 py-2.5 text-[12px] text-danger-ink">
+                <p className="flex items-center gap-2 font-semibold">
+                  <X size={15} strokeWidth={2.2} aria-hidden="true" />
+                  Tagihan tidak aktif
+                </p>
+                <p className="mt-1">Hubungi klinik untuk membuat tagihan baru.</p>
+              </div>
+            )}
+
+            {pending && payment.method === 'qris' && (
+              <div className="mt-5 rounded-sm border border-border bg-bg p-4 text-center">
+                <p className="flex items-center justify-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-muted">
+                  <QrCode size={12} strokeWidth={1.9} aria-hidden="true" />
+                  Pindai QRIS
+                </p>
+                <p className="mt-1 text-[11px] text-muted">
+                  QR dinamis berlaku sampai {formatDateTime(payment.expiresAt)} WIB.
+                </p>
+                {qrImage ? (
+                  <img
+                    src={qrImage}
+                    alt="QRIS pembayaran"
+                    className="mx-auto mt-4 h-[260px] w-[260px] rounded-sm border border-border bg-white p-2"
+                  />
+                ) : (
+                  <p className="mt-6 text-[12px] text-danger-ink">QR gagal dirender.</p>
+                )}
+                <button
+                  type="button"
+                  onClick={() => void downloadQr()}
+                  disabled={!qrImage}
+                  className="btn btn-secondary btn-sm mt-4 disabled:opacity-50"
+                >
+                  <Download size={13} strokeWidth={1.8} aria-hidden="true" />
+                  Unduh QR (PNG)
+                </button>
+              </div>
+            )}
+
+            {pending && payment.method === 'card' && (
+              <div className="mt-5 rounded-sm border border-border bg-bg p-4">
+                <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-muted">
+                  <CreditCard size={12} strokeWidth={1.9} aria-hidden="true" />
+                  Pembayaran kartu
+                </p>
+                <p className="mt-1 text-[12px] leading-relaxed text-muted">
+                  Lanjutkan ke halaman checkout DOKU. Status halaman ini diperbarui otomatis setelah
+                  pembayaran berhasil.
+                </p>
+                {payment.paymentUrl ? (
+                  <a
+                    href={payment.paymentUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="btn btn-primary mt-3 inline-flex"
+                  >
+                    <ExternalLink size={14} strokeWidth={1.8} aria-hidden="true" />
+                    Bayar sekarang
+                  </a>
+                ) : (
+                  <p className="mt-2 text-[12px] text-danger-ink">Halaman checkout tidak tersedia.</p>
+                )}
+              </div>
+            )}
+
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
+              <p className="flex items-center gap-1.5 text-[10px] leading-relaxed text-muted">
+                <ShieldCheck size={12} strokeWidth={1.8} aria-hidden="true" />
+                Ref {payment.ref}
+              </p>
+              {pending && (
+                <button
+                  type="button"
+                  onClick={() => void refresh()}
+                  disabled={busy}
+                  className="btn btn-ghost btn-sm"
+                >
+                  <RefreshCw size={12} strokeWidth={1.8} aria-hidden="true" />
+                  {busy ? 'Memeriksa…' : 'Cek status'}
+                </button>
+              )}
+            </div>
+          </section>
+
+          <p className="flex items-center justify-center gap-1.5 text-[11px] text-muted">
+            <Clock3 size={12} strokeWidth={1.8} aria-hidden="true" />
+            Halaman ini diperbarui otomatis. Jangan tutup sebelum status berubah menjadi LUNAS.
+          </p>
+        </>
+      )}
+    </div>
+  );
+}

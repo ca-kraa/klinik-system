@@ -1559,6 +1559,40 @@ export function createApiRouter({ store, auth, keys, audit, payments }) {
   // Alias yang dipakai beberapa panduan integrasi DOKU.
   router.post('/payments/doku/webhook', handleDokuNotification);
 
+  // Halaman pembayaran publik (/bayar/<trxId>) tanpa sesi staf. Hanya field
+  // yang aman untuk pasien yang dikembalikan; kontak dan data internal tidak.
+  router.get('/payments/public/:id', async (req, res, next) => {
+    try {
+      if (limited(req, res, 'public-payment', 120, 15 * 60 * 1000)) return;
+      if (!requirePayments(req, res)) return;
+      const payment = await expireIfNeeded(await payments.get(String(req.params.id)));
+      if (!payment) {
+        res.status(404).json({ error: { code: 'not_found', message: 'Tagihan tidak ditemukan.' } });
+        return;
+      }
+      res.json({
+        payment: {
+          id: payment.id,
+          invoiceNo: payment.invoiceNo,
+          ref: payment.gatewayInvoiceNo ?? payment.invoiceNo,
+          code: payment.code,
+          patient: payment.patient,
+          method: payment.method,
+          amount: payment.amount,
+          status: payment.status,
+          createdAt: payment.createdAt,
+          expiresAt: payment.expiresAt,
+          paidAt: payment.paidAt,
+          paymentUrl: payment.paymentUrl ?? null,
+          qrContent: payment.qrContent ?? null,
+          mode: payment.mode,
+        },
+      });
+    } catch (error) {
+      next(error);
+    }
+  });
+
   router.use(authGate);
 
   router.get('/auth/me', authGate, async (req, res, next) => {
@@ -2670,7 +2704,7 @@ export function createApiRouter({ store, auth, keys, audit, payments }) {
       const notifyUrl = notifyToken
         ? `${notifyBase}${notifyBase.includes('?') ? '&' : '?'}token=${encodeURIComponent(notifyToken)}`
         : notifyBase;
-      const returnUrl = `${base}/workspace/pembayaran?id=${encodeURIComponent(reference)}`;
+      const returnUrl = `${base}/bayar/${encodeURIComponent(reference)}`;
 
       if (method === 'qris' && !dokuQrisConfigured()) {
         res.status(503).json({
