@@ -23,6 +23,7 @@ import Segmented from '../../ui/react/Segmented';
 import Select from '../../ui/react/Select';
 import ToastHost, { pushToast } from '../../ui/react/Toast';
 import QrScanDrawer, { parseQrPayload } from './QrScanDrawer';
+import PrescriptionPhotoViewer from './PrescriptionPhotoViewer';
 import RefreshButton from '../../ui/react/RefreshButton';
 import TablePagination from '../../ui/react/TablePagination';
 import { usePagination } from '../../../lib/usePagination';
@@ -2146,16 +2147,11 @@ export default function RegisterView() {
             </div>
 
             {rxTarget.prescription?.photo ? (
-              <div className="overflow-hidden rounded-sm border border-border">
-                <img
-                  src={rxTarget.prescription.photo}
-                  alt={t('register.rxPhotoAlt', { code: rxTarget.code })}
-                  className="max-h-[420px] w-full bg-surface-alt object-contain"
-                />
-                <p className="border-t border-border px-2.5 py-2 text-[10px] text-muted">
-                  {rxTarget.prescription.photoName}
-                </p>
-              </div>
+              <PrescriptionPhotoViewer
+                src={rxTarget.prescription.photo}
+                name={rxTarget.prescription.photoName}
+                alt={t('register.rxPhotoAlt', { code: rxTarget.code })}
+              />
             ) : (
               <p className="rounded-sm border border-border bg-surface p-3 text-[12px] text-muted">
                 {t('register.rxPhotoMissing')}
