@@ -727,6 +727,37 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf }) {
 
   const readState = async () => normalize((await store.get()).state);
 
+  // Staf yang masih memakai password awal hanya boleh membaca sesi, mengganti
+  // password, atau logout. Klien hanya pertahanan berlapis; server sumber aturan.
+  const MUST_CHANGE_ALLOWED = new Set(['GET /auth/me', 'POST /auth/password', 'POST /auth/logout']);
+  const mustChangePasswordGate = async (req, res, next) => {
+    try {
+      if (!req.staff) {
+        next();
+        return;
+      }
+      const route = `${req.method} ${String(req.path ?? '').replace(/\/+$/, '') || '/'}`;
+      if (MUST_CHANGE_ALLOWED.has(route)) {
+        next();
+        return;
+      }
+      const state = await readState();
+      const member = state.staff.find((row) => row.id === req.staff.staffId);
+      if (member?.mustChangePassword === true) {
+        res.status(403).json({
+          error: {
+            code: 'must_change_password',
+            message: 'Wajib mengganti password sebelum melanjutkan.',
+          },
+        });
+        return;
+      }
+      next();
+    } catch (error) {
+      next(error);
+    }
+  };
+
   // ── Real-time (SSE) ────────────────────────────────────────────────────────
   // Klien workspace dan layar antrean berlangganan /api/events. Event hanya
   // membawa nomor versi; klien mengambil state yang sudah difilter per peran
@@ -1307,7 +1338,7 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf }) {
     res.json({ ok: true, t: Date.now() });
   });
 
-  router.get('/state', authGate, async (req, res, next) => {
+  router.get('/state', authGate, mustChangePasswordGate, async (req, res, next) => {
     try {
       const data = await store.get();
       if (req.display) {
@@ -1324,7 +1355,7 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf }) {
   // (cookie display). Proxy tunnel harus meneruskan stream tanpa buffering;
   // header X-Accel-Buffering mematikan buffer pada nginx. Bila SSE terputus,
   // klien tetap menyinkronkan state lewat polling sebagai cadangan.
-  router.get('/events', authGate, async (req, res, next) => {
+  router.get('/events', authGate, mustChangePasswordGate, async (req, res, next) => {
     try {
       res.writeHead(200, {
         'Content-Type': 'text/event-stream; charset=utf-8',
@@ -1355,7 +1386,7 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf }) {
     }
   });
 
-  router.get('/bootstrap', authGate, allow('register', 'dokter', 'apoteker', 'superadmin'), async (req, res, next) => {
+  router.get('/bootstrap', authGate, mustChangePasswordGate, allow('register', 'dokter', 'apoteker', 'superadmin'), async (req, res, next) => {
     try {
       const data = await store.get();
       res.json({ version: data.version, state: stateForRole(normalize(data.state), req.staff.role) });
@@ -1364,7 +1395,7 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf }) {
     }
   });
 
-  router.put('/state', authGate, async (req, res, next) => {
+  router.put('/state', authGate, mustChangePasswordGate, async (req, res, next) => {
     try {
       if (req.display || req.staff?.role !== 'superadmin') {
         forbidden(res);
@@ -1887,7 +1918,7 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf }) {
     }
   });
 
-  router.use(authGate);
+  router.use(authGate, mustChangePasswordGate);
 
   router.get('/pdf/nota/:invoiceId', allow('apoteker', 'superadmin'), async (req, res, next) => {
     try {

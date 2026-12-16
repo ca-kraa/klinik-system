@@ -17,6 +17,20 @@ const ENDPOINT = '/api';
 const timers = new Map<string, number>();
 
 const segment = (value: string): string => encodeURIComponent(value);
+const CHANGE_PASSWORD_HREF = '/staff-portal/ganti-password';
+
+/** Server menolak endpoint lain selama password awal belum diganti. */
+const redirectOnMustChangePassword = async (response: Response): Promise<void> => {
+  if (response.status !== 403 || typeof window === 'undefined') return;
+  if (window.location.pathname.startsWith(CHANGE_PASSWORD_HREF)) return;
+  try {
+    const data = (await response.clone().json()) as { error?: { code?: string } };
+    if (data.error?.code !== 'must_change_password') return;
+    window.location.replace(CHANGE_PASSWORD_HREF);
+  } catch {
+    // Respons bukan JSON; biarkan pemanggil menanganinya.
+  }
+};
 
 /**
  * Fetch terpusat untuk endpoint /api. Cookie sesi selalu ikut. Bila server
@@ -46,6 +60,7 @@ export const apiFetch = async (
       // Biarkan respons 401 asli dipakai pemanggil.
     }
   }
+  await redirectOnMustChangePassword(response);
   return response;
 };
 

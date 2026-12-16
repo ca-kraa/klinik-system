@@ -272,6 +272,15 @@ export function startSync(): void {
         events = null;
         return;
       }
+      // 403 (mis. wajib ganti password) tidak akan pulih dengan retry; hentikan
+      // sinkronisasi sampai halaman dimuat ulang setelah password diganti.
+      if (response.status === 403) {
+        stopTimers();
+        disposed = true;
+        events?.close();
+        events = null;
+        return;
+      }
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const data = (await response.json()) as { version?: number };
       if (typeof data.version === 'number') lastVersion = data.version;
@@ -316,6 +325,13 @@ export function startSync(): void {
       if (response.status === 401) {
         markFailure();
         expireSession();
+        stopTimers();
+        disposed = true;
+        events?.close();
+        events = null;
+        return false;
+      }
+      if (response.status === 403) {
         stopTimers();
         disposed = true;
         events?.close();
@@ -421,6 +437,11 @@ export function startSync(): void {
       logRequest('GET', ENDPOINT, response.status, startedAt);
       if (response.status === 401) {
         expireSession();
+        stopTimers();
+        disposed = true;
+        return;
+      }
+      if (response.status === 403) {
         stopTimers();
         disposed = true;
         return;
