@@ -2243,8 +2243,15 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf }) {
         bad(res, 'Status aktif staf tidak valid.');
         return;
       }
+      let revoke = false;
       const state = await apply((draft) => {
         const previous = draft.staff.find((row) => row.id === incoming.id);
+        if (previous) {
+          const passwordChanged = Boolean(incoming.password);
+          const roleChanged = incoming.role !== previous.role;
+          const activeChanged = incoming.active !== undefined && incoming.active !== previous.active;
+          if (passwordChanged || roleChanged || activeChanged) revoke = true;
+        }
         const member = { ...previous, ...incoming, id: incoming.id };
         if (member.active === undefined) member.active = true;
         if (incoming.password) member.passwordHash = hashPassword(incoming.password);
@@ -2254,6 +2261,8 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf }) {
         delete member.password;
         upsert(draft.staff, 'id', member);
       });
+      // Password, peran, atau status aktif berubah: semua sesi lama harus mati.
+      if (revoke) auth.revokeStaff(staffId);
       res.status(201).json({ staff: sanitizeStaff(state.staff.find((row) => row.id === incoming.id)) });
     } catch (error) {
       if (error instanceof TypeError) {
