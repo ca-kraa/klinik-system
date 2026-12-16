@@ -2285,10 +2285,6 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkS
         bad(res, error.message);
         return;
       }
-      if (error?.status) {
-        res.status(error.status).json({ error: { code: error.code ?? 'rejected', message: error.message } });
-        return;
-      }
       next(error);
     }
   });
@@ -3075,6 +3071,10 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkS
     } catch (error) {
       if (error instanceof TypeError) {
         bad(res, error.message);
+        return;
+      }
+      if (error?.status) {
+        res.status(error.status).json({ error: { code: error.code ?? 'rejected', message: error.message } });
         return;
       }
       next(error);
