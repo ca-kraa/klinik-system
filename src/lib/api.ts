@@ -388,7 +388,7 @@ export const lookupBookingPatient = async (
         message: data.error?.message,
       };
     }
-    if (data.found && data.requiresDob) return { found: true, requiresDob: true };
+    if (data.requiresDob) return { found: true, requiresDob: true };
     if (!data.found || !data.patient || !data.token) return null;
     return { found: true, patient: data.patient, token: data.token };
   } catch {

@@ -98,7 +98,10 @@ test('lookup NIK + tanggal lahir benar berhasil', async () => {
 
 test('lookup No. RM wajib tanggal lahir; tanggal salah gagal generik', async () => {
   const withoutDob = await lookup({ identifierType: 'rm', identifier: '081226001' });
-  assert.equal(withoutDob.status, 400);
+  assert.equal(withoutDob.status, 200);
+  const withoutDobData = await withoutDob.json();
+  assert.equal(withoutDobData.requiresDob, true);
+  assert.equal(withoutDobData.found, undefined);
 
   const ok = await lookup({
     identifierType: 'rm',

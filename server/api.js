@@ -1062,37 +1062,23 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf }) {
       buckets.set(ipBucket, ipHits);
 
       const dob = String(req.body?.dateOfBirth ?? '').trim();
-      const state = await readState();
-      const patient = state.patients.find((row) => {
-        if (identifierType === 'phone') return normalizePhone(row.phone) === normalized;
-        if (identifierType === 'nik') return nikKey(row.nik) === normalized;
-        return rmKey(row.rm) === rmKey(normalized);
-      });
-
-      // Tahap pertama untuk No. HP/NIK: cek apakah pasien ada tanpa meminta
-      // tanggal lahir lebih dulu. Pasien tanpa nomor telepon tidak akan pernah
-      // cocok di sini, jadi hasilnya tetap pesan generik "tidak ditemukan"
-      // (bukan galat tanggal lahir). Tanggal lahir hanya diminta setelah ada
-      // kandidat pasien yang perlu diverifikasi.
-      if (!dob && identifierType !== 'rm') {
-        if (!patient) {
-          res.status(404).json({ error: { code: 'lookup_failed', message: LOOKUP_FAILED } });
-          return;
-        }
-        res.json({ found: true, requiresDob: true });
-        return;
-      }
-
-      // No. RM berurutan dan mudah ditebak, jadi RM saja tidak cukup untuk
-      // menerbitkan token booking atau membuka data pasien.
+      // Tahap pertama selalu meminta tanggal lahir tanpa mengungkap apakah
+      // identifier terdaftar; bentuk respons dan status sama untuk semua kasus.
       if (!dob) {
-        bad(res, 'Tanggal lahir wajib diisi.');
+        res.json({ requiresDob: true });
         return;
       }
       if (!isPlausibleDob(dob)) {
         bad(res, 'Tanggal lahir tidak valid.');
         return;
       }
+
+      const state = await readState();
+      const patient = state.patients.find((row) => {
+        if (identifierType === 'phone') return normalizePhone(row.phone) === normalized;
+        if (identifierType === 'nik') return nikKey(row.nik) === normalized;
+        return rmKey(row.rm) === rmKey(normalized);
+      });
 
       const dobMatches = String(patient?.birthDate ?? '').slice(0, 10) === dob;
       if (!patient || !dobMatches) {
