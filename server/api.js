@@ -989,7 +989,6 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkS
 
   router.post('/public/display/unlock', async (req, res, next) => {
     try {
-      if (limited(req, res, 'display-unlock', 20, 15 * 60 * 1000)) return;
       if (limited(req, res, 'display-unlock', 10, 15 * 60 * 1000)) return;
       const state = await readState();
       const expected = String(state.displayCode ?? '').trim();
