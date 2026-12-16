@@ -1,3 +1,5 @@
+import { apiFetch } from './api';
+
 export type DokuMethod = 'qris' | 'card';
 export type DokuPaymentMethod = DokuMethod | 'cash';
 export type DokuStatus = 'pending' | 'paid' | 'expired' | 'cancelled' | 'failed';
@@ -82,6 +84,24 @@ export const createDokuPayment = async (input: {
 export const getDokuPayment = (id: string): Promise<PaymentResult | null> =>
   request(`/payments/${encodeURIComponent(id)}`);
 
+/** Tautan publik bertanda tangan; dibuat ulang saat tagihan dikirim ke pasien. */
+export const getPublicPaymentLink = async (
+  id: string,
+): Promise<{ ok: true; url: string; expiresAt: string } | Failure | null> => {
+  try {
+    const response = await apiFetch(`/api/payments/${encodeURIComponent(id)}/link`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+    });
+    if (!response.ok) return parseError(response);
+    const data = (await response.json()) as { url?: string; expiresAt?: string };
+    if (!data.url) return { ok: false, message: 'Tautan pembayaran gagal dibuat.' };
+    return { ok: true, url: data.url, expiresAt: data.expiresAt ?? '' };
+  } catch {
+    return null;
+  }
+};
+
 export const syncDokuPayment = (id: string): Promise<PaymentResult | null> =>
   request(`/payments/${encodeURIComponent(id)}/sync`, { method: 'POST' });
 
@@ -114,9 +134,11 @@ export interface PublicDokuPayment {
 /** Status pembayaran publik untuk halaman /bayar/[trxId] (tanpa sesi staf). */
 export const getPublicDokuPayment = async (
   id: string,
+  token: string,
 ): Promise<{ ok: true; payment: PublicDokuPayment } | Failure | null> => {
   try {
-    const response = await fetch(`/api/payments/public/${encodeURIComponent(id)}`, {
+    const query = token ? `?token=${encodeURIComponent(token)}` : '';
+    const response = await fetch(`/api/payments/public/${encodeURIComponent(id)}${query}`, {
       credentials: 'omit',
       cache: 'no-store',
     });

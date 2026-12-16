@@ -32,6 +32,7 @@ import {
   cancelDokuPayment,
   createDokuPayment,
   getDokuPayment,
+  getPublicPaymentLink,
   simulateDokuPayment,
   switchDokuPaymentToCash,
   syncDokuPayment,
@@ -284,9 +285,14 @@ export default function PaymentView() {
     window.setTimeout(() => URL.revokeObjectURL(link.href), 5000);
   };
 
-  const sendBillWa = () => {
+  const sendBillWa = async () => {
     if (!payment) return;
-    const paymentLink = `${window.location.origin}/bayar/${encodeURIComponent(payment.id)}`;
+    const link = await getPublicPaymentLink(payment.id);
+    if (!link?.ok) {
+      pushToast(link && !link.ok ? link.message : 'Tautan pembayaran gagal dibuat.', 'error');
+      return;
+    }
+    const paymentLink = link.url;
     const message = [
       `${CLINIC.name} — Tagihan ${payment.invoiceNo}`,
       `Pasien: ${payment.patient}`,
@@ -544,7 +550,7 @@ export default function PaymentView() {
                   <Download size={13} strokeWidth={1.8} aria-hidden="true" />
                   Download QR (PNG)
                 </button>
-                <button type="button" onClick={sendBillWa} className="btn btn-secondary btn-sm">
+                <button type="button" onClick={() => void sendBillWa()} className="btn btn-secondary btn-sm">
                   <MessageCircle size={13} strokeWidth={1.8} aria-hidden="true" />
                   Kirim Tagihan ke WhatsApp
                 </button>

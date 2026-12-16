@@ -47,6 +47,7 @@ const methodLabel = (method: PublicDokuPayment['method']): string =>
 
 export default function PublicPayment() {
   const [trxId, setTrxId] = useState('');
+  const [token, setToken] = useState('');
   const [payment, setPayment] = useState<PublicDokuPayment | null>(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
@@ -62,6 +63,7 @@ export default function PublicPayment() {
     const params = new URLSearchParams(window.location.search);
     const id = decodeURIComponent(fromPath || params.get('id') || '');
     setTrxId(id);
+    setToken(params.get('token') ?? '');
     setLoading(Boolean(id));
     if (!id) setLoading(false);
   }, []);
@@ -69,7 +71,7 @@ export default function PublicPayment() {
   const load = async (silent = false) => {
     if (!trxId) return;
     if (!silent) setLoading(true);
-    const result = await getPublicDokuPayment(trxId);
+    const result = await getPublicDokuPayment(trxId, token);
     if (result?.ok) {
       setPayment(result.payment);
       setError('');
@@ -83,7 +85,7 @@ export default function PublicPayment() {
     if (!trxId) return;
     void load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [trxId]);
+  }, [trxId, token]);
 
   // Poll status agar perubahan dari webhook DOKU tampil otomatis sebagai LUNAS.
   useEffect(() => {
@@ -92,14 +94,14 @@ export default function PublicPayment() {
       if (pollBusy.current) return;
       pollBusy.current = true;
       try {
-        const result = await getPublicDokuPayment(trxId);
+        const result = await getPublicDokuPayment(trxId, token);
         if (result?.ok) setPayment(result.payment);
       } finally {
         pollBusy.current = false;
       }
     }, 3000);
     return () => window.clearInterval(timer);
-  }, [trxId]);
+  }, [trxId, token]);
 
   useEffect(() => {
     if (!payment) return;

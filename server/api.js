@@ -506,11 +506,47 @@ const nextTransactionId = (invoices) => {
   return candidate;
 };
 
-export function createApiRouter({ store, auth, keys, audit, payments, pdf }) {
+export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkSecret }) {
   if (!store) throw new Error('createApiRouter: store wajib diisi');
   if (!auth) throw new Error('createApiRouter: auth wajib diisi');
 
   const router = express.Router();
+
+  // Tautan pembayaran publik memakai token HMAC berumur pendek, bukan ID saja.
+  const PAYMENT_LINK_TTL_MS = 24 * 60 * 60 * 1000;
+  const paymentLinkKey = linkSecret || randomBytes(32);
+  const signPaymentLink = (id) => {
+    const exp = Date.now() + PAYMENT_LINK_TTL_MS;
+    const payload = Buffer.from(JSON.stringify({ id: String(id), exp })).toString('base64url');
+    const mac = createHmac('sha256', paymentLinkKey)
+      .update(`payment-link.${payload}`)
+      .digest('base64url');
+    return { token: `${payload}.${mac}`, exp };
+  };
+  const verifyPaymentLink = (id, token) => {
+    if (!token) return false;
+    const [payload, mac] = String(token).split('.');
+    if (!payload || !mac) return false;
+    const expected = createHmac('sha256', paymentLinkKey)
+      .update(`payment-link.${payload}`)
+      .digest('base64url');
+    if (expected.length !== mac.length) return false;
+    if (!timingSafeEqual(Buffer.from(expected), Buffer.from(mac))) return false;
+    try {
+      const data = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
+      if (!data?.id || String(data.id) !== String(id) || !Number.isFinite(data?.exp)) return false;
+      return data.exp > Date.now();
+    } catch {
+      return false;
+    }
+  };
+  const publicPaymentUrl = (base, id) => {
+    const { token, exp } = signPaymentLink(id);
+    return {
+      url: `${base}/bayar/${encodeURIComponent(id)}?token=${encodeURIComponent(token)}`,
+      expiresAt: new Date(exp).toISOString(),
+    };
+  };
 
   router.use((req, res, next) => {
     const origin = req.headers.origin;
@@ -1587,48 +1623,6 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf }) {
     });
   };
 
-  // Media internal: hanya melayani path resep/<file>.webp yang lolos validasi.
-  router.get('/media/*key', async (req, res, next) => {
-    try {
-      if (limited(req, res, 'media-read', 600, 15 * 60 * 1000)) return;
-      const raw = Array.isArray(req.params.key)
-        ? req.params.key.join('/')
-        : String(req.params.key ?? '');
-      let key = raw;
-      try {
-        key = decodeURIComponent(raw);
-      } catch {
-        // Biarkan key mentah; validasi regex di bawah akan menolaknya.
-      }
-      if (!/^resep\/[A-Za-z0-9-]+\.webp$/.test(key)) {
-        res.status(404).json({ error: { code: 'not_found', message: 'Foto tidak ditemukan.' } });
-        return;
-      }
-      const object = await getR2Object(key);
-      if (!object.ok) {
-        const detail = {
-          code: object.code,
-          message: object.message,
-          ...(object.developerMessage ? { developerMessage: object.developerMessage } : {}),
-          ...(object.cloudflareStatus !== undefined
-            ? {
-                cloudflareStatus: object.cloudflareStatus,
-                cloudflareCode: object.cloudflareCode,
-                cloudflareMessage: object.cloudflareMessage,
-              }
-            : {}),
-        };
-        res.status(object.code === 'not_found' ? 404 : 502).json({ error: detail });
-        return;
-      }
-      res.setHeader('Content-Type', 'image/webp');
-      res.setHeader('Cache-Control', 'private, max-age=3600');
-      res.send(object.body);
-    } catch (error) {
-      next(error);
-    }
-  });
-
   router.post(
     '/upload/resep',
     (req, res, next) => {
@@ -1799,13 +1793,21 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf }) {
   // Alias yang dipakai beberapa panduan integrasi DOKU.
   router.post('/payments/doku/webhook', handleDokuNotification);
 
-  // Halaman pembayaran publik (/bayar/<trxId>) tanpa sesi staf. Hanya field
-  // yang aman untuk pasien yang dikembalikan; kontak dan data internal tidak.
+  // Halaman pembayaran publik (/bayar/<trxId>?token=...) tanpa sesi staf.
+  // Wajib membawa tanda tangan HMAC yang belum kedaluwarsa. Hanya field yang
+  // aman untuk pasien yang dikembalikan; kontak dan data internal tidak.
   router.get('/payments/public/:id', async (req, res, next) => {
     try {
       if (limited(req, res, 'public-payment', 120, 15 * 60 * 1000)) return;
       if (!requirePayments(req, res)) return;
-      const payment = await expireIfNeeded(await payments.get(String(req.params.id)));
+      const id = String(req.params.id);
+      const token = String(req.query.token ?? '');
+      // Tanpa tanda tangan valid, respons sama dengan tagihan yang tidak ada.
+      if (!verifyPaymentLink(id, token)) {
+        res.status(404).json({ error: { code: 'not_found', message: 'Tagihan tidak ditemukan.' } });
+        return;
+      }
+      const payment = await expireIfNeeded(await payments.get(id));
       if (!payment) {
         res.status(404).json({ error: { code: 'not_found', message: 'Tagihan tidak ditemukan.' } });
         return;
@@ -1891,6 +1893,49 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf }) {
   });
 
   router.use(authGate, mustChangePasswordGate);
+
+  // Media internal (foto resep) hanya bisa dibaca staf yang sudah login.
+  router.get('/media/*key', async (req, res, next) => {
+    try {
+      if (!req.staff) return unauth(res);
+      if (limited(req, res, 'media-read', 600, 15 * 60 * 1000)) return;
+      const raw = Array.isArray(req.params.key)
+        ? req.params.key.join('/')
+        : String(req.params.key ?? '');
+      let key = raw;
+      try {
+        key = decodeURIComponent(raw);
+      } catch {
+        // Biarkan key mentah; validasi regex di bawah akan menolaknya.
+      }
+      if (!/^resep\/[A-Za-z0-9-]+\.webp$/.test(key)) {
+        res.status(404).json({ error: { code: 'not_found', message: 'Foto tidak ditemukan.' } });
+        return;
+      }
+      const object = await getR2Object(key);
+      if (!object.ok) {
+        const detail = {
+          code: object.code,
+          message: object.message,
+          ...(object.developerMessage ? { developerMessage: object.developerMessage } : {}),
+          ...(object.cloudflareStatus !== undefined
+            ? {
+                cloudflareStatus: object.cloudflareStatus,
+                cloudflareCode: object.cloudflareCode,
+                cloudflareMessage: object.cloudflareMessage,
+              }
+            : {}),
+        };
+        res.status(object.code === 'not_found' ? 404 : 502).json({ error: detail });
+        return;
+      }
+      res.setHeader('Content-Type', 'image/webp');
+      res.setHeader('Cache-Control', 'private, max-age=3600');
+      res.send(object.body);
+    } catch (error) {
+      next(error);
+    }
+  });
 
   router.get('/pdf/nota/:invoiceId', allow('apoteker', 'superadmin'), async (req, res, next) => {
     try {
@@ -3435,7 +3480,7 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf }) {
       const notifyUrl = notifyToken
         ? `${notifyBase}${notifyBase.includes('?') ? '&' : '?'}token=${encodeURIComponent(notifyToken)}`
         : notifyBase;
-      const returnUrl = `${base}/bayar/${encodeURIComponent(reference)}`;
+      const returnUrl = publicPaymentUrl(base, reference).url;
 
       if (method === 'qris' && !dokuQrisConfigured()) {
         res.status(503).json({
@@ -3503,6 +3548,23 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf }) {
       void notifyPayment(record, 'created');
       res.locals.auditDetail = `${invoice.invoiceNo} · ${method.toUpperCase()} · Rp${amount.toLocaleString('id-ID')}`;
       res.status(201).json({ payment: serializePayment(record) });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Tautan pembayaran publik bertanda tangan; dibuat ulang setiap kali pesan
+  // tagihan dikirim ke pasien.
+  router.post('/payments/:id/link', allow('apoteker', 'superadmin'), async (req, res, next) => {
+    try {
+      if (!requirePayments(req, res)) return;
+      const payment = await expireIfNeeded(await payments.get(String(req.params.id)));
+      if (!payment) {
+        res.status(404).json({ error: { code: 'not_found' } });
+        return;
+      }
+      const base = envValue('APP_URL', `${req.protocol}://${req.get('host')}`).replace(/\/$/, '');
+      res.json(publicPaymentUrl(base, payment.id));
     } catch (error) {
       next(error);
     }

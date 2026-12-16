@@ -40,6 +40,21 @@ const refreshSecret = (() => {
   return secret;
 })();
 
+// Secret tautan pembayaran publik juga harus stabil antar-restart.
+const linkSecret = (() => {
+  if (process.env.PAYMENT_LINK_SECRET) return process.env.PAYMENT_LINK_SECRET;
+  const file = path.join(path.dirname(STATE_FILE), 'payment-link-secret');
+  try {
+    const saved = fs.readFileSync(file, 'utf8').trim();
+    if (saved) return saved;
+  } catch {
+  }
+  const secret = randomBytes(32).toString('base64url');
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, secret, { mode: 0o600 });
+  return secret;
+})();
+
 const store = createStore({ file: STATE_FILE, seed: createSeedState, migrate: migrateState });
 const auth = createAuth({ trustProxy: TRUST_PROXY, refreshSecret });
 const keys = createKeyStore({ file: path.join(path.dirname(STATE_FILE), 'api-keys.json') });
@@ -47,7 +62,7 @@ const audit = createAuditLog({ file: path.join(path.dirname(STATE_FILE), 'audit-
 const payments = createPaymentStore({ file: path.join(path.dirname(STATE_FILE), 'payments.json') });
 const pdf = createPdfService({ dataDir: path.dirname(STATE_FILE) });
 
-app.use('/api', createApiRouter({ store, auth, keys, audit, payments, pdf }));
+app.use('/api', createApiRouter({ store, auth, keys, audit, payments, pdf, linkSecret }));
 
 // Kompresi response statis tanpa dependency tambahan. Tanpa ini CSS/HTML/JS
 // dikirim apa adanya (CSS ~48 KB, HTML ~31 KB), yang terasa lambat lewat tunnel.
