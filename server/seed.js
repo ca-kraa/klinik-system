@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { hashPassword, verifyPassword } from './auth.js';
 import { normalizePhone } from './phone.js';
+import { uniqueTicketId } from './ticket.js';
 
 const loadServiceSeed = () => {
   try {
@@ -104,6 +105,20 @@ const normalizePhones = (state) => {
   return changed ? { ...state, patients, bookings } : state;
 };
 
+/** Pastikan semua booking lama punya publicId acak untuk akses tiket publik. */
+const backfillPublicIds = (state) => {
+  if (!Array.isArray(state.bookings)) return state;
+  let changed = false;
+  const bookings = [...state.bookings];
+  bookings.forEach((booking, index) => {
+    if (!booking || typeof booking !== 'object') return;
+    if (String(booking.publicId ?? '').trim()) return;
+    changed = true;
+    bookings[index] = { ...booking, publicId: uniqueTicketId(bookings) };
+  });
+  return changed ? { ...state, bookings } : state;
+};
+
 /** ID transaksi lama (mis. dari DOKU) dinormalkan ke huruf besar. */
 const normalizeTransactionIds = (state) => {
   if (!Array.isArray(state.invoices)) return state;
@@ -129,5 +144,7 @@ export const migrateState = (state) => {
   const withServices = Array.isArray(state.services)
     ? state
     : { ...state, services: SEED_SERVICES.map((service) => ({ ...service })) };
-  return normalizeTransactionIds(normalizePhones(flagDefaultAdminPassword(withServices)));
+  return backfillPublicIds(
+    normalizeTransactionIds(normalizePhones(flagDefaultAdminPassword(withServices))),
+  );
 };

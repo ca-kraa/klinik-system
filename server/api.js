@@ -12,6 +12,7 @@ import { buildReceiptDocumentHtml } from '../src/lib/receiptDoc.ts';
 import { buildMedicalRecordDocumentHtml } from '../src/lib/medicalRecordDoc.ts';
 import { buildTicketDocumentHtml } from '../src/lib/ticketDoc.ts';
 import { escapeHtml } from '../src/lib/escapeHtml.ts';
+import { uniqueTicketId } from './ticket.js';
 import { recordPdfFilename, safePdfFilename } from '../src/lib/pdfFilename.ts';
 import { CLINIC, DOCTOR } from '../src/lib/clinicConfig.ts';
 import {
@@ -35,20 +36,6 @@ const invoiceSubtotalOf = (invoice) =>
 const SLOT_CAPACITY = 4;
 // Slot yang mulai kurang dari 15 menit lagi dianggap lewat (sama dengan klien).
 const SLOT_PAST_BUFFER_MINUTES = 15;
-const TICKET_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-
-/** ID tiket publik pendek (6 karakter) yang tidak mudah tertukar. */
-const newTicketId = () =>
-  Array.from(randomBytes(6), (byte) => TICKET_ALPHABET[byte % TICKET_ALPHABET.length]).join('');
-
-const uniqueTicketId = (bookings = []) => {
-  const used = new Set(bookings.map((booking) => String(booking.publicId ?? '').toUpperCase()));
-  for (let attempt = 0; attempt < 20; attempt += 1) {
-    const candidate = newTicketId();
-    if (!used.has(candidate)) return candidate;
-  }
-  return newTicketId();
-};
 const LOOKUP_SECRET = randomBytes(32);
 const LOOKUP_TTL_MS = 10 * 60 * 1000;
 const LOOKUP_WINDOW_MS = 10 * 60 * 1000;
@@ -1863,10 +1850,9 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf }) {
         return;
       }
       const state = await readState();
+      // Hanya publicId acak yang boleh dipakai; kode antrean berurutan ditolak.
       const booking = state.bookings.find(
-        (row) =>
-          String(row.publicId ?? '').toUpperCase() === wanted ||
-          (!row.publicId && String(row.code ?? '').toUpperCase() === wanted),
+        (row) => String(row.publicId ?? '').toUpperCase() === wanted,
       );
       if (!booking) {
         res.status(404).json({ error: { code: 'not_found', message: 'Tiket tidak ditemukan.' } });
@@ -1874,7 +1860,7 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf }) {
       }
       const base = envValue('APP_URL', `${req.protocol}://${req.get('host')}`).replace(/\/$/, '');
       const rescheduleUrl = `${base}/booking/reschedule?ticket=${encodeURIComponent(
-        booking.publicId ?? booking.code,
+        booking.publicId,
       )}`;
       const qrPayload = [
         `TVS|${CLINIC.name}`,
@@ -1894,7 +1880,7 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf }) {
       })).replace(/^<\?xml[^>]*\?>\s*/i, '');
       const html = buildTicketDocumentHtml(booking, qrSvg, rescheduleUrl);
       const result = await pdf.renderPdf(html, { title: `Tiket ${booking.code}` });
-      sendPdfResponse(res, result.bytes, `Tiket_${booking.publicId ?? booking.code}.pdf`);
+      sendPdfResponse(res, result.bytes, `Tiket_${booking.publicId}.pdf`);
     } catch (error) {
       if (error?.code === 'pdf_browser_unavailable') {
         res.status(503).json({ error: { code: 'pdf_unavailable', message: error.message } });
@@ -2605,6 +2591,13 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf }) {
         if (existing) {
           const next = guardSlotChange(state, existing, booking);
           Object.assign(booking, next);
+          // publicId lama dipertahankan; bila kosong, buat baru yang unik.
+          booking.publicId =
+            String(existing.publicId ?? '').trim() ||
+            String(booking.publicId ?? '').trim() ||
+            uniqueTicketId(state.bookings);
+        } else if (!String(booking.publicId ?? '').trim()) {
+          booking.publicId = uniqueTicketId(state.bookings);
         }
         upsert(state.bookings, 'code', booking);
       });
