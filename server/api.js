@@ -2229,6 +2229,10 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf }) {
         bad(res, error.message);
         return;
       }
+      if (error?.status) {
+        res.status(error.status).json({ error: { code: error.code ?? 'rejected', message: error.message } });
+        return;
+      }
       next(error);
     }
   });
@@ -2435,9 +2439,10 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf }) {
     }
   });
 
-  const reject = (status, message) => {
+  const reject = (status, message, code) => {
     const error = new Error(message);
     error.status = status;
+    if (code) error.code = code;
     return error;
   };
 
@@ -2989,7 +2994,19 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf }) {
         };
       }
       await apply((state) => {
-        upsert(state.invoices, 'id', entry);
+        // POST hanya membuat invoice baru. Invoice yang sudah ada tidak boleh
+        // ditimpa, apalagi yang sudah lunas; perubahan lewat PATCH.
+        const existing = state.invoices.find((row) => row.id === entry.id);
+        if (existing) {
+          throw existing.status === 'Paid'
+            ? reject(409, 'Invoice sudah lunas dan tidak dapat diubah.', 'invoice_locked')
+            : reject(
+                409,
+                'Invoice dengan ID ini sudah ada. Gunakan PATCH untuk mengubah invoice terbuka.',
+                'invoice_exists',
+              );
+        }
+        state.invoices.push(entry);
       });
       res.status(201).json({ invoice: entry });
     } catch (error) {
