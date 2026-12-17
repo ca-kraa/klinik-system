@@ -1,0 +1,8 @@
+---
+import WorkspaceLayout from '../../layouts/WorkspaceLayout.astro';
+import RecipeArchiveView from '../../components/workspace/apoteker/RecipeArchiveView';
+---
+
+<WorkspaceLayout title="Arsip Foto Resep" subtitle="Workspace · Farmasi" active="arsip-resep">
+  <RecipeArchiveView client:load />
+</WorkspaceLayout>
