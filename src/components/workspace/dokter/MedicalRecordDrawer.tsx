@@ -13,6 +13,7 @@ import {
   $medicalRecords,
   $services,
   $sessionId,
+  $staff,
   findPatientByRm,
 } from '../../../stores/clinic';
 import type { CurrentMedication, MedicalRecord, TherapyItem } from '../../../stores/clinic';
@@ -261,8 +262,15 @@ function Icd10Field({ value, onChange }: { value: string; onChange: (value: stri
   const rootRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
 
+  const displayLabel = (raw: string): string => {
+    const trimmed = raw.trim();
+    if (!trimmed) return '';
+    const found = ICD10.find((item) => item.code === trimmed.toUpperCase());
+    return found ? `${found.code} — ${found.label}` : trimmed;
+  };
+
   useEffect(() => {
-    setQuery(value);
+    setQuery(displayLabel(value));
   }, [value]);
 
   // Popup dirender lewat portal dengan posisi fixed supaya tidak terpotong
@@ -310,7 +318,10 @@ function Icd10Field({ value, onChange }: { value: string; onChange: (value: stri
   const q = query.trim().toLowerCase();
   const matches = q
     ? ICD10.filter(
-        (item) => item.code.toLowerCase().includes(q) || item.label.toLowerCase().includes(q),
+        (item) =>
+          item.code.toLowerCase().includes(q) ||
+          item.label.toLowerCase().includes(q) ||
+          `${item.code} — ${item.label}`.toLowerCase().includes(q),
       ).slice(0, 6)
     : ICD10.slice(0, 6);
 
@@ -328,7 +339,7 @@ function Icd10Field({ value, onChange }: { value: string; onChange: (value: stri
         onBlur={() => window.setTimeout(() => setOpen(false), 160)}
         placeholder="Cari kode atau diagnosis, mis. L70.0"
         aria-label="Kode ICD-10"
-        className={`${inputClass} font-mono tabular-nums`}
+        className={inputClass}
       />
       {open &&
         menu &&
@@ -356,8 +367,9 @@ function Icd10Field({ value, onChange }: { value: string; onChange: (value: stri
                   type="button"
                   onMouseDown={(event) => event.preventDefault()}
                   onClick={() => {
-                    onChange(item.code);
-                    setQuery(item.code);
+                    const full = `${item.code} — ${item.label}`;
+                    onChange(full);
+                    setQuery(full);
                     setOpen(false);
                   }}
                   className="flex w-full items-baseline gap-2 px-3 py-1.5 text-left hover:bg-sand"
@@ -588,9 +600,12 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
     dirty.current = false;
     setSavedAt(null);
     setSignOpen(false);
+    const signerId = $sessionId.get() ?? recordToSave.signatureBy;
+    const signerName = $staff.get().find((member) => member.id === signerId)?.name?.trim();
     onSave({
       ...recordToSave,
-      signatureBy: $sessionId.get() ?? recordToSave.signatureBy,
+      signatureBy: signerId,
+      signatureByName: signerName || recordToSave.signatureByName,
       signatureAt: new Date().toISOString(),
     });
   };

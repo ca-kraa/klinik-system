@@ -44,41 +44,26 @@ const pad = (value: number): string => String(value).padStart(2, '0');
 const isoOf = (date: Date): string =>
   `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 
-/** Menerima YYYY-MM-DD, DD/MM/YYYY, YYYY-MM, dan YYYY. */
-const parseTyped = (raw: string): { date?: string; month?: number; year: number } | null => {
+/** Validasi ketat DD-MM-YYYY termasuk jumlah hari tiap bulan dan tahun kabisat. */
+const parseTyped = (raw: string): { date: string; month: number; year: number } | null => {
   const value = raw.trim();
-  if (!value) return null;
-  let match = value.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
-  if (match) {
-    const [, year, month, day] = match;
-    const date = new Date(Number(year), Number(month) - 1, Number(day));
-    if (date.getMonth() !== Number(month) - 1 || date.getDate() !== Number(day)) return null;
-    return { date: isoOf(date), month: date.getMonth(), year: date.getFullYear() };
+  const match = value.match(/^(\d{2})-(\d{2})-(\d{4})$/);
+  if (!match) return null;
+  const day = Number(match[1]);
+  const month = Number(match[2]);
+  const year = Number(match[3]);
+  const currentYear = new Date().getFullYear();
+  if (year < 1900 || year > currentYear) return null;
+  if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+  const date = new Date(year, month - 1, day);
+  if (
+    date.getFullYear() !== year ||
+    date.getMonth() !== month - 1 ||
+    date.getDate() !== day
+  ) {
+    return null;
   }
-  match = value.match(/^(\d{1,2})-{1}(\d{1,2})-{1}(\d{4})$/);
-  if (match) {
-    const [, day, month, year] = match;
-    const date = new Date(Number(year), Number(month) - 1, Number(day));
-    if (date.getMonth() !== Number(month) - 1 || date.getDate() !== Number(day)) return null;
-    return { date: isoOf(date), month: date.getMonth(), year: date.getFullYear() };
-  }
-  match = value.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
-  if (match) {
-    const [, day, month, year] = match;
-    const date = new Date(Number(year), Number(month) - 1, Number(day));
-    if (date.getMonth() !== Number(month) - 1 || date.getDate() !== Number(day)) return null;
-    return { date: isoOf(date), month: date.getMonth(), year: date.getFullYear() };
-  }
-  match = value.match(/^(\d{4})-(\d{1,2})$/);
-  if (match) {
-    const [, year, month] = match;
-    const monthIndex = Number(month) - 1;
-    if (monthIndex < 0 || monthIndex > 11) return null;
-    return { month: monthIndex, year: Number(year) };
-  }
-  match = value.match(/^(\d{4})$/);
-  if (match) return { year: Number(match[1]) };
-  return null;
+  return { date: isoOf(date), month: date.getMonth(), year };
 };
 
 const navButton =
@@ -210,7 +195,7 @@ export default function DateField({
   );
   const yearChoices = Array.from(
     { length: Math.max(0, maxYear - floorYear + 1) },
-    (_, index) => floorYear + index,
+    (_, index) => maxYear - index,
   );
 
   const step = (delta: number) => {
@@ -242,29 +227,17 @@ export default function DateField({
   const applyTyped = () => {
     const parsed = parseTyped(typed);
     if (!parsed) {
-      setTypedError('Format tanggal tidak valid.');
+      setTypedError('Tanggal tidak valid. Gunakan format DD-MM-YYYY');
       return;
     }
-    const next = new Date(parsed.year, parsed.month ?? month.getMonth(), 1);
-    const earliest = new Date(floorYear, minMonth.getMonth(), 1);
-    const latest = new Date(maxYear, maxMonth.getMonth(), 1);
-    if (next < earliest || next > latest) {
+    if (parsed.date < floor || (max !== undefined && parsed.date > max)) {
       setTypedError('Tanggal di luar rentang yang tersedia.');
       return;
     }
     setTypedError('');
-    setMonth(next);
-    if (parsed.date) {
-      if (parsed.date < floor || (max !== undefined && parsed.date > max)) {
-        setTypedError('Tanggal di luar rentang yang tersedia.');
-        return;
-      }
-      pick(parsed.date);
-      return;
-    }
-    setView(parsed.month === undefined ? 'months' : 'days');
+    setMonth(new Date(parsed.year, parsed.month, 1));
+    pick(parsed.date);
   };
-
   return (
     <div ref={rootRef} className="relative">
       <button

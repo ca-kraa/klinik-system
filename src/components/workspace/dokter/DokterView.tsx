@@ -222,6 +222,14 @@ export default function DokterView() {
         allergies: firstText(storedRecord?.allergies, (active.allergies ?? []).join(', ')),
       }
     : null;
+  // Fitzpatrick hanya tampil bila sudah dipilih & disimpan di rekam medis
+  // (atau tersimpan pada data kunjungan lama), bukan default untuk pasien baru.
+  const savedFitzpatrick = record?.fitzpatrick?.trim() || active?.fitzpatrick?.trim() || '';
+  const fitzpatrickLabel = savedFitzpatrick
+    ? savedFitzpatrick.toLowerCase().startsWith('fitzpatrick')
+      ? savedFitzpatrick
+      : `Fitzpatrick ${savedFitzpatrick}`
+    : '';
 
   const updateSoap = (key: keyof Soap, value: string) => {
     if (!active) return;
@@ -532,8 +540,12 @@ export default function DokterView() {
                   <span aria-hidden="true">·</span>
                   {/* Dokter perlu identitas lengkap; masking hanya untuk layar publik. */}
                   <span className="font-mono tabular-nums">NIK {active.nik || patient?.nik || '—'}</span>
-                  <span aria-hidden="true">·</span>
-                  <span>{active.fitzpatrick ?? 'Fitzpatrick III'}</span>
+                  {fitzpatrickLabel && (
+                    <>
+                      <span aria-hidden="true">·</span>
+                      <span>{fitzpatrickLabel}</span>
+                    </>
+                  )}
                 </p>
                 <div className="mt-2 flex flex-wrap items-center gap-1.5">
                   <span className="text-[11px] font-medium text-muted">Alergi:</span>

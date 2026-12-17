@@ -18,7 +18,7 @@ interface ModalProps {
   closeOnBackdrop?: boolean;
 }
 
-const EXIT_MS = 180;
+const EXIT_MS = 200;
 
 /**
  * Modal dengan animasi buka dan tutup: backdrop memudar sementara panel
@@ -85,8 +85,8 @@ export default function Modal({
   return createPortal(
     <div className={`fixed inset-0 flex items-center justify-center p-4 ${zClass}`}>
       <div
-        className={`absolute inset-0 bg-ink/30 transition-opacity ${
-          visible ? 'opacity-100 duration-200 ease-out' : 'opacity-0 duration-150 ease-in'
+        className={`absolute inset-0 bg-ink/30 transition-opacity duration-200 ease-out ${
+          visible ? 'opacity-100' : 'opacity-0'
         }`}
         onClick={closeOnBackdrop ? onClose : undefined}
         aria-hidden="true"
@@ -98,10 +98,8 @@ export default function Modal({
         aria-label={labelledBy ? undefined : label}
         aria-labelledby={labelledBy}
         tabIndex={-1}
-        className={`relative transition-[opacity,scale,translate] focus:outline-none ${
-          visible
-            ? 'translate-y-0 scale-100 opacity-100 duration-200 ease-out'
-            : 'translate-y-1 scale-95 opacity-0 duration-150 ease-in'
+        className={`relative transition-[opacity,scale,translate] duration-200 ease-out focus:outline-none ${
+          visible ? 'translate-y-0 scale-100 opacity-100' : 'scale-95 opacity-0'
         } ${panelClassName}`}
       >
         {children}
