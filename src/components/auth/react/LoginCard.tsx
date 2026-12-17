@@ -53,6 +53,7 @@ export default function LoginCard() {
       const needsOnboarding = remote.mustChangePassword === true || !remoteName.trim();
       adoptSession({
         id: remote.id,
+        uuid: remote.uuid,
         name: remoteName,
         role: remote.role,
         mustChangePassword: needsOnboarding,

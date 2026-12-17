@@ -9,6 +9,7 @@ import { focusFirstInvalid } from '../../../lib/formFocus';
 import { api } from '../../../lib/api';
 import Skeleton from '../../ui/react/Skeleton';
 import Spinner from '../../ui/react/Spinner';
+import AvatarCropModal from '../../ui/react/AvatarCropModal';
 
 const inputClass =
   'h-10 w-full rounded-sm border border-border bg-surface px-3 text-sm text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg';
@@ -30,6 +31,7 @@ export default function ChangePasswordCard() {
   const [uploading, setUploading] = useState(false);
   const [uploadDone, setUploadDone] = useState(false);
   const [removeExistingPhoto, setRemoveExistingPhoto] = useState(false);
+  const [cropFile, setCropFile] = useState<File | null>(null);
   const [error, setError] = useState('');
   const [invalidField, setInvalidField] = useState<
     'name' | 'password' | 'confirm' | 'photo' | null
@@ -62,7 +64,7 @@ export default function ChangePasswordCard() {
   const existingAvatar = removeExistingPhoto ? '' : uploadedUrl ?? me.avatarUrl ?? '';
   const shownAvatar = previewUrl || existingAvatar;
 
-  const pickPhoto = async (file: File | null) => {
+  const pickPhoto = (file: File | null) => {
     if (!file) return;
     if (!ALLOWED_PHOTO_TYPES.includes(file.type.toLowerCase())) {
       setError('Format foto harus JPG, PNG, WEBP, atau HEIC.');
@@ -78,12 +80,17 @@ export default function ChangePasswordCard() {
     }
     setError('');
     setInvalidField(null);
+    setCropFile(file);
+  };
+
+  const uploadCroppedPhoto = async (cropped: File) => {
+    if (cropFile) setCropFile(null);
     setRemoveExistingPhoto(false);
     setUploadedUrl(null);
     setUploadDone(false);
-    setPreviewUrl(URL.createObjectURL(file));
+    setPreviewUrl(URL.createObjectURL(cropped));
     setUploading(true);
-    const uploaded = await api.uploadAvatar(file);
+    const uploaded = await api.uploadAvatar(cropped);
     setUploading(false);
     if (!uploaded.ok) {
       setError(uploaded.message);
@@ -94,6 +101,25 @@ export default function ChangePasswordCard() {
     }
     setUploadedUrl(uploaded.url);
     setUploadDone(true);
+  };
+
+  const removePhoto = async () => {
+    if (uploading) return;
+    setError('');
+    setInvalidField(null);
+    const target = uploadedUrl ?? (!removeExistingPhoto ? me.avatarUrl : undefined);
+    if (target) {
+      const deleted = await api.deleteMedia(target);
+      if (!deleted.ok) {
+        setError(deleted.message ?? 'Foto gagal dihapus dari penyimpanan.');
+        setInvalidField('photo');
+        return;
+      }
+    }
+    setUploadedUrl(null);
+    setUploadDone(false);
+    setPreviewUrl('');
+    setRemoveExistingPhoto(true);
   };
 
   const submit = async (event: { preventDefault: () => void }) => {
@@ -204,14 +230,7 @@ export default function ChangePasswordCard() {
               {shownAvatar && !uploading && (
                 <button
                   type="button"
-                  onClick={() => {
-                    setUploadedUrl(null);
-                    setUploadDone(false);
-                    setPreviewUrl('');
-                    setRemoveExistingPhoto(true);
-                    setInvalidField(null);
-                    setError('');
-                  }}
+                  onClick={() => void removePhoto()}
                   className="ml-2 inline-flex h-8 items-center gap-1 rounded-sm px-1.5 text-[11px] font-medium text-muted hover:text-danger-ink focus-visible:ring-2 focus-visible:ring-brand"
                 >
                   <X size={12} strokeWidth={2} aria-hidden="true" />
@@ -304,6 +323,12 @@ export default function ChangePasswordCard() {
           {busy ? 'Menyimpan…' : 'Simpan & lanjutkan'}
         </button>
       </form>
+      <AvatarCropModal
+        file={cropFile}
+        busy={uploading}
+        onCancel={() => setCropFile(null)}
+        onConfirm={(cropped) => void uploadCroppedPhoto(cropped)}
+      />
     </div>
   );
 }

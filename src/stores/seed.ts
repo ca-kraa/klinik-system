@@ -261,6 +261,8 @@ export type StaffRole = 'register' | 'dokter' | 'apoteker' | 'superadmin';
 
 export interface StaffMember {
   id: string;
+  /** UUID stabil untuk route profil publik internal (/workspace/staf/<uuid>). */
+  uuid?: string;
   name: string;
   role: StaffRole;
   password?: string;
@@ -300,6 +302,7 @@ export const SEED_ADMIN_ID = 'admin';
 export const SEED_STAFF: StaffMember[] = [
   {
     id: SEED_ADMIN_ID,
+    uuid: '00000000-0000-4000-8000-000000000001',
     name: 'Super Admin',
     role: 'superadmin',
     active: true,

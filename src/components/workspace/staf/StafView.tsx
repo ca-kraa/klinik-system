@@ -9,6 +9,7 @@ import AccessDenied from '../AccessDenied';
 import { SessionCheck, useWorkspaceAccess } from '../WorkspaceGate';
 import RefreshButton from '../../ui/react/RefreshButton';
 import Spinner from '../../ui/react/Spinner';
+import StaffProfileDetail from '../StaffProfileDetail';
 import {
   $sessionId,
   $staff,
@@ -18,6 +19,7 @@ import {
   toggleStaffActive,
 } from '../../../stores/clinic';
 import { ROLE_LABEL, type StaffMember, type StaffRole } from '../../../stores/seed';
+import { useI18n } from '../../../lib/i18n';
 import { focusFirstInvalid } from '../../../lib/formFocus';
 import {
   createApiKey,
@@ -72,6 +74,15 @@ export default function StafView() {
   const [revokeTarget, setRevokeTarget] = useState<ApiKeyMeta | null>(null);
 
   const { mounted, allowed } = useWorkspaceAccess(['superadmin']);
+  const [detailUuid, setDetailUuid] = useState('');
+  const { t } = useI18n();
+
+  useEffect(() => {
+    const segments = window.location.pathname.split('/').filter(Boolean);
+    const index = segments.indexOf('staf');
+    const fromPath = index >= 0 ? segments[index + 1] : '';
+    if (fromPath) setDetailUuid(decodeURIComponent(fromPath));
+  }, []);
 
   useEffect(() => {
     if (!mounted || !allowed) return;
@@ -81,6 +92,29 @@ export default function StafView() {
   if (!mounted) return <SessionCheck />;
   if (!me) return <AccessDenied signedIn={false} />;
   if (!allowed) return <AccessDenied signedIn role={me.role} />;
+
+  if (detailUuid) {
+    const target = staff.find((member) => member.uuid === detailUuid);
+    if (!target) {
+      return (
+        <div className="mx-auto max-w-2xl space-y-3">
+          <a href="/workspace/staf" className="text-[12px] font-medium text-brand hover:underline">
+            ← Kembali ke Manajemen Staf
+          </a>
+          <p className="rounded-md border border-border bg-surface p-5 text-[12px] text-muted">
+            Staf dengan UUID tersebut tidak ditemukan.
+          </p>
+        </div>
+      );
+    }
+    return (
+      <StaffProfileDetail
+        member={target}
+        backHref="/workspace/staf"
+        backLabel="Kembali ke Manajemen Staf"
+      />
+    );
+  }
 
   const activeCount = staff.filter((member) => member.active).length;
 
@@ -182,17 +216,17 @@ export default function StafView() {
           </span>
           <div>
             <h2 className="flex items-center gap-1.5 text-[15px] font-semibold text-ink">
-              Manajemen Staf
+              {t('staff.title')}
               <ShieldCheck size={13} strokeWidth={1.8} className="text-brand" aria-hidden="true" />
             </h2>
             <p className="mt-0.5 text-[12px] text-muted">
-              Hanya Super Admin yang dapat membuat akun staf. Login memakai Staff ID.
+              {t('staff.subtitle')}
             </p>
           </div>
         </div>
         <div className="flex items-center gap-2">
           <span className="rounded-sm border border-border bg-surface-alt px-2 py-1 font-mono text-[11px] tabular-nums text-muted">
-            {activeCount}/{staff.length} aktif
+            {activeCount}/{staff.length} {t('staff.active')}
           </span>
           <button
             type="button"
@@ -205,7 +239,7 @@ export default function StafView() {
             className="tap inline-flex h-9 items-center gap-1.5 rounded-sm border border-brand bg-brand px-3 text-[12px] font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
           >
             <UserPlus size={14} strokeWidth={1.8} aria-hidden="true" />
-            Tambah Staf
+            {t('staff.add')}
           </button>
         </div>
       </div>
@@ -213,11 +247,11 @@ export default function StafView() {
       <section className="anim-fade-up anim-delay-1 overflow-hidden rounded-md border border-border bg-surface shadow-hairline">
         <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-2.5">
           <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
-            <Users size={12} strokeWidth={1.8} aria-hidden="true" /> Daftar staf
+            <Users size={12} strokeWidth={1.8} aria-hidden="true" /> {t('staff.list')}
           </p>
           <div className="flex items-center gap-2">
             <RefreshButton />
-            <span className="font-mono text-[11px] tabular-nums text-muted">{staff.length} akun</span>
+            <span className="font-mono text-[11px] tabular-nums text-muted">{staff.length} {t('staff.accounts')}</span>
           </div>
         </div>
 
@@ -241,7 +275,7 @@ export default function StafView() {
                     )}
                     {member.id === sessionId && (
                       <span className="ml-1.5 rounded-sm bg-sand px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-[0.06em] text-sand-ink">
-                        Anda
+                        {t('staff.you')}
                       </span>
                     )}
                   </p>
@@ -258,15 +292,23 @@ export default function StafView() {
                   }`}
                 >
                   <span className="h-1 w-1 rounded-full bg-current" aria-hidden="true" />
-                  {member.active ? 'Aktif' : 'Nonaktif'}
+                  {member.active ? t('staff.activeStatus') : t('staff.inactiveStatus')}
                 </span>
+                {member.uuid && (
+                  <a
+                    href={`/workspace/staf/${encodeURIComponent(member.uuid)}`}
+                    className="tap inline-flex h-7 items-center rounded-sm border border-border bg-surface px-2 text-[10px] font-medium text-ink hover:bg-sand"
+                  >
+                    {t('staff.detail')}
+                  </a>
+                )}
                 <button
                   type="button"
                   disabled={member.id === sessionId}
                   onClick={() => void openReset(member)}
                   className="tap h-7 rounded-sm border border-border bg-surface px-2 text-[10px] font-medium text-ink hover:bg-sand disabled:cursor-not-allowed disabled:opacity-40"
                 >
-                  Reset Password
+                  {t('staff.resetPassword')}
                 </button>
                 <button
                   type="button"
@@ -277,7 +319,7 @@ export default function StafView() {
                   }}
                   className="tap h-7 rounded-sm border border-border bg-surface px-2 text-[10px] font-medium text-ink hover:bg-sand disabled:cursor-not-allowed disabled:opacity-40"
                 >
-                  {member.active ? 'Nonaktifkan' : 'Aktifkan'}
+                  {member.active ? t('staff.deactivate') : t('staff.activate')}
                 </button>
               </div>
             </li>
@@ -340,7 +382,7 @@ export default function StafView() {
         )}
 
         {apiKeys.length === 0 ? (
-          <p className="px-4 py-5 text-center text-[11px] text-muted">Belum ada API key aktif.</p>
+          <p className="px-4 py-5 text-center text-[11px] text-muted">{t('staff.apiKeysEmpty')}</p>
         ) : (
           <ul>
             {apiKeys.map((item) => (
@@ -365,7 +407,7 @@ export default function StafView() {
                   onClick={() => setRevokeTarget(item)}
                   className="tap inline-flex h-7 items-center gap-1 rounded-sm border border-border bg-surface px-2 text-[10px] font-medium text-danger-ink hover:bg-danger-bg"
                 >
-                  <Trash2 size={11} strokeWidth={1.8} aria-hidden="true" /> Cabut
+                  <Trash2 size={11} strokeWidth={1.8} aria-hidden="true" /> {t('staff.revoke')}
                 </button>
               </li>
             ))}
@@ -375,7 +417,7 @@ export default function StafView() {
 
       <section className="anim-fade-up anim-delay-2 rounded-md border border-border bg-surface p-4 shadow-hairline">
         <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
-          <ShieldCheck size={12} strokeWidth={1.8} aria-hidden="true" /> Matriks akses
+          <ShieldCheck size={12} strokeWidth={1.8} aria-hidden="true" /> {t('staff.accessMatrix')}
         </p>
         <ul className="mt-2 divide-y divide-border">
           {ACCESS_MATRIX.map((row) => (

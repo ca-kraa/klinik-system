@@ -16,7 +16,7 @@ import { formatDateLong } from '../../../lib/date';
 import { formatTime } from '../../../lib/format';
 import { useI18n } from '../../../lib/i18n';
 import { useHydrated, useHydratedStore } from '../../../lib/useHydrated';
-import { createPublicBooking } from '../../../lib/api';
+import { api, createPublicBooking } from '../../../lib/api';
 import { MAX_PRESCRIPTION_BYTES, uploadPrescriptionPhoto } from '../../../lib/image';
 import { focusFirstInvalid } from '../../../lib/formFocus';
 import Spinner from '../../ui/react/Spinner';
@@ -77,7 +77,22 @@ export default function PrescriptionBooking() {
     return () => document.removeEventListener('keydown', onKey);
   }, [photoLightbox]);
 
-  const removePhoto = () => {
+  const removePhoto = async () => {
+    if (photoBusy) return;
+    // Foto resep yang sudah terunggah ke R2 harus dihapus di server juga agar
+    // tidak menjadi file yatim. Bila gagal, referensi lokal tidak dihapus.
+    if (photoData.startsWith('/api/media/')) {
+      setPhotoBusy(true);
+      const deleted = await api.deleteMedia(photoData);
+      setPhotoBusy(false);
+      if (!deleted.ok) {
+        setErrors((current) => ({
+          ...current,
+          photo: deleted.message ?? t('rx.photoUploadError'),
+        }));
+        return;
+      }
+    }
     if (photoUrl) URL.revokeObjectURL(photoUrl);
     setPhotoName('');
     setPhotoUrl('');
@@ -328,7 +343,7 @@ export default function PrescriptionBooking() {
                       </button>
                       <button
                         type="button"
-                        onClick={removePhoto}
+                        onClick={() => void removePhoto()}
                         className="btn btn-ghost btn-sm text-danger-ink hover:bg-danger-bg"
                       >
                         <Trash2 size={12} strokeWidth={1.8} aria-hidden="true" />

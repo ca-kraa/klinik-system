@@ -105,6 +105,7 @@ export interface RemoteLogin {
   ok: boolean;
   code?: 'invalid-id' | 'inactive' | 'password';
   id?: string;
+  uuid?: string;
   name?: string;
   role?: StaffRole;
   mustChangePassword?: boolean;
@@ -226,6 +227,21 @@ export const api = {
         ok: false,
         message: data.error?.message ?? 'Foto profil gagal diunggah. Coba lagi.',
       };
+    } catch {
+      return { ok: false, message: 'Server tidak terjangkau. Coba lagi.' };
+    }
+  },
+
+  deleteMedia: async (url: string): Promise<{ ok: boolean; message?: string }> => {
+    try {
+      const key = String(url ?? '').replace(/^\/api\/media\//, '');
+      if (!key) return { ok: false, message: 'Foto tidak valid.' };
+      const response = await apiFetch(`${ENDPOINT}/media/${key}`, { method: 'DELETE' });
+      if (response.ok) return { ok: true };
+      const data = (await response.json().catch(() => ({}))) as {
+        error?: { message?: string };
+      };
+      return { ok: false, message: data.error?.message ?? 'Foto gagal dihapus.' };
     } catch {
       return { ok: false, message: 'Server tidak terjangkau. Coba lagi.' };
     }

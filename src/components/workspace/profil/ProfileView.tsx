@@ -1,13 +1,17 @@
 import { useEffect, useState } from 'react';
+import { useStore } from '@nanostores/react';
 import { ImagePlus, Lock, LogIn, UserRound, X } from 'lucide-react';
 import ToastHost, { pushToast } from '../../ui/react/Toast';
 import Spinner from '../../ui/react/Spinner';
 import { SessionCheck, useWorkspaceAccess } from '../WorkspaceGate';
 import AccessDenied from '../AccessDenied';
-import { changePassword, updateOwnProfile } from '../../../stores/clinic';
+import { $staff, changePassword, updateOwnProfile } from '../../../stores/clinic';
+import AvatarCropModal from '../../ui/react/AvatarCropModal';
+import StaffProfileDetail from '../StaffProfileDetail';
 import { ROLE_LABEL } from '../../../stores/seed';
 import { focusFirstInvalid } from '../../../lib/formFocus';
 import { api } from '../../../lib/api';
+import { useI18n } from '../../../lib/i18n';
 
 const inputClass =
   'h-10 w-full rounded-sm border border-border bg-surface px-3 text-sm text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg disabled:cursor-not-allowed disabled:bg-surface-alt disabled:text-muted';
@@ -34,6 +38,17 @@ export default function ProfileView() {
   const [passwordError, setPasswordError] = useState('');
   const [invalidField, setInvalidField] = useState<'password' | 'confirm' | null>(null);
   const [passwordBusy, setPasswordBusy] = useState(false);
+  const [cropFile, setCropFile] = useState<File | null>(null);
+  const [detailUuid, setDetailUuid] = useState('');
+  const staff = useStore($staff);
+  const { t } = useI18n();
+
+  useEffect(() => {
+    const segments = window.location.pathname.split('/').filter(Boolean);
+    const index = segments.indexOf('profil');
+    const fromPath = index >= 0 ? segments[index + 1] : '';
+    if (fromPath) setDetailUuid(decodeURIComponent(fromPath));
+  }, []);
 
   useEffect(() => () => {
     if (previewUrl) URL.revokeObjectURL(previewUrl);
@@ -43,10 +58,24 @@ export default function ProfileView() {
   if (!me) return <AccessDenied signedIn={false} />;
   if (!allowed) return <AccessDenied signedIn role={me.role} />;
 
+  if (detailUuid) {
+    const target = staff.find((member) => member.uuid === detailUuid);
+    if (!target || (target.uuid !== me.uuid && me.role !== 'superadmin')) {
+      return <AccessDenied signedIn role={me.role} />;
+    }
+    return (
+      <StaffProfileDetail
+        member={target}
+        backHref="/workspace/profil"
+        backLabel="Kembali ke Pengaturan Profil"
+      />
+    );
+  }
+
   const shownAvatar = previewUrl || me.avatarUrl || '';
   const displayName = me.name?.trim() || me.id;
 
-  const pickPhoto = async (file: File | null) => {
+  const pickPhoto = (file: File | null) => {
     if (!file) return;
     setPhotoError('');
     setUploadDone(false);
@@ -58,9 +87,16 @@ export default function ProfileView() {
       setPhotoError('Ukuran foto maksimal 5 MB.');
       return;
     }
-    setPreviewUrl(URL.createObjectURL(file));
+    // Avatar wajib melewati crop 1:1 sebelum diunggah ke R2.
+    setCropFile(file);
+  };
+
+  const uploadCroppedPhoto = async (cropped: File) => {
+    setCropFile(null);
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    setPreviewUrl(URL.createObjectURL(cropped));
     setUploading(true);
-    const uploaded = await api.uploadAvatar(file);
+    const uploaded = await api.uploadAvatar(cropped);
     if (!uploaded.ok) {
       setUploading(false);
       setPhotoError(uploaded.message);
@@ -82,6 +118,14 @@ export default function ProfileView() {
     if (photoBusy || uploading) return;
     setPhotoBusy(true);
     setPhotoError('');
+    if (me.avatarUrl) {
+      const deleted = await api.deleteMedia(me.avatarUrl);
+      if (!deleted.ok) {
+        setPhotoBusy(false);
+        setPhotoError(deleted.message ?? 'Foto profil gagal dihapus dari penyimpanan.');
+        return;
+      }
+    }
     const saved = await updateOwnProfile({ avatarUrl: '' });
     setPhotoBusy(false);
     if (!saved.ok) {
@@ -131,19 +175,27 @@ export default function ProfileView() {
           <UserRound size={16} strokeWidth={1.7} />
         </span>
         <div>
-          <h2 className="text-[15px] font-semibold text-ink">Pengaturan Profil</h2>
+          <h2 className="text-[15px] font-semibold text-ink">{t('profile.title')}</h2>
           <p className="mt-0.5 text-[12px] text-muted">
             {ROLE_LABEL[me.role]} · Staff ID <span className="font-mono text-ink">{me.id}</span>
           </p>
+          {me.uuid && (
+            <a
+              href={`/workspace/profil/${encodeURIComponent(me.uuid)}`}
+              className="mt-1 inline-flex text-[11px] font-medium text-brand hover:underline"
+            >
+              {t('profile.viewDetail')}
+            </a>
+          )}
         </div>
       </div>
 
       <section className="anim-fade-up anim-delay-1 rounded-md border border-border bg-surface p-4 shadow-hairline">
-        <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">Foto profil</p>
+        <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">{t('profile.photo')}</p>
         {uploading && (
           <div className="mt-3" role="status" aria-live="polite">
             <p className="flex items-center gap-1.5 text-[11px] font-medium text-muted">
-              <Spinner className="h-3 w-3" /> Mengunggah...
+              <Spinner className="h-3 w-3" /> {t('profile.uploading')}
             </p>
             <div className="mt-1 h-1 overflow-hidden rounded-full bg-border">
               <span className="upload-scan block h-full w-1/2 rounded-full bg-brand" />
@@ -152,7 +204,7 @@ export default function ProfileView() {
         )}
         {uploadDone && !uploading && (
           <p role="status" className="mt-3 text-[11px] font-medium text-ok-ink">
-            ✓ Terunggah
+            ✓ {t('profile.uploaded')}
           </p>
         )}
         <div className="mt-3 flex flex-wrap items-center gap-3">
@@ -178,7 +230,7 @@ export default function ProfileView() {
                 }`}
               >
                 <ImagePlus size={13} strokeWidth={1.8} aria-hidden="true" />
-                {uploading ? 'Mengunggah...' : shownAvatar ? 'Ganti foto' : 'Pilih foto'}
+                {uploading ? t('profile.uploading') : shownAvatar ? t('profile.changePhoto') : t('profile.pickPhoto')}
                 <input
                   type="file"
                   accept="image/jpeg,image/png,image/webp,image/heic,image/heif"
@@ -198,7 +250,7 @@ export default function ProfileView() {
                   className="inline-flex h-9 items-center gap-1 rounded-sm px-2 text-[12px] font-medium text-muted hover:text-danger-ink focus-visible:ring-2 focus-visible:ring-brand disabled:opacity-50"
                 >
                   {photoBusy ? <Spinner /> : <X size={13} strokeWidth={2} aria-hidden="true" />}
-                  Hapus foto
+                  {t('profile.removePhoto')}
                 </button>
               )}
             </div>
@@ -320,6 +372,12 @@ export default function ProfileView() {
         </a>
       </section>
 
+      <AvatarCropModal
+        file={cropFile}
+        busy={uploading}
+        onCancel={() => setCropFile(null)}
+        onConfirm={(cropped) => void uploadCroppedPhoto(cropped)}
+      />
       <ToastHost />
     </div>
   );

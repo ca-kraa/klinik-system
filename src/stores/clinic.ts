@@ -107,11 +107,30 @@ const purgeLegacyDeviceData = (): void => {
   }
 };
 
+export const newUuid = (): string => {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (char) => {
+    const value = Math.floor(Math.random() * 16);
+    const digit = char === 'x' ? value : (value & 0x3) | 0x8;
+    return digit.toString(16);
+  });
+};
+
 const restoreSeedStaff = (staff: StaffMember[]): StaffMember[] => {
-  const restored = [...staff];
+  const restored: StaffMember[] = [];
+  const usedUuids = new Set<string>();
+  const ensureUuid = (member: StaffMember): StaffMember => {
+    let uuid = member.uuid && !usedUuids.has(member.uuid) ? member.uuid : '';
+    while (!uuid || usedUuids.has(uuid)) uuid = newUuid();
+    usedUuids.add(uuid);
+    return member.uuid === uuid ? member : { ...member, uuid };
+  };
+  for (const member of staff) restored.push(ensureUuid(member));
   for (const seed of SEED_STAFF) {
     if (restored.some((member) => member.id.toLowerCase() === seed.id.toLowerCase())) continue;
-    restored.push({ ...seed });
+    restored.push(ensureUuid({ ...seed }));
   }
   return restored;
 };
@@ -1557,6 +1576,7 @@ export const clearSensitiveCache = (): void => {
 
 export const adoptSession = (remote: {
   id: string;
+  uuid?: string;
   name: string;
   role: StaffRole;
   mustChangePassword?: boolean;
@@ -1565,6 +1585,7 @@ export const adoptSession = (remote: {
   if ($sessionId.get() && $sessionId.get() !== remote.id) clearSensitiveCache();
   const staff = $staff.get();
   const existing = staff.find((member) => member.id === remote.id);
+  const uuid = remote.uuid || existing?.uuid || newUuid();
   const avatarUrl = remote.avatarUrl || undefined;
   const mustChangePassword =
     remote.mustChangePassword === true || !String(remote.name ?? '').trim();
@@ -1573,6 +1594,7 @@ export const adoptSession = (remote: {
       ...staff,
       {
         id: remote.id,
+        uuid,
         name: remote.name,
         role: remote.role,
         active: true,
@@ -1582,6 +1604,7 @@ export const adoptSession = (remote: {
     ]);
   } else if (
     existing.name !== remote.name ||
+    existing.uuid !== uuid ||
     existing.role !== remote.role ||
     existing.mustChangePassword !== mustChangePassword ||
     (existing.avatarUrl ?? undefined) !== avatarUrl
@@ -1591,6 +1614,7 @@ export const adoptSession = (remote: {
         member.id === remote.id
           ? {
               ...member,
+              uuid,
               name: remote.name,
               role: remote.role,
               mustChangePassword,
@@ -1721,6 +1745,7 @@ export const addStaff = async (input: NewStaffInput): Promise<LoginResult> => {
   }
   const member: StaffMember = {
     id,
+    uuid: newUuid(),
     name: input.name?.trim() ?? '',
     role: input.role,
     mustChangePassword: true,
