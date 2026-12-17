@@ -33,10 +33,10 @@ export default function SiteFooter() {
   };
 
   return (
-    <footer className="border-t border-border bg-surface">
-      <div className="mx-auto w-full max-w-[1200px] px-5 pb-16 pt-12 sm:px-8 sm:pb-14">
+    <footer className="mt-auto w-full shrink-0 border-t border-border bg-surface">
+      <div className="mx-auto w-full max-w-[1200px] px-5 pb-10 pt-10 sm:px-8 sm:pb-12 sm:pt-12">
         <div className="grid gap-8 sm:grid-cols-2 lg:grid-cols-4">
-          <div>
+          <div className="min-w-0">
             <button
               type="button"
               onClick={emblemClick}
@@ -62,7 +62,7 @@ export default function SiteFooter() {
               <MessageCircle size={11} strokeWidth={1.8} className="text-brand" aria-hidden="true" />
               {t('footer.whatsapp')}
             </p>
-            <p className="mt-2 font-mono text-[13px] tabular-nums text-ink">{CLINIC.whatsapp}</p>
+            <p className="mt-2 break-words font-mono text-[13px] tabular-nums text-ink">{CLINIC.whatsapp}</p>
           </div>
 
           <div>
@@ -70,7 +70,7 @@ export default function SiteFooter() {
               <Clock3 size={11} strokeWidth={1.8} className="text-brand" aria-hidden="true" />
               {t('footer.hours')}
             </p>
-            <p className="mt-2 font-mono text-[13px] tabular-nums text-ink">
+            <p className="mt-2 break-words font-mono text-[13px] tabular-nums text-ink">
               {t('footer.hoursValue', {
                 days: openDaysLabel(settings, lang),
                 open: settings.openTime,
@@ -103,7 +103,7 @@ export default function SiteFooter() {
           </div>
         </div>
 
-        <div className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-5">
+        <div className="mt-8 flex min-h-11 flex-wrap items-center justify-between gap-3 border-t border-border pt-5">
           <p className="text-[12px] text-muted">{t('footer.rights', { clinic: CLINIC.name })}</p>
           <span className="font-mono text-[11px] tabular-nums text-muted">{DOCTOR.sip}</span>
           <a

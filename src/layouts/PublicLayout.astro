@@ -88,12 +88,12 @@ const structuredData = {
     <ClientRouter />
     <Analytics />
   </head>
-  <body class="min-h-screen bg-bg">
+  <body class="flex min-h-dvh flex-col bg-bg">
     <SiteHeader client:load />
     <RouteProgress client:load />
     <ScrollReveal client:idle />
 
-    <main class="anim-fade pb-14 sm:pb-0">
+    <main class="anim-fade w-full min-w-0 flex-1">
       <slot />
     </main>
 
