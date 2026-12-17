@@ -1,0 +1,8 @@
+---
+import WorkspaceLayout from '../../layouts/WorkspaceLayout.astro';
+import SessionLogView from '../../components/workspace/profil/SessionLogView';
+---
+
+<WorkspaceLayout title="Log Sesi Login" subtitle="Workspace · Akun saya" active="sesi">
+  <SessionLogView client:load />
+</WorkspaceLayout>

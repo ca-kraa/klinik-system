@@ -25,7 +25,8 @@ interface Props {
     | 'staf'
     | 'log'
     | 'pengaturan'
-    | 'profil';
+    | 'profil'
+    | 'sesi';
   subtitle?: string;
 }
 
@@ -49,10 +50,10 @@ const { title, active, subtitle } = Astro.props;
   </head>
   <body class="min-h-screen bg-bg" data-clarity-mask="true">
     <Sidebar active={active} client:load />
-    <div class="flex min-h-screen flex-col pl-[240px] max-[899px]:pl-[64px]">
+    <div class="flex min-h-screen min-w-0 flex-col pl-[240px] max-[899px]:pl-[64px]">
       <Topbar title={title} subtitle={subtitle} />
       <RouteProgress client:load />
-      <main class="anim-fade mx-auto w-full max-w-7xl flex-1 p-3 pb-6 sm:p-6 sm:pb-8 lg:p-8">
+      <main class="anim-fade mx-auto w-full min-w-0 max-w-7xl flex-1 p-3 pb-6 sm:p-6 sm:pb-8 lg:p-8">
         <slot />
       </main>
     </div>

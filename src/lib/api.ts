@@ -386,6 +386,17 @@ export const fetchAuditLog = async (limit = 200): Promise<AuditEntry[] | null> =
   }
 };
 
+export const fetchMySessionLog = async (limit = 100): Promise<AuditEntry[] | null> => {
+  try {
+    const response = await apiFetch(`${ENDPOINT}/auth/sessions?limit=${limit}`);
+    if (!response.ok) return null;
+    const data = (await response.json()) as { items?: AuditEntry[] };
+    return Array.isArray(data.items) ? data.items : [];
+  } catch {
+    return null;
+  }
+};
+
 export interface PublicSlot {
   time: string;
   taken: number;

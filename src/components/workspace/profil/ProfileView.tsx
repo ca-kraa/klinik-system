@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ImagePlus, Lock, UserRound, X } from 'lucide-react';
+import { ImagePlus, Lock, LogIn, UserRound, X } from 'lucide-react';
 import ToastHost, { pushToast } from '../../ui/react/Toast';
 import Spinner from '../../ui/react/Spinner';
 import { SessionCheck, useWorkspaceAccess } from '../WorkspaceGate';
@@ -155,7 +155,7 @@ export default function ProfileView() {
             ✓ Terunggah
           </p>
         )}
-        <div className="mt-3 flex items-center gap-3">
+        <div className="mt-3 flex flex-wrap items-center gap-3">
           {shownAvatar ? (
             <img
               src={shownAvatar}
@@ -295,6 +295,29 @@ export default function ProfileView() {
             {passwordBusy ? 'Menyimpan…' : 'Simpan password'}
           </button>
         </form>
+      </section>
+
+      <section className="anim-fade-up anim-delay-2 flex flex-wrap items-center justify-between gap-3 rounded-md border border-border bg-surface p-4 shadow-hairline">
+        <div className="flex min-w-0 items-start gap-3">
+          <span
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-sm bg-sand text-sand-ink"
+            aria-hidden="true"
+          >
+            <LogIn size={16} strokeWidth={1.7} />
+          </span>
+          <div className="min-w-0">
+            <p className="text-[13px] font-semibold text-ink">Log Sesi Login</p>
+            <p className="mt-0.5 text-[11px] leading-relaxed text-muted">
+              Lihat riwayat masuk dan keluar akun Anda beserta perangkat yang dipakai.
+            </p>
+          </div>
+        </div>
+        <a
+          href="/workspace/sesi"
+          className="tap inline-flex h-9 shrink-0 items-center gap-1.5 rounded-sm border border-border bg-surface px-3 text-[12px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
+        >
+          Buka log sesi
+        </a>
       </section>
 
       <ToastHost />

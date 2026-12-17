@@ -474,6 +474,33 @@ const actorOf = (session) =>
     ? { id: session.staffId ?? session.id, name: session.name, role: session.role }
     : { id: '-', name: 'Booking publik', role: 'public' };
 
+const clientSummary = (req) => {
+  const ua = String(req.headers?.['user-agent'] ?? '');
+  const browser = /Edg\//.test(ua)
+    ? 'Edge'
+    : /Chrome\//.test(ua)
+      ? 'Chrome'
+      : /Firefox\//.test(ua)
+        ? 'Firefox'
+        : /Safari\//.test(ua)
+          ? 'Safari'
+          : 'Browser';
+  const os = /Windows/.test(ua)
+    ? 'Windows'
+    : /Android/.test(ua)
+      ? 'Android'
+      : /iPhone|iPad|iPod/.test(ua)
+        ? 'iOS'
+        : /Mac OS X|Macintosh/.test(ua)
+          ? 'macOS'
+          : /Linux/.test(ua)
+            ? 'Linux'
+            : '';
+  const forwarded = String(req.headers?.['x-forwarded-for'] ?? '').split(',')[0].trim();
+  const ip = (forwarded || req.ip || req.socket?.remoteAddress || '').replace(/^::ffff:/, '');
+  return [os ? `${browser} · ${os}` : browser, ip].filter(Boolean).join(' · ');
+};
+
 const nextMemberNo = (patients) => {
   const taken = new Set(patients.map((patient) => patient.memberNo).filter(Boolean));
   const stamp = Date.now();
@@ -1547,7 +1574,7 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkS
       }
       const token = auth.create(member);
       res.locals.auditActor = member;
-      res.locals.auditDetail = `Staff ID ${member.id}`;
+      res.locals.auditDetail = `Staff ID ${member.id} · ${clientSummary(req)}`;
       res.setHeader('Set-Cookie', [
         auth.cookie(token, req),
         auth.refreshCookie(auth.createRefresh(member), req),
@@ -1601,7 +1628,7 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkS
 
   router.post('/auth/logout', (req, res) => {
     res.locals.auditActor = auth.get(req) ?? null;
-    res.locals.auditDetail = 'Keluar dari workspace';
+    res.locals.auditDetail = `Keluar dari workspace · ${clientSummary(req)}`;
     auth.destroy(req);
     res.setHeader('Set-Cookie', [auth.clearCookie(req), auth.clearRefreshCookie(req)]);
     res.json({ ok: true });
@@ -2367,6 +2394,26 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkS
         res.status(404).json({ error: { code: 'not_found' } });
         return;
       }
+      next(error);
+    }
+  });
+
+  // Riwayat sesi login milik staf yang sedang masuk (semua peran).
+  router.get('/auth/sessions', authGate, async (req, res, next) => {
+    try {
+      if (!req.staff) return unauth(res);
+      const staffId = String(req.staff.staffId ?? req.staff.id ?? '');
+      const limit = Math.max(1, Math.min(100, Number(req.query.limit) || 50));
+      const all = audit ? await audit.list({ limit: 500 }) : [];
+      const items = all
+        .filter(
+          (item) =>
+            (item.action === 'Login' || item.action === 'Logout') &&
+            String(item.actor?.id ?? '') === staffId,
+        )
+        .slice(0, limit);
+      res.json({ items });
+    } catch (error) {
       next(error);
     }
   });

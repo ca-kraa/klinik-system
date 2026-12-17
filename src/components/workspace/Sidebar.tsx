@@ -8,6 +8,7 @@ import {
   IdCard,
   Images,
   Layers3,
+  LogIn,
   LogOut,
   Megaphone,
   ScrollText,
@@ -32,7 +33,8 @@ type NavKey =
   | 'staf'
   | 'log'
   | 'pengaturan'
-  | 'profil';
+  | 'profil'
+  | 'sesi';
 
 interface NavItem {
   key: NavKey;
@@ -157,12 +159,19 @@ const GROUPS: NavGroup[] = [
         roles: ['register', 'dokter', 'superadmin'],
         icon: Settings2,
       },
+      {
+        key: 'sesi',
+        label: 'Log Sesi Login',
+        href: '/workspace/sesi',
+        roles: ['register', 'dokter', 'apoteker', 'superadmin'],
+        icon: LogIn,
+      },
     ],
   },
 ];
 
 // Dokter hanya membuka menu klinis yang relevan untuknya.
-const DOKTER_KEYS: NavKey[] = ['dokter', 'pasien', 'layanan', 'pengaturan'];
+const DOKTER_KEYS: NavKey[] = ['dokter', 'pasien', 'layanan', 'pengaturan', 'sesi'];
 
 const visibleToRole = (item: NavItem, role: StaffRole): boolean => {
   if (!item.roles.includes(role)) return false;
