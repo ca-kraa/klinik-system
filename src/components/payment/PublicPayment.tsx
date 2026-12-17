@@ -15,7 +15,11 @@ import {
 } from 'lucide-react';
 import { CLINIC } from '../../stores/seed';
 import { formatIDR } from '../../lib/format';
-import { getPublicDokuPayment, type PublicDokuPayment } from '../../lib/doku';
+import {
+  getLegacyPublicDokuPayment,
+  getPublicDokuPayment,
+  type PublicDokuPayment,
+} from '../../lib/doku';
 
 const remainingOf = (expiresAt?: string): number => {
   const time = Date.parse(expiresAt ?? '');
@@ -46,8 +50,8 @@ const methodLabel = (method: PublicDokuPayment['method']): string =>
   method === 'qris' ? 'QRIS' : method === 'card' ? 'Kartu Debit / Kredit' : 'Tunai';
 
 export default function PublicPayment() {
-  const [trxId, setTrxId] = useState('');
-  const [token, setToken] = useState('');
+  const [selector, setSelector] = useState('');
+  const [legacy, setLegacy] = useState<{ id: string; token: string } | null>(null);
   const [payment, setPayment] = useState<PublicDokuPayment | null>(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
@@ -61,17 +65,34 @@ export default function PublicPayment() {
     const index = segments.indexOf('bayar');
     const fromPath = index >= 0 ? segments[index + 1] : '';
     const params = new URLSearchParams(window.location.search);
-    const id = decodeURIComponent(fromPath || params.get('id') || '');
-    setTrxId(id);
-    setToken(params.get('token') ?? '');
-    setLoading(Boolean(id));
-    if (!id) setLoading(false);
+    const queryToken = params.get('token') ?? '';
+    // Format baru: /bayar/<token opaque>. Format lama: /bayar/<trxId>?token=<hmac>.
+    if (queryToken) {
+      const legacySelector = decodeURIComponent(fromPath || params.get('id') || '');
+      setLegacy({ id: legacySelector, token: queryToken });
+      setSelector(legacySelector);
+    } else {
+      setLegacy(null);
+      setSelector(decodeURIComponent(fromPath || params.get('id') || ''));
+    }
   }, []);
 
+  useEffect(() => {
+    setLoading(Boolean(selector));
+    if (!selector) setLoading(false);
+  }, [selector]);
+
+  const fetchPayment = (mode: 'new' | 'legacy') => {
+    if (!selector) return Promise.resolve(null);
+    if (mode === 'legacy' && legacy) return getLegacyPublicDokuPayment(legacy.id, legacy.token);
+    return getPublicDokuPayment(selector);
+  };
+  const mode = legacy ? 'legacy' : 'new';
+
   const load = async (silent = false) => {
-    if (!trxId) return;
+    if (!selector) return;
     if (!silent) setLoading(true);
-    const result = await getPublicDokuPayment(trxId, token);
+    const result = await fetchPayment(mode);
     if (result?.ok) {
       setPayment(result.payment);
       setError('');
@@ -82,26 +103,27 @@ export default function PublicPayment() {
   };
 
   useEffect(() => {
-    if (!trxId) return;
+    if (!selector) return;
     void load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [trxId, token]);
+  }, [selector, legacy?.id, legacy?.token]);
 
   // Poll status agar perubahan dari webhook DOKU tampil otomatis sebagai LUNAS.
   useEffect(() => {
-    if (!trxId) return;
+    if (!selector) return;
     const timer = window.setInterval(async () => {
       if (pollBusy.current) return;
       pollBusy.current = true;
       try {
-        const result = await getPublicDokuPayment(trxId, token);
+        const result = await fetchPayment(mode);
         if (result?.ok) setPayment(result.payment);
       } finally {
         pollBusy.current = false;
       }
     }, 3000);
     return () => window.clearInterval(timer);
-  }, [trxId, token]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selector, legacy?.id, legacy?.token]);
 
   useEffect(() => {
     if (!payment) return;

@@ -131,17 +131,34 @@ export interface PublicDokuPayment {
   mode: 'sandbox' | 'production';
 }
 
-/** Status pembayaran publik untuk halaman /bayar/[trxId] (tanpa sesi staf). */
+/** Status pembayaran publik untuk halaman /bayar/<token> (tanpa sesi staf). */
 export const getPublicDokuPayment = async (
+  token: string,
+): Promise<{ ok: true; payment: PublicDokuPayment } | Failure | null> => {
+  try {
+    const response = await fetch(`/api/payments/public/${encodeURIComponent(token)}`, {
+      credentials: 'omit',
+      cache: 'no-store',
+    });
+    if (!response.ok) return parseError(response);
+    const data = (await response.json()) as { payment?: PublicDokuPayment };
+    if (!data.payment) return { ok: false, message: 'Respons pembayaran tidak valid.' };
+    return { ok: true, payment: data.payment };
+  } catch {
+    return null;
+  }
+};
+
+/** Kompatibilitas tautan lama: /bayar/<trxId>?token=<hmac>. */
+export const getLegacyPublicDokuPayment = async (
   id: string,
   token: string,
 ): Promise<{ ok: true; payment: PublicDokuPayment } | Failure | null> => {
   try {
-    const query = token ? `?token=${encodeURIComponent(token)}` : '';
-    const response = await fetch(`/api/payments/public/${encodeURIComponent(id)}${query}`, {
-      credentials: 'omit',
-      cache: 'no-store',
-    });
+    const response = await fetch(
+      `/api/payments/public/${encodeURIComponent(id)}?token=${encodeURIComponent(token)}`,
+      { credentials: 'omit', cache: 'no-store' },
+    );
     if (!response.ok) return parseError(response);
     const data = (await response.json()) as { payment?: PublicDokuPayment };
     if (!data.payment) return { ok: false, message: 'Respons pembayaran tidak valid.' };

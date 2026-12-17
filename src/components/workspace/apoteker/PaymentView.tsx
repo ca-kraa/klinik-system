@@ -125,9 +125,14 @@ export default function PaymentView() {
   };
 
   useEffect(() => {
+    // Path bersih: /workspace/pembayaran/DV-TRX-... (fallback ?id= untuk tautan lama).
+    const segments = window.location.pathname.split('/').filter(Boolean);
+    const index = segments.indexOf('pembayaran');
+    const fromPath = index >= 0 ? segments[index + 1] : '';
     const params = new URLSearchParams(window.location.search);
-    setId(params.get('id') ?? '');
-    setLoading(Boolean(params.get('id')));
+    const nextId = decodeURIComponent(fromPath || params.get('id') || '');
+    setId(nextId);
+    setLoading(Boolean(nextId));
   }, []);
 
   useEffect(() => {
@@ -220,7 +225,7 @@ export default function PaymentView() {
     }
     setSwitchOpen(false);
     pushToast(`Metode pembayaran diganti ke ${method === 'qris' ? 'QRIS' : 'kartu'}.`);
-    window.location.href = `/workspace/pembayaran?id=${encodeURIComponent(result.payment.id)}`;
+    window.location.href = `/workspace/pembayaran/${encodeURIComponent(result.payment.id)}`;
   };
 
   const downloadQrCard = async () => {
@@ -292,19 +297,40 @@ export default function PaymentView() {
       pushToast(link && !link.ok ? link.message : 'Tautan pembayaran gagal dibuat.', 'error');
       return;
     }
-    const paymentLink = link.url;
+    // Host tautan selalu mengikuti origin aktif (localhost, tunnel, atau produksi).
+    let paymentLink = link.url;
+    try {
+      const parsed = new URL(link.url, window.location.origin);
+      paymentLink = `${window.location.origin}${parsed.pathname}${parsed.search}`;
+    } catch {
+      // Biarkan URL dari server bila parsing gagal.
+    }
+    const expires = new Date(payment.expiresAt);
+    const expiredDate = expires.toLocaleDateString('id-ID', {
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric',
+      timeZone: 'Asia/Jakarta',
+    });
+    const expiredTime = expires.toLocaleTimeString('id-ID', {
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+      timeZone: 'Asia/Jakarta',
+    });
     const message = [
-      `${CLINIC.name} — Tagihan ${payment.invoiceNo}`,
-      `Pasien: ${payment.patient}`,
-      `No. Invoice: ${payment.invoiceNo}`,
-      `Total: ${formatIDR(payment.amount)}`,
-      `Metode: ${methodLabel(payment.method)}`,
-      `Batas bayar: ${new Date(payment.expiresAt).toLocaleString('id-ID', { dateStyle: 'long', timeStyle: 'short' })} WIB`,
+      `Halo *${payment.patient}*,`,
       '',
-      `Link pembayaran: ${paymentLink}`,
+      `Berikut rincian tagihan kunjungan Anda di *${CLINIC.name}*:`,
+      `• *No. Invoice:* ${payment.invoiceNo}`,
+      `• *Total Tagihan:* ${formatIDR(payment.amount)}`,
+      `• *Metode:* ${methodLabel(payment.method)}`,
+      `• *Batas Bayar:* ${expiredDate} pukul ${expiredTime} WIB`,
       '',
-      'Jika link tidak bisa dibuka atau tidak bisa diklik, balas pesan ini dengan apa saja agar kami bantu proses pembayaran.',
-      'Terima kasih.',
+      'Silakan selesaikan pembayaran melalui tautan berikut:',
+      paymentLink,
+      '',
+      'Jika ada kendala atau butuh bantuan, silakan balas pesan ini. Terima kasih.',
     ].join('\n');
     window.open(waLink(payment.customer.phone, message), '_blank', 'noopener,noreferrer');
   };
@@ -442,16 +468,16 @@ export default function PaymentView() {
 
             <dl className="mt-3 grid gap-2 text-[11px] sm:grid-cols-2">
               <div>
-                <dt className="text-muted">No. Invoice / Ref DOKU</dt>
+                <dt className="text-muted">No. Invoice / Ref. Pembayaran</dt>
                 <dd className="flex items-center gap-1.5 font-mono tabular-nums text-ink">
                   {payment.gatewayInvoiceNo ?? payment.invoiceNo}
                   <button
                     type="button"
                     onClick={() => {
                       void copyText(payment.gatewayInvoiceNo ?? payment.invoiceNo);
-                      pushToast('Ref DOKU disalin.');
+                      pushToast('Ref. Pembayaran disalin.');
                     }}
-                    aria-label="Salin ref DOKU"
+                    aria-label="Salin referensi pembayaran"
                     className="inline-flex h-6 w-6 items-center justify-center rounded-sm border border-border text-ink hover:bg-sand"
                   >
                     <Copy size={10} strokeWidth={1.9} aria-hidden="true" />

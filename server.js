@@ -180,12 +180,13 @@ const HOST_PATTERN = /^[A-Za-z0-9.\-:[\]]{1,255}$/;
 const htmlCache = new Map();
 
 const requestOrigin = (req) => {
-  const forwardedProto = TRUST_PROXY
-    ? String(req.headers['x-forwarded-proto'] ?? '').split(',')[0].trim().toLowerCase()
-    : '';
-  const forwardedHost = TRUST_PROXY
-    ? String(req.headers['x-forwarded-host'] ?? '').split(',')[0].trim()
-    : '';
+  const forwardedProto = String(req.headers['x-forwarded-proto'] ?? '')
+    .split(',')[0]
+    .trim()
+    .toLowerCase();
+  const forwardedHost = String(req.headers['x-forwarded-host'] ?? '')
+    .split(',')[0]
+    .trim();
   const proto =
     forwardedProto === 'https' || forwardedProto === 'http'
       ? forwardedProto
@@ -271,10 +272,15 @@ app.get('/booking/tiket/:token', (req, res, next) => {
   sendHtmlFile(req, res, path.join(DIST, 'booking', 'tiket', 'index.html')).catch(next);
 });
 
-// Halaman pembayaran publik: /bayar/<trxId> memakai shell statis yang sama
-// dan membaca ID transaksi dari URL di sisi klien.
+// Halaman pembayaran publik: /bayar/<token> memakai shell statis yang sama
+// dan membaca token dari URL di sisi klien.
 app.get('/bayar/:trxId', (req, res, next) => {
   sendHtmlFile(req, res, path.join(DIST, 'bayar', 'index.html')).catch(next);
+});
+
+// Halaman pembayaran workspace dengan path bersih: /workspace/pembayaran/<id>.
+app.get('/workspace/pembayaran/:id', (req, res, next) => {
+  sendHtmlFile(req, res, path.join(DIST, 'workspace', 'pembayaran', 'index.html')).catch(next);
 });
 
 // Tanpa garis miring di akhir agar /booking/reschedule?ticket=… tetap URL-nya

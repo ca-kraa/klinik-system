@@ -238,7 +238,7 @@ export default function PharmacyPayment({
     if (result.payment.method === 'card' && result.payment.paymentUrl) {
       window.open(result.payment.paymentUrl, '_blank', 'noopener,noreferrer');
     }
-    void navigate(`/workspace/pembayaran?id=${encodeURIComponent(result.payment.id)}`);
+    void navigate(`/workspace/pembayaran/${encodeURIComponent(result.payment.id)}`);
   };
 
   const confirm = () => {

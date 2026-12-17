@@ -56,6 +56,16 @@ export function createPaymentStore({ file, logger = console } = {}) {
       await load();
       return records.find((row) => row.id === id) ?? null;
     },
+    async findByToken(token) {
+      await load();
+      const wanted = String(token ?? '').trim();
+      if (!wanted) return null;
+      const payment = records.find((row) => row.publicToken === wanted) ?? null;
+      if (!payment) return null;
+      const exp = Date.parse(payment.publicTokenExp ?? '');
+      if (!Number.isFinite(exp) || exp <= Date.now()) return null;
+      return payment;
+    },
     async create(record) {
       await load();
       records = [record, ...records.filter((row) => row.id !== record.id)];

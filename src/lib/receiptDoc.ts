@@ -61,7 +61,6 @@ export const receiptStyles = `
 .nota-field { min-width: 0; }
 .nota-field span { display: block; font-size: 6.8pt; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #8A7A6A; }
 .nota-field strong { display: block; margin-top: 0.4mm; font-size: 8.8pt; font-weight: 600; color: #2C221B; overflow-wrap: anywhere; }
-.nota-table { width: 100%; border-collapse: collapse; margin-top: 4mm; table-layout: fixed; }
 .nota-table th { background: #F5F0EA; color: #4A3423; font-size: 7.2pt; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; padding: 2mm; border: 0.2mm solid #E2D7C9; text-align: left; }
 .nota-table td { padding: 1.8mm 2mm; border: 0.2mm solid #E2D7C9; font-size: 8.6pt; color: #2C221B; vertical-align: top; overflow-wrap: anywhere; }
 .nota-table th:first-child { width: 46%; }
@@ -74,9 +73,11 @@ export const receiptStyles = `
 .nota-table .included { color: #6E5D4F; font-size: 7.8pt; font-style: italic; white-space: normal; }
 .nota-bottom { display: flex; flex-wrap: nowrap; justify-content: space-between; align-items: flex-start; gap: 8mm; margin-top: 5mm; break-inside: avoid; page-break-inside: avoid; }
 .nota-left { display: flex; flex: 0 0 auto; gap: 4mm; align-items: flex-start; }
-.nota-stamp { border: 1.1mm double #3F624D; border-radius: 2mm; padding: 2mm 4mm; text-align: center; color: #3F624D; transform: rotate(-4deg); flex-shrink: 0; }
-.nota-stamp strong { display: block; font-size: 16pt; font-weight: 700; letter-spacing: 0.14em; line-height: 1; }
-.nota-stamp span { display: block; margin-top: 1mm; font-size: 6.4pt; font-weight: 600; }
+.nota-table-wrap { position: relative; margin-top: 4mm; }
+.nota-table { position: relative; z-index: 1; width: 100%; border-collapse: collapse; margin-top: 0; table-layout: fixed; }
+.nota-watermark { position: absolute; z-index: 0; top: 50%; left: 50%; transform: translate(-50%, -50%) rotate(-18deg); border: 1.4mm double #3F624D; border-radius: 2.5mm; padding: 3mm 7mm; text-align: center; color: #3F624D; opacity: 0.16; pointer-events: none; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+.nota-watermark strong { display: block; font-size: 30pt; font-weight: 700; letter-spacing: 0.18em; line-height: 1; }
+.nota-watermark span { display: block; margin-top: 1.5mm; font-size: 7.4pt; font-weight: 600; letter-spacing: 0.06em; }
 .nota-sign { width: 48mm; text-align: center; font-size: 7.6pt; color: #6E5D4F; }
 .nota-sign-date { margin: 0; }
 .nota-sign-space { height: 13mm; }
@@ -141,29 +142,31 @@ export const buildReceiptBody = (data: ReceiptPdfData): string => {
         <div class="nota-col">
           ${field('Kode Kunjungan', data.code ?? '—')}
           ${field('Metode Pembayaran', data.method ?? '—')}
-          ${field('Ref DOKU', ref)}
+          ${field('Ref. Pembayaran', ref)}
         </div>
       </div>
     </section>
 
-    <table class="nota-table">
-      <thead>
-        <tr>
-          <th>Layanan / Obat</th>
-          <th class="num">Qty</th>
-          <th class="num">Harga</th>
-          <th class="num">Jumlah</th>
-        </tr>
-      </thead>
-      <tbody>${rows}</tbody>
-    </table>
+    <div class="nota-table-wrap">
+      <div class="nota-watermark" aria-hidden="true">
+        <strong>LUNAS</strong>
+        <span>${escapeHtml(paid)}</span>
+      </div>
+      <table class="nota-table">
+        <thead>
+          <tr>
+            <th>Layanan / Obat</th>
+            <th class="num">Qty</th>
+            <th class="num">Harga</th>
+            <th class="num">Jumlah</th>
+          </tr>
+        </thead>
+        <tbody>${rows}</tbody>
+      </table>
+    </div>
 
     <div class="nota-bottom">
       <div class="nota-left">
-        <div class="nota-stamp">
-          <strong>LUNAS</strong>
-          <span>${escapeHtml(paid)}</span>
-        </div>
         <div class="nota-sign">
           <p class="nota-sign-date">${escapeHtml(paid.split(',')[0] ?? paid)}</p>
           <div class="nota-sign-space"></div>
