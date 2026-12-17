@@ -866,7 +866,7 @@
             "header": [{ "key": "Content-Type", "value": "application/json" }],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"Integrasi Uji\"\n}",
+              "raw": "{\n  \"name\": \"Display Antrean\"\n}",
               "options": { "raw": { "language": "json" } }
             },
             "url": {
