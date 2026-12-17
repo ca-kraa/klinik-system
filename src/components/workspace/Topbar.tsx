@@ -1,0 +1,81 @@
+import NetworkPing from '../ui/react/NetworkPing';
+import LangSwitcher from '../ui/react/LangSwitcher';
+import { useI18n, type TranslationKey } from '../../lib/i18n';
+
+interface Props {
+  title: string;
+  subtitle?: string;
+}
+
+const TITLE_KEYS: Record<string, TranslationKey> = {
+  'Registrasi & Antrean': 'title.register',
+  'Layar Antrean': 'title.panggilan',
+  'Dokter Utama': 'title.dokter',
+  'Data Pasien': 'title.pasien',
+  Apoteker: 'title.apoteker',
+  'Kasir Apotek': 'title.kasir',
+  'Arsip Foto Resep': 'title.arsipResep',
+  'Layanan & Tarif': 'title.layanan',
+  'Stok Obat': 'title.stok',
+  'Manajemen Staf': 'title.staf',
+  'Log Aktivitas': 'title.log',
+  Pengaturan: 'title.pengaturan',
+  'Pengaturan Profil': 'title.profil',
+  'Log Sesi Login': 'title.sesi',
+  Pembayaran: 'title.pembayaran',
+};
+
+const SUBTITLE_KEYS: Record<string, TranslationKey> = {
+  'Meja Registrasi': 'subtitle.register',
+  'Workspace · Klinis': 'subtitle.dokter',
+  'Workspace · Farmasi': 'subtitle.apoteker',
+  'Workspace · Farmasi & Pembayaran': 'subtitle.kasir',
+  'Workspace · Katalog Layanan': 'subtitle.layanan',
+  'Workspace · Administrasi': 'subtitle.staf',
+  'Workspace · Audit': 'subtitle.log',
+  'Workspace · Jam & Hari Buka': 'subtitle.pengaturan',
+  'Workspace · Akun saya': 'subtitle.profil',
+  'Workspace · Kasir Apotek': 'subtitle.pembayaran',
+};
+
+/** Topbar workspace reaktif terhadap bahasa aktif tanpa reload halaman. */
+export default function Topbar({ title, subtitle }: Props) {
+  const { t } = useI18n();
+  const shownTitle = TITLE_KEYS[title] ? t(TITLE_KEYS[title]) : title;
+  const shownSubtitle = subtitle
+    ? SUBTITLE_KEYS[subtitle]
+      ? t(SUBTITLE_KEYS[subtitle])
+      : subtitle
+    : 'Workspace';
+
+  return (
+    <header className="sticky top-0 z-20 border-b border-border bg-surface">
+      <div className="mx-auto flex min-h-16 w-full max-w-[1280px] flex-wrap items-center justify-between gap-x-4 gap-y-2 px-3 py-2 sm:px-6 lg:px-8">
+        <div className="flex min-w-0 flex-1 items-center gap-3">
+          <span className="hidden h-4 w-4 shrink-0 bg-brand max-[899px]:block" aria-hidden="true" />
+          <div className="min-w-0">
+            <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted">
+              {shownSubtitle}
+            </p>
+            <h1 className="truncate text-[15px] font-semibold text-ink">{shownTitle}</h1>
+          </div>
+        </div>
+        <div className="flex min-w-0 flex-wrap items-center justify-end gap-1.5 sm:gap-3">
+          <div id="topbar-actions" className="flex items-center gap-2 empty:hidden"></div>
+          <span className="max-[420px]:hidden">
+            <NetworkPing compact />
+          </span>
+          <LangSwitcher />
+          <span className="hidden items-center gap-1 font-mono text-[12px] tabular-nums text-muted sm:inline-flex">
+            <span data-live-clock>--:--:--</span>
+            <span className="text-[9px] uppercase tracking-[0.08em] text-muted">WIB</span>
+          </span>
+          <span className="hidden items-center gap-1.5 rounded-sm bg-ok-bg px-2 py-0.5 text-[11px] font-medium text-ok-ink sm:inline-flex">
+            <span className="live-dot h-1.5 w-1.5 rounded-full bg-current" aria-hidden="true"></span>
+            {t('nav.shift')}
+          </span>
+        </div>
+      </div>
+    </header>
+  );
+}

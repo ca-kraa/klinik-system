@@ -4,7 +4,7 @@ import { ClientRouter } from 'astro:transitions';
 import Sidebar from '../components/workspace/Sidebar';
 import CredentialGate from '../components/workspace/CredentialGate';
 import SessionTimeout from '../components/workspace/SessionTimeout';
-import Topbar from '../components/workspace/Topbar.astro';
+import Topbar from '../components/workspace/Topbar';
 import RouteProgress from '../components/ui/react/RouteProgress';
 import OfflineIndicator from '../components/ui/react/OfflineIndicator';
 import Analytics from '../components/ui/Analytics.astro';
@@ -51,7 +51,7 @@ const { title, active, subtitle } = Astro.props;
   <body class="min-h-screen bg-bg" data-clarity-mask="true">
     <Sidebar active={active} client:load />
     <div class="flex min-h-screen min-w-0 flex-col pl-[240px] max-[899px]:pl-[64px]">
-      <Topbar title={title} subtitle={subtitle} />
+      <Topbar title={title} subtitle={subtitle} client:load />
       <RouteProgress client:load />
       <main class="anim-fade mx-auto w-full min-w-0 max-w-7xl flex-1 p-3 pb-6 sm:p-6 sm:pb-8 lg:p-8">
         <slot />

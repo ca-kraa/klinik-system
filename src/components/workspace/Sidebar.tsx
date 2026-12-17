@@ -18,7 +18,8 @@ import {
 } from 'lucide-react';
 import { $sessionId, $staff, logout } from '../../stores/clinic';
 import { useMounted } from './WorkspaceGate';
-import { CLINIC, ROLE_LABEL, type StaffRole } from '../../stores/seed';
+import { CLINIC, type StaffRole } from '../../stores/seed';
+import { useI18n, type TranslationKey } from '../../lib/i18n';
 
 type NavKey =
   | 'register'
@@ -171,6 +172,37 @@ const GROUPS: NavGroup[] = [
 ];
 
 // Dokter hanya membuka menu klinis yang relevan untuknya.
+const GROUP_LABEL_KEYS: Record<string, TranslationKey> = {
+  frontdesk: 'nav.group.frontdesk',
+  klinis: 'nav.group.klinis',
+  farmasi: 'nav.group.farmasi',
+  manajemen: 'nav.group.manajemen',
+};
+
+const NAV_LABEL_KEYS: Record<NavKey, TranslationKey> = {
+  register: 'nav.register',
+  panggilan: 'nav.panggilan',
+  dokter: 'nav.dokter',
+  pasien: 'nav.pasien',
+  apoteker: 'nav.apoteker',
+  kasir: 'nav.kasir',
+  'arsip-resep': 'nav.arsipResep',
+  layanan: 'nav.layanan',
+  stok: 'nav.stok',
+  staf: 'nav.staf',
+  log: 'nav.log',
+  pengaturan: 'nav.pengaturan',
+  profil: 'nav.profil',
+  sesi: 'nav.sesi',
+};
+
+const ROLE_KEYS: Record<StaffRole, TranslationKey> = {
+  register: 'role.register',
+  dokter: 'role.dokter',
+  apoteker: 'role.apoteker',
+  superadmin: 'role.superadmin',
+};
+
 const DOKTER_KEYS: NavKey[] = ['dokter', 'pasien', 'layanan', 'pengaturan', 'sesi'];
 
 const visibleToRole = (item: NavItem, role: StaffRole): boolean => {
@@ -189,6 +221,7 @@ const initialsOf = (name: string) =>
     .toUpperCase();
 
 export default function Sidebar({ active }: { active: NavKey }) {
+  const { t } = useI18n();
   const staff = useStore($staff);
   const sessionId = useStore($sessionId);
   const mounted = useMounted();
@@ -214,11 +247,12 @@ export default function Sidebar({ active }: { active: NavKey }) {
   const renderItem = (item: NavItem) => {
     const Icon = item.icon;
     const isActive = active === item.key;
+    const label = t(NAV_LABEL_KEYS[item.key]);
     return (
       <li key={item.key}>
         <a
           href={item.href}
-          title={item.newTab ? `${item.label} (tab baru)` : item.label}
+          title={item.newTab ? `${label} ${t('nav.newTab')}` : label}
           target={item.newTab ? '_blank' : undefined}
           rel={item.newTab ? 'noopener' : undefined}
           aria-current={isActive ? 'page' : undefined}
@@ -229,7 +263,7 @@ export default function Sidebar({ active }: { active: NavKey }) {
           } max-[899px]:justify-center max-[899px]:gap-0 max-[899px]:px-0`}
         >
           <Icon size={17} strokeWidth={1.6} className="shrink-0" aria-hidden="true" />
-          <span className="min-w-0 flex-1 truncate max-[899px]:hidden">{item.label}</span>
+          <span className="min-w-0 flex-1 truncate max-[899px]:hidden">{label}</span>
           {item.newTab && (
             <ExternalLink
               size={11}
@@ -243,7 +277,7 @@ export default function Sidebar({ active }: { active: NavKey }) {
     );
   };
 
-  const displayName = me ? me.name?.trim() || me.id : 'Belum login';
+  const displayName = me ? me.name?.trim() || me.id : t('nav.notLoggedIn');
 
   return (
     <aside className="fixed inset-y-0 left-0 z-30 flex w-[240px] flex-col border-r border-border bg-surface-alt max-[899px]:w-[64px]">
@@ -263,14 +297,14 @@ export default function Sidebar({ active }: { active: NavKey }) {
         aria-label="Workspace"
       >
         <p className="px-2 pb-3 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted max-[899px]:hidden">
-          {me ? ROLE_LABEL[me.role] : 'Workspace'}
+          {me ? t(ROLE_KEYS[me.role]) : 'Workspace'}
         </p>
 
         {showGroupHeaders ? (
           groups.map((group) => (
             <div key={group.key} className="mb-4 last:mb-0">
               <p className="px-2 pb-1.5 text-[9.5px] font-semibold uppercase tracking-[0.14em] text-muted max-[899px]:hidden">
-                {group.label}
+                {t(GROUP_LABEL_KEYS[group.key] ?? 'nav.group.frontdesk')}
               </p>
               <ul className="space-y-1">{group.items.map(renderItem)}</ul>
             </div>
@@ -281,7 +315,7 @@ export default function Sidebar({ active }: { active: NavKey }) {
 
         {me && groups.length === 0 && (
           <p className="px-2 pt-2 text-[11px] text-muted max-[899px]:hidden">
-            Belum ada menu untuk peran ini.
+            {t('nav.empty')}
           </p>
         )}
       </nav>
@@ -289,7 +323,7 @@ export default function Sidebar({ active }: { active: NavKey }) {
       <div className="shrink-0 border-t border-border p-3">
         <a
           href="/workspace/profil"
-          title="Pengaturan Profil"
+          title={t('nav.profil')}
           aria-current={active === 'profil' ? 'page' : undefined}
           className={`tap -m-1 mb-2 flex items-center gap-2.5 rounded-sm p-1 hover:bg-surface focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface-alt max-[899px]:justify-center ${
             active === 'profil' ? 'bg-surface' : ''
@@ -312,7 +346,7 @@ export default function Sidebar({ active }: { active: NavKey }) {
           <div className="min-w-0 max-[899px]:hidden">
             <p className="truncate text-[12px] font-medium text-ink">{displayName}</p>
             <p className="truncate text-[11px] text-muted">
-              {me ? ROLE_LABEL[me.role] : 'Masuk dengan Staff ID'}
+              {me ? t(ROLE_KEYS[me.role]) : t('nav.login')}
             </p>
           </div>
         </a>
@@ -321,11 +355,11 @@ export default function Sidebar({ active }: { active: NavKey }) {
           <button
             type="button"
             onClick={handleLogout}
-            title="Keluar"
+            title={t('nav.logout')}
             className="tap mt-3 flex h-8 w-full items-center justify-center gap-1.5 rounded-sm text-[11px] text-muted hover:bg-surface hover:text-ink focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface-alt"
           >
             <LogOut size={13} strokeWidth={1.7} className="shrink-0" aria-hidden="true" />
-            <span className="max-[899px]:hidden">Keluar</span>
+            <span className="max-[899px]:hidden">{t('nav.logout')}</span>
           </button>
         )}
 
@@ -335,7 +369,7 @@ export default function Sidebar({ active }: { active: NavKey }) {
             className="tap mt-3 flex h-8 w-full items-center justify-center gap-2 rounded-sm border border-border bg-surface text-[11px] text-ink hover:bg-sand"
           >
             <LogOut size={13} strokeWidth={1.7} className="shrink-0" aria-hidden="true" />
-            <span className="max-[899px]:hidden">Masuk</span>
+            <span className="max-[899px]:hidden">{t('nav.loginAction')}</span>
           </a>
         )}
       </div>
