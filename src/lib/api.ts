@@ -1,4 +1,5 @@
 import type { ActiveCall, MedicalRecord, Soap } from '../stores/clinic';
+import { doneProgress, startProgress } from './progress';
 import type {
   Booking,
   ClinicService,
@@ -41,27 +42,34 @@ export const apiFetch = async (
   input: string,
   init: RequestInit = {},
 ): Promise<Response> => {
+  const methods = (init.method ?? 'GET').toUpperCase();
+  const track = methods !== 'GET';
+  if (track) startProgress();
   const run = (): Promise<Response> =>
     fetch(input, { ...init, credentials: 'include', cache: 'no-store' });
-  let response = await run();
-  if (
-    response.status === 401 &&
-    input.startsWith('/api/') &&
-    !input.startsWith('/api/auth/')
-  ) {
-    try {
-      const refreshed = await fetch('/api/auth/refresh', {
-        method: 'POST',
-        credentials: 'include',
-        cache: 'no-store',
-      });
-      if (refreshed.ok) response = await run();
-    } catch {
-      // Biarkan respons 401 asli dipakai pemanggil.
+  try {
+    let response = await run();
+    if (
+      response.status === 401 &&
+      input.startsWith('/api/') &&
+      !input.startsWith('/api/auth/')
+    ) {
+      try {
+        const refreshed = await fetch('/api/auth/refresh', {
+          method: 'POST',
+          credentials: 'include',
+          cache: 'no-store',
+        });
+        if (refreshed.ok) response = await run();
+      } catch {
+        // Biarkan respons 401 asli dipakai pemanggil.
+      }
     }
+    await redirectOnMustChangePassword(response);
+    return response;
+  } finally {
+    if (track) doneProgress();
   }
-  await redirectOnMustChangePassword(response);
-  return response;
 };
 
 const send = async (method: string, path: string, body?: JsonObject): Promise<unknown | null> => {
@@ -217,6 +225,26 @@ export const api = {
       return {
         ok: false,
         message: data.error?.message ?? 'Foto profil gagal diunggah. Coba lagi.',
+      };
+    } catch {
+      return { ok: false, message: 'Server tidak terjangkau. Coba lagi.' };
+    }
+  },
+
+  updateProfile: async (patch: { avatarUrl?: string }): Promise<{ ok: boolean; message?: string }> => {
+    try {
+      const response = await apiFetch(`${ENDPOINT}/auth/profile`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(patch),
+      });
+      if (response.ok) return { ok: true };
+      const data = (await response.json().catch(() => ({}))) as {
+        error?: { message?: string };
+      };
+      return {
+        ok: false,
+        message: data.error?.message ?? 'Profil gagal disimpan. Coba lagi.',
       };
     } catch {
       return { ok: false, message: 'Server tidak terjangkau. Coba lagi.' };

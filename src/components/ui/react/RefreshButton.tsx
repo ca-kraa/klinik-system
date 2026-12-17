@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { refreshFromServer } from '../../../lib/sync';
 import { useI18n } from '../../../lib/i18n';
+import { doneProgress, startProgress } from '../../../lib/progress';
 
 interface RefreshButtonProps {
   label?: string;
@@ -15,6 +16,7 @@ export default function RefreshButton({ label, onRefresh }: RefreshButtonProps) 
   const handleClick = async () => {
     if (busy) return;
     setBusy(true);
+    startProgress();
     try {
       if (onRefresh) {
         await onRefresh();
@@ -22,6 +24,7 @@ export default function RefreshButton({ label, onRefresh }: RefreshButtonProps) 
         await refreshFromServer();
       }
     } finally {
+      doneProgress();
       window.setTimeout(() => setBusy(false), 250);
     }
   };

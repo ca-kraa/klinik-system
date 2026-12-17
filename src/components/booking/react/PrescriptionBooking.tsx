@@ -19,6 +19,7 @@ import { useHydrated, useHydratedStore } from '../../../lib/useHydrated';
 import { createPublicBooking } from '../../../lib/api';
 import { MAX_PRESCRIPTION_BYTES, uploadPrescriptionPhoto } from '../../../lib/image';
 import { focusFirstInvalid } from '../../../lib/formFocus';
+import Spinner from '../../ui/react/Spinner';
 
 type Field = 'name' | 'phone' | 'photo';
 
@@ -385,9 +386,10 @@ export default function PrescriptionBooking() {
           <button
             type="submit"
             disabled={busy || !pickup}
+            aria-busy={busy}
             className="flex h-11 w-full items-center justify-center gap-2 rounded-sm border border-brand bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-60 focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
           >
-            <FileText size={15} strokeWidth={1.9} aria-hidden="true" />
+            {busy ? <Spinner /> : <FileText size={15} strokeWidth={1.9} aria-hidden="true" />}
             {t('rx.submit')}
           </button>
         </div>

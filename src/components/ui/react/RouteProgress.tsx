@@ -1,43 +1,83 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
+/**
+ * Batang progres tipis di paling atas layar (gaya NProgress). Tampil saat
+ * navigasi halaman (ClientRouter) dan saat aksi async memanggil startProgress().
+ */
 export default function RouteProgress() {
-  const [active, setActive] = useState(false);
+  const [visible, setVisible] = useState(false);
+  const [value, setValue] = useState(0);
+  const timer = useRef<number | undefined>(undefined);
+  const ticking = useRef<number | undefined>(undefined);
+  const active = useRef(false);
 
   useEffect(() => {
-    let hideTimer: number | undefined;
+    const tick = () => {
+      setValue((current) => {
+        if (current >= 92) return current;
+        const remaining = 92 - current;
+        return current + Math.max(0.6, remaining * 0.12);
+      });
+    };
 
     const start = () => {
-      window.clearTimeout(hideTimer);
-      setActive(true);
-      hideTimer = window.setTimeout(() => setActive(false), 10000);
+      window.clearTimeout(timer.current);
+      window.clearInterval(ticking.current);
+      active.current = true;
+      setValue((current) => (current > 0 && current < 90 ? current : 8));
+      setVisible(true);
+      ticking.current = window.setInterval(tick, 180);
     };
 
     const finish = () => {
-      window.clearTimeout(hideTimer);
-      hideTimer = window.setTimeout(() => setActive(false), 220);
+      window.clearInterval(ticking.current);
+      if (!active.current) {
+        window.clearTimeout(timer.current);
+        timer.current = window.setTimeout(() => setVisible(false), 200);
+        return;
+      }
+      active.current = false;
+      window.clearTimeout(timer.current);
+      setValue(100);
+      tick();
+      timer.current = window.setTimeout(() => {
+        setVisible(false);
+        window.setTimeout(() => setValue(0), 220);
+      }, 240);
+    };
+
+    const startEvent = () => {
+      // Beberapa aksi async bisa tumpang tindih; event start hanya menandai aktif.
+      if (active.current) return;
+      start();
     };
 
     document.addEventListener('astro:before-preparation', start);
     document.addEventListener('astro:after-swap', finish);
     document.addEventListener('astro:page-load', finish);
+    window.addEventListener('dv:progress-start', startEvent);
+    window.addEventListener('dv:progress-done', finish);
+    window.addEventListener('dv:progress-force-done', finish);
 
     return () => {
-      window.clearTimeout(hideTimer);
+      window.clearTimeout(timer.current);
+      window.clearInterval(ticking.current);
       document.removeEventListener('astro:before-preparation', start);
       document.removeEventListener('astro:after-swap', finish);
       document.removeEventListener('astro:page-load', finish);
+      window.removeEventListener('dv:progress-start', startEvent);
+      window.removeEventListener('dv:progress-done', finish);
+      window.removeEventListener('dv:progress-force-done', finish);
     };
   }, []);
 
   return (
     <div
-      className={`route-loading ${active ? 'is-active' : ''}`}
+      className={`route-loading ${visible ? 'is-active' : ''}`}
       aria-hidden="true"
       data-route-progress
     >
-      <i />
-      <i />
-      <i />
+      <span className="route-loading-bar" style={{ width: `${value}%` }} />
     </div>
   );
 }

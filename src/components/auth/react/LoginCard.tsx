@@ -6,6 +6,7 @@ import { loginRemote } from '../../../lib/api';
 import { useI18n, type TranslationKey } from '../../../lib/i18n';
 import { safeNextPath } from '../../../lib/safeRedirect';
 import { focusFirstInvalid } from '../../../lib/formFocus';
+import Spinner from '../../ui/react/Spinner';
 
 const inputClass =
   'h-10 w-full rounded-sm border border-border bg-surface pl-9 pr-3 text-sm text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg';
@@ -28,9 +29,11 @@ export default function LoginCard() {
   const [visible, setVisible] = useState(false);
   const [error, setError] = useState('');
   const [invalidField, setInvalidField] = useState<'id' | 'password' | null>(null);
+  const [busy, setBusy] = useState(false);
 
   const submit = async (event: { preventDefault: () => void }) => {
     event.preventDefault();
+    if (busy) return;
     if (!staffId.trim()) {
       setError(t('login.errId'));
       setInvalidField('id');
@@ -43,6 +46,7 @@ export default function LoginCard() {
       focusFirstInvalid();
       return;
     }
+    setBusy(true);
     const remote = await loginRemote(staffId, password);
     if (remote?.ok && remote.id && remote.role) {
       const remoteName = remote.name ?? '';
@@ -76,11 +80,13 @@ export default function LoginCard() {
           : (next ?? ROLE_HOME[member.role]);
         return;
       }
+      setBusy(false);
       setError(
         member && member.active ? t('login.errPassword') : t('login.errId'),
       );
       return;
     }
+    setBusy(false);
     const code = remote.ok === false ? remote.code : undefined;
     setError(code ? t(ERROR_KEYS[code]) : t('login.errPassword'));
   };
@@ -158,10 +164,13 @@ export default function LoginCard() {
 
         <button
           type="submit"
-          className="tap flex h-10 w-full items-center justify-center gap-2 rounded-sm border border-brand bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
+          disabled={busy}
+          aria-busy={busy}
+          className="tap flex h-10 w-full items-center justify-center gap-2 rounded-sm border border-brand bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg disabled:cursor-not-allowed disabled:opacity-60"
         >
-          {t('login.submit')}
-          <ArrowRight size={15} strokeWidth={1.8} aria-hidden="true" />
+          {busy ? <Spinner /> : null}
+          {busy ? t('common.loading') : t('login.submit')}
+          {!busy && <ArrowRight size={15} strokeWidth={1.8} aria-hidden="true" />}
         </button>
       </form>
     </div>

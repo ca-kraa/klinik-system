@@ -17,6 +17,7 @@ import {
 import { categoryKey, useI18n, type TranslationKey } from '../../../lib/i18n';
 import { formatRmInput, formatTime } from '../../../lib/format';
 import { focusFirstInvalid } from '../../../lib/formFocus';
+import Spinner from '../../ui/react/Spinner';
 import {
   createPublicBooking,
   lookupBookingPatient,
@@ -167,10 +168,12 @@ export default function PatientForm() {
     setErrors((current) => ({ ...current, lookup: undefined, dob: undefined }));
     if (!identifierValid) {
       setErrors((current) => ({ ...current, lookup: identifierError() }));
+      focusFirstInvalid(formRef.current);
       return;
     }
     if (dob && !isValidDob(dob)) {
       setErrors((current) => ({ ...current, dob: t('booking.lookupDobInvalid') }));
+      focusFirstInvalid(formRef.current);
       return;
     }
     setLookingUp(true);
@@ -210,6 +213,7 @@ export default function PatientForm() {
     setErrors((current) => ({ ...current, lookup: undefined, dob: undefined, form: undefined }));
     if (!identifierValid) {
       setErrors((current) => ({ ...current, lookup: identifierError() }));
+      focusFirstInvalid(formRef.current);
       return;
     }
     // No. RM berurutan dan mudah ditebak: selalu minta tanggal lahir sebelum
@@ -221,6 +225,7 @@ export default function PatientForm() {
     }
     if (dob && !isValidDob(dob)) {
       setErrors((current) => ({ ...current, dob: t('booking.lookupDobInvalid') }));
+      focusFirstInvalid(formRef.current);
       return;
     }
     void runLookup();
@@ -550,6 +555,7 @@ export default function PatientForm() {
                     onClick={() => {
                       if (step === 'dob' && !dob) {
                         setErrors((current) => ({ ...current, dob: t('booking.lookupDobRequired') }));
+                        focusFirstInvalid(formRef.current);
                         return;
                       }
                       startLookup();
@@ -676,10 +682,12 @@ export default function PatientForm() {
               <button
                 type="submit"
                 disabled={submitting}
+                aria-busy={submitting}
                 className="btn btn-primary flex-1"
               >
+                {submitting && <Spinner />}
                 {t('booking.submit')}
-                <ArrowRight size={15} strokeWidth={1.9} aria-hidden="true" />
+                {!submitting && <ArrowRight size={15} strokeWidth={1.9} aria-hidden="true" />}
               </button>
             )}
           </div>
