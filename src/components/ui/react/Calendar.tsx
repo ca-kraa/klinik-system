@@ -27,6 +27,7 @@ interface CalendarProps {
   markers: Record<string, CalendarMarker>;
   closedDays?: number[];
   holidays?: string[];
+  minDate?: string;
   maxDate?: string;
 }
 
@@ -43,6 +44,7 @@ export default function Calendar({
   markers,
   closedDays = [0],
   holidays = [],
+  minDate,
   maxDate,
 }: CalendarProps) {
   const { lang, t } = useI18n();
@@ -94,13 +96,32 @@ export default function Calendar({
 
   const prevLabel = view === 'days' ? t('cal.prev') : t('cal.prev');
   const nextLabel = view === 'days' ? t('cal.next') : t('cal.next');
+  const minMonth = monthOfIso(minDate ?? todayIso());
+  const maxMonth = maxDate ? monthOfIso(maxDate) : null;
+  const canGoPrev =
+    view === 'days'
+      ? month.getFullYear() > minMonth.getFullYear() ||
+        (month.getFullYear() === minMonth.getFullYear() && month.getMonth() > minMonth.getMonth())
+      : true;
+  const canGoNext =
+    view === 'days'
+      ? Boolean(
+          maxMonth &&
+            (month.getFullYear() < maxMonth.getFullYear() ||
+              (month.getFullYear() === maxMonth.getFullYear() && month.getMonth() < maxMonth.getMonth())),
+        )
+      : true;
 
   return (
     <div className="rounded-md border border-border bg-surface p-3">
       <div className="flex items-center justify-between gap-2">
-        <button type="button" onClick={() => step(-1)} aria-label={prevLabel} className={navButton}>
-          <ChevronLeft size={14} strokeWidth={1.8} aria-hidden="true" />
-        </button>
+        {canGoPrev ? (
+          <button type="button" onClick={() => step(-1)} aria-label={prevLabel} className={navButton}>
+            <ChevronLeft size={14} strokeWidth={1.8} aria-hidden="true" />
+          </button>
+        ) : (
+          <span className="h-8 w-8 sm:h-8 sm:w-8" aria-hidden="true" />
+        )}
         <button
           type="button"
           onClick={titleAction}
@@ -109,15 +130,18 @@ export default function Calendar({
         >
           {title}
         </button>
-        <button
-          type="button"
-          onClick={() => step(1)}
-          aria-label={nextLabel}
-          disabled={view === 'days' && Boolean(maxDate && month >= monthOfIso(maxDate))}
-          className={`${navButton} disabled:cursor-not-allowed disabled:opacity-40`}
-        >
-          <ChevronRight size={14} strokeWidth={1.8} aria-hidden="true" />
-        </button>
+        {canGoNext ? (
+          <button
+            type="button"
+            onClick={() => step(1)}
+            aria-label={nextLabel}
+            className={navButton}
+          >
+            <ChevronRight size={14} strokeWidth={1.8} aria-hidden="true" />
+          </button>
+        ) : (
+          <span className="h-8 w-8 sm:h-8 sm:w-8" aria-hidden="true" />
+        )}
       </div>
 
       {view === 'days' && (
@@ -138,7 +162,8 @@ export default function Calendar({
               if (!cell.iso || cell.day === null) return <span key={`empty-${index}`} aria-hidden="true" />;
               const closed = isClosed(cell.iso, closedDays, holidays);
               const outsideWindow = Boolean(maxDate && cell.iso > maxDate);
-              const disabled = !isBookable(cell.iso, closedDays, holidays) || outsideWindow;
+              const beforeWindow = Boolean(minDate && cell.iso < minDate);
+              const disabled = !isBookable(cell.iso, closedDays, holidays) || outsideWindow || beforeWindow;
               const marker = markers[cell.iso];
               const isSelected = selected === cell.iso;
               const isToday = cell.iso === today;

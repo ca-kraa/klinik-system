@@ -170,6 +170,14 @@ export const formatDateLong = (iso: string, _lang: Lang = 'id'): string => forma
 
 export const formatDayMonth = (iso: string, _lang: Lang = 'id'): string => formatDmy(iso);
 
+/** Tanggal panjang bernomor, mis. "17 Desember 2026". */
+export const formatDateNatural = (iso: string, lang: Lang = 'id'): string =>
+  new Intl.DateTimeFormat(localeOf(lang), {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  }).format(parseIso(iso));
+
 export const upcomingOpenDates = (
   count: number,
   closedDays: number[] = [0],

@@ -215,10 +215,10 @@ export default function SchedulePicker() {
       <div className="space-y-6">
         {header}
         <SkeletonScreen label={t('common.loading')}>
-          <div className="grid items-start gap-4 lg:grid-cols-12">
-            <Skeleton className="h-[330px] w-full lg:col-span-3" />
-            <Skeleton className="h-[460px] w-full lg:col-span-6" />
-            <Skeleton className="h-[260px] w-full lg:col-span-3" />
+          <div className="grid items-start gap-4 lg:grid-cols-[272px_minmax(0,1fr)_288px]">
+            <Skeleton className="h-[330px] w-full" />
+            <Skeleton className="h-[460px] w-full" />
+            <Skeleton className="h-[260px] w-full" />
           </div>
         </SkeletonScreen>
       </div>
@@ -235,8 +235,8 @@ export default function SchedulePicker() {
       <ToastHost />
       {header}
 
-      <div className="grid items-start gap-4 lg:grid-cols-12">
-        <div className="anim-fade-up anim-delay-1 lg:col-span-3 lg:sticky lg:top-6">
+      <div className="grid items-start gap-4 lg:grid-cols-[272px_minmax(0,1fr)_288px]">
+        <div className="anim-fade-up anim-delay-1 lg:sticky lg:top-6">
           <Calendar
             month={month}
             onMonthChange={setMonth}
@@ -245,11 +245,12 @@ export default function SchedulePicker() {
             markers={markers}
             closedDays={settings.closedDays}
             holidays={settings.holidays}
+            minDate={today}
             maxDate={maxDate}
           />
         </div>
 
-        <div className="lg:col-span-6">
+        <div className="min-w-0">
           <section className="anim-fade-up anim-delay-2 rounded-md border border-border bg-surface p-4 shadow-hairline">
             <div className="flex flex-wrap items-end justify-between gap-2">
               <div>
@@ -266,7 +267,7 @@ export default function SchedulePicker() {
 
             <div key={date} className="anim-fade mt-3 space-y-3" aria-busy={loadingAvailability}>
               {loadingAvailability ? (
-                <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-5" aria-label={t('common.loading')}>
+                <div className="grid gap-2 [grid-template-columns:repeat(auto-fit,minmax(84px,1fr))]" aria-label={t('common.loading')}>
                   {Array.from({ length: 6 }).map((_, index) => (
                     <span key={index} className="skeleton h-11 w-full rounded-sm" aria-hidden="true" />
                   ))}
@@ -277,7 +278,7 @@ export default function SchedulePicker() {
                     <p className="mb-1.5 text-[9px] font-semibold uppercase tracking-[0.14em] text-muted">
                       {session.label}
                     </p>
-                    <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-5">
+                    <div className="grid gap-2 [grid-template-columns:repeat(auto-fit,minmax(84px,1fr))]">
                       {session.slots.map((slot) => {
                         const remote = remoteSlots?.find((row) => row.time === slot);
                         const seats = remote ? remote.seatsLeft : seatsLeft(slots, bookings, date, slot);
@@ -349,7 +350,7 @@ export default function SchedulePicker() {
           </section>
         </div>
 
-        <section className="anim-fade-up anim-delay-2 rounded-md border border-border bg-surface-alt p-4 lg:col-span-3 lg:sticky lg:top-6">
+        <section className="anim-fade-up anim-delay-2 min-w-0 rounded-md border border-border bg-surface-alt p-4 lg:sticky lg:top-6">
           <div className="flex items-start justify-between gap-3">
             <div>
               <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">{t('booking.summary')}</p>

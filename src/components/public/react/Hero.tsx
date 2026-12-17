@@ -2,7 +2,7 @@ import { useStore } from '@nanostores/react';
 import { ArrowRight, ShieldCheck, Sparkles, Stethoscope } from 'lucide-react';
 import { $bookings, $slots, availableSlotsOn, nextOpenDate } from '../../../stores/clinic';
 import { $settings } from '../../../stores/settings';
-import { formatDayMonth, todayIso, weekdayLong } from '../../../lib/date';
+import { formatDateNatural, todayIso, weekdayLong } from '../../../lib/date';
 import { useI18n, type TranslationKey } from '../../../lib/i18n';
 import { formatTime } from '../../../lib/format';
 import { useHydrated } from '../../../lib/useHydrated';
@@ -109,20 +109,22 @@ export default function Hero() {
             </SkeletonScreen>
           ) : (
             <>
-          <div className="flex items-start justify-between gap-2 border-b border-border pb-3">
-            <div className="min-w-0">
-              <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted">
-                {weekdayLong(date, lang)}
-              </p>
-              <p className="mt-1 font-mono text-[30px] font-semibold leading-none tabular-nums text-ink">
-                {formatDayMonth(date, lang)}
-              </p>
-              <p className="mt-1 text-[11px] text-muted">{t('time.wib')}</p>
-            </div>
-            <span className="flex shrink-0 items-center gap-1.5 rounded-sm bg-ok-bg px-1.5 py-0.5 font-mono text-[10px] text-ok-ink">
-              <span className="live-dot h-1 w-1 rounded-full bg-current" aria-hidden="true" />
-              {isToday ? t('hero.todayTag') : t('hero.nextTag')}
-            </span>
+          <div className="border-b border-border pb-3">
+            <p className="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-brand">
+              <span>{weekdayLong(date, lang)}</span>
+              <span aria-hidden="true">·</span>
+              <span className="inline-flex items-center gap-1.5">
+                <span
+                  className={`h-1 w-1 rounded-full ${isToday ? 'live-dot bg-ok-ink' : 'bg-brand'}`}
+                  aria-hidden="true"
+                />
+                {isToday ? t('hero.todayTag') : t('hero.nextTag')}
+              </span>
+            </p>
+            <p className="mt-1.5 text-[24px] font-semibold leading-tight text-ink">
+              {formatDateNatural(date, lang)}
+            </p>
+            <p className="mt-0.5 text-[11px] text-muted">{t('time.wib')}</p>
           </div>
 
           {times.length > 0 ? (
@@ -138,7 +140,9 @@ export default function Hero() {
               ))}
             </div>
           ) : (
-            <p className="mt-3 text-[12px] text-muted">{t('hero.nextEmpty')}</p>
+            <p className="mt-3 rounded-sm border border-dashed border-border bg-bg px-3 py-2 text-[12px] text-muted">
+              {t('hero.nextEmpty')}
+            </p>
           )}
 
           <a
