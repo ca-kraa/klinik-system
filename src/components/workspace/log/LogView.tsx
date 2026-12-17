@@ -160,9 +160,6 @@ export default function LogView() {
                     </td>
                     <td className="px-4 py-2.5 text-[12px] text-ink">
                       {entry.actor?.name ?? '—'}
-                      {entry.actor?.id && entry.actor.id !== '-' && (
-                        <span className="ml-1 font-mono text-[10px] text-muted">{entry.actor.id}</span>
-                      )}
                     </td>
                     <td className="px-4 py-2.5 text-[12px] text-muted">{roleLabel(entry.actor?.role)}</td>
                     <td className="px-4 py-2.5 text-[12px] text-ink">{entry.action}</td>

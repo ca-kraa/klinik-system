@@ -24,6 +24,7 @@ import {
   $prescriptions,
   $services,
   addVisitService,
+  currentStaff,
   invoiceSubtotal,
   payInvoice,
   updateBookingStatus,
@@ -912,7 +913,9 @@ export default function PharmacyPayment({
               </div>
               <div>
                 <p className="uppercase tracking-[0.08em] text-muted">Apoteker</p>
-                <p className="mt-0.5 text-[11px] text-ink">Apoteker</p>
+                <p className="mt-0.5 text-[11px] text-ink">
+                  {receipt.cashier ?? currentStaff()?.name ?? 'Apoteker'}
+                </p>
               </div>
               {receipt.tendered !== undefined && (
                 <div>

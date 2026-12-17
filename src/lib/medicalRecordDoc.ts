@@ -473,7 +473,7 @@ export const buildVisitRecordBody = (
       : booking.date
         ? formatDmyDate(booking.date)
         : visit.date;
-  const doctorName = DOCTOR.name;
+  const doctorName = record?.signatureByName?.trim() || DOCTOR.name;
   const address = [patient?.address, booking.phone].filter(Boolean).join(' · ');
   const map = record ? bodyMapBlock(record) : '';
 

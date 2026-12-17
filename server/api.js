@@ -5,7 +5,7 @@ import { normalizePhone, phoneTaken } from './phone.js';
 import { envValue } from './env.js';
 import multer from 'multer';
 import sharp from 'sharp';
-import { getR2Object, r2Configured, uploadR2Object } from './r2.js';
+import { getR2Object, listR2Objects, r2Configured, uploadR2Object } from './r2.js';
 import { discordConfigured, notifyCashPayment, notifyPayment } from './discord.js';
 import QRCode from 'qrcode';
 import { buildReceiptDocumentHtml } from '../src/lib/receiptDoc.ts';
@@ -752,7 +752,14 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkS
 
   // Staf yang masih memakai password awal hanya boleh membaca sesi, mengganti
   // password, atau logout. Klien hanya pertahanan berlapis; server sumber aturan.
-  const MUST_CHANGE_ALLOWED = new Set(['GET /auth/me', 'POST /auth/password', 'POST /auth/logout']);
+  const needsOnboarding = (member) =>
+    member?.mustChangePassword === true || !String(member?.name ?? '').trim();
+  const MUST_CHANGE_ALLOWED = new Set([
+    'GET /auth/me',
+    'POST /auth/password',
+    'POST /auth/logout',
+    'POST /upload/avatar',
+  ]);
   const mustChangePasswordGate = async (req, res, next) => {
     try {
       if (!req.staff) {
@@ -766,7 +773,7 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkS
       }
       const state = await readState();
       const member = state.staff.find((row) => row.id === req.staff.staffId);
-      if (member?.mustChangePassword === true) {
+      if (needsOnboarding(member)) {
         res.status(403).json({
           error: {
             code: 'must_change_password',
@@ -1550,7 +1557,8 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkS
         id: member.id,
         name: member.name,
         role: member.role,
-        mustChangePassword: member.mustChangePassword === true,
+        avatarUrl: member.avatarUrl ?? null,
+        mustChangePassword: needsOnboarding(member),
       });
     } catch (error) {
       next(error);
@@ -1583,7 +1591,8 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkS
         id: member.id,
         name: member.name,
         role: member.role,
-        mustChangePassword: member.mustChangePassword === true,
+        avatarUrl: member.avatarUrl ?? null,
+        mustChangePassword: needsOnboarding(member),
       });
     } catch (error) {
       next(error);
@@ -1893,7 +1902,137 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkS
 
   router.use(authGate, mustChangePasswordGate);
 
-  // Media internal (foto resep) hanya bisa dibaca staf yang sudah login.
+  // Foto profil staf (opsional) diunggah ke R2 prefix `avatars/` sebagai WebP.
+  router.post(
+    '/upload/avatar',
+    (req, res, next) => {
+      if (limited(req, res, 'upload-avatar', 12, 15 * 60 * 1000)) return;
+      next();
+    },
+    receiveResepFile,
+    async (req, res, next) => {
+      try {
+        if (!req.staff) return unauth(res);
+        if (!r2Configured()) {
+          res.status(503).json({
+            error: {
+              code: 'upload_not_configured',
+              message: 'Penyimpanan foto belum dikonfigurasi di server.',
+            },
+          });
+          return;
+        }
+        const file = req.file;
+        if (!file?.buffer?.length) {
+          res.status(400).json({
+            error: { code: 'file_required', message: 'Pilih foto profil yang akan diunggah.' },
+          });
+          return;
+        }
+        let webp;
+        try {
+          const probe = sharp(file.buffer, { failOn: 'none' });
+          const meta = await probe.metadata();
+          if (!ALLOWED_IMAGE_FORMATS.has(String(meta.format ?? '').toLowerCase())) {
+            res.status(415).json({
+              error: {
+                code: 'invalid_image',
+                message: 'Format foto harus JPG, PNG, WEBP, atau HEIC.',
+              },
+            });
+            return;
+          }
+          webp = await probe
+            .rotate()
+            .resize({ width: 512, height: 512, fit: 'cover', withoutEnlargement: true })
+            .webp({ quality: 82 })
+            .toBuffer();
+        } catch {
+          res.status(415).json({
+            error: { code: 'invalid_image', message: 'File yang dipilih bukan gambar yang valid.' },
+          });
+          return;
+        }
+        const filename = `${Date.now()}-${randomBytes(6).toString('hex')}.webp`;
+        const uploaded = await uploadR2Object(`avatars/${filename}`, webp, 'image/webp');
+        if (!uploaded.ok) {
+          res.status(uploaded.code === 'upload_not_configured' ? 503 : 502).json({
+            error: {
+              code: uploaded.code,
+              message: uploaded.message,
+              ...(uploaded.developerMessage ? { developerMessage: uploaded.developerMessage } : {}),
+            },
+          });
+          return;
+        }
+        res.status(201).json({ url: `/api/media/avatars/${filename}`, filename, mime: 'image/webp' });
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  // Arsip foto resep dari R2, ditautkan ke data pasien/kunjungan bila ada.
+  router.get('/recipe-photos', allow('apoteker', 'superadmin'), async (_req, res, next) => {
+    try {
+      if (!r2Configured()) {
+        res.status(503).json({
+          error: {
+            code: 'upload_not_configured',
+            message: 'Penyimpanan foto resep belum dikonfigurasi di server.',
+          },
+        });
+        return;
+      }
+      const listed = await listR2Objects('resep/');
+      if (!listed.ok) {
+        res.status(listed.code === 'upload_not_configured' ? 503 : 502).json({
+          error: { code: listed.code, message: listed.message },
+        });
+        return;
+      }
+      const state = await readState();
+      const items = listed.items
+        .filter((item) => /^resep\/[A-Za-z0-9-]+\.webp$/.test(item.key))
+        .map((item) => {
+          const url = `/api/media/${item.key}`;
+          const filename = item.key.slice('resep/'.length);
+          const booking = state.bookings.find((row) => {
+            const photo = String(row.prescription?.photo ?? '');
+            return photo === url || photo.includes(filename);
+          });
+          const rx = booking
+            ? state.prescriptions.find((row) => row.code === booking.code)
+            : undefined;
+          const paid = booking
+            ? state.invoices.find((row) => row.code === booking.code && row.status === 'Paid')
+            : undefined;
+          const dispensed = Boolean(
+            booking && (booking.status === 'Completed' || rx?.status === 'Completed' || paid),
+          );
+          const stamp = Number(filename.split('-')[0]);
+          const uploadedAt = item.uploaded
+            ? new Date(item.uploaded).toISOString()
+            : Number.isFinite(stamp) && stamp > 1e11
+              ? new Date(stamp).toISOString()
+              : null;
+          return {
+            key: item.key,
+            url,
+            uploadedAt,
+            patientName: booking?.name ?? null,
+            ticketCode: booking?.code ?? null,
+            dispensed,
+          };
+        })
+        .sort((a, b) => String(b.uploadedAt ?? '').localeCompare(String(a.uploadedAt ?? '')));
+      res.json({ items });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Media internal (foto resep & avatar) hanya bisa dibaca staf yang sudah login.
   router.get('/media/*key', async (req, res, next) => {
     try {
       if (!req.staff) return unauth(res);
@@ -1907,7 +2046,7 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkS
       } catch {
         // Biarkan key mentah; validasi regex di bawah akan menolaknya.
       }
-      if (!/^resep\/[A-Za-z0-9-]+\.webp$/.test(key)) {
+      if (!/^(resep|avatars)\/[A-Za-z0-9-]+\.webp$/.test(key)) {
         res.status(404).json({ error: { code: 'not_found', message: 'Foto tidak ditemukan.' } });
         return;
       }
@@ -2101,9 +2240,10 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkS
       res.json({
         staff: {
           id: req.staff.staffId,
-          name: req.staff.name,
+          name: member?.name ?? req.staff.name,
           role: req.staff.role,
-          mustChangePassword: member?.mustChangePassword === true,
+          avatarUrl: member?.avatarUrl ?? null,
+          mustChangePassword: needsOnboarding(member),
         },
       });
     } catch (error) {
@@ -2119,11 +2259,30 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkS
         bad(res, 'Password minimal 6 karakter.');
         return;
       }
+      const rawName = req.body?.name;
+      const name = rawName === undefined ? undefined : String(rawName).trim();
+      if (name !== undefined && (name.length < 3 || name.length > 120)) {
+        bad(res, 'Nama lengkap 3–120 karakter.');
+        return;
+      }
+      const rawAvatar = req.body?.avatarUrl;
+      const avatarUrl =
+        rawAvatar === undefined || rawAvatar === null || rawAvatar === ''
+          ? undefined
+          : String(rawAvatar);
+      if (avatarUrl !== undefined && !/^\/api\/media\/avatars\/[A-Za-z0-9-]+\.webp$/.test(avatarUrl)) {
+        bad(res, 'Foto profil tidak valid.');
+        return;
+      }
       const staffId = req.staff.staffId;
       const current = await readState();
       const currentMember = current.staff.find((row) => row.id === staffId);
       if (!currentMember) {
         res.status(404).json({ error: { code: 'not_found' } });
+        return;
+      }
+      if (needsOnboarding(currentMember) && (!name || name.length < 3)) {
+        bad(res, 'Nama lengkap wajib diisi minimal 3 karakter.');
         return;
       }
       if (verifyPassword(password, currentMember).ok) {
@@ -2139,20 +2298,26 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkS
         const target = draft.staff.find((row) => row.id === staffId);
         if (!target) throw new Error('not_found');
         target.passwordHash = hashPassword(password);
+        if (name !== undefined) target.name = name;
+        if (rawAvatar !== undefined) {
+          if (avatarUrl) target.avatarUrl = avatarUrl;
+          else delete target.avatarUrl;
+        }
         delete target.password;
         delete target.mustChangePassword;
       });
-      // Password berubah: sesi lain milik staf ini harus mati, sementara sesi
-      // yang sedang dipakai untuk mengganti password tetap aktif. Refresh token
-      // lama gugur karena versi kredensial berubah; terbitkan yang baru.
-      auth.revokeStaff(staffId, req.staff.token);
+      // Password berubah: seluruh sesi lama mati, lalu terbitkan sesi baru
+      // dengan nama & foto terbaru agar log aktivitas memakai nama lengkap.
+      auth.revokeStaff(staffId);
       const refreshed = await readState();
       const updatedMember = refreshed.staff.find((row) => row.id === staffId);
       if (updatedMember) {
-        res.setHeader(
-          'Set-Cookie',
+        const token = auth.create(updatedMember);
+        res.setHeader('Set-Cookie', [
+          auth.cookie(token, req),
           auth.refreshCookie(auth.createRefresh(updatedMember), req),
-        );
+        ]);
+        res.locals.auditActor = updatedMember;
       }
       res.locals.auditDetail = `Staff ID ${staffId} · ganti password`;
       res.json({ ok: true });

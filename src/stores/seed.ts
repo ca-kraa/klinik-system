@@ -266,6 +266,7 @@ export interface StaffMember {
   password?: string;
   active: boolean;
   mustChangePassword?: boolean;
+  avatarUrl?: string;
 }
 
 export const ROLE_LABEL: Record<StaffRole, string> = {

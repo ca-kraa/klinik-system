@@ -245,6 +245,72 @@ export const uploadR2Object = async (key, body, contentType = 'image/webp') => {
   }
 };
 
+/** Daftar objek di R2 untuk arsip foto (mis. prefix `resep/`). */
+export const listR2Objects = async (prefix = 'resep/') => {
+  if (!r2Configured()) {
+    return {
+      ok: false,
+      code: 'upload_not_configured',
+      message: 'Penyimpanan foto resep belum dikonfigurasi di server.',
+    };
+  }
+  try {
+    const params = new URLSearchParams({
+      prefix,
+      limit: '1000',
+      per_page: '1000',
+    });
+    const response = await fetch(`${bucketUrl()}/objects?${params.toString()}`, {
+      headers: authHeaders(),
+      signal: AbortSignal.timeout(20_000),
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const details = cloudflareDetails(response.status, data, 'Gagal memuat arsip foto resep.');
+      logFailure('r2_media_list_failed', details, { prefix });
+      return {
+        ok: false,
+        code: 'list_failed',
+        message: 'Gagal memuat arsip foto resep.',
+        developerMessage: developerMessage(details),
+        ...details,
+      };
+    }
+    const raw = Array.isArray(data?.result)
+      ? data.result
+      : Array.isArray(data?.result?.objects)
+        ? data.result.objects
+        : Array.isArray(data?.objects)
+          ? data.objects
+          : [];
+    const items = raw
+      .filter((item) => item && typeof item.key === 'string')
+      .map((item) => ({
+        key: item.key,
+        size: Number(item.size ?? 0),
+        uploaded: item.uploaded ?? item.last_modified ?? item.lastModified ?? null,
+      }));
+    return { ok: true, items };
+  } catch (error) {
+    const details = {
+      cloudflareStatus: null,
+      cloudflareCode: null,
+      cloudflareMessage:
+        error?.name === 'TimeoutError'
+          ? 'Cloudflare R2 tidak merespons saat memuat daftar foto.'
+          : 'Cloudflare R2 tidak terjangkau saat memuat daftar foto.',
+    };
+    logFailure('r2_media_list_unreachable', details, { prefix });
+    return {
+      ok: false,
+      code: 'list_unreachable',
+      message: 'Penyimpanan foto tidak terjangkau.',
+      developerMessage: details.cloudflareMessage,
+      ...details,
+    };
+  }
+};
+
 /** Ambil objek dari R2 untuk endpoint media internal. */
 export const getR2Object = async (key) => {
   if (!r2Configured()) {

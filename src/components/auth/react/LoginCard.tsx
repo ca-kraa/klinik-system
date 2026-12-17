@@ -44,16 +44,19 @@ export default function LoginCard() {
       return;
     }
     const remote = await loginRemote(staffId, password);
-    if (remote?.ok && remote.id && remote.name && remote.role) {
+    if (remote?.ok && remote.id && remote.role) {
+      const remoteName = remote.name ?? '';
+      const needsOnboarding = remote.mustChangePassword === true || !remoteName.trim();
       adoptSession({
         id: remote.id,
-        name: remote.name,
+        name: remoteName,
         role: remote.role,
-        mustChangePassword: remote.mustChangePassword,
+        mustChangePassword: needsOnboarding,
+        avatarUrl: remote.avatarUrl,
       });
       setError('');
       const next = nextHref();
-      window.location.href = remote.mustChangePassword
+      window.location.href = needsOnboarding
         ? `${CHANGE_PASSWORD_HREF}${next ? `?next=${encodeURIComponent(next)}` : ''}`
         : (next ?? ROLE_HOME[remote.role as StaffRole] ?? '/workspace/register');
       return;
@@ -67,7 +70,8 @@ export default function LoginCard() {
         adoptSession(member);
         setError('');
         const next = nextHref();
-        window.location.href = member.mustChangePassword
+        const needsOnboarding = member.mustChangePassword === true || !member.name?.trim();
+        window.location.href = needsOnboarding
           ? `${CHANGE_PASSWORD_HREF}${next ? `?next=${encodeURIComponent(next)}` : ''}`
           : (next ?? ROLE_HOME[member.role]);
         return;

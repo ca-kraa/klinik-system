@@ -212,6 +212,8 @@ export interface MedicalRecord {
   signature?: string;
   /** Staff ID dokter yang mengesahkan rekam medis. */
   signatureBy?: string;
+  /** Nama lengkap dokter penandatangan untuk ditampilkan di dokumen. */
+  signatureByName?: string;
   /** Waktu pengesahan tanda tangan (ISO). */
   signatureAt?: string;
   updatedAt?: string;
@@ -1080,7 +1082,10 @@ export const completeConsultation = (code: string, items: RxItem[]): Prescriptio
         .get()
         .map((row) => (row.id === openInvoice.id ? { ...row, stage: 'Ready' } : row)),
     );
-    void api.updateInvoice(openInvoice.id, { stage: 'Ready' });
+    // Dokter hanya boleh mengubah item layanan; perubahan stage dilakukan
+    // apoteker/superadmin agar PATCH tidak ditolak server.
+    const actorRole = $staff.get().find((row) => row.id === $sessionId.get())?.role;
+    if (actorRole !== 'dokter') void api.updateInvoice(openInvoice.id, { stage: 'Ready' });
   }
 
   if (!booking || rxItems.length === 0) return null;
@@ -1255,6 +1260,10 @@ export const payInvoice = (
     paidAt: new Date().toISOString(),
     // ID transaksi selalu disimpan dalam huruf besar.
     transactionId: (invoice.transactionId ?? newTransactionId()).trim().toUpperCase(),
+    cashier:
+      invoice.cashier ??
+      $staff.get().find((row) => row.id === $sessionId.get())?.name ??
+      undefined,
   };
   $invoices.set($invoices.get().map((item) => (item.id === id ? paid : item)));
   void api.payInvoice(paid);
@@ -1318,44 +1327,77 @@ export interface VisitServiceInput {
 }
 
 /** Tambah layanan ke kunjungan; layanan yang sama menambah kuantitas baris. */
-export const addVisitService = (input: VisitServiceInput): Invoice | null => {
-  const name = input.name.trim();
-  if (!name) return null;
-  const invoice = ensureInvoiceForCode(input.code, input.patient, []);
-  if (invoice.status !== 'Open') return null;
-  const qty = Math.max(1, Math.round(Number(input.qty) || 1));
-  const unit = Math.max(0, Math.round(Number(input.unit) || 0));
+/**
+ * Tambah beberapa layanan kunjungan sekaligus dalam satu kali tulis. Dipakai
+ * drawer checklist agar layanan dokter tersimpan utuh (tanpa balapan PATCH)
+ * dan langsung tersinkron ke halaman apoteker/kasir.
+ */
+export const addVisitServices = (inputs: VisitServiceInput[]): Invoice | null => {
+  const valid = inputs
+    .map((input) => ({
+      ...input,
+      name: input.name.trim(),
+      qty: Math.max(1, Math.round(Number(input.qty) || 1)),
+      unit: Math.max(0, Math.round(Number(input.unit) || 0)),
+    }))
+    .filter((input) => input.name.length > 0);
+  if (valid.length === 0) return null;
+  const { code, patient } = valid[0];
   const key = (value: string) => value.trim().toLowerCase();
-  const existingLine = invoice.items.find(
-    (item) =>
-      item.visitService &&
-      ((input.serviceId && item.serviceId === input.serviceId) || key(item.label) === key(name)),
-  );
-  const nextItems = existingLine
-    ? invoice.items.map((item) =>
-        item === existingLine
-          ? { ...item, qty: item.qty + qty, note: input.note?.trim() || item.note }
-          : item,
-      )
-    : [
-        ...invoice.items,
-        {
-          id: visitServiceId(),
-          label: name,
-          qty,
-          unit,
-          visitService: true,
-          ...(input.serviceId ? { serviceId: input.serviceId } : {}),
-          ...(input.note?.trim() ? { note: input.note.trim() } : {}),
-          ...(input.createdBy ? { createdBy: input.createdBy } : {}),
-          createdAt: new Date().toISOString(),
-        } satisfies InvoiceItem,
-      ];
-  const updated = { ...invoice, items: nextItems };
-  $invoices.set($invoices.get().map((row) => (row.id === invoice.id ? updated : row)));
-  void api.updateInvoice(invoice.id, { items: nextItems });
-  return updated;
+  const invoices = $invoices.get();
+  const existingInvoice = invoices.find((row) => row.code === code && row.status === 'Open');
+  const nextItems = existingInvoice ? [...existingInvoice.items] : [];
+  for (const input of valid) {
+    const id = visitServiceId();
+    const index = nextItems.findIndex(
+      (item) =>
+        item.visitService &&
+        ((input.serviceId && item.serviceId === input.serviceId) || key(item.label) === key(input.name)),
+    );
+    if (index >= 0) {
+      nextItems[index] = {
+        ...nextItems[index],
+        qty: nextItems[index].qty + input.qty,
+        unit: input.unit,
+        note: input.note?.trim() || nextItems[index].note,
+      };
+    } else {
+      nextItems.push({
+        id,
+        label: input.name,
+        qty: input.qty,
+        unit: input.unit,
+        visitService: true,
+        ...(input.serviceId ? { serviceId: input.serviceId } : {}),
+        ...(input.note?.trim() ? { note: input.note.trim() } : {}),
+        ...(input.createdBy ? { createdBy: input.createdBy } : {}),
+        createdAt: new Date().toISOString(),
+      } satisfies InvoiceItem);
+    }
+  }
+  if (existingInvoice) {
+    const updated = { ...existingInvoice, items: nextItems };
+    $invoices.set(invoices.map((row) => (row.id === existingInvoice.id ? updated : row)));
+    void api.updateInvoice(existingInvoice.id, { items: nextItems });
+    return updated;
+  }
+  const year = new Date().getFullYear();
+  const created: Invoice = {
+    id: `in-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    invoiceNo: `DV-INV-${year}-${String(invoices.length + 1).padStart(4, '0')}`,
+    code,
+    patient,
+    items: nextItems,
+    stage: 'Waiting Pharmacy',
+    status: 'Open',
+  };
+  $invoices.set([created, ...invoices]);
+  void api.addInvoice(created);
+  return created;
 };
+
+export const addVisitService = (input: VisitServiceInput): Invoice | null =>
+  addVisitServices([input]);
 
 /** Ubah kuantitas/harga/catatan satu baris layanan kunjungan. */
 export const updateVisitService = (
@@ -1544,11 +1586,14 @@ export const adoptSession = (remote: {
   name: string;
   role: StaffRole;
   mustChangePassword?: boolean;
+  avatarUrl?: string;
 }): void => {
   if ($sessionId.get() && $sessionId.get() !== remote.id) clearSensitiveCache();
   const staff = $staff.get();
   const existing = staff.find((member) => member.id === remote.id);
-  const mustChangePassword = remote.mustChangePassword === true;
+  const avatarUrl = remote.avatarUrl || undefined;
+  const mustChangePassword =
+    remote.mustChangePassword === true || !String(remote.name ?? '').trim();
   if (!existing) {
     $staff.set([
       ...staff,
@@ -1558,17 +1603,25 @@ export const adoptSession = (remote: {
         role: remote.role,
         active: true,
         mustChangePassword,
+        ...(avatarUrl ? { avatarUrl } : {}),
       },
     ]);
   } else if (
     existing.name !== remote.name ||
     existing.role !== remote.role ||
-    existing.mustChangePassword !== mustChangePassword
+    existing.mustChangePassword !== mustChangePassword ||
+    (existing.avatarUrl ?? undefined) !== avatarUrl
   ) {
     $staff.set(
       staff.map((member) =>
         member.id === remote.id
-          ? { ...member, name: remote.name, role: remote.role, mustChangePassword }
+          ? {
+              ...member,
+              name: remote.name,
+              role: remote.role,
+              mustChangePassword,
+              ...(avatarUrl ? { avatarUrl } : { avatarUrl: undefined }),
+            }
           : member,
       ),
     );
@@ -1576,22 +1629,39 @@ export const adoptSession = (remote: {
   $sessionId.set(remote.id);
 };
 
-export const changePassword = async (password: string): Promise<LoginResult> => {
+export const changePassword = async (
+  password: string,
+  profile?: { name: string; avatarUrl?: string },
+): Promise<LoginResult> => {
   const id = $sessionId.get();
   if (!id) return { ok: false, message: 'Sesi berakhir. Silakan login kembali.' };
   if (password.length < 6) return { ok: false, message: 'Password minimal 6 karakter.' };
   const staff = $staff.get();
   const member = staff.find((row) => row.id === id);
   if (!member) return { ok: false, message: 'Akun staf tidak ditemukan.' };
+  const name = profile?.name?.trim() ?? '';
+  if (!profile) return { ok: false, message: 'Nama lengkap wajib diisi minimal 3 karakter.' };
+  if (name.length < 3) return { ok: false, message: 'Nama lengkap wajib diisi minimal 3 karakter.' };
 
-  const saved = await api.changePassword(password);
+  const saved = await api.changePassword({
+    password,
+    name,
+    ...(profile.avatarUrl !== undefined ? { avatarUrl: profile.avatarUrl } : {}),
+  });
   if (!saved.ok) {
     return { ok: false, message: saved.message ?? 'Password gagal disimpan. Coba lagi.' };
   }
 
   $staff.set(
     $staff.get().map((row) =>
-      row.id === id ? { ...row, mustChangePassword: false } : row,
+      row.id === id
+        ? {
+            ...row,
+            name,
+            mustChangePassword: false,
+            ...(profile.avatarUrl !== undefined ? { avatarUrl: profile.avatarUrl || undefined } : {}),
+          }
+        : row,
     ),
   );
   return { ok: true, home: ROLE_HOME[member.role] };

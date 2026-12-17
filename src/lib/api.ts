@@ -100,6 +100,7 @@ export interface RemoteLogin {
   name?: string;
   role?: StaffRole;
   mustChangePassword?: boolean;
+  avatarUrl?: string;
 }
 
 export const loginRemote = async (
@@ -198,14 +199,40 @@ export const api = {
 
   logout: () => send('POST', '/auth/logout'),
 
-  changePassword: async (
-    password: string,
-  ): Promise<{ ok: boolean; message?: string }> => {
+  uploadAvatar: async (
+    file: File,
+  ): Promise<{ ok: true; url: string } | { ok: false; message: string }> => {
+    try {
+      const form = new FormData();
+      form.append('file', file);
+      const response = await apiFetch(`${ENDPOINT}/upload/avatar`, {
+        method: 'POST',
+        body: form,
+      });
+      const data = (await response.json().catch(() => ({}))) as {
+        url?: string;
+        error?: { message?: string };
+      };
+      if (response.ok && data.url) return { ok: true, url: data.url };
+      return {
+        ok: false,
+        message: data.error?.message ?? 'Foto profil gagal diunggah. Coba lagi.',
+      };
+    } catch {
+      return { ok: false, message: 'Server tidak terjangkau. Coba lagi.' };
+    }
+  },
+
+  changePassword: async (input: {
+    password: string;
+    name: string;
+    avatarUrl?: string;
+  }): Promise<{ ok: boolean; message?: string }> => {
     try {
       const response = await apiFetch(`${ENDPOINT}/auth/password`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ password }),
+        body: JSON.stringify(input),
       });
       if (response.ok) return { ok: true };
       const data = (await response.json().catch(() => ({}))) as {
@@ -287,6 +314,26 @@ export const revokeApiKey = async (id: string): Promise<boolean> => {
     return response.ok;
   } catch {
     return false;
+  }
+};
+
+export interface RecipePhoto {
+  key: string;
+  url: string;
+  uploadedAt: string | null;
+  patientName: string | null;
+  ticketCode: string | null;
+  dispensed: boolean;
+}
+
+export const fetchRecipePhotos = async (): Promise<RecipePhoto[] | null> => {
+  try {
+    const response = await apiFetch(`${ENDPOINT}/recipe-photos`);
+    if (!response.ok) return null;
+    const data = (await response.json()) as { items?: RecipePhoto[] };
+    return Array.isArray(data.items) ? data.items : [];
+  } catch {
+    return null;
   }
 };
 
