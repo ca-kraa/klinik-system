@@ -1,0 +1,119 @@
+import { Download, Printer, X } from 'lucide-react';
+import Modal from '../../ui/react/Modal';
+import { pushToast } from '../../ui/react/Toast';
+import {
+  $medicalRecords,
+  findPatientByRm,
+  type MedicalRecord,
+} from '../../../stores/clinic';
+import type { Booking, PastVisit } from '../../../stores/seed';
+import { buildMedicalRecordDocumentHtml } from '../../../lib/medicalRecordDoc';
+import { printMedicalRecord } from '../../../lib/medicalRecordPrint';
+import { downloadMedicalRecordPdf, recordPdfFilename } from '../../../lib/medicalRecordPdf';
+import { useStore } from '@nanostores/react';
+
+interface Props {
+  open: boolean;
+  onClose: () => void;
+  booking: Booking;
+  visit: PastVisit;
+  record?: MedicalRecord;
+}
+
+/**
+ * Pratinjau rekam medis read-only dengan tata letak yang sama seperti halaman
+ * dokter: dokumen HTML/CSS yang sama untuk pratinjau, cetak, dan Unduh PDF.
+ */
+export default function RecordDocumentModal({ open, onClose, booking, visit, record }: Props) {
+  const medicalRecords = useStore($medicalRecords);
+  const liveRecord = record ?? (visit.code ? medicalRecords[visit.code] : undefined);
+  if (!open) return null;
+  const title = `${booking.name} - Rekam Medis`;
+  const html = buildMedicalRecordDocumentHtml(booking, visit, liveRecord, {
+    patient: booking.rm ? findPatientByRm(booking.rm) : undefined,
+    title,
+  });
+
+  const print = async () => {
+    const ok = await printMedicalRecord(booking, visit, liveRecord, {
+      footer: booking.rm ?? booking.code,
+      footerNote: 'Dokumen rahasia medis — jaga kerahasiaan dan akses sesuai ketentuan.',
+    });
+    pushToast(
+      ok
+        ? 'Rekam medis dikirim ke dialog cetak.'
+        : 'Izinkan pop-up di browser ini untuk mencetak rekam medis.',
+      ok ? 'success' : 'warning',
+    );
+  };
+
+  const download = async () => {
+    pushToast('Menyiapkan PDF rekam medis…', 'info');
+    const result = await downloadMedicalRecordPdf(
+      booking,
+      visit,
+      liveRecord,
+      recordPdfFilename(booking.rm ?? booking.code, booking.name),
+      {
+        footer: booking.rm ?? booking.code,
+        footerNote: 'Dokumen rahasia medis — jaga kerahasiaan dan akses sesuai ketentuan.',
+      },
+    );
+    pushToast(
+      result === 'downloaded'
+        ? 'PDF rekam medis diunduh.'
+        : 'PDF rekam medis gagal dibuat. Coba lagi.',
+      result === 'failed' ? 'error' : 'success',
+    );
+  };
+
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      labelledBy="record-viewer-title"
+      zClass="z-[85]"
+      panelClassName="flex max-h-[calc(100dvh-1.5rem)] w-full max-w-[900px] flex-col overflow-hidden rounded-md border border-border bg-surface shadow-hairline"
+    >
+      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border px-4 py-3">
+        <div className="min-w-0">
+          <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">
+            {visit.date || booking.date || 'Rekam medis'}
+          </p>
+          <h2 id="record-viewer-title" className="mt-0.5 text-[14px] font-semibold text-ink">
+            Lihat Rekam Medis · {booking.name}
+          </h2>
+          <p className="mt-0.5 break-words text-[11px] text-muted">
+            {visit.diagnosis || 'Ringkasan kunjungan'} · {booking.rm ?? booking.code}
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <button type="button" onClick={() => void print()} className="btn btn-secondary btn-sm">
+            <Printer size={13} strokeWidth={1.8} aria-hidden="true" />
+            Cetak
+          </button>
+          <button type="button" onClick={() => void download()} className="btn btn-primary btn-sm">
+            <Download size={13} strokeWidth={1.8} aria-hidden="true" />
+            Unduh PDF
+          </button>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Tutup pratinjau rekam medis"
+            className="flex h-8 w-8 items-center justify-center rounded-sm border border-border text-muted hover:bg-surface-alt hover:text-ink"
+          >
+            <X size={14} strokeWidth={1.7} aria-hidden="true" />
+          </button>
+        </div>
+      </div>
+      <div className="scroll-slim flex-1 overflow-auto bg-bg p-3 sm:p-4">
+        <iframe
+          title="Pratinjau rekam medis"
+          srcDoc={html}
+          className="mx-auto block w-full max-w-[794px] rounded-sm border border-border bg-white"
+          style={{ aspectRatio: '210 / 297', minHeight: 480 }}
+        />
+      </div>
+    </Modal>
+  );
+}

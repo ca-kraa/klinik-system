@@ -39,10 +39,8 @@ import {
   findPatientByNik,
   findPatientByPhone,
   findPatientByRm,
-  linkMemberRm,
   nextMemberNumber,
   nextPatientRm,
-  personKeyOf,
   searchPatients,
   updateBookingStatus,
   updatePatient,
@@ -55,7 +53,6 @@ import { dateOfBooking, type Booking, type Patient, type VisitCategory } from '.
 import {
   ageDetail,
   digitsOnly,
-  formatRmInput,
   formatTime,
 } from '../../../lib/format';
 import { queueOf } from '../../../lib/queue';
@@ -393,14 +390,14 @@ export default function RegisterView() {
   const [generated, setGenerated] = useState<Booking | null>(null);
   const [form, setForm] = useState(EMPTY_PATIENT_FORM);
   const [previewMemberNo, setPreviewMemberNo] = useState('');
-  const [linkRm, setLinkRm] = useState('');
-  const [linkError, setLinkError] = useState('');
+
   // Default tujuan registrasi adalah Poli/Dokter; Tebus Obat hanya bila dipilih
   // eksplisit oleh petugas.
   const [walkCategory, setWalkCategory] = useState<VisitCategory | ''>('Kulit');
   const [walkConcern, setWalkConcern] = useState('');
   const [walkError, setWalkError] = useState('');
   const [walkSexError, setWalkSexError] = useState('');
+  const [duplicateTarget, setDuplicateTarget] = useState<Patient | null>(null);
   /** Field yang gagal validasi; dipakai untuk badge dan auto-scroll. */
   const [walkInvalidFields, setWalkInvalidFields] = useState<string[]>([]);
   const patientResults = patientQuery.trim().length >= 2 ? searchPatients(patientQuery).slice(0, 5) : [];
@@ -563,16 +560,13 @@ export default function RegisterView() {
     }
     const duplicatePhone = findPatientByPhone(completeForm.phone.trim());
     const duplicateNik = findPatientByNik(completeForm.nik.trim());
-    const samePerson = Boolean(
-      duplicatePhone && duplicateNik && personKeyOf(duplicatePhone) === personKeyOf(duplicateNik),
-    );
-    if (duplicatePhone && duplicatePhone.rm !== completeTarget.rm && !samePerson) {
+    if (duplicatePhone && duplicatePhone.rm !== completeTarget.rm) {
       setCompleteError(
         `Nomor HP sudah terdaftar untuk ${duplicatePhone.name} (${duplicatePhone.rm}).`,
       );
       return;
     }
-    if (duplicateNik && duplicateNik.rm !== completeTarget.rm && !samePerson) {
+    if (duplicateNik && duplicateNik.rm !== completeTarget.rm) {
       setCompleteError(`NIK sudah terdaftar untuk ${duplicateNik.name} (${duplicateNik.rm}).`);
       return;
     }
@@ -658,6 +652,7 @@ export default function RegisterView() {
     // Pesan validasi hanya berlaku sampai field diperbaiki; jangan biarkan
     // alert lama menempel saat pengguna melanjutkan pengisian.
     setWalkError('');
+    setDuplicateTarget(null);
     if (key === 'sex') setWalkSexError('');
     if (walkInvalidFields.includes(key)) {
       setWalkInvalidFields((current) => current.filter((field) => field !== key));
@@ -696,8 +691,7 @@ export default function RegisterView() {
     setPatientQuery('');
     setForm(EMPTY_PATIENT_FORM);
     setPreviewMemberNo('');
-    setLinkRm('');
-    setLinkError('');
+    setDuplicateTarget(null);
   };
 
   const switchMode = (mode: string) => {
@@ -760,10 +754,7 @@ export default function RegisterView() {
     const duplicatePhone = phoneLooksValid(form.phone)
       ? findPatientByPhone(form.phone.trim())
       : undefined;
-    // NIK + No. HP yang sama berarti orang yang sama; No. RM baru boleh dibuat.
-    const samePerson = Boolean(
-      duplicateNik && duplicatePhone && personKeyOf(duplicateNik) === personKeyOf(duplicatePhone),
-    );
+    setDuplicateTarget(null);
     if (form.name.trim().length < 3) {
       problems.push(['name', t('register.errName')]);
     }
@@ -778,18 +769,20 @@ export default function RegisterView() {
     }
     if (!/^\d{16}$/.test(form.nik.trim())) {
       problems.push(['nik', 'NIK harus 16 digit angka.']);
-    } else if (duplicateNik && duplicateNik.rm !== activePatient?.rm && !samePerson) {
+    } else if (duplicateNik && duplicateNik.rm !== activePatient?.rm) {
+      setDuplicateTarget(duplicateNik);
       problems.push([
         'nik',
-        `NIK sudah terdaftar untuk ${duplicateNik.name} (${duplicateNik.rm}).`,
+        `NIK sudah terdaftar untuk ${duplicateNik.name} (${duplicateNik.rm}). Buka data pasien yang ada.`,
       ]);
     }
     if (!phoneLooksValid(form.phone)) {
       problems.push(['phone', t('register.errPhone')]);
-    } else if (duplicatePhone && duplicatePhone.rm !== activePatient?.rm && !samePerson) {
+    } else if (duplicatePhone && duplicatePhone.rm !== activePatient?.rm) {
+      if (!duplicateNik) setDuplicateTarget(duplicatePhone);
       problems.push([
         'phone',
-        `Nomor HP sudah terdaftar untuk ${duplicatePhone.name} (${duplicatePhone.rm}).`,
+        `Nomor HP sudah terdaftar untuk ${duplicatePhone.name} (${duplicatePhone.rm}). Buka data pasien yang ada.`,
       ]);
     }
     if (!form.address.trim()) {
@@ -840,17 +833,32 @@ export default function RegisterView() {
     scrollDrawerTop();
   };
 
-  const linkSavedMemberRm = () => {
-    if (!savedPatient?.memberNo) return;
-    const result = linkMemberRm(savedPatient.memberNo, linkRm);
-    if (!result.ok || !result.patient) {
-      setLinkError(result.error ?? 'No. RM gagal dihubungkan.');
-      return;
-    }
-    setSavedPatient(result.patient);
-    setLinkRm('');
-    setLinkError('');
-    pushToast(`No. RM ${result.patient.rm} terhubung ke member ${result.patient.memberNo}.`);
+  const openDuplicatePatient = () => {
+    const target = duplicateTarget;
+    if (!target) return;
+    setPatientMode('existing');
+    setSelectedPatient(target);
+    setSavedPatient(null);
+    setGenerated(null);
+    setPatientQuery('');
+    setPreviewMemberNo('');
+    setForm({
+      name: target.name,
+      phone: target.phone,
+      nik: target.nik ?? '',
+      birthPlace: target.birthPlace,
+      birthDate: target.birthDate,
+      sex: target.sex,
+      address: target.address,
+      occupation: target.occupation,
+      maritalStatus: target.maritalStatus,
+    });
+    setWalkError('');
+    setWalkSexError('');
+    setWalkInvalidFields([]);
+    setDuplicateTarget(null);
+    scrollDrawerTop();
+    pushToast(`Data pasien ${target.name} (${target.rm}) dibuka.`, 'info');
   };
 
   const generateQueue = () => {
@@ -1591,30 +1599,6 @@ export default function RegisterView() {
                       </span>
                     )}
                   </div>
-                  {savedPatient.memberNo && savedPatient.rm === savedPatient.memberNo && (
-                    <div className="mt-2 border-t border-border pt-2">
-                      <label className="block text-[11px] font-medium text-ink">{t('register.linkRm')}</label>
-                      <div className="mt-1 flex gap-2">
-                        <input
-                          value={linkRm}
-                          onChange={(event) => {
-                            setLinkRm(formatRmInput(event.target.value));
-                            setLinkError('');
-                          }}
-                          placeholder={t('register.sampleRm')}
-                          className={`${inputClass} h-9 font-mono uppercase tabular-nums`}
-                        />
-                        <button
-                          type="button"
-                          onClick={linkSavedMemberRm}
-                          className="h-9 shrink-0 rounded-sm border border-border bg-surface px-3 text-[12px] font-medium text-ink hover:bg-sand"
-                        >
-                          {t('register.link')}
-                        </button>
-                      </div>
-                      {linkError && <p className="mt-1 text-[11px] text-danger-ink">{linkError}</p>}
-                    </div>
-                  )}
                 </div>
               )}
 
@@ -1846,7 +1830,20 @@ export default function RegisterView() {
             </>
           )}
 
-          {walkError && <p className="text-[11px] text-danger-ink">{walkError}</p>}
+          {walkError && (
+            <div className="flex flex-wrap items-center gap-2 text-[11px] text-danger-ink">
+              <p>{walkError}</p>
+              {duplicateTarget && (
+                <button
+                  type="button"
+                  onClick={openDuplicatePatient}
+                  className="h-7 rounded-sm border border-brand bg-surface px-2 text-[11px] font-medium text-brand hover:bg-sand"
+                >
+                  Buka data pasien {duplicateTarget.rm}
+                </button>
+              )}
+            </div>
+          )}
         </div>
       </Drawer>
 

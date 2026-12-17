@@ -32,7 +32,9 @@ import {
 import { downloadMedicalRecordPdf, recordPdfFilename } from '../../../lib/medicalRecordPdf';
 import { useI18n } from '../../../lib/i18n';
 import { focusFirstInvalid } from '../../../lib/formFocus';
+import { compressImageToDataUrl } from '../../../lib/image';
 import AllergyEditor from '../AllergyEditor';
+import RecordDocumentModal from './RecordDocumentModal';
 import { pushToast } from '../../ui/react/Toast';
 
 const inputClass =
@@ -402,7 +404,8 @@ function Icd10Field({ value, onChange }: { value: string; onChange: (value: stri
               width: menu.width,
               transform: menu.above ? 'translateY(-100%)' : undefined,
             }}
-            className="anim-fade-up z-[60] overflow-hidden rounded-lg border border-border bg-surface shadow-hairline"
+            data-placement={menu.above ? 'top' : 'bottom'}
+            className={`z-[60] overflow-hidden rounded-lg border border-border bg-surface shadow-hairline ${menu.above ? 'anim-menu-up' : 'anim-menu-down'}`}
           >
             <ul
               role="listbox"
@@ -446,6 +449,41 @@ function Icd10Field({ value, onChange }: { value: string; onChange: (value: stri
   );
 }
 
+/** Pangkas area transparan di sekitar goresan tanda tangan sebelum disimpan. */
+const cropSignatureCanvas = (canvas: HTMLCanvasElement): string => {
+  const context = canvas.getContext('2d');
+  if (!context) return canvas.toDataURL('image/png');
+  const { width, height } = canvas;
+  const pixels = context.getImageData(0, 0, width, height).data;
+  let minX = width;
+  let minY = height;
+  let maxX = -1;
+  let maxY = -1;
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      if (pixels[(y * width + x) * 4 + 3] > 12) {
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+      }
+    }
+  }
+  if (maxX < minX || maxY < minY) return '';
+  const padding = 8;
+  const cropWidth = Math.min(width, maxX - minX + 1 + padding * 2);
+  const cropHeight = Math.min(height, maxY - minY + 1 + padding * 2);
+  const startX = Math.max(0, Math.min(width - cropWidth, minX - padding));
+  const startY = Math.max(0, Math.min(height - cropHeight, minY - padding));
+  const output = document.createElement('canvas');
+  output.width = cropWidth;
+  output.height = cropHeight;
+  const target = output.getContext('2d');
+  if (!target) return canvas.toDataURL('image/png');
+  target.drawImage(canvas, startX, startY, cropWidth, cropHeight, 0, 0, cropWidth, cropHeight);
+  return output.toDataURL('image/png');
+};
+
 function SignaturePad({ value, onChange }: { value?: string; onChange: (value: string) => void }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const drawing = useRef(false);
@@ -458,7 +496,14 @@ function SignaturePad({ value, onChange }: { value?: string; onChange: (value: s
     context.clearRect(0, 0, canvas.width, canvas.height);
     if (!value) return;
     const image = new Image();
-    image.onload = () => context.drawImage(image, 0, 0, canvas.width, canvas.height);
+    image.onload = () => {
+      // Gambar ulang secara proporsional di tengah kanvas agar tanda tangan
+      // yang sudah dipangkas tidak melebar mengikuti ukuran kanvas.
+      const scale = Math.min(canvas.width / image.width, canvas.height / image.height, 1);
+      const width = image.width * scale;
+      const height = image.height * scale;
+      context.drawImage(image, (canvas.width - width) / 2, (canvas.height - height) / 2, width, height);
+    };
     image.src = value;
   }, [value]);
 
@@ -499,7 +544,7 @@ function SignaturePad({ value, onChange }: { value?: string; onChange: (value: s
     if (!drawing.current) return;
     drawing.current = false;
     const canvas = canvasRef.current;
-    if (canvas) onChange(canvas.toDataURL('image/png'));
+    if (canvas) onChange(cropSignatureCanvas(canvas));
   };
 
   const clear = () => {
@@ -559,7 +604,9 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
   const [aestheticOpen, setAestheticOpen] = useState(false);
   const [activeTab, setActiveTab] = useState(TABS[0].id);
   const [photos, setPhotos] = useState<{ name: string; url?: string }[]>([]);
+  const [photoBusy, setPhotoBusy] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [previewVisit, setPreviewVisit] = useState<PastVisit | null>(null);
   const [savedAt, setSavedAt] = useState<number | null>(null);
   const [openedAt, setOpenedAt] = useState<number | null>(null);
   const [pendingDraft, setPendingDraft] = useState<DraftEnvelope<MedicalRecord> | null>(null);
@@ -583,7 +630,13 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
     setAestheticOpen(false);
     setActiveTab(TABS[0].id);
     setHistoryOpen(false);
-    setPhotos((record.clinicalPhotos ?? []).map((name) => ({ name })));
+    setPhotos(
+      (record.clinicalPhotos ?? []).map((src, index) => ({
+        name: record.clinicalPhotoNames?.[index]?.trim() || `Foto klinis ${index + 1}`,
+        url: src.startsWith('data:image') ? src : undefined,
+      })),
+    );
+    setPhotoBusy(false);
     setSavedAt(null);
     setSignOpen(false);
     setDiagnosisInvalid(false);
@@ -631,7 +684,13 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
     if (!pendingDraft) return;
     setDraft(pendingDraft.data);
     latestDraft.current = pendingDraft.data;
-    setPhotos((pendingDraft.data.clinicalPhotos ?? []).map((name) => ({ name })));
+    setPhotos(
+      (pendingDraft.data.clinicalPhotos ?? []).map((src, index) => ({
+        name:
+          pendingDraft.data.clinicalPhotoNames?.[index]?.trim() || `Foto klinis ${index + 1}`,
+        url: src.startsWith('data:image') ? src : undefined,
+      })),
+    );
     setSavedAt(pendingDraft.savedAt);
     setPendingDraft(null);
     dirty.current = false;
@@ -725,22 +784,35 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
   const removeTherapy = (index: number) =>
     setTherapyItems(therapyItems.filter((_, itemIndex) => itemIndex !== index));
 
-  const addPhotos = (files: FileList | null) => {
+  const addPhotos = async (files: FileList | null) => {
     if (!files || files.length === 0) return;
-    const next = Array.from(files).map((file) => ({
-      name: file.name,
-      url: URL.createObjectURL(file),
-    }));
+    setPhotoBusy(true);
+    const next: Array<{ name: string; url: string }> = [];
+    for (const file of Array.from(files)) {
+      try {
+        const url = await compressImageToDataUrl(file);
+        next.push({ name: file.name || 'Foto klinis', url });
+      } catch {
+        pushToast(`Foto ${file.name} gagal diproses.`, 'warning');
+      }
+    }
+    setPhotoBusy(false);
+    if (next.length === 0) return;
     setPhotos((current) => [...current, ...next]);
-    set('clinicalPhotos', [...(draft.clinicalPhotos ?? []), ...next.map((photo) => photo.name)]);
+    set('clinicalPhotos', [...(draft.clinicalPhotos ?? []), ...next.map((photo) => photo.url)]);
+    set('clinicalPhotoNames', [...(draft.clinicalPhotoNames ?? []), ...next.map((photo) => photo.name)]);
   };
 
   const removePhoto = (index: number) => {
-    const photo = photos[index];
-    setPhotos((current) => current.filter((_, itemIndex) => itemIndex !== index));
+    const nextPhotos = photos.filter((_, itemIndex) => itemIndex !== index);
+    setPhotos(nextPhotos);
     set(
       'clinicalPhotos',
-      (draft.clinicalPhotos ?? []).filter((name) => name !== photo?.name),
+      nextPhotos.map((photo) => photo.url ?? photo.name),
+    );
+    set(
+      'clinicalPhotoNames',
+      nextPhotos.map((photo) => photo.name),
     );
   };
 
@@ -1296,6 +1368,7 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
                 if (value !== 'Ada') {
                   setPhotos([]);
                   set('clinicalPhotos', []);
+                  set('clinicalPhotoNames', []);
                 }
               }}
               single
@@ -1309,7 +1382,9 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
               </span>
               <label className="flex cursor-pointer flex-col items-center justify-center gap-1 rounded-md border border-dashed border-border bg-surface-alt px-4 py-6 text-center hover:bg-sand/50">
                 <Upload size={18} strokeWidth={1.7} className="text-brand" aria-hidden="true" />
-                <span className="text-[12px] font-medium text-ink">Tarik foto atau klik untuk memilih</span>
+                <span className="text-[12px] font-medium text-ink">
+                  {photoBusy ? 'Memproses foto…' : 'Tarik foto atau klik untuk memilih'}
+                </span>
                 <span className="text-[10px] text-muted">
                   Format gambar, bisa multiple untuk before-after atau sudut berbeda.
                 </span>
@@ -1319,7 +1394,7 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
                   multiple
                   className="sr-only"
                   onChange={(event) => {
-                    addPhotos(event.target.files);
+                    void addPhotos(event.target.files);
                     event.target.value = '';
                   }}
                 />
@@ -1569,31 +1644,10 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
                           </div>
                           <button
                             type="button"
-                            onClick={() => {
-                              void (async () => {
-                                pushToast('Menyiapkan PDF rekam medis…', 'info');
-                                const result = await downloadMedicalRecordPdf(
-                                  booking,
-                                  visit,
-                                  saved,
-                                  recordPdfFilename(booking.rm ?? booking.code, booking.name),
-                                  {
-                                    footer: booking.rm ?? booking.code,
-                                    footerNote:
-                                      'Dokumen rahasia medis — jaga kerahasiaan dan akses sesuai ketentuan.',
-                                  },
-                                );
-                                pushToast(
-                                  result === 'downloaded'
-                                    ? 'PDF rekam medis diunduh.'
-                                    : 'PDF rekam medis gagal dibuat. Coba lagi.',
-                                  result === 'failed' ? 'error' : 'success',
-                                );
-                              })();
-                            }}
+                            onClick={() => setPreviewVisit(visit)}
                             className="inline-flex h-7 shrink-0 items-center gap-1 rounded-sm border border-border bg-surface px-2 text-[10px] font-medium text-ink hover:bg-sand"
                           >
-                            <Eye size={11} strokeWidth={1.8} aria-hidden="true" /> Lihat
+                            <Eye size={11} strokeWidth={1.8} aria-hidden="true" /> Lihat Rekam Medis
                           </button>
                         </div>
                         <p className="mt-1.5 text-[10px] text-muted">
@@ -1606,6 +1660,15 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
               )}
             </div>
       </Modal>
+
+      <RecordDocumentModal
+        open={previewVisit !== null}
+        onClose={() => setPreviewVisit(null)}
+        booking={booking}
+        visit={
+          previewVisit ?? { date: recordDate, diagnosis: draft.primaryDiagnosis, note: draft.therapy, code: booking.code }
+        }
+      />
 
       <Modal
         open={viewOpen}
@@ -1637,7 +1700,7 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
                     className="btn btn-secondary btn-sm"
                   >
                     <Save size={13} strokeWidth={1.8} aria-hidden="true" />
-                    Simpan PDF
+                    Unduh PDF
                   </button>
                   <button
                     type="button"

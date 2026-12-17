@@ -29,19 +29,23 @@ export const normalizePhone = (value, defaultCountry = 'ID') => {
 const nikDigits = (value) => String(value ?? '').replace(/\D/g, '');
 
 /**
- * Nomor HP dianggap bentrok hanya bila bukan milik orang yang sama. NIK yang
- * sama menandakan satu orang dengan beberapa No. RM, jadi nomor HP boleh dipakai
- * ulang untuk No. RM baru.
+ * Satu pasien = satu No. RM. Nomor HP yang sama tidak boleh dipakai pasien
+ * lain, termasuk pasien dengan NIK yang sama (anti-duplikasi).
  */
-export const phoneTaken = (patients, phone, ignoreRm, nik, personId) => {
+export const phoneTaken = (patients, phone, ignoreRm, _nik, _personId) => {
   const normalized = normalizePhone(phone);
   if (!normalized) return false;
-  const wantedNik = nikDigits(nik);
   return patients.some((patient) => {
     if (patient.rm === ignoreRm) return false;
-    if (normalizePhone(patient.phone) !== normalized) return false;
-    if (wantedNik && nikDigits(patient.nik) === wantedNik) return false;
-    if (personId && patient.personId === personId) return false;
-    return true;
+    return normalizePhone(patient.phone) === normalized;
   });
+};
+
+/** NIK yang sama tidak boleh dipakai pasien lain. */
+export const nikTaken = (patients, nik, ignoreRm) => {
+  const wanted = nikDigits(nik);
+  if (wanted.length < 6) return false;
+  return patients.some(
+    (patient) => patient.rm !== ignoreRm && nikDigits(patient.nik) === wanted,
+  );
 };

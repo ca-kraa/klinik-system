@@ -15,9 +15,9 @@ import Modal from '../../ui/react/Modal';
 import Select from '../../ui/react/Select';
 import ToastHost, { pushToast } from '../../ui/react/Toast';
 import MedicalRecordDrawer from './MedicalRecordDrawer';
+import RecordDocumentModal from './RecordDocumentModal';
 import AllergyEditor from '../AllergyEditor';
 import VisitServices from '../VisitServices';
-import { downloadMedicalRecordPdf, recordPdfFilename } from '../../../lib/medicalRecordPdf';
 import {
   $activePatient,
   $bookings,
@@ -180,6 +180,7 @@ export default function DokterView() {
     farmasi: true,
   });
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [viewerVisit, setViewerVisit] = useState<PastVisit | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [recordOpen, setRecordOpen] = useState(false);
   const [allergyOpen, setAllergyOpen] = useState(false);
@@ -389,26 +390,9 @@ export default function DokterView() {
 
   const needsRx = active?.needsPrescription !== false;
 
-  const openRecordTab = async (visit: PastVisit) => {
+  const openRecordTab = (visit: PastVisit) => {
     if (!active) return;
-    const record = visit.code ? medicalRecords[visit.code] : undefined;
-    pushToast('Menyiapkan PDF rekam medis…', 'info');
-    const result = await downloadMedicalRecordPdf(
-      active,
-      visit,
-      record,
-      recordPdfFilename(active.rm ?? active.code, active.name),
-      {
-        footer: active.rm ?? active.code,
-        footerNote: 'Dokumen rahasia medis — jaga kerahasiaan dan akses sesuai ketentuan.',
-      },
-    );
-    pushToast(
-      result === 'downloaded'
-        ? 'PDF rekam medis diunduh.'
-        : 'PDF rekam medis gagal dibuat. Coba lagi.',
-      result === 'failed' ? 'error' : 'success',
-    );
+    setViewerVisit(visit);
   };
 
   const query = drugSearch.trim().toLowerCase();
@@ -860,6 +844,16 @@ export default function DokterView() {
 
         <ToastHost />
       </div>
+
+      {active && viewerVisit && (
+        <RecordDocumentModal
+          open={viewerVisit !== null}
+          onClose={() => setViewerVisit(null)}
+          booking={active}
+          visit={viewerVisit}
+          record={viewerVisit.code ? medicalRecords[viewerVisit.code] : undefined}
+        />
+      )}
 
       {record && (
         <MedicalRecordDrawer

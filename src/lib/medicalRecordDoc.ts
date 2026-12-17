@@ -73,8 +73,47 @@ const therapyText = (record: MedicalRecord): string => {
   return [...rows, record.therapy].filter(filled).join('\n');
 };
 
+const isImageSource = (value?: string): boolean =>
+  Boolean(value && (/^data:image\//i.test(value) || /^https?:\/\//i.test(value) || value.startsWith('/api/media/')));
+
 const photoText = (record: MedicalRecord): string =>
-  [record.clinicalPhoto, ...(record.clinicalPhotos ?? [])].filter(filled).join(' · ');
+  [
+    record.clinicalPhoto,
+    ...(record.clinicalPhotoNames ?? []),
+    ...(record.clinicalPhotos ?? []).filter((value) => !isImageSource(value)),
+  ]
+    .filter(filled)
+    .join(' · ');
+
+const clinicalPhotosOf = (record: MedicalRecord): Array<{ src: string; caption: string }> => {
+  const sources = record.clinicalPhotos ?? [];
+  return sources
+    .map((src, index) => ({
+      src,
+      caption: record.clinicalPhotoNames?.[index]?.trim() || `Foto klinis ${index + 1}`,
+    }))
+    .filter((photo) => isImageSource(photo.src));
+};
+
+const photoGridBlock = (record: MedicalRecord): string => {
+  const photos = clinicalPhotosOf(record);
+  if (photos.length === 0) return '';
+  const columns = photos.length <= 2 ? 2 : 3;
+  return `
+    <div class="section photo-section">
+      <p class="section-title">LAMPIRAN FOTO KLINIS</p>
+      <div class="photo-grid" style="grid-template-columns:repeat(${columns},minmax(0,1fr))">
+        ${photos
+          .map(
+            (photo, index) => `<figure class="photo-item">
+              <img class="photo-image" src="${escapeHtml(photo.src)}" alt="${escapeHtml(photo.caption || `Foto klinis ${index + 1}`)}" />
+              <figcaption class="photo-caption">${escapeHtml(photo.caption || `Foto klinis ${index + 1}`)}</figcaption>
+            </figure>`,
+          )
+          .join('')}
+      </div>
+    </div>`;
+};
 
 const rowsOf = (pairs: Array<[string, string | undefined]>): RecordRow[] =>
   pairs.filter(([, value]) => filled(value)) as RecordRow[];
@@ -412,13 +451,17 @@ table.rows.vital-grid td { width: 28%; overflow-wrap: anywhere; }
 .endorse { margin-top: 6mm; display: flex; justify-content: flex-end; break-inside: avoid; }
 .endorse-box { width: 62mm; text-align: center; font-size: 8.4pt; color: #6E5D4F; }
 .endorse-place { margin: 0 0 1mm; }
-.signature-image { max-height: 16mm; max-width: 55mm; margin: 0 auto 1mm; }
+.signature-image { display: block; max-height: 16mm; max-width: 55mm; margin: 0 auto 1mm; object-fit: contain; }
 .signature-space { height: 15mm; }
+.photo-grid { display: grid; gap: 2mm; margin-top: 2mm; }
+.photo-item { margin: 0; border: 1px solid #E6DDD0; border-radius: 1mm; background: #FAF7F2; padding: 1.2mm; break-inside: avoid; page-break-inside: avoid; }
+.photo-image { display: block; width: 100%; height: 34mm; object-fit: cover; border-radius: 0.8mm; background: #FFFFFF; }
+.photo-caption { margin-top: 0.8mm; font-size: 7.2pt; color: #6E5D4F; text-align: center; overflow-wrap: anywhere; }
 .endorse-name { margin: 1mm 0 0; font-size: 9pt; font-weight: 700; color: #2C221B; }
 .endorse-sip { margin: 0.4mm 0 0; font-size: 8pt; color: #6E5D4F; }
 .doc-foot { margin-top: 5mm; border-top: 0.6pt solid #E6DDD0; padding-top: 1.5mm; text-align: center; font-size: 8pt; color: #6E5D4F; break-inside: avoid; page-break-inside: avoid; }
 @media print {
-  .clinical-head, .header-blocks, .identity-table, .section, .body-map-section, .endorse, .doc-foot { break-inside: avoid; page-break-inside: avoid; }
+  .clinical-head, .header-blocks, .identity-table, .section, .body-map-section, .photo-item, .endorse, .doc-foot { break-inside: avoid; page-break-inside: avoid; }
   .section-title { break-after: avoid; page-break-after: avoid; }
   table.rows tr, .identity-table tr { break-inside: avoid; page-break-inside: avoid; }
   .body-map { break-before: avoid; page-break-before: avoid; }
@@ -476,19 +519,28 @@ export const buildVisitRecordBody = (
   const doctorName = record?.signatureByName?.trim() || DOCTOR.name;
   const address = [patient?.address, booking.phone].filter(Boolean).join(' · ');
   const map = record ? bodyMapBlock(record) : '';
+  const photoBlock = record ? photoGridBlock(record) : '';
 
-  // Peta lokasi lesi selalu tampil, tepat setelah pemeriksaan dermatologi.
+  // Peta lokasi lesi selalu tampil, tepat setelah pemeriksaan dermatologi;
+  // foto klinis diletakkan setelah pemeriksaan estetika (atau di akhir).
   let mapPlaced = false;
+  let photoPlaced = false;
   const sectionsHtml = sections
     .map((section) => {
       if (section.letter === 'D') {
         mapPlaced = true;
         return sectionBlock(section) + map;
       }
+      if (section.letter === 'F' && photoBlock) {
+        photoPlaced = true;
+        return sectionBlock(section) + photoBlock;
+      }
       return sectionBlock(section);
     })
     .join('');
-  const content = mapPlaced || !map ? sectionsHtml : sectionsHtml + map;
+  const content =
+    (mapPlaced || !map ? sectionsHtml : sectionsHtml + map) +
+    (photoPlaced || !photoBlock ? '' : photoBlock);
 
   return `
     <div class="clinical-doc">

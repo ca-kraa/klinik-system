@@ -1,5 +1,45 @@
 export const MAX_PRESCRIPTION_BYTES = 10 * 1024 * 1024;
 
+/**
+ * Kompres foto klinis menjadi data URL JPEG agar ikut tersimpan di rekam medis
+ * dan tampil sama di pratinjau, cetak, serta PDF server.
+ */
+export const compressImageToDataUrl = (
+  file: File,
+  { maxSide = 1000, quality = 0.78 }: { maxSide?: number; quality?: number } = {},
+): Promise<string> =>
+  new Promise((resolve, reject) => {
+    if (!file || !file.type.startsWith('image/')) {
+      reject(new Error('File bukan gambar.'));
+      return;
+    }
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Foto gagal dibaca.'));
+    reader.onload = () => {
+      const image = new Image();
+      image.onerror = () => reject(new Error('Foto gagal diproses.'));
+      image.onload = () => {
+        const scale = Math.min(1, maxSide / Math.max(image.width, image.height || 1));
+        const width = Math.max(1, Math.round(image.width * scale));
+        const height = Math.max(1, Math.round(image.height * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const context = canvas.getContext('2d');
+        if (!context) {
+          reject(new Error('Kanvas gambar tidak tersedia.'));
+          return;
+        }
+        context.fillStyle = '#FFFFFF';
+        context.fillRect(0, 0, width, height);
+        context.drawImage(image, 0, 0, width, height);
+        resolve(canvas.toDataURL('image/jpeg', quality));
+      };
+      image.src = String(reader.result ?? '');
+    };
+    reader.readAsDataURL(file);
+  });
+
 export interface PreparedPhoto {
   /** URL media internal hasil unggahan ke arsip R2. */
   url: string;

@@ -1,7 +1,7 @@
 import express from 'express';
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { hashPassword, sanitizeStaff, sanitizeState, verifyPassword } from './auth.js';
-import { normalizePhone, phoneTaken } from './phone.js';
+import { nikTaken, normalizePhone, phoneTaken } from './phone.js';
 import { envValue } from './env.js';
 import multer from 'multer';
 import sharp from 'sharp';
@@ -539,17 +539,44 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkS
 
   const router = express.Router();
 
-  // Tautan pembayaran publik memakai token HMAC berumur pendek, bukan ID saja.
+  // Tautan pembayaran publik memakai token opaque pendek yang disimpan di
+  // record pembayaran, bukan ID transaksi maupun query token panjang.
   const PAYMENT_LINK_TTL_MS = 24 * 60 * 60 * 1000;
-  const paymentLinkKey = linkSecret || randomBytes(32);
-  const signPaymentLink = (id) => {
-    const exp = Date.now() + PAYMENT_LINK_TTL_MS;
-    const payload = Buffer.from(JSON.stringify({ id: String(id), exp })).toString('base64url');
-    const mac = createHmac('sha256', paymentLinkKey)
-      .update(`payment-link.${payload}`)
-      .digest('base64url');
-    return { token: `${payload}.${mac}`, exp };
+  const requestOrigin = (req) => {
+    const forwardedHost = String(req.headers['x-forwarded-host'] ?? '')
+      .split(',')[0]
+      .trim();
+    const forwardedProto = String(req.headers['x-forwarded-proto'] ?? '')
+      .split(',')[0]
+      .trim()
+      .toLowerCase();
+    const host = forwardedHost || String(req.headers.host ?? '').split(',')[0].trim();
+    const proto =
+      forwardedProto === 'https' || forwardedProto === 'http'
+        ? forwardedProto
+        : req.protocol || 'http';
+    if (/^[A-Za-z0-9.\-:\[\]]{1,255}$/.test(host)) return `${proto}://${host}`;
+    return envValue('APP_URL', `${req.protocol}://${req.get('host')}`).replace(/\/$/, '');
   };
+  const newPublicToken = () => randomBytes(12).toString('base64url');
+  const publicPaymentUrlOf = (base, token) => `${base}/bayar/${encodeURIComponent(token)}`;
+  const issuePublicLink = async (payment, base) => {
+    let token = payment.publicToken;
+    let exp = Date.parse(payment.publicTokenExp ?? '');
+    if (!token || !Number.isFinite(exp) || exp <= Date.now() + 60_000) {
+      token = newPublicToken();
+      exp = Date.now() + PAYMENT_LINK_TTL_MS;
+      await payments.update(payment.id, {
+        publicToken: token,
+        publicTokenExp: new Date(exp).toISOString(),
+      });
+    }
+    return {
+      url: publicPaymentUrlOf(base, token),
+      expiresAt: new Date(exp).toISOString(),
+    };
+  };
+  const paymentLinkKey = linkSecret || randomBytes(32);
   const verifyPaymentLink = (id, token) => {
     if (!token) return false;
     const [payload, mac] = String(token).split('.');
@@ -566,13 +593,6 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkS
     } catch {
       return false;
     }
-  };
-  const publicPaymentUrl = (base, id) => {
-    const { token, exp } = signPaymentLink(id);
-    return {
-      url: `${base}/bayar/${encodeURIComponent(id)}?token=${encodeURIComponent(token)}`,
-      expiresAt: new Date(exp).toISOString(),
-    };
   };
 
   router.use((req, res, next) => {
@@ -600,7 +620,7 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkS
 
   router.use(
     express.json({
-      limit: '2mb',
+      limit: '25mb',
       // Simpan body mentah untuk verifikasi signature notifikasi DOKU.
       verify: (req, _res, buffer) => {
         req.rawBody = Buffer.from(buffer);
@@ -1828,21 +1848,26 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkS
   // Alias yang dipakai beberapa panduan integrasi DOKU.
   router.post('/payments/doku/webhook', handleDokuNotification);
 
-  // Halaman pembayaran publik (/bayar/<trxId>?token=...) tanpa sesi staf.
-  // Wajib membawa tanda tangan HMAC yang belum kedaluwarsa. Hanya field yang
-  // aman untuk pasien yang dikembalikan; kontak dan data internal tidak.
+  // Halaman pembayaran publik (/bayar/<token>) tanpa sesi staf. Token opaque
+  // pendek tersimpan di server. Format lama /bayar/<id>?token=<hmac> tetap
+  // diterima agar tautan yang sudah terkirim masih bisa dibuka.
   router.get('/payments/public/:id', async (req, res, next) => {
     try {
       if (limited(req, res, 'public-payment', 120, 15 * 60 * 1000)) return;
       if (!requirePayments(req, res)) return;
-      const id = String(req.params.id);
-      const token = String(req.query.token ?? '');
-      // Tanpa tanda tangan valid, respons sama dengan tagihan yang tidak ada.
-      if (!verifyPaymentLink(id, token)) {
-        res.status(404).json({ error: { code: 'not_found', message: 'Tagihan tidak ditemukan.' } });
-        return;
+      const selector = String(req.params.id ?? '').trim();
+      const legacyToken = String(req.query.token ?? '');
+      let payment = null;
+      if (legacyToken) {
+        if (!verifyPaymentLink(selector, legacyToken)) {
+          res.status(404).json({ error: { code: 'not_found', message: 'Tagihan tidak ditemukan.' } });
+          return;
+        }
+        payment = await expireIfNeeded(await payments.get(selector));
+      } else {
+        const found = await payments.findByToken(selector);
+        payment = found ? await expireIfNeeded(found) : null;
       }
-      const payment = await expireIfNeeded(await payments.get(id));
       if (!payment) {
         res.status(404).json({ error: { code: 'not_found', message: 'Tagihan tidak ditemukan.' } });
         return;
@@ -1895,7 +1920,7 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkS
         res.status(404).json({ error: { code: 'not_found', message: 'Tiket tidak ditemukan.' } });
         return;
       }
-      const base = envValue('APP_URL', `${req.protocol}://${req.get('host')}`).replace(/\/$/, '');
+      const base = requestOrigin(req);
       const rescheduleUrl = `${base}/booking/reschedule?ticket=${encodeURIComponent(
         booking.publicId,
       )}`;
@@ -2636,13 +2661,23 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkS
         }
         patient.phone = normalized;
       }
+      let conflict = null;
       await apply((state) => {
-        if (
-          patient.phone &&
-          phoneTaken(state.patients, patient.phone, patient.rm, patient.nik, patient.personId)
-        ) {
-          throw new Error('phone_taken');
-        }
+        const samePhone = state.patients.find(
+          (row) =>
+            row.rm !== patient.rm &&
+            patient.phone &&
+            normalizePhone(row.phone) === normalizePhone(patient.phone),
+        );
+        const wantedNik = nikKey(patient.nik);
+        const sameNik =
+          wantedNik.length >= 6
+            ? state.patients.find(
+                (row) => row.rm !== patient.rm && nikKey(row.nik) === wantedNik,
+              )
+            : null;
+        conflict = samePhone ?? sameNik ?? null;
+        if (conflict) throw new Error('patient_exists');
         upsert(state.patients, 'rm', patient);
       });
       res.status(201).json({ patient });
@@ -2651,8 +2686,13 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkS
         bad(res, error.message);
         return;
       }
-      if (error.message === 'phone_taken') {
-        res.status(409).json({ error: { code: 'phone_taken', message: 'Nomor HP sudah dipakai pasien lain.' } });
+      if (error.message === 'patient_exists') {
+        res.status(409).json({
+          error: {
+            code: 'patient_exists',
+            message: 'NIK atau Nomor HP sudah terdaftar. Buka data pasien yang ada.',
+          },
+        });
         return;
       }
       next(error);
@@ -2688,14 +2728,8 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkS
           throw new Error('rm_taken');
         }
         if (
-          patch.phone &&
-          phoneTaken(
-            draft.patients,
-            patch.phone,
-            current.rm,
-            patch.nik ?? current.nik,
-            patch.personId ?? current.personId,
-          )
+          (patch.phone && phoneTaken(draft.patients, patch.phone, current.rm)) ||
+          (patch.nik && nikTaken(draft.patients, patch.nik, current.rm))
         ) {
           throw new Error('phone_taken');
         }
@@ -2712,7 +2746,12 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkS
         return;
       }
       if (error.message === 'phone_taken') {
-        res.status(409).json({ error: { code: 'phone_taken', message: 'Nomor HP sudah dipakai pasien lain.' } });
+        res.status(409).json({
+          error: {
+            code: 'patient_exists',
+            message: 'NIK atau Nomor HP sudah dipakai pasien lain.',
+          },
+        });
         return;
       }
       next(error);
@@ -3627,17 +3666,15 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkS
     return expired;
   };
 
-  const serializePayment = (payment) =>
-    payment
-      ? {
-          ...payment,
-          configured: true,
-        }
-      : null;
+  const serializePayment = (payment) => {
+    if (!payment) return null;
+    const { publicToken: _token, publicTokenExp: _tokenExp, ...safe } = payment;
+    return { ...safe, configured: true };
+  };
 
   // URL callback untuk dashboard DOKU + status integrasi (tanpa membocorkan secret).
   router.get('/payments/config', allow('superadmin'), (req, res) => {
-    const base = envValue('APP_URL', `${req.protocol}://${req.get('host')}`).replace(/\/$/, '');
+    const base = requestOrigin(req);
     const notifyBase = envValue('DOKU_NOTIFY_URL', `${base}/api/doku/notification`);
     const notifyToken = envValue('DOKU_NOTIFY_TOKEN');
     res.json({
@@ -3728,13 +3765,15 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkS
       // Nomor order DOKU harus unik untuk setiap percobaan bayar. Invoice yang
       // sama bisa dibayar ulang setelah checkout batal/kedaluwarsa.
       const gatewayInvoiceNo = `${invoice.invoiceNo}-${reference.slice(-6)}`.slice(0, 30);
-      const base = envValue('APP_URL', `${req.protocol}://${req.get('host')}`).replace(/\/$/, '');
+      const base = requestOrigin(req);
       const notifyBase = envValue('DOKU_NOTIFY_URL', `${base}/api/doku/notification`);
       const notifyToken = envValue('DOKU_NOTIFY_TOKEN');
       const notifyUrl = notifyToken
         ? `${notifyBase}${notifyBase.includes('?') ? '&' : '?'}token=${encodeURIComponent(notifyToken)}`
         : notifyBase;
-      const returnUrl = publicPaymentUrl(base, reference).url;
+      const publicToken = newPublicToken();
+      const publicTokenExp = new Date(Date.now() + PAYMENT_LINK_TTL_MS).toISOString();
+      const returnUrl = publicPaymentUrlOf(base, publicToken);
 
       if (method === 'qris' && !dokuQrisConfigured()) {
         res.status(503).json({
@@ -3796,6 +3835,8 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkS
         referenceNo: gateway.referenceNo ?? null,
         partnerReferenceNo: gateway.partnerReferenceNo ?? reference,
         cashier: req.staff?.name ?? null,
+        publicToken,
+        publicTokenExp,
       };
       record.events = [{ status: 'pending', at: record.createdAt, source: 'create' }];
       await payments.create(record);
@@ -3817,8 +3858,8 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkS
         res.status(404).json({ error: { code: 'not_found' } });
         return;
       }
-      const base = envValue('APP_URL', `${req.protocol}://${req.get('host')}`).replace(/\/$/, '');
-      res.json(publicPaymentUrl(base, payment.id));
+      const base = requestOrigin(req);
+      res.json(await issuePublicLink(payment, base));
     } catch (error) {
       next(error);
     }

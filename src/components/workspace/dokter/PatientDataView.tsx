@@ -7,18 +7,16 @@ import Drawer from '../../ui/react/Drawer';
 import RefreshButton from '../../ui/react/RefreshButton';
 import TablePagination from '../../ui/react/TablePagination';
 import { usePagination } from '../../../lib/usePagination';
-import { downloadMedicalRecordPdf, recordPdfFilename } from '../../../lib/medicalRecordPdf';
 import type { MedicalRecord } from '../../../stores/clinic';
 import ToastHost, { pushToast } from '../../ui/react/Toast';
+import RecordDocumentModal from './RecordDocumentModal';
 import {
   $bookings,
   $medicalRecords,
   $patients,
   addPatient,
-  addPatientRmForPerson,
   findPatientByNik,
   findPatientByPhone,
-  personIdOf,
   updatePatient,
 } from '../../../stores/clinic';
 import AccessDenied from '../AccessDenied';
@@ -101,6 +99,12 @@ export default function PatientDataView() {
   const [editError, setEditError] = useState('');
   const [addOpen, setAddOpen] = useState(false);
   const [addError, setAddError] = useState('');
+  const [addDuplicate, setAddDuplicate] = useState<Patient | null>(null);
+  const [viewer, setViewer] = useState<{
+    booking: Booking;
+    visit: { date: string; diagnosis: string; note: string; code?: string };
+    record?: MedicalRecord;
+  } | null>(null);
   const [addForm, setAddForm] = useState({
     name: '',
     phone: '',
@@ -146,17 +150,13 @@ export default function PatientDataView() {
       return;
     }
     const nikOwner = nik ? findPatientByNik(nik) : undefined;
-    // NIK + No. HP yang sama menandakan orang yang sama; beberapa No. RM boleh
-    // berbagi identitas tersebut.
-    const samePerson = Boolean(
-      phoneOwner && nikOwner && personIdOf(phoneOwner) === personIdOf(nikOwner),
-    );
-    if (phoneOwner && phoneOwner.rm !== editTarget.rm && !samePerson) {
-      setEditError('Nomor HP sudah dipakai pasien lain.');
+    // Satu pasien = satu No. RM: NIK dan No. HP tidak boleh dipakai pasien lain.
+    if (phoneOwner && phoneOwner.rm !== editTarget.rm) {
+      setEditError(`Nomor HP sudah dipakai ${phoneOwner.name} (${phoneOwner.rm}).`);
       return;
     }
-    if (nikOwner && nikOwner.rm !== editTarget.rm && !samePerson) {
-      setEditError('NIK sudah dipakai pasien lain.');
+    if (nikOwner && nikOwner.rm !== editTarget.rm) {
+      setEditError(`NIK sudah dipakai ${nikOwner.name} (${nikOwner.rm}).`);
       return;
     }
     const saved = updatePatient(editTarget.rm, {
@@ -182,6 +182,7 @@ export default function PatientDataView() {
   const resetAdd = () => {
     setAddOpen(false);
     setAddError('');
+    setAddDuplicate(null);
     setAddForm({ name: '', phone: '', nik: '', birthPlace: '', birthDate: '', sex: '', address: '' });
   };
 
@@ -201,10 +202,15 @@ export default function PatientDataView() {
       setAddError('NIK harus 16 digit.');
       return;
     }
-    if (findPatientByPhone(phone) || (nik && findPatientByNik(nik))) {
-      setAddError('No. HP atau NIK sudah terdaftar. Buka data pasien yang ada.');
+    const duplicate = findPatientByPhone(phone) ?? (nik ? findPatientByNik(nik) : undefined);
+    if (duplicate) {
+      setAddDuplicate(duplicate);
+      setAddError(
+        `No. HP atau NIK sudah terdaftar untuk ${duplicate.name} (${duplicate.rm}). Buka data pasien yang ada.`,
+      );
       return;
     }
+    setAddDuplicate(null);
     const created = addPatient({
       name,
       phone,
@@ -237,34 +243,13 @@ export default function PatientDataView() {
   const savedRecords = Object.keys(medicalRecords).length;
   const patientPage = usePagination(results.length);
   const visiblePatients = results.slice(patientPage.start, patientPage.end);
-  const linkedRecords = selected
-    ? patients.filter((patient) => personIdOf(patient) === personIdOf(selected))
-    : [];
 
-  const createNewRm = (patient: Patient) => {
-    const created = addPatientRmForPerson(patient);
-    setSelected(created);
-    pushToast(`No. RM ${created.rm} dibuat untuk ${patient.name}.`);
-  };
-
-  const showRecordPdf = async (
-    booking: Booking,
-    visit: { date: string; diagnosis: string; note: string; code?: string },
-    record: MedicalRecord | undefined,
-    filename: string,
-    rm?: string,
-  ) => {
-    pushToast('Menyiapkan PDF rekam medis…', 'info');
-    const result = await downloadMedicalRecordPdf(booking, visit, record, filename, {
-      footer: rm ?? booking.rm ?? booking.code,
-      footerNote: 'Dokumen rahasia medis — jaga kerahasiaan dan akses sesuai ketentuan.',
-    });
-    pushToast(
-      result === 'downloaded'
-        ? 'PDF rekam medis diunduh.'
-        : 'PDF rekam medis gagal dibuat. Coba lagi.',
-      result === 'failed' ? 'error' : 'success',
-    );
+  const linkMember = (patient: Patient) => {
+    if (patient.memberNo) return;
+    const updated = updatePatient(patient.rm, { member: true });
+    if (!updated) return;
+    setSelected(updated);
+    pushToast(`Member ID ${updated.memberNo} tertaut ke ${updated.name} (${updated.rm}).`);
   };
 
   const openRecord = (patient: Patient, code?: string) => {
@@ -272,19 +257,16 @@ export default function PatientDataView() {
       ? bookings.find((booking) => booking.code === code)
       : visitsOf(bookings, patient.rm)[0];
     if (latest) {
-      const visit = {
-        date: formatDateLong(dateOfBooking(latest), 'id'),
-        diagnosis: medicalRecords[latest.code]?.primaryDiagnosis || latest.concern || '—',
-        note: medicalRecords[latest.code]?.therapy || '',
-        code: latest.code,
-      };
-      void showRecordPdf(
-        latest,
-        visit,
-        medicalRecords[latest.code],
-        recordPdfFilename(latest.rm ?? latest.code, latest.name),
-        latest.rm,
-      );
+      setViewer({
+        booking: latest,
+        visit: {
+          date: formatDateLong(dateOfBooking(latest), 'id'),
+          diagnosis: medicalRecords[latest.code]?.primaryDiagnosis || latest.concern || '—',
+          note: medicalRecords[latest.code]?.therapy || '',
+          code: latest.code,
+        },
+        record: medicalRecords[latest.code],
+      });
       return;
     }
     const date = patient.createdAt ? patient.createdAt.slice(0, 10) : '';
@@ -300,17 +282,14 @@ export default function PatientDataView() {
       date,
       online: false,
     };
-    void showRecordPdf(
-      fallback,
-      {
+    setViewer({
+      booking: fallback,
+      visit: {
         date: date ? formatDateLong(date, 'id') : 'Belum ada kunjungan',
         diagnosis: 'Belum ada rekam medis',
         note: '',
       },
-      undefined,
-      recordPdfFilename(patient.rm, patient.name),
-      patient.rm,
-    );
+    });
   };
 
   const { mounted, me, allowed } = useWorkspaceAccess(['register', 'dokter', 'superadmin']);
@@ -592,48 +571,37 @@ export default function PatientDataView() {
 
             <div className="rounded-md border border-border bg-surface p-4">
               <div className="flex flex-wrap items-start justify-between gap-2">
-                <div>
+                <div className="min-w-0">
                   <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">
-                    Identitas orang (NIK + No. HP)
+                    No. RM &amp; Member ID
                   </p>
                   <p className="mt-0.5 text-[11px] leading-relaxed text-muted">
-                    Satu orang dapat memiliki beberapa No. RM / Member ID.
+                    Satu pasien memiliki satu No. RM untuk rekam medis dan satu Member ID untuk
+                    layanan estetika. Keduanya tertaut ke profil yang sama.
                   </p>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => createNewRm(selected)}
-                  className="h-7 shrink-0 rounded-sm border border-brand bg-surface px-2.5 text-[11px] font-medium text-brand hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
-                >
-                  + No. RM baru
-                </button>
+                {!selected.memberNo && (
+                  <button
+                    type="button"
+                    onClick={() => linkMember(selected)}
+                    className="h-7 shrink-0 rounded-sm border border-brand bg-surface px-2.5 text-[11px] font-medium text-brand hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
+                  >
+                    Tautkan Member ID
+                  </button>
+                )}
               </div>
-              <ul className="mt-2.5 flex flex-wrap gap-1.5">
-                {linkedRecords.map((row) => {
-                  const active = row.rm === selected.rm;
-                  return (
-                    <li key={row.rm}>
-                      <button
-                        type="button"
-                        onClick={() => setSelected(row)}
-                        aria-current={active ? 'true' : undefined}
-                        className={`inline-flex items-center gap-1.5 rounded-sm border px-2 py-1 font-mono text-[11px] tabular-nums focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface ${
-                          active
-                            ? 'border-brand bg-sand text-sand-ink'
-                            : 'border-border bg-bg text-ink hover:bg-surface-alt'
-                        }`}
-                      >
-                        {row.rm}
-                        {row.memberNo && (
-                          <span className="font-sans text-[9px] uppercase tracking-[0.06em] text-muted">
-                            {row.memberNo}
-                          </span>
-                        )}
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
+              <dl className="mt-2.5 grid gap-2 text-[12px] sm:grid-cols-2">
+                <div>
+                  <dt className="text-[10px] uppercase tracking-[0.08em] text-muted">No. RM</dt>
+                  <dd className="mt-0.5 font-mono tabular-nums text-ink">{selected.rm}</dd>
+                </div>
+                <div>
+                  <dt className="text-[10px] uppercase tracking-[0.08em] text-muted">Member ID</dt>
+                  <dd className="mt-0.5 font-mono tabular-nums text-ink">
+                    {selected.memberNo || 'Belum ditautkan'}
+                  </dd>
+                </div>
+              </dl>
             </div>
 
             <div>
@@ -810,6 +778,7 @@ export default function PatientDataView() {
         )}
       </Drawer>
 
+      {canViewRecords && (
       <Drawer
         open={historyFor !== null}
         onClose={() => setHistoryFor(null)}
@@ -821,7 +790,7 @@ export default function PatientDataView() {
           <div className="space-y-3">
             <p className="text-[11px] leading-relaxed text-muted">
               Daftar rekam medis No. RM <span className="font-mono text-ink">{historyFor.rm}</span>.
-              Dokumen bersifat read-only dan terbuka di tab baru.
+              Dokumen bersifat read-only dan dibuka dengan pratinjau yang sama seperti halaman dokter.
             </p>
             {visitsOf(bookings, historyFor.rm).length === 0 ? (
               <p className="rounded-sm border border-dashed border-border px-4 py-8 text-center text-[12px] text-muted">
@@ -855,15 +824,13 @@ export default function PatientDataView() {
                           {record ? 'Rekam medis' : visit.status}
                         </span>
                       </div>
-                      {record && (
-                        <button
-                          type="button"
-                          onClick={() => openRecord(historyFor, visit.code)}
-                          className="mt-2 inline-flex h-7 items-center gap-1 rounded-sm border border-border bg-surface px-2 text-[10px] font-medium text-ink hover:bg-sand"
-                        >
-                          <Eye size={11} strokeWidth={1.8} aria-hidden="true" /> Lihat rekam medis
-                        </button>
-                      )}
+                      <button
+                        type="button"
+                        onClick={() => openRecord(historyFor, visit.code)}
+                        className="mt-2 inline-flex h-7 items-center gap-1 rounded-sm border border-border bg-surface px-2 text-[10px] font-medium text-ink hover:bg-sand"
+                      >
+                        <Eye size={11} strokeWidth={1.8} aria-hidden="true" /> Lihat Rekam Medis
+                      </button>
                     </li>
                   );
                 })}
@@ -872,6 +839,17 @@ export default function PatientDataView() {
           </div>
         )}
       </Drawer>
+      )}
+
+      {viewer && (
+        <RecordDocumentModal
+          open
+          onClose={() => setViewer(null)}
+          booking={viewer.booking}
+          visit={viewer.visit}
+          record={viewer.record}
+        />
+      )}
 
       <Drawer
         open={addOpen}
@@ -981,7 +959,24 @@ export default function PatientDataView() {
               className="w-full rounded-sm border border-border bg-surface px-3 py-2 text-[12px] leading-relaxed text-ink focus:border-brand focus-visible:ring-2 focus-visible:ring-brand"
             />
           </label>
-          {addError && <p className="text-[11px] text-danger-ink">{addError}</p>}
+          {addError && (
+            <div className="flex flex-wrap items-center gap-2 text-[11px] text-danger-ink">
+              <p>{addError}</p>
+              {addDuplicate && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = addDuplicate;
+                    resetAdd();
+                    setSelected(target);
+                  }}
+                  className="h-7 rounded-sm border border-brand bg-surface px-2 text-[11px] font-medium text-brand hover:bg-sand"
+                >
+                  Buka data pasien {addDuplicate.rm}
+                </button>
+              )}
+            </div>
+          )}
         </div>
       </Drawer>
 

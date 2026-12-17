@@ -206,6 +206,8 @@ export interface MedicalRecord {
   therapyItems?: TherapyItem[];
   education: string;
   clinicalPhotos?: string[];
+  /** Nama file/caption sejajar dengan clinicalPhotos untuk dokumen. */
+  clinicalPhotoNames?: string[];
   followUpDate: string;
   followUpPlan: string;
   prescriptionGiven?: boolean;
@@ -267,6 +269,7 @@ export const emptyMedicalRecord = (booking?: Booking): MedicalRecord => ({
   therapyItems: [],
   education: '',
   clinicalPhotos: [],
+  clinicalPhotoNames: [],
   followUpDate: '',
   followUpPlan: '',
   signature: '',
@@ -566,23 +569,27 @@ export const patientRecordsOfPerson = (patient: Patient): Patient[] => {
   return $patients.get().filter((row) => personIdOf(row) === key);
 };
 
-/** Buat No. RM baru untuk orang yang sudah terdaftar, tanpa duplikasi identitas. */
-export const addPatientRmForPerson = (source: Patient): Patient =>
-  addPatient({
-    name: source.name,
-    phone: source.phone,
-    nik: source.nik,
-    birthPlace: source.birthPlace,
-    birthDate: source.birthDate,
-    sex: source.sex === 'L' || source.sex === 'P' ? source.sex : undefined,
-    address: source.address,
-    occupation: source.occupation,
-    maritalStatus: source.maritalStatus,
-    personId: personIdOf(source),
-  });
+/** Cari pasien yang sudah terdaftar dengan NIK atau No. HP yang sama. */
+export const findPatientConflict = (
+  identity: { nik?: string; phone?: string },
+  ignoreRm?: string,
+): Patient | undefined => {
+  const phone = identity.phone ? findPatientByPhone(identity.phone) : undefined;
+  if (phone && phone.rm !== ignoreRm) return phone;
+  const nik = (identity.nik ?? '').replace(/\D/g, '');
+  if (nik.length >= 6) {
+    const byNik = findPatientByNik(nik);
+    if (byNik && byNik.rm !== ignoreRm) return byNik;
+  }
+  return undefined;
+};
 
 export const addPatient = (input: NewPatientInput): Patient => {
   const patients = $patients.get();
+  // Satu orang (NIK atau No. HP) hanya boleh punya satu No. RM. Bila sudah ada,
+  // kembalikan data yang ada agar pemanggil mengarahkan ke rekam medis tersebut.
+  const existing = findPatientConflict(input);
+  if (existing) return existing;
   const memberNo = input.member
     ? (() => {
         const wanted = input.memberNo?.trim();
@@ -591,7 +598,7 @@ export const addPatient = (input: NewPatientInput): Patient => {
       })()
     : undefined;
   const patient: Patient = {
-    rm: memberNo ?? nextRm(),
+    rm: nextRm(),
     personId: input.personId?.trim() || personKeyOf(input) || undefined,
     name: input.name.trim(),
     phone: asE164(input.phone) ?? input.phone.trim(),
@@ -627,7 +634,9 @@ export const updatePatient = (rm: string, patch: Partial<NewPatientInput>): Pati
     occupation: patch.occupation?.trim() ?? target.occupation,
     maritalStatus: patch.maritalStatus?.trim() ?? target.maritalStatus,
     memberNo:
-      patch.member === true && !target.memberNo ? nextMemberNo(patients) : target.memberNo,
+      patch.member === true && !target.memberNo
+        ? (patch.memberNo?.trim() || nextMemberNo(patients))
+        : target.memberNo,
   };
   $patients.set(patients.map((patient) => (patient.rm === rm ? next : patient)));
   void api.updatePatient(rm, next);
@@ -638,41 +647,6 @@ export const findPatientByRm = (rm: string): Patient | undefined => {
   const value = rm.trim().toUpperCase();
   if (!value) return undefined;
   return $patients.get().find((patient) => patient.rm.toUpperCase() === value);
-};
-
-export interface LinkMemberResult {
-  ok: boolean;
-  patient?: Patient;
-  error?: string;
-}
-
-export const linkMemberRm = (memberNo: string, rmInput?: string): LinkMemberResult => {
-  const patients = $patients.get();
-  const target = patients.find(
-    (patient) => (patient.memberNo ?? '').toUpperCase() === memberNo.trim().toUpperCase(),
-  );
-  if (!target) return { ok: false, error: 'Member tidak ditemukan.' };
-  const nextRmValue = rmInput?.trim().toUpperCase() || nextRm();
-  if (!/^RM-\d{6}-\d{3}$/.test(nextRmValue)) {
-    return { ok: false, error: 'Format No. RM tidak valid.' };
-  }
-  if (patients.some((patient) => patient.rm === nextRmValue && patient !== target)) {
-    return { ok: false, error: 'No. RM sudah dipakai pasien lain.' };
-  }
-  if (target.rm === nextRmValue) return { ok: true, patient: target };
-  const oldRm = target.rm;
-  const next: Patient = { ...target, rm: nextRmValue };
-  $patients.set(patients.map((patient) => (patient === target ? next : patient)));
-  const bookings = $bookings.get();
-  if (bookings.some((booking) => booking.rm === oldRm)) {
-    $bookings.set(
-      bookings.map((booking) =>
-        booking.rm === oldRm ? { ...booking, rm: nextRmValue } : booking,
-      ),
-    );
-  }
-  void api.updatePatient(oldRm, { rm: nextRmValue });
-  return { ok: true, patient: next };
 };
 
 export const findPatientByMemberNo = (memberNo: string): Patient | undefined =>
