@@ -80,6 +80,8 @@ export default function DateField({
 }: DateFieldProps) {
   const floor = min ?? (max ? '1900-01-01' : todayIso());
   const [open, setOpen] = useState(false);
+  const [rendered, setRendered] = useState(false);
+  const [visible, setVisible] = useState(false);
   const [view, setView] = useState<PickerView>('days');
   const [month, setMonth] = useState(() => monthOfIso(value ?? max ?? floor));
   const [menu, setMenu] = useState<{ top: number; left: number; above: boolean } | null>(null);
@@ -87,6 +89,23 @@ export default function DateField({
   const [typedError, setTypedError] = useState('');
   const rootRef = useRef<HTMLDivElement>(null);
   const popRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (open) {
+      setRendered(true);
+      let inner = 0;
+      const outer = requestAnimationFrame(() => {
+        inner = requestAnimationFrame(() => setVisible(true));
+      });
+      return () => {
+        cancelAnimationFrame(outer);
+        cancelAnimationFrame(inner);
+      };
+    }
+    setVisible(false);
+    const timer = window.setTimeout(() => setRendered(false), 200);
+    return () => window.clearTimeout(timer);
+  }, [open]);
 
   const measureMenu = () => {
     const rect = rootRef.current?.getBoundingClientRect();
@@ -259,14 +278,11 @@ export default function DateField({
         <CalendarDays size={13} strokeWidth={1.7} className="shrink-0 text-muted" aria-hidden="true" />
       </button>
 
-      {open &&
+      {rendered &&
         menu &&
         typeof document !== 'undefined' &&
         createPortal(
           <div
-            ref={popRef}
-            role="dialog"
-            aria-label={ariaLabel ?? placeholder}
             style={{
               position: 'fixed',
               top: menu.top,
@@ -274,7 +290,17 @@ export default function DateField({
               width: 268,
               transform: menu.above ? 'translateY(-100%)' : undefined,
             }}
-            className="anim-fade-up z-[60] max-w-[calc(100vw-2rem)] rounded-sm border border-border bg-surface p-3 shadow-hairline"
+            className={`z-[60] max-w-[calc(100vw-2rem)] ${visible ? '' : 'pointer-events-none'}`}
+          >
+          <div
+            ref={popRef}
+            role="dialog"
+            aria-label={ariaLabel ?? placeholder}
+            className={`max-w-[calc(100vw-2rem)] rounded-sm border border-border bg-surface p-3 shadow-hairline transition-[opacity,transform] duration-200 ease-out will-change-transform ${
+              visible
+                ? 'translate-y-0 scale-100 opacity-100'
+                : 'translate-y-1 scale-95 opacity-0'
+            }`}
           >
             <div className="flex items-center justify-between gap-2">
               <button
@@ -489,6 +515,7 @@ export default function DateField({
                 {typedError && <span className="mt-1 block text-[10px] text-danger-ink">{typedError}</span>}
               </label>
             </form>
+          </div>
           </div>,
           document.body,
         )}
