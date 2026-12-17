@@ -8,6 +8,7 @@ import ConfirmDialog from '../../ui/react/ConfirmDialog';
 import AccessDenied from '../AccessDenied';
 import { SessionCheck, useWorkspaceAccess } from '../WorkspaceGate';
 import RefreshButton from '../../ui/react/RefreshButton';
+import Spinner from '../../ui/react/Spinner';
 import {
   $sessionId,
   $staff,
@@ -37,8 +38,8 @@ const ACCESS_MATRIX: { role: StaffRole; menus: string }[] = [
 const inputClass =
   'h-10 w-full rounded-sm border border-border bg-surface px-3 text-sm text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg';
 
-const initialsOf = (name: string) =>
-  name
+const initialsOf = (name: string, fallback = '?') =>
+  (name || fallback)
     .replace(/^dr\.\s*/i, '')
     .split(/\s+/)
     .slice(0, 2)
@@ -53,10 +54,10 @@ export default function StafView() {
 
   const [open, setOpen] = useState(false);
   const [staffId, setStaffId] = useState('');
-  const [name, setName] = useState('');
   const [role, setRole] = useState<StaffRole | null>(null);
   const [error, setError] = useState('');
-  const [invalidField, setInvalidField] = useState<'role' | 'name' | null>(null);
+  const [invalidField, setInvalidField] = useState<'role' | null>(null);
+  const [submitBusy, setSubmitBusy] = useState(false);
 
   const [credentials, setCredentials] = useState<{ id: string; password: string; title: string } | null>(
     null,
@@ -90,13 +91,10 @@ export default function StafView() {
       focusFirstInvalid();
       return;
     }
-    if (name.trim().length < 3) {
-      setError('Nama staf minimal 3 karakter.');
-      setInvalidField('name');
-      focusFirstInvalid();
-      return;
-    }
-    const result = await addStaff({ id: staffId || undefined, name, role });
+    if (submitBusy) return;
+    setSubmitBusy(true);
+    const result = await addStaff({ id: staffId || undefined, role });
+    setSubmitBusy(false);
     if (!result.ok || !result.id) {
       setError(result.message ?? 'Gagal menambah staf.');
       return;
@@ -105,7 +103,6 @@ export default function StafView() {
     setCredentials({ id: result.id, password: result.id, title: 'Akun staf dibuat' });
     setOpen(false);
     setStaffId('');
-    setName('');
     setRole(null);
     setError('');
     setInvalidField(null);
@@ -235,11 +232,13 @@ export default function StafView() {
                   className="flex h-9 w-9 shrink-0 items-center justify-center rounded-sm bg-surface-alt text-[11px] font-semibold text-brand"
                   aria-hidden="true"
                 >
-                  {initialsOf(member.name)}
+                  {initialsOf(member.name, member.id)}
                 </span>
                 <div className="min-w-0">
                   <p className="truncate text-[13px] font-medium text-ink">
-                    {member.name}
+                    {member.name?.trim() || (
+                      <span className="font-normal italic text-muted">Nama belum diisi</span>
+                    )}
                     {member.id === sessionId && (
                       <span className="ml-1.5 rounded-sm bg-sand px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-[0.06em] text-sand-ink">
                         Anda
@@ -397,9 +396,12 @@ export default function StafView() {
           <button
             type="button"
             onClick={() => void submit()}
-            className="tap h-10 w-full rounded-sm border border-brand bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
+            disabled={submitBusy}
+            aria-busy={submitBusy}
+            className="tap inline-flex h-10 w-full items-center justify-center gap-2 rounded-sm border border-brand bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg disabled:cursor-not-allowed disabled:opacity-60"
           >
-            Simpan Staf
+            {submitBusy && <Spinner />}
+            {submitBusy ? 'Menyimpan…' : 'Simpan Staf'}
           </button>
         }
       >
@@ -431,21 +433,6 @@ export default function StafView() {
             </span>
           </div>
 
-          <label className="block">
-            <span className="mb-1.5 block text-[13px] font-medium text-ink">Nama Lengkap</span>
-            <input
-              value={name}
-              onChange={(event) => {
-                setName(event.target.value);
-                setError('');
-                setInvalidField(null);
-              }}
-              placeholder="Nama staf"
-              aria-invalid={invalidField === 'name'}
-              className={inputClass}
-            />
-          </label>
-
           <div data-invalid={invalidField === 'role' || undefined}>
             <span className="mb-1.5 block text-[13px] font-medium text-ink">Peran</span>
             <Select
@@ -461,14 +448,22 @@ export default function StafView() {
                 setInvalidField(null);
               }}
             />
+            {invalidField === 'role' && error && (
+              <p role="alert" className="mt-1 text-[11px] text-danger-ink">
+                {error}
+              </p>
+            )}
           </div>
 
-          {error && <p className="rounded-sm bg-danger-bg px-3 py-2 text-[12px] text-danger-ink">{error}</p>}
+          {error && invalidField === null && (
+            <p className="rounded-sm bg-danger-bg px-3 py-2 text-[12px] text-danger-ink">{error}</p>
+          )}
 
           <p className="text-[11px] leading-relaxed text-muted">
-            Staf langsung aktif. Password awal adalah Staff ID di atas (contoh: {staffId || 'RG-K7M2Q'}),
-            dan staf wajib menggantinya saat login pertama. Tidak ada email yang digunakan. Sesi staf
-            otomatis berakhir setelah 2 jam tanpa aktivitas.
+            Staf langsung aktif. Nama lengkap diisi sendiri oleh staf saat login pertama. Password
+            awal adalah Staff ID di atas (contoh: {staffId || 'RG-K7M2Q'}), dan staf wajib
+            menggantinya saat login pertama. Tidak ada email yang digunakan. Sesi staf otomatis
+            berakhir setelah 2 jam tanpa aktivitas.
           </p>
         </div>
       </Drawer>
