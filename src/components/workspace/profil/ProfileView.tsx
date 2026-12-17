@@ -1,0 +1,303 @@
+import { useEffect, useState } from 'react';
+import { ImagePlus, Lock, UserRound, X } from 'lucide-react';
+import ToastHost, { pushToast } from '../../ui/react/Toast';
+import Spinner from '../../ui/react/Spinner';
+import { SessionCheck, useWorkspaceAccess } from '../WorkspaceGate';
+import AccessDenied from '../AccessDenied';
+import { changePassword, updateOwnProfile } from '../../../stores/clinic';
+import { ROLE_LABEL } from '../../../stores/seed';
+import { focusFirstInvalid } from '../../../lib/formFocus';
+import { api } from '../../../lib/api';
+
+const inputClass =
+  'h-10 w-full rounded-sm border border-border bg-surface px-3 text-sm text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg disabled:cursor-not-allowed disabled:bg-surface-alt disabled:text-muted';
+
+const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
+const ALLOWED_PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif'];
+
+export default function ProfileView() {
+  const { mounted, me, allowed } = useWorkspaceAccess([
+    'register',
+    'dokter',
+    'apoteker',
+    'superadmin',
+  ]);
+
+  const [previewUrl, setPreviewUrl] = useState('');
+  const [uploading, setUploading] = useState(false);
+  const [uploadDone, setUploadDone] = useState(false);
+  const [photoError, setPhotoError] = useState('');
+  const [photoBusy, setPhotoBusy] = useState(false);
+
+  const [password, setPassword] = useState('');
+  const [confirm, setConfirm] = useState('');
+  const [passwordError, setPasswordError] = useState('');
+  const [invalidField, setInvalidField] = useState<'password' | 'confirm' | null>(null);
+  const [passwordBusy, setPasswordBusy] = useState(false);
+
+  useEffect(() => () => {
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+  }, [previewUrl]);
+
+  if (!mounted) return <SessionCheck />;
+  if (!me) return <AccessDenied signedIn={false} />;
+  if (!allowed) return <AccessDenied signedIn role={me.role} />;
+
+  const shownAvatar = previewUrl || me.avatarUrl || '';
+  const displayName = me.name?.trim() || me.id;
+
+  const pickPhoto = async (file: File | null) => {
+    if (!file) return;
+    setPhotoError('');
+    setUploadDone(false);
+    if (!ALLOWED_PHOTO_TYPES.includes(file.type.toLowerCase())) {
+      setPhotoError('Format foto harus JPG, PNG, WEBP, atau HEIC.');
+      return;
+    }
+    if (file.size > MAX_PHOTO_BYTES) {
+      setPhotoError('Ukuran foto maksimal 5 MB.');
+      return;
+    }
+    setPreviewUrl(URL.createObjectURL(file));
+    setUploading(true);
+    const uploaded = await api.uploadAvatar(file);
+    if (!uploaded.ok) {
+      setUploading(false);
+      setPhotoError(uploaded.message);
+      setPreviewUrl('');
+      return;
+    }
+    const saved = await updateOwnProfile({ avatarUrl: uploaded.url });
+    setUploading(false);
+    if (!saved.ok) {
+      setPhotoError(saved.message ?? 'Foto profil gagal disimpan.');
+      setPreviewUrl('');
+      return;
+    }
+    setUploadDone(true);
+    pushToast('Foto profil diperbarui.');
+  };
+
+  const removePhoto = async () => {
+    if (photoBusy || uploading) return;
+    setPhotoBusy(true);
+    setPhotoError('');
+    const saved = await updateOwnProfile({ avatarUrl: '' });
+    setPhotoBusy(false);
+    if (!saved.ok) {
+      setPhotoError(saved.message ?? 'Foto profil gagal dihapus.');
+      return;
+    }
+    setPreviewUrl('');
+    setUploadDone(false);
+    pushToast('Foto profil dihapus.');
+  };
+
+  const submitPassword = async (event: { preventDefault: () => void }) => {
+    event.preventDefault();
+    setPasswordError('');
+    if (password.length < 6) {
+      setPasswordError('Password baru minimal 6 karakter.');
+      setInvalidField('password');
+      focusFirstInvalid();
+      return;
+    }
+    if (password !== confirm) {
+      setPasswordError('Ulangi password baru dengan tepat.');
+      setInvalidField('confirm');
+      focusFirstInvalid();
+      return;
+    }
+    setPasswordBusy(true);
+    const result = await changePassword(password, { name: displayName });
+    setPasswordBusy(false);
+    if (!result.ok) {
+      setPasswordError(result.message ?? 'Password gagal disimpan.');
+      return;
+    }
+    setPassword('');
+    setConfirm('');
+    setInvalidField(null);
+    pushToast('Password diperbarui.');
+  };
+
+  return (
+    <div className="mx-auto max-w-2xl space-y-4">
+      <div className="anim-fade-up flex items-start gap-3 rounded-md border border-border bg-surface p-4 shadow-hairline">
+        <span
+          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-sm bg-sand text-sand-ink"
+          aria-hidden="true"
+        >
+          <UserRound size={16} strokeWidth={1.7} />
+        </span>
+        <div>
+          <h2 className="text-[15px] font-semibold text-ink">Pengaturan Profil</h2>
+          <p className="mt-0.5 text-[12px] text-muted">
+            {ROLE_LABEL[me.role]} · Staff ID <span className="font-mono text-ink">{me.id}</span>
+          </p>
+        </div>
+      </div>
+
+      <section className="anim-fade-up anim-delay-1 rounded-md border border-border bg-surface p-4 shadow-hairline">
+        <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">Foto profil</p>
+        {uploading && (
+          <div className="mt-3" role="status" aria-live="polite">
+            <p className="flex items-center gap-1.5 text-[11px] font-medium text-muted">
+              <Spinner className="h-3 w-3" /> Mengunggah...
+            </p>
+            <div className="mt-1 h-1 overflow-hidden rounded-full bg-border">
+              <span className="upload-scan block h-full w-1/2 rounded-full bg-brand" />
+            </div>
+          </div>
+        )}
+        {uploadDone && !uploading && (
+          <p role="status" className="mt-3 text-[11px] font-medium text-ok-ink">
+            ✓ Terunggah
+          </p>
+        )}
+        <div className="mt-3 flex items-center gap-3">
+          {shownAvatar ? (
+            <img
+              src={shownAvatar}
+              alt={`Foto ${displayName}`}
+              className="h-16 w-16 shrink-0 rounded-sm border border-border object-cover"
+            />
+          ) : (
+            <span
+              className="flex h-16 w-16 shrink-0 items-center justify-center rounded-sm border border-border bg-surface-alt text-[11px] font-medium text-muted"
+              aria-hidden="true"
+            >
+              Foto
+            </span>
+          )}
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <label
+                className={`inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-sm border border-border bg-surface px-3 text-[12px] font-medium text-ink hover:bg-sand focus-within:ring-2 focus-within:ring-brand ${
+                  uploading || photoBusy ? 'pointer-events-none opacity-60' : ''
+                }`}
+              >
+                <ImagePlus size={13} strokeWidth={1.8} aria-hidden="true" />
+                {uploading ? 'Mengunggah...' : shownAvatar ? 'Ganti foto' : 'Pilih foto'}
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp,image/heic,image/heif"
+                  className="sr-only"
+                  disabled={uploading || photoBusy}
+                  onChange={(event) => {
+                    void pickPhoto(event.target.files?.[0] ?? null);
+                    event.target.value = '';
+                  }}
+                />
+              </label>
+              {shownAvatar && !uploading && (
+                <button
+                  type="button"
+                  onClick={() => void removePhoto()}
+                  disabled={photoBusy}
+                  className="inline-flex h-9 items-center gap-1 rounded-sm px-2 text-[12px] font-medium text-muted hover:text-danger-ink focus-visible:ring-2 focus-visible:ring-brand disabled:opacity-50"
+                >
+                  {photoBusy ? <Spinner /> : <X size={13} strokeWidth={2} aria-hidden="true" />}
+                  Hapus foto
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+        {photoError && (
+          <p role="alert" className="mt-2 text-[11px] text-danger-ink">
+            {photoError}
+          </p>
+        )}
+      </section>
+
+      <section className="anim-fade-up anim-delay-2 rounded-md border border-border bg-surface p-4 shadow-hairline">
+        <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">Nama lengkap</p>
+        <label className="mt-2 block">
+          <span className="mb-1.5 flex items-center gap-1.5 text-[12px] font-medium text-ink">
+            <Lock size={12} strokeWidth={1.8} className="text-muted" aria-hidden="true" />
+            Nama lengkap
+          </span>
+          <input
+            value={me.name ?? ''}
+            readOnly
+            disabled
+            aria-label="Nama lengkap"
+            className={inputClass}
+          />
+        </label>
+        <p className="mt-1.5 text-[11px] leading-relaxed text-muted">
+          Nama lengkap hanya dapat diisi satu kali dan tidak dapat diubah.
+        </p>
+      </section>
+
+      <section className="anim-fade-up anim-delay-2 rounded-md border border-border bg-surface p-4 shadow-hairline">
+        <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
+          Ganti password
+        </p>
+        <form onSubmit={submitPassword} className="mt-3 space-y-3">
+          <label className="block">
+            <span className="mb-1.5 block text-[12px] font-medium text-ink">Password baru</span>
+            <input
+              type="password"
+              value={password}
+              onChange={(event) => {
+                setPassword(event.target.value);
+                setPasswordError('');
+                setInvalidField(null);
+              }}
+              placeholder="Minimal 6 karakter"
+              autoComplete="new-password"
+              aria-invalid={invalidField === 'password'}
+              className={inputClass}
+            />
+            {invalidField === 'password' && passwordError && (
+              <span role="alert" className="mt-1 block text-[11px] text-danger-ink">
+                {passwordError}
+              </span>
+            )}
+          </label>
+          <label className="block">
+            <span className="mb-1.5 block text-[12px] font-medium text-ink">
+              Ulangi password baru
+            </span>
+            <input
+              type="password"
+              value={confirm}
+              onChange={(event) => {
+                setConfirm(event.target.value);
+                setPasswordError('');
+                setInvalidField(null);
+              }}
+              placeholder="Ketik ulang password baru"
+              autoComplete="new-password"
+              aria-invalid={invalidField === 'confirm'}
+              className={inputClass}
+            />
+            {invalidField === 'confirm' && passwordError && (
+              <span role="alert" className="mt-1 block text-[11px] text-danger-ink">
+                {passwordError}
+              </span>
+            )}
+          </label>
+          {passwordError && !invalidField && (
+            <p role="alert" className="rounded-sm bg-danger-bg px-3 py-2 text-[12px] text-danger-ink">
+              {passwordError}
+            </p>
+          )}
+          <button
+            type="submit"
+            disabled={passwordBusy || password.length === 0}
+            aria-busy={passwordBusy}
+            className="tap inline-flex h-10 items-center justify-center gap-2 rounded-sm border border-brand bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {passwordBusy && <Spinner />}
+            {passwordBusy ? 'Menyimpan…' : 'Simpan password'}
+          </button>
+        </form>
+      </section>
+
+      <ToastHost />
+    </div>
+  );
+}

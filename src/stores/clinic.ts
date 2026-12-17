@@ -1667,6 +1667,23 @@ export const changePassword = async (
   return { ok: true, home: ROLE_HOME[member.role] };
 };
 
+export const updateOwnProfile = async (patch: {
+  avatarUrl?: string;
+}): Promise<LoginResult> => {
+  const id = $sessionId.get();
+  if (!id) return { ok: false, message: 'Sesi berakhir. Silakan login kembali.' };
+  const saved = await api.updateProfile(patch);
+  if (!saved.ok) return { ok: false, message: saved.message ?? 'Profil gagal disimpan.' };
+  $staff.set(
+    $staff.get().map((row) =>
+      row.id === id
+        ? { ...row, avatarUrl: patch.avatarUrl ? patch.avatarUrl : undefined }
+        : row,
+    ),
+  );
+  return { ok: true };
+};
+
 export const logout = (): void => {
   $sessionId.set(null);
   clearSensitiveCache();
@@ -1686,7 +1703,7 @@ export const canAccess = (role: StaffRole | undefined, allowed: StaffRole[]): bo
 
 export interface NewStaffInput {
   id?: string;
-  name: string;
+  name?: string;
   role: StaffRole;
 }
 
@@ -1728,12 +1745,9 @@ export const addStaff = async (input: NewStaffInput): Promise<LoginResult> => {
   if (staff.some((member) => member.id.toUpperCase() === id)) {
     return { ok: false, message: 'Staff ID sudah dipakai.' };
   }
-  if (input.name.trim().length < 3) {
-    return { ok: false, message: 'Nama staf minimal 3 karakter.' };
-  }
   const member: StaffMember = {
     id,
-    name: input.name.trim(),
+    name: input.name?.trim() ?? '',
     role: input.role,
     mustChangePassword: true,
     active: true,

@@ -31,7 +31,8 @@ type NavKey =
   | 'stok'
   | 'staf'
   | 'log'
-  | 'pengaturan';
+  | 'pengaturan'
+  | 'profil';
 
 interface NavItem {
   key: NavKey;
@@ -277,7 +278,14 @@ export default function Sidebar({ active }: { active: NavKey }) {
       </nav>
 
       <div className="shrink-0 border-t border-border p-3">
-        <div className="flex items-center gap-2.5 max-[899px]:justify-center">
+        <a
+          href="/workspace/profil"
+          title="Pengaturan Profil"
+          aria-current={active === 'profil' ? 'page' : undefined}
+          className={`tap -m-1 mb-2 flex items-center gap-2.5 rounded-sm p-1 hover:bg-surface focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface-alt max-[899px]:justify-center ${
+            active === 'profil' ? 'bg-surface' : ''
+          }`}
+        >
           {me?.avatarUrl ? (
             <img
               src={me.avatarUrl}
@@ -298,7 +306,7 @@ export default function Sidebar({ active }: { active: NavKey }) {
               {me ? ROLE_LABEL[me.role] : 'Masuk dengan Staff ID'}
             </p>
           </div>
-        </div>
+        </a>
 
         {me && (
           <button

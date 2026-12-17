@@ -8,6 +8,7 @@ import { safeNextPath } from '../../../lib/safeRedirect';
 import { focusFirstInvalid } from '../../../lib/formFocus';
 import { api } from '../../../lib/api';
 import Skeleton from '../../ui/react/Skeleton';
+import Spinner from '../../ui/react/Spinner';
 
 const inputClass =
   'h-10 w-full rounded-sm border border-border bg-surface px-3 text-sm text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg';
@@ -24,8 +25,10 @@ export default function ChangePasswordCard() {
   const [name, setName] = useState('');
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
-  const [photoFile, setPhotoFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState('');
+  const [uploadedUrl, setUploadedUrl] = useState<string | null>(null);
+  const [uploading, setUploading] = useState(false);
+  const [uploadDone, setUploadDone] = useState(false);
   const [removeExistingPhoto, setRemoveExistingPhoto] = useState(false);
   const [error, setError] = useState('');
   const [invalidField, setInvalidField] = useState<
@@ -42,21 +45,9 @@ export default function ChangePasswordCard() {
     window.location.replace(`/staff-portal${next ? `?next=${encodeURIComponent(next)}` : ''}`);
   }, [mounted, sessionId]);
 
-  useEffect(() => {
-    if (!me) return;
-    const current = me.name?.trim() ?? '';
-    setName(current && current.toLowerCase() !== me.id.toLowerCase() ? current : '');
-  }, [me?.id, me?.name]);
-
-  useEffect(() => {
-    if (!photoFile) {
-      setPreviewUrl('');
-      return;
-    }
-    const url = URL.createObjectURL(photoFile);
-    setPreviewUrl(url);
-    return () => URL.revokeObjectURL(url);
-  }, [photoFile]);
+  useEffect(() => () => {
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+  }, [previewUrl]);
 
   if (!mounted || !me) {
     return (
@@ -68,37 +59,46 @@ export default function ChangePasswordCard() {
     );
   }
 
-  const existingAvatar = removeExistingPhoto ? '' : me.avatarUrl || '';
+  const existingAvatar = removeExistingPhoto ? '' : uploadedUrl ?? me.avatarUrl ?? '';
   const shownAvatar = previewUrl || existingAvatar;
 
-  const pickPhoto = (file: File | null) => {
-    if (!file) {
-      setPhotoFile(null);
-      setInvalidField(null);
-      return;
-    }
+  const pickPhoto = async (file: File | null) => {
+    if (!file) return;
     if (!ALLOWED_PHOTO_TYPES.includes(file.type.toLowerCase())) {
       setError('Format foto harus JPG, PNG, WEBP, atau HEIC.');
       setInvalidField('photo');
-      setPhotoFile(null);
       focusFirstInvalid();
       return;
     }
     if (file.size > MAX_PHOTO_BYTES) {
       setError('Ukuran foto maksimal 5 MB.');
       setInvalidField('photo');
-      setPhotoFile(null);
       focusFirstInvalid();
       return;
     }
-    setPhotoFile(file);
-    setRemoveExistingPhoto(false);
     setError('');
     setInvalidField(null);
+    setRemoveExistingPhoto(false);
+    setUploadedUrl(null);
+    setUploadDone(false);
+    setPreviewUrl(URL.createObjectURL(file));
+    setUploading(true);
+    const uploaded = await api.uploadAvatar(file);
+    setUploading(false);
+    if (!uploaded.ok) {
+      setError(uploaded.message);
+      setInvalidField('photo');
+      setPreviewUrl('');
+      focusFirstInvalid();
+      return;
+    }
+    setUploadedUrl(uploaded.url);
+    setUploadDone(true);
   };
 
   const submit = async (event: { preventDefault: () => void }) => {
     event.preventDefault();
+    if (uploading) return;
     const trimmedName = name.trim();
     if (trimmedName.length < 3) {
       setError('Nama lengkap minimal 3 karakter.');
@@ -121,16 +121,8 @@ export default function ChangePasswordCard() {
     setBusy(true);
     setError('');
     let avatarUrl: string | undefined = undefined;
-    if (photoFile) {
-      const uploaded = await api.uploadAvatar(photoFile);
-      if (!uploaded.ok) {
-        setBusy(false);
-        setError(uploaded.message);
-        setInvalidField('photo');
-        focusFirstInvalid();
-        return;
-      }
-      avatarUrl = uploaded.url;
+    if (uploadedUrl) {
+      avatarUrl = uploadedUrl;
     } else if (removeExistingPhoto) {
       avatarUrl = '';
     }
@@ -157,58 +149,76 @@ export default function ChangePasswordCard() {
       </p>
 
       <form onSubmit={submit} className="mt-6 space-y-4">
-        <div className="flex items-center gap-3 rounded-sm border border-border bg-surface-alt p-3">
-          {shownAvatar ? (
-            <img
-              src={shownAvatar}
-              alt="Pratinjau foto profil"
-              className="h-14 w-14 shrink-0 rounded-sm border border-border object-cover"
-            />
-          ) : (
-            <span
-              className="flex h-14 w-14 shrink-0 items-center justify-center rounded-sm border border-border bg-surface text-[11px] font-medium text-muted"
-              aria-hidden="true"
-            >
-              Foto
-            </span>
+        <div className="rounded-sm border border-border bg-surface-alt p-3" data-invalid={invalidField === 'photo' || undefined}>
+          {uploading && (
+            <div className="mb-2" role="status" aria-live="polite">
+              <p className="flex items-center gap-1.5 text-[11px] font-medium text-muted">
+                <Spinner className="h-3 w-3" /> Mengunggah...
+              </p>
+              <div className="mt-1 h-1 overflow-hidden rounded-full bg-border">
+                <span className="upload-scan block h-full w-1/2 rounded-full bg-brand" />
+              </div>
+            </div>
           )}
-          <div className="min-w-0 flex-1">
-            <span className="mb-1 block text-[12px] font-medium text-ink">
-              Foto profil <span className="font-normal text-muted">(opsional)</span>
-            </span>
-            <label
-              className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-sm border border-border bg-surface px-2.5 text-[11px] font-medium text-ink hover:bg-sand focus-within:ring-2 focus-within:ring-brand"
-              data-invalid={invalidField === 'photo' || undefined}
-            >
-              <ImagePlus size={13} strokeWidth={1.8} aria-hidden="true" />
-              {photoFile || existingAvatar ? 'Ganti foto' : 'Pilih foto'}
-              <input
-                type="file"
-                accept="image/jpeg,image/png,image/webp,image/heic,image/heif"
-                className="sr-only"
-                onChange={(event) => {
-                  pickPhoto(event.target.files?.[0] ?? null);
-                  event.target.value = '';
-                }}
-              />
-            </label>
-            {(photoFile || existingAvatar) && (
-              <button
-                type="button"
-                onClick={() => {
-                  setPhotoFile(null);
-                  setRemoveExistingPhoto(true);
-                  setInvalidField(null);
-                }}
-                className="ml-2 inline-flex h-8 items-center gap-1 rounded-sm px-1.5 text-[11px] font-medium text-muted hover:text-danger-ink focus-visible:ring-2 focus-visible:ring-brand"
-              >
-                <X size={12} strokeWidth={2} aria-hidden="true" />
-                Hapus
-              </button>
-            )}
-            <p className="mt-1 text-[10px] leading-relaxed text-muted">
-              JPG, PNG, WEBP, atau HEIC · maks. 5 MB · disimpan sebagai WebP.
+          {uploadDone && !uploading && (
+            <p role="status" className="mb-2 flex items-center gap-1 text-[11px] font-medium text-ok-ink">
+              ✓ Terunggah
             </p>
+          )}
+          <div className="flex items-center gap-3">
+            {shownAvatar ? (
+              <img
+                src={shownAvatar}
+                alt="Pratinjau foto profil"
+                className="h-14 w-14 shrink-0 rounded-sm border border-border object-cover"
+              />
+            ) : (
+              <span
+                className="flex h-14 w-14 shrink-0 items-center justify-center rounded-sm border border-border bg-surface text-[11px] font-medium text-muted"
+                aria-hidden="true"
+              >
+                Foto
+              </span>
+            )}
+            <div className="min-w-0 flex-1">
+              <span className="mb-1 block text-[12px] font-medium text-ink">
+                Foto profil <span className="font-normal text-muted">(opsional)</span>
+              </span>
+              <label
+                className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-sm border border-border bg-surface px-2.5 text-[11px] font-medium text-ink hover:bg-sand focus-within:ring-2 focus-within:ring-brand"
+                data-invalid={invalidField === 'photo' || undefined}
+              >
+                <ImagePlus size={13} strokeWidth={1.8} aria-hidden="true" />
+                {uploading ? 'Mengunggah...' : shownAvatar ? 'Ganti foto' : 'Pilih foto'}
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp,image/heic,image/heif"
+                  className="sr-only"
+                  disabled={uploading}
+                  onChange={(event) => {
+                    void pickPhoto(event.target.files?.[0] ?? null);
+                    event.target.value = '';
+                  }}
+                />
+              </label>
+              {shownAvatar && !uploading && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setUploadedUrl(null);
+                    setUploadDone(false);
+                    setPreviewUrl('');
+                    setRemoveExistingPhoto(true);
+                    setInvalidField(null);
+                    setError('');
+                  }}
+                  className="ml-2 inline-flex h-8 items-center gap-1 rounded-sm px-1.5 text-[11px] font-medium text-muted hover:text-danger-ink focus-visible:ring-2 focus-visible:ring-brand"
+                >
+                  <X size={12} strokeWidth={2} aria-hidden="true" />
+                  Hapus
+                </button>
+              )}
+            </div>
           </div>
         </div>
 
@@ -222,11 +232,16 @@ export default function ChangePasswordCard() {
               setInvalidField(null);
             }}
             type="text"
-            placeholder="Nama lengkap staf"
+            placeholder="Masukkan nama lengkap Anda"
             autoComplete="name"
             aria-invalid={invalidField === 'name'}
             className={inputClass}
           />
+          {invalidField === 'name' && error && (
+            <span role="alert" className="mt-1 block text-[11px] text-danger-ink">
+              {error}
+            </span>
+          )}
         </label>
 
         <label className="block">
@@ -244,6 +259,11 @@ export default function ChangePasswordCard() {
             aria-invalid={invalidField === 'password'}
             className={inputClass}
           />
+          {invalidField === 'password' && error && (
+            <span role="alert" className="mt-1 block text-[11px] text-danger-ink">
+              {error}
+            </span>
+          )}
         </label>
 
         <label className="block">
@@ -261,9 +281,14 @@ export default function ChangePasswordCard() {
             aria-invalid={invalidField === 'confirm'}
             className={inputClass}
           />
+          {invalidField === 'confirm' && error && (
+            <span role="alert" className="mt-1 block text-[11px] text-danger-ink">
+              {error}
+            </span>
+          )}
         </label>
 
-        {error && (
+        {error && !invalidField && (
           <p role="alert" className="rounded-sm bg-danger-bg px-3 py-2 text-[12px] text-danger-ink">
             {error}
           </p>
@@ -271,9 +296,11 @@ export default function ChangePasswordCard() {
 
         <button
           type="submit"
-          disabled={busy}
-          className="tap flex h-10 w-full items-center justify-center rounded-sm border border-brand bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover disabled:opacity-60"
+          disabled={busy || uploading}
+          aria-busy={busy}
+          className="tap flex h-10 w-full items-center justify-center gap-2 rounded-sm border border-brand bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-60"
         >
+          {busy && <Spinner />}
           {busy ? 'Menyimpan…' : 'Simpan & lanjutkan'}
         </button>
       </form>

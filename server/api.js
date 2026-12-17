@@ -2285,6 +2285,15 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkS
         bad(res, 'Nama lengkap wajib diisi minimal 3 karakter.');
         return;
       }
+      if (
+        name !== undefined &&
+        !needsOnboarding(currentMember) &&
+        String(currentMember.name ?? '').trim() &&
+        name !== String(currentMember.name).trim()
+      ) {
+        bad(res, 'Nama lengkap hanya dapat diisi satu kali dan tidak dapat diubah.');
+        return;
+      }
       if (verifyPassword(password, currentMember).ok) {
         res.status(409).json({
           error: {
@@ -2321,6 +2330,38 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkS
       }
       res.locals.auditDetail = `Staff ID ${staffId} · ganti password`;
       res.json({ ok: true });
+    } catch (error) {
+      if (error.message === 'not_found') {
+        res.status(404).json({ error: { code: 'not_found' } });
+        return;
+      }
+      next(error);
+    }
+  });
+
+  // Perbarui foto profil sendiri tanpa mengubah password.
+  router.patch('/auth/profile', authGate, async (req, res, next) => {
+    try {
+      if (!req.staff) return forbidden(res);
+      const rawAvatar = req.body?.avatarUrl;
+      if (rawAvatar === undefined) {
+        bad(res, 'Tidak ada perubahan profil.');
+        return;
+      }
+      const avatarUrl = rawAvatar === '' || rawAvatar === null ? '' : String(rawAvatar);
+      if (avatarUrl && !/^\/api\/media\/avatars\/[A-Za-z0-9-]+\.webp$/.test(avatarUrl)) {
+        bad(res, 'Foto profil tidak valid.');
+        return;
+      }
+      const staffId = req.staff.staffId;
+      await apply((draft) => {
+        const target = draft.staff.find((row) => row.id === staffId);
+        if (!target) throw new Error('not_found');
+        if (avatarUrl) target.avatarUrl = avatarUrl;
+        else delete target.avatarUrl;
+      });
+      res.locals.auditDetail = `Staff ID ${staffId} · perbarui foto profil`;
+      res.json({ ok: true, avatarUrl: avatarUrl || null });
     } catch (error) {
       if (error.message === 'not_found') {
         res.status(404).json({ error: { code: 'not_found' } });
@@ -2412,10 +2453,12 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkS
         return;
       }
       const staffName = String(incoming.name ?? '').trim();
-      if (staffName.length < 3 || staffName.length > 120) {
+      // Nama boleh kosong saat dibuat: staf mengisinya sendiri saat onboarding.
+      if (staffName !== '' && (staffName.length < 3 || staffName.length > 120)) {
         bad(res, 'Nama staf 3–120 karakter.');
         return;
       }
+      if (staffName === '') incoming.name = '';
       if (incoming.password !== undefined && String(incoming.password).length < 6) {
         bad(res, 'Password minimal 6 karakter.');
         return;

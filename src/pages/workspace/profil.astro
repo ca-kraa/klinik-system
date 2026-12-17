@@ -1,0 +1,8 @@
+---
+import WorkspaceLayout from '../../layouts/WorkspaceLayout.astro';
+import ProfileView from '../../components/workspace/profil/ProfileView';
+---
+
+<WorkspaceLayout title="Pengaturan Profil" subtitle="Workspace · Akun saya" active="profil">
+  <ProfileView client:load />
+</WorkspaceLayout>
