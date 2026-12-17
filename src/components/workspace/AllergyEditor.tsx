@@ -1,5 +1,5 @@
 import { useId, useState } from 'react';
-import { AlertTriangle, Plus } from 'lucide-react';
+import { AlertTriangle, Plus, X } from 'lucide-react';
 
 interface AllergyEditorProps {
   value: string[];
@@ -41,36 +41,37 @@ export default function AllergyEditor({
   return (
     <div>
       {label && (
-        <label htmlFor={inputId} className="mb-1.5 block text-[12px] font-medium text-ink">
+        <label
+          htmlFor={inputId}
+          className="mb-1.5 flex items-center gap-1.5 text-[12px] font-medium text-ink"
+        >
+          <AlertTriangle size={12} strokeWidth={2} className="shrink-0 text-danger-ink" aria-hidden="true" />
           {label}
         </label>
       )}
-      <div className="rounded-sm border border-border bg-bg p-2.5">
-        <div className="flex flex-wrap items-center gap-1.5">
-          {value.length === 0 ? (
-            <span className="text-[11px] text-muted">
-              Belum ada alergi. Tulis di bawah lalu tekan Enter.
-            </span>
-          ) : (
-            value.map((allergy) => (
-              <span
+      <div className="rounded-md border border-border bg-bg p-2.5">
+        {value.length === 0 ? (
+          <p className="text-xs text-muted">Belum ada alergi. Tulis di bawah lalu tekan Enter.</p>
+        ) : (
+          <ul className="flex flex-wrap gap-1.5">
+            {value.map((allergy) => (
+              <li
                 key={allergy}
-                className="inline-flex items-center gap-1 rounded-sm bg-danger-bg px-2 py-0.5 text-[11px] font-medium text-danger-ink"
+                className="inline-flex items-center gap-1 rounded-full bg-danger-bg py-1 pl-2.5 pr-1 text-xs font-medium text-danger-ink"
               >
-                <AlertTriangle size={10} strokeWidth={2} aria-hidden="true" />
-                {allergy}
+                <span>{allergy}</span>
                 <button
                   type="button"
                   onClick={() => onChange(value.filter((item) => item !== allergy))}
                   aria-label={`Hapus alergi ${allergy}`}
-                  className="ml-0.5 rounded-sm px-0.5 text-[12px] leading-none text-danger-ink hover:bg-surface/60 focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
+                  className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-danger-ink transition-colors hover:bg-danger-ink/10 focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-1 focus-visible:ring-offset-surface"
                 >
-                  ×
+                  <X size={12} strokeWidth={2.4} aria-hidden="true" />
                 </button>
-              </span>
-            ))
-          )}
-        </div>
+              </li>
+            ))}
+          </ul>
+        )}
         <form
           onSubmit={(event) => {
             event.preventDefault();

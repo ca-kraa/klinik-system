@@ -31,6 +31,7 @@ import {
 } from '../../../lib/draft';
 import { downloadMedicalRecordPdf, recordPdfFilename } from '../../../lib/medicalRecordPdf';
 import { useI18n } from '../../../lib/i18n';
+import { focusFirstInvalid } from '../../../lib/formFocus';
 import AllergyEditor from '../AllergyEditor';
 import { pushToast } from '../../ui/react/Toast';
 
@@ -142,12 +143,16 @@ function TextField({
   onChange,
   placeholder,
   type = 'text',
+  invalid = false,
+  error,
 }: {
   label: string;
   value: string;
   onChange: (value: string) => void;
   placeholder?: string;
   type?: string;
+  invalid?: boolean;
+  error?: string;
 }) {
   return (
     <label className="block">
@@ -156,9 +161,15 @@ function TextField({
         type={type}
         value={value}
         onChange={(event) => onChange(event.target.value)}
+        aria-invalid={invalid || undefined}
         className={`${inputClass} ${type === 'date' ? 'font-mono tabular-nums' : ''}`}
         placeholder={placeholder}
       />
+      {invalid && error && (
+        <span role="alert" className="mt-1 block text-[11px] text-danger-ink">
+          {error}
+        </span>
+      )}
     </label>
   );
 }
@@ -260,18 +271,22 @@ function Icd10Field({ value, onChange }: { value: string; onChange: (value: stri
     null,
   );
   const rootRef = useRef<HTMLDivElement>(null);
-  const listRef = useRef<HTMLUListElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const lastEmitted = useRef(value);
 
-  const displayLabel = (raw: string): string => {
-    const trimmed = raw.trim();
-    if (!trimmed) return '';
-    const found = ICD10.find((item) => item.code === trimmed.toUpperCase());
-    return found ? `${found.code} — ${found.label}` : trimmed;
-  };
-
+  // Sinkronkan hanya bila nilai berubah dari luar (mis. draft direstore).
+  // Ketikan pengguna tidak pernah ditimpa balik oleh nilai turunan.
   useEffect(() => {
-    setQuery(displayLabel(value));
+    if (value === lastEmitted.current) return;
+    lastEmitted.current = value;
+    setQuery(value);
   }, [value]);
+
+  const emit = (next: string) => {
+    lastEmitted.current = next;
+    onChange(next);
+  };
 
   // Popup dirender lewat portal dengan posisi fixed supaya tidak terpotong
   // kotak section atau area scroll drawer.
@@ -298,6 +313,11 @@ function Icd10Field({ value, onChange }: { value: string; onChange: (value: stri
 
   useEffect(() => {
     if (!open) return;
+    const onPointerDown = (event: MouseEvent) => {
+      const target = event.target as Node;
+      if (rootRef.current?.contains(target) || listRef.current?.contains(target)) return;
+      setOpen(false);
+    };
     const reposition = () => {
       const next = measureList();
       if (next) setMenu(next);
@@ -307,9 +327,11 @@ function Icd10Field({ value, onChange }: { value: string; onChange: (value: stri
       if (target && listRef.current?.contains(target)) return;
       reposition();
     };
+    document.addEventListener('mousedown', onPointerDown);
     window.addEventListener('scroll', onScroll, true);
     window.addEventListener('resize', reposition);
     return () => {
+      document.removeEventListener('mousedown', onPointerDown);
       window.removeEventListener('scroll', onScroll, true);
       window.removeEventListener('resize', reposition);
     };
@@ -325,70 +347,103 @@ function Icd10Field({ value, onChange }: { value: string; onChange: (value: stri
       ).slice(0, 6)
     : ICD10.slice(0, 6);
 
+  const clear = () => {
+    setQuery('');
+    emit('');
+    inputRef.current?.focus();
+    openList();
+  };
+
   return (
     <div ref={rootRef} className="relative">
-      <span className="mb-1.5 block text-[12px] font-medium text-ink">Kode ICD-10</span>
-      <input
-        value={query}
-        onChange={(event) => {
-          setQuery(event.target.value);
-          onChange(event.target.value.toUpperCase());
-          openList();
-        }}
-        onFocus={openList}
-        onBlur={() => window.setTimeout(() => setOpen(false), 160)}
-        placeholder="Cari kode atau diagnosis, mis. L70.0"
-        aria-label="Kode ICD-10"
-        className={inputClass}
-      />
+      <label className="mb-1.5 block text-[12px] font-medium text-ink" htmlFor="icd10-combobox">
+        Kode ICD-10
+      </label>
+      <div className="flex h-10 items-center gap-1 rounded-lg border border-border bg-surface pl-3 pr-1.5 transition-colors focus-within:border-brand focus-within:ring-1 focus-within:ring-brand">
+        <input
+          ref={inputRef}
+          id="icd10-combobox"
+          value={query}
+          onChange={(event) => {
+            const next = event.target.value;
+            setQuery(next);
+            emit(next);
+            openList();
+          }}
+          onFocus={openList}
+          onBlur={() => window.setTimeout(() => setOpen(false), 160)}
+          placeholder="Cari kode atau diagnosis, mis. L70.0"
+          aria-label="Kode ICD-10"
+          autoComplete="off"
+          className="h-full min-w-0 flex-1 bg-transparent text-sm text-ink placeholder:text-muted/70 focus:outline-none"
+        />
+        {(query || value) && (
+          <button
+            type="button"
+            aria-label="Hapus kode ICD-10"
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={clear}
+            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-muted transition-colors hover:bg-sand hover:text-ink focus-visible:ring-2 focus-visible:ring-brand"
+          >
+            <X size={13} strokeWidth={2.2} aria-hidden="true" />
+          </button>
+        )}
+      </div>
       {open &&
         menu &&
         typeof document !== 'undefined' &&
         createPortal(
-        <ul
-          ref={listRef}
-          role="listbox"
-          aria-label="Pilihan kode ICD-10"
-          style={{
-            position: 'fixed',
-            top: menu.top,
-            left: menu.left,
-            width: menu.width,
-            transform: menu.above ? 'translateY(-100%)' : undefined,
-          }}
-          className="scroll-slim z-[60] max-h-52 overflow-y-auto rounded-sm border border-border bg-surface py-1 shadow-hairline"
-        >
-          {matches.length === 0 ? (
-            <li className="px-3 py-2 text-[11px] text-muted">Tidak ada kode cocok.</li>
-          ) : (
-            matches.map((item) => (
-              <li key={item.code}>
-                <button
-                  type="button"
-                  onMouseDown={(event) => event.preventDefault()}
-                  onClick={() => {
-                    const full = `${item.code} — ${item.label}`;
-                    onChange(full);
-                    setQuery(full);
-                    setOpen(false);
-                  }}
-                  className="flex w-full items-baseline gap-2 px-3 py-1.5 text-left hover:bg-sand"
-                >
-                  <span className="font-mono text-[11px] font-semibold tabular-nums text-brand">
-                    {item.code}
-                  </span>
-                  <span className="truncate text-[11px] text-ink">{item.label}</span>
-                </button>
-              </li>
-                        ))
-          )}
-        </ul>,
-        document.body,
-      )}
+          <div
+            ref={listRef}
+            style={{
+              position: 'fixed',
+              top: menu.top,
+              left: menu.left,
+              width: menu.width,
+              transform: menu.above ? 'translateY(-100%)' : undefined,
+            }}
+            className="anim-fade-up z-[60] overflow-hidden rounded-lg border border-border bg-surface shadow-hairline"
+          >
+            <ul
+              role="listbox"
+              aria-label="Pilihan kode ICD-10"
+              className="scroll-slim max-h-52 overflow-y-auto p-1"
+            >
+              {matches.length === 0 ? (
+                <li className="px-3 py-2 text-[11px] text-muted">Tidak ada kode cocok.</li>
+              ) : (
+                matches.map((item) => {
+                  const full = `${item.code} — ${item.label}`;
+                  const active = query.trim() === full;
+                  return (
+                    <li key={item.code}>
+                      <button
+                        type="button"
+                        onMouseDown={(event) => event.preventDefault()}
+                        onClick={() => {
+                          setQuery(full);
+                          emit(full);
+                          setOpen(false);
+                        }}
+                        className={`flex w-full items-baseline gap-2 rounded-md px-3 py-2 text-left transition-colors ${
+                          active ? 'bg-sand text-sand-ink' : 'text-ink hover:bg-sand'
+                        }`}
+                      >
+                        <span className="font-mono text-[11px] font-semibold tabular-nums text-brand">
+                          {item.code}
+                        </span>
+                        <span className="truncate text-[11px]">{item.label}</span>
+                      </button>
+                    </li>
+                  );
+                })
+              )}
+            </ul>
+          </div>,
+          document.body,
+        )}
     </div>
   );
-
-
 }
 
 function SignaturePad({ value, onChange }: { value?: string; onChange: (value: string) => void }) {
@@ -510,6 +565,7 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
   const [pendingDraft, setPendingDraft] = useState<DraftEnvelope<MedicalRecord> | null>(null);
   const [signOpen, setSignOpen] = useState(false);
   const [viewOpen, setViewOpen] = useState(false);
+  const [diagnosisInvalid, setDiagnosisInvalid] = useState(false);
   const latestDraft = useRef<MedicalRecord>(draft);
   const dirty = useRef(false);
   const sessionId = useStore($sessionId);
@@ -530,6 +586,7 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
     setPhotos((record.clinicalPhotos ?? []).map((name) => ({ name })));
     setSavedAt(null);
     setSignOpen(false);
+    setDiagnosisInvalid(false);
     setOpenedAt(Date.now());
     dirty.current = false;
     latestDraft.current = record;
@@ -590,6 +647,13 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
   };
 
   const saveRecord = () => {
+    if (!draft.primaryDiagnosis.trim()) {
+      setDiagnosisInvalid(true);
+      setActiveTab('section-g');
+      focusFirstInvalid();
+      return;
+    }
+    setDiagnosisInvalid(false);
     // Tanda tangan selalu diminta saat menyimpan, bukan di dalam formulir.
     // Rekam medis baru tersimpan setelah dokter menggambar dan mengonfirmasi.
     setSignOpen(true);
@@ -913,7 +977,12 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
             <p className="mt-2 flex items-start gap-1.5 rounded-sm bg-danger-bg px-2.5 py-2 text-[11px] leading-relaxed text-danger-ink">
               <AlertTriangle size={12} strokeWidth={1.9} className="mt-0.5 shrink-0" aria-hidden="true" />
               <span>
-                <span className="font-semibold">Alergi:</span> {draft.allergies}
+                <span className="font-semibold">Alergi:</span>{' '}
+                {draft.allergies
+                  .split(/[\n,]+/)
+                  .map((item) => item.trim())
+                  .filter(Boolean)
+                  .join(', ')}
               </span>
             </p>
           )}
@@ -1304,7 +1373,12 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
           <TextField
             label="Diagnosis utama"
             value={draft.primaryDiagnosis}
-            onChange={(value) => set('primaryDiagnosis', value)}
+            onChange={(value) => {
+              set('primaryDiagnosis', value);
+              if (diagnosisInvalid) setDiagnosisInvalid(false);
+            }}
+            invalid={diagnosisInvalid}
+            error="Diagnosis utama wajib diisi sebelum menyimpan."
           />
           <TextField
             label="Diagnosis tambahan / diagnosis banding"

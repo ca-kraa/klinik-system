@@ -548,17 +548,21 @@ export default function DokterView() {
                   )}
                 </p>
                 <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                  <span className="text-[11px] font-medium text-muted">Alergi:</span>
+                  <span className="inline-flex items-center gap-1 text-xs font-medium text-muted">
+                    {(active.allergies ?? []).length > 0 && (
+                      <AlertTriangle size={11} strokeWidth={2} className="text-danger-ink" aria-hidden="true" />
+                    )}
+                    Alergi:
+                  </span>
                   {!allergyOpen && (active.allergies ?? []).length === 0 && (
-                    <span className="text-[11px] text-muted">Tidak ada alergi tercatat</span>
+                    <span className="text-xs text-muted">Tidak ada alergi tercatat</span>
                   )}
                   {!allergyOpen &&
                     (active.allergies ?? []).map((allergy) => (
                       <span
                         key={allergy}
-                        className="inline-flex items-center gap-1 rounded-sm bg-danger-bg px-2 py-0.5 text-[11px] font-medium text-danger-ink"
+                        className="inline-flex items-center rounded-full bg-danger-bg px-2.5 py-1 text-xs font-medium text-danger-ink"
                       >
-                        <AlertTriangle size={10} strokeWidth={2} aria-hidden="true" />
                         {allergy}
                       </span>
                     ))}

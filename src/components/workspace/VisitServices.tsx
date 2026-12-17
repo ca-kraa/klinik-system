@@ -4,6 +4,7 @@ import { Check, Layers3, Plus, Search, Trash2, X } from 'lucide-react';
 import Drawer from '../ui/react/Drawer';
 import ConfirmDialog from '../ui/react/ConfirmDialog';
 import { pushToast } from '../ui/react/Toast';
+import { focusFirstInvalid } from '../../lib/formFocus';
 import {
   $invoices,
   $services,
@@ -395,6 +396,7 @@ export default function VisitServices({ code, patient, createdBy, canManage }: P
       .filter((item) => item.name.length > 0);
     if (drafts.length === 0) {
       setError('Pilih minimal satu layanan terlebih dahulu.');
+      focusFirstInvalid();
       return;
     }
     const saved = addVisitServices(
@@ -411,6 +413,7 @@ export default function VisitServices({ code, patient, createdBy, canManage }: P
     );
     if (!saved) {
       setError('Tagihan kunjungan sudah dibayar; layanan tidak bisa ditambah.');
+      focusFirstInvalid();
       return;
     }
     pushToast(`${drafts.length} layanan ditambahkan ke layanan kunjungan.`);
@@ -705,7 +708,11 @@ export default function VisitServices({ code, patient, createdBy, canManage }: P
           )}
 
           {error && (
-            <p role="alert" className="rounded-sm bg-danger-bg px-3 py-2 text-[11px] text-danger-ink">
+            <p
+              role="alert"
+              data-invalid="true"
+              className="rounded-sm bg-danger-bg px-3 py-2 text-[11px] text-danger-ink"
+            >
               {error}
             </p>
           )}

@@ -69,6 +69,7 @@ export default function StockView() {
   const [stockOpen, setStockOpen] = useState(false);
   const [editing, setEditing] = useState<StockEdit | null>(null);
   const [editError, setEditError] = useState('');
+  const [editInvalidField, setEditInvalidField] = useState<'name' | 'price' | null>(null);
   const [draft, setDraft] = useState<DrugDraft | null>(null);
   const [draftError, setDraftError] = useState('');
 
@@ -146,6 +147,7 @@ export default function StockView() {
       unit: item.unit,
     });
     setEditError('');
+    setEditInvalidField(null);
   };
 
   const saveEdit = () => {
@@ -155,6 +157,8 @@ export default function StockView() {
     const rawCount = editing.count.trim();
     if (!name) {
       setEditError('Nama obat wajib diisi.');
+      setEditInvalidField('name');
+      focusFirstInvalid();
       return;
     }
     const duplicate = stock.some(
@@ -162,12 +166,17 @@ export default function StockView() {
     );
     if (duplicate) {
       setEditError('Nama obat tersebut sudah ada di daftar stok.');
+      setEditInvalidField('name');
+      focusFirstInvalid();
       return;
     }
     if (!editing.price.trim()) {
       setEditError('Harga obat wajib diisi.');
+      setEditInvalidField('price');
+      focusFirstInvalid();
       return;
     }
+    setEditInvalidField(null);
     let count: number | null;
     if (rawCount === '') {
       count = null;
@@ -708,8 +717,10 @@ export default function StockView() {
                 onChange={(event) => {
                   setEditing({ ...editing, name: event.target.value });
                   setEditError('');
+                  setEditInvalidField(null);
                 }}
                 aria-label="Nama obat"
+                aria-invalid={editInvalidField === 'name'}
                 className="h-9 w-full rounded-sm border border-border bg-surface px-3 text-[12px] text-ink focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
               />
             </label>
@@ -722,9 +733,11 @@ export default function StockView() {
                 onChange={(event) => {
                   setEditing({ ...editing, price: event.target.value.replace(/\D/g, '') });
                   setEditError('');
+                  setEditInvalidField(null);
                 }}
                 inputMode="numeric"
                 aria-label="Harga per unit"
+                aria-invalid={editInvalidField === 'price'}
                 className="h-9 w-full rounded-sm border border-border bg-surface px-3 font-mono text-[12px] tabular-nums text-ink focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
               />
               <span className="mt-1 block text-[10.5px] text-muted">
