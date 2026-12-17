@@ -21,11 +21,15 @@ const {
   image = '/images/og-cover.jpg',
 } = Astro.props;
 
-const siteUrl = (
-  (import.meta.env.PUBLIC_SITE_URL as string | undefined)?.trim() || 'https://klinikbadag.id'
-).replace(/\/$/, '');
-const canonical = new URL(Astro.url.pathname, siteUrl).href;
-const socialImage = new URL(image, siteUrl).href;
+const configuredSiteUrl = (import.meta.env.PUBLIC_SITE_URL as string | undefined)
+  ?.trim()
+  .replace(/\/$/, '');
+// Di dev, origin mengikuti request. Di build statis, server.js mengisi
+// placeholder ini dari Host request (atau PUBLIC_SITE_URL bila diisi).
+const siteUrl = configuredSiteUrl || (import.meta.env.DEV ? Astro.url.origin : '__SITE_ORIGIN__');
+const pathname = Astro.url.pathname.startsWith('/') ? Astro.url.pathname : `/${Astro.url.pathname}`;
+const canonical = `${siteUrl}${pathname}`;
+const socialImage = `${siteUrl}${image.startsWith('/') ? image : `/${image}`}`;
 const structuredData = {
   '@context': 'https://schema.org',
   '@type': 'MedicalClinic',

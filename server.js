@@ -173,21 +173,117 @@ const securityHeaders = (_req, res, next) => {
 
 app.use(securityHeaders);
 
-app.get('/booking/tiket/:token', (_req, res) => {
-  res.sendFile(path.join(DIST, 'booking', 'tiket', 'index.html'));
+// Origin publik diambil dari Host request, bukan domain hardcode. Placeholder
+// yang sama dipakai PublicLayout.astro untuk canonical, OG, dan JSON-LD.
+const SITE_ORIGIN_PLACEHOLDER = '__SITE_ORIGIN__';
+const HOST_PATTERN = /^[A-Za-z0-9.\-:[\]]{1,255}$/;
+const htmlCache = new Map();
+
+const requestOrigin = (req) => {
+  const forwardedProto = TRUST_PROXY
+    ? String(req.headers['x-forwarded-proto'] ?? '').split(',')[0].trim().toLowerCase()
+    : '';
+  const forwardedHost = TRUST_PROXY
+    ? String(req.headers['x-forwarded-host'] ?? '').split(',')[0].trim()
+    : '';
+  const proto =
+    forwardedProto === 'https' || forwardedProto === 'http'
+      ? forwardedProto
+      : req.secure
+        ? 'https'
+        : 'http';
+  const host = forwardedHost || String(req.headers.host ?? '').split(',')[0].trim();
+  if (HOST_PATTERN.test(host)) return `${proto}://${host}`;
+  return (process.env.APP_URL || `http://localhost:${PORT}`).replace(/\/$/, '');
+};
+
+const renderHtml = async (file, origin) => {
+  let template = htmlCache.get(file);
+  if (template === undefined) {
+    template = await fs.promises.readFile(file, 'utf8');
+    htmlCache.set(file, template);
+  }
+  return template.includes(SITE_ORIGIN_PLACEHOLDER)
+    ? template.split(SITE_ORIGIN_PLACEHOLDER).join(origin)
+    : template;
+};
+
+const sendHtmlFile = async (req, res, file, status = 200) => {
+  const html = await renderHtml(file, requestOrigin(req));
+  res.status(status);
+  res.setHeader('Content-Type', 'text/html; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-cache');
+  if (req.method === 'HEAD') {
+    res.end();
+    return;
+  }
+  res.send(html);
+};
+
+const htmlFileFor = (pathname) => {
+  let decoded;
+  try {
+    decoded = decodeURIComponent(pathname);
+  } catch {
+    return null;
+  }
+  if (decoded.includes('\0')) return null;
+  const rel = decoded.replace(/^\/+/, '');
+  const candidates = [];
+  if (!rel) candidates.push('index.html');
+  else if (rel.endsWith('.html')) candidates.push(rel);
+  else {
+    candidates.push(`${rel}.html`);
+    candidates.push(path.join(rel, 'index.html'));
+  }
+  for (const candidate of candidates) {
+    const full = path.resolve(DIST, candidate);
+    if (full !== DIST && !full.startsWith(DIST + path.sep)) continue;
+    try {
+      if (fs.statSync(full).isFile()) return full;
+    } catch {
+      // Coba kandidat berikutnya.
+    }
+  }
+  return null;
+};
+
+// Semua halaman HTML statis melewati sini agar origin OG/canonical mengikuti
+// host request. Aset statis tetap ditangani express.static di bawahnya.
+const serveStaticHtml = (req, res, next) => {
+  if (req.method !== 'GET' && req.method !== 'HEAD') {
+    next();
+    return;
+  }
+  if (req.path.startsWith('/api/')) {
+    next();
+    return;
+  }
+  const file = htmlFileFor(req.path);
+  if (!file) {
+    next();
+    return;
+  }
+  sendHtmlFile(req, res, file).catch(next);
+};
+
+app.get('/booking/tiket/:token', (req, res, next) => {
+  sendHtmlFile(req, res, path.join(DIST, 'booking', 'tiket', 'index.html')).catch(next);
 });
 
 // Halaman pembayaran publik: /bayar/<trxId> memakai shell statis yang sama
 // dan membaca ID transaksi dari URL di sisi klien.
-app.get('/bayar/:trxId', (_req, res) => {
-  res.sendFile(path.join(DIST, 'bayar', 'index.html'));
+app.get('/bayar/:trxId', (req, res, next) => {
+  sendHtmlFile(req, res, path.join(DIST, 'bayar', 'index.html')).catch(next);
 });
 
 // Tanpa garis miring di akhir agar /booking/reschedule?ticket=… tetap URL-nya
 // (bukan dialihkan 301 ke versi bertrailing slash).
-app.get('/booking/reschedule', (_req, res) => {
-  res.sendFile(path.join(DIST, 'booking', 'reschedule', 'index.html'));
+app.get('/booking/reschedule', (req, res, next) => {
+  sendHtmlFile(req, res, path.join(DIST, 'booking', 'reschedule', 'index.html')).catch(next);
 });
+
+app.use(serveStaticHtml);
 
 app.use(
   express.static(DIST, {
@@ -203,9 +299,9 @@ app.use(
   }),
 );
 
-app.use((_req, res) => {
-  res.status(404).sendFile(path.join(DIST, '404.html'), (error) => {
-    if (error && !res.headersSent) res.status(404).type('text/plain').send('Not found');
+app.use((req, res) => {
+  sendHtmlFile(req, res, path.join(DIST, '404.html'), 404).catch(() => {
+    if (!res.headersSent) res.status(404).type('text/plain').send('Not found');
   });
 });
 
@@ -216,8 +312,10 @@ app.use((error, req, res, _next) => {
     res.status(500).json({ error: { code: 'server_error' } });
     return;
   }
-  res.status(500).sendFile(path.join(DIST, '500.html'), (sendError) => {
-    if (sendError && !res.headersSent) res.status(500).type('text/plain').send('Terjadi gangguan pada layanan.');
+  sendHtmlFile(req, res, path.join(DIST, '500.html'), 500).catch(() => {
+    if (!res.headersSent) {
+      res.status(500).type('text/plain').send('Terjadi gangguan pada layanan.');
+    }
   });
 });
 
