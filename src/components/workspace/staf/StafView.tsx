@@ -251,7 +251,7 @@ export default function StafView() {
                 </div>
               </div>
 
-              <div className="flex items-center gap-2.5">
+              <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
                 <span
                   className={`inline-flex items-center gap-1 rounded-sm px-2 py-0.5 text-[10px] font-medium uppercase tracking-[0.06em] ${
                     member.active ? 'bg-ok-bg text-ok-ink' : 'bg-danger-bg text-danger-ink'

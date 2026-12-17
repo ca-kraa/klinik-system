@@ -92,7 +92,7 @@ export default function LoginCard() {
   };
 
   return (
-    <div className="anim-scale w-full max-w-[420px] rounded-md border border-border bg-surface p-8 shadow-hairline">
+    <div className="anim-scale w-full max-w-[420px] rounded-md border border-border bg-surface p-5 shadow-hairline sm:p-8">
       <div className="flex h-9 w-9 items-center justify-center rounded-sm bg-sand text-sand-ink" aria-hidden="true">
         <ShieldCheck size={18} strokeWidth={1.6} />
       </div>

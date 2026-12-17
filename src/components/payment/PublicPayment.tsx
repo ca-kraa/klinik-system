@@ -322,7 +322,7 @@ export default function PublicPayment() {
                   <img
                     src={qrImage}
                     alt="QRIS pembayaran"
-                    className="mx-auto mt-4 h-[260px] w-[260px] rounded-sm border border-border bg-white p-2"
+                    className="mx-auto mt-4 aspect-square w-full max-w-[260px] rounded-sm border border-border bg-white p-2"
                   />
                 ) : (
                   <p className="mt-6 text-[12px] text-danger-ink">QR gagal dirender.</p>

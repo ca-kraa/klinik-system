@@ -141,7 +141,8 @@ export default function LogView() {
         ) : rows.length === 0 ? (
           <p className="px-4 py-12 text-center text-[12px] text-muted">Belum ada aktivitas yang cocok.</p>
         ) : (
-          <div className="scroll-slim overflow-x-auto">
+          <>
+          <div className="scroll-slim hidden overflow-x-auto md:block">
             <table className="w-full min-w-[840px] border-collapse text-left text-sm">
               <thead>
                 <tr className="border-b border-border text-[10px] font-semibold uppercase tracking-[0.1em] text-muted">
@@ -169,6 +170,25 @@ export default function LogView() {
               </tbody>
             </table>
           </div>
+          <ul className="divide-y divide-border md:hidden">
+            {visibleRows.map((entry) => (
+              <li key={entry.id} className="px-4 py-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[12px] font-medium text-ink">{entry.action}</span>
+                  <span className="font-mono text-[10.5px] tabular-nums text-muted">
+                    {timeOf(entry.at)}
+                  </span>
+                </div>
+                <p className="mt-0.5 text-[11px] text-muted">
+                  {entry.actor?.name ?? '—'} · {roleLabel(entry.actor?.role)}
+                </p>
+                {entry.detail && (
+                  <p className="mt-0.5 break-words text-[11px] text-muted">{entry.detail}</p>
+                )}
+              </li>
+            ))}
+          </ul>
+          </>
         )}
 
         <TablePagination

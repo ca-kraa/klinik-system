@@ -135,7 +135,8 @@ export default function KasirView() {
               : 'Tidak ada transaksi yang cocok dengan pencarian.'}
           </p>
         ) : (
-          <div className="scroll-slim overflow-x-auto">
+          <>
+          <div className="scroll-slim hidden overflow-x-auto md:block">
             <table className="w-full min-w-[900px] border-collapse text-left text-sm">
               <thead>
                 <tr className="border-b border-border text-[10px] font-semibold uppercase tracking-[0.1em] text-muted">
@@ -171,6 +172,28 @@ export default function KasirView() {
               </tbody>
             </table>
           </div>
+          <ul className="divide-y divide-border md:hidden">
+            {visibleRows.map((invoice) => (
+              <li key={invoice.id} className="px-4 py-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-mono text-[12px] font-semibold tabular-nums text-ink">
+                    {(invoice.transactionId ?? '—').toUpperCase()}
+                  </span>
+                  <span className="font-mono text-[12px] tabular-nums text-ink">
+                    {formatIDR(totalOf(invoice))}
+                  </span>
+                </div>
+                <p className="mt-0.5 text-[12px] text-ink">{invoice.patient}</p>
+                <p className="mt-0.5 text-[11px] text-muted">
+                  {invoice.invoiceNo} · {invoice.code} · {invoice.method ?? '—'}
+                </p>
+                <p className="mt-0.5 text-[11px] text-muted">
+                  {dateOf(invoice.paidAt)} · {timeOf(invoice.paidAt)} · {invoice.cashier ?? '—'}
+                </p>
+              </li>
+            ))}
+          </ul>
+          </>
         )}
         <TablePagination
           page={page.page}

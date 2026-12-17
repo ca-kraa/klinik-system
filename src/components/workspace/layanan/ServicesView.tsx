@@ -182,7 +182,7 @@ export default function ServicesView() {
                           </p>
                         )}
                       </div>
-                      <div className="flex shrink-0 items-center gap-2">
+                      <div className="flex flex-wrap items-center justify-end gap-2">
                         <span className="font-mono text-[12px] tabular-nums text-ink">
                           {formatIDR(service.price)}
                         </span>

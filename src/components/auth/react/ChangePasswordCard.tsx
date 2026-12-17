@@ -51,7 +51,7 @@ export default function ChangePasswordCard() {
 
   if (!mounted || !me) {
     return (
-      <div className="w-full max-w-[460px] rounded-md border border-border bg-surface p-8 shadow-hairline">
+      <div className="w-full max-w-[460px] rounded-md border border-border bg-surface p-5 shadow-hairline sm:p-8">
         <Skeleton className="h-4 w-32" />
         <Skeleton className="mt-3 h-9 w-full" />
         <Skeleton className="mt-3 h-9 w-full" />
@@ -136,7 +136,7 @@ export default function ChangePasswordCard() {
   };
 
   return (
-    <div className="anim-scale w-full max-w-[460px] rounded-md border border-border bg-surface p-8 shadow-hairline">
+    <div className="anim-scale w-full max-w-[460px] rounded-md border border-border bg-surface p-5 shadow-hairline sm:p-8">
       <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-muted">
         Keamanan akun
       </p>
