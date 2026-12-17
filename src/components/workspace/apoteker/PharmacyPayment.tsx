@@ -235,9 +235,8 @@ export default function PharmacyPayment({
       setGatewayError(result?.message ?? 'Pembayaran gagal dibuat.');
       return;
     }
-    if (result.payment.method === 'card' && result.payment.paymentUrl) {
-      window.open(result.payment.paymentUrl, '_blank', 'noopener,noreferrer');
-    }
+    // Jangan buka/redirect checkout DOKU otomatis; pengguna membukanya manual
+    // dari halaman detail pembayaran.
     void navigate(`/workspace/pembayaran/${encodeURIComponent(result.payment.id)}`);
   };
 

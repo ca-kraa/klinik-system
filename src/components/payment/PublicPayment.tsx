@@ -157,6 +157,22 @@ export default function PublicPayment() {
     };
   }, [payment?.qrContent]);
 
+  const openCheckout = () => {
+    const url = payment?.paymentUrl;
+    if (!url) return;
+    const isMobile = window.matchMedia('(max-width: 767px), (pointer: coarse)').matches;
+    if (isMobile) {
+      window.open(url, '_blank', 'noopener,noreferrer');
+      return;
+    }
+    const popup = window.open(
+      url,
+      'doku_checkout',
+      'width=480,height=720,scrollbars=yes,resizable=yes',
+    );
+    if (!popup) window.open(url, '_blank', 'noopener,noreferrer');
+  };
+
   const refresh = async () => {
     setBusy(true);
     await load(true);
@@ -371,16 +387,23 @@ export default function PublicPayment() {
                   Lanjutkan ke halaman checkout DOKU. Status halaman ini diperbarui otomatis setelah
                   pembayaran berhasil.
                 </p>
+                <div className="mt-3 rounded-sm border border-warn-ink/30 bg-warn-bg p-3 text-[11px] leading-relaxed text-warn-ink">
+                  <p className="font-semibold">Keamanan Pembayaran</p>
+                  <p className="mt-1">
+                    {CLINIC.name} tidak pernah meminta kode OTP, PIN, atau CVV kartu Anda di luar
+                    halaman pembayaran resmi ini. Pastikan Anda hanya memasukkan data kartu pada
+                    tautan checkout resmi.
+                  </p>
+                </div>
                 {payment.paymentUrl ? (
-                  <a
-                    href={payment.paymentUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
+                  <button
+                    type="button"
+                    onClick={openCheckout}
                     className="btn btn-primary mt-3 inline-flex"
                   >
                     <ExternalLink size={14} strokeWidth={1.8} aria-hidden="true" />
-                    Bayar sekarang
-                  </a>
+                    Lanjutkan ke Checkout DOKU
+                  </button>
                 ) : (
                   <p className="mt-2 text-[12px] text-danger-ink">Halaman checkout tidak tersedia.</p>
                 )}
