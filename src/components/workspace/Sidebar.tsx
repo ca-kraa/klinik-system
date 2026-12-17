@@ -6,6 +6,7 @@ import {
   ExternalLink,
   FlaskConical,
   IdCard,
+  Images,
   Layers3,
   LogOut,
   Megaphone,
@@ -25,6 +26,7 @@ type NavKey =
   | 'pasien'
   | 'apoteker'
   | 'kasir'
+  | 'arsip-resep'
   | 'layanan'
   | 'stok'
   | 'staf'
@@ -98,6 +100,13 @@ const GROUPS: NavGroup[] = [
         href: '/workspace/apoteker',
         roles: ['apoteker', 'dokter', 'superadmin'],
         icon: FlaskConical,
+      },
+      {
+        key: 'arsip-resep',
+        label: 'Arsip Foto Resep',
+        href: '/workspace/arsip-resep',
+        roles: ['apoteker', 'superadmin'],
+        icon: Images,
       },
       {
         key: 'kasir',
@@ -182,10 +191,49 @@ export default function Sidebar({ active }: { active: NavKey }) {
       })).filter((group) => group.items.length > 0)
     : [];
 
+  // Sub-header kategori hanya untuk Super Admin. Peran lain melihat daftar
+  // menu yang diizinkan tanpa pengelompokan agar tampilan lebih ringkas.
+  const showGroupHeaders = me?.role === 'superadmin';
+  const flatItems = groups.flatMap((group) => group.items);
+
   const handleLogout = () => {
     logout();
     window.location.href = '/staff-portal';
   };
+
+  const renderItem = (item: NavItem) => {
+    const Icon = item.icon;
+    const isActive = active === item.key;
+    return (
+      <li key={item.key}>
+        <a
+          href={item.href}
+          title={item.newTab ? `${item.label} (tab baru)` : item.label}
+          target={item.newTab ? '_blank' : undefined}
+          rel={item.newTab ? 'noopener' : undefined}
+          aria-current={isActive ? 'page' : undefined}
+          className={`tap flex h-10 items-center gap-3 border-l-2 px-3 text-[13px] font-medium transition-colors focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface-alt ${
+            isActive
+              ? 'border-brand bg-surface text-ink'
+              : 'border-transparent text-muted hover:bg-surface hover:text-ink'
+          } max-[899px]:justify-center max-[899px]:gap-0 max-[899px]:px-0`}
+        >
+          <Icon size={17} strokeWidth={1.6} className="shrink-0" aria-hidden="true" />
+          <span className="min-w-0 flex-1 truncate max-[899px]:hidden">{item.label}</span>
+          {item.newTab && (
+            <ExternalLink
+              size={11}
+              strokeWidth={1.8}
+              className="shrink-0 text-muted max-[899px]:hidden"
+              aria-hidden="true"
+            />
+          )}
+        </a>
+      </li>
+    );
+  };
+
+  const displayName = me ? me.name?.trim() || me.id : 'Belum login';
 
   return (
     <aside className="fixed inset-y-0 left-0 z-30 flex w-[240px] flex-col border-r border-border bg-surface-alt max-[899px]:w-[64px]">
@@ -208,48 +256,18 @@ export default function Sidebar({ active }: { active: NavKey }) {
           {me ? ROLE_LABEL[me.role] : 'Workspace'}
         </p>
 
-        {groups.map((group) => (
-          <div key={group.key} className="mb-4 last:mb-0">
-            <p className="px-2 pb-1.5 text-[9.5px] font-semibold uppercase tracking-[0.14em] text-muted max-[899px]:hidden">
-              {group.label}
-            </p>
-            <ul className="space-y-1">
-              {group.items.map((item) => {
-                const Icon = item.icon;
-                const isActive = active === item.key;
-                return (
-                  <li key={item.key}>
-                    <a
-                      href={item.href}
-                      title={item.newTab ? `${item.label} (tab baru)` : item.label}
-                      target={item.newTab ? '_blank' : undefined}
-                      rel={item.newTab ? 'noopener' : undefined}
-                      aria-current={isActive ? 'page' : undefined}
-                      className={`tap flex h-10 items-center gap-3 border-l-2 px-3 text-[13px] font-medium transition-colors focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface-alt ${
-                        isActive
-                          ? 'border-brand bg-surface text-ink'
-                          : 'border-transparent text-muted hover:bg-surface hover:text-ink'
-                      } max-[899px]:justify-center max-[899px]:gap-0 max-[899px]:px-0`}
-                    >
-                      <Icon size={17} strokeWidth={1.6} className="shrink-0" aria-hidden="true" />
-                      <span className="min-w-0 flex-1 truncate max-[899px]:hidden">
-                        {item.label}
-                      </span>
-                      {item.newTab && (
-                        <ExternalLink
-                          size={11}
-                          strokeWidth={1.8}
-                          className="shrink-0 text-muted max-[899px]:hidden"
-                          aria-hidden="true"
-                        />
-                      )}
-                    </a>
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
-        ))}
+        {showGroupHeaders ? (
+          groups.map((group) => (
+            <div key={group.key} className="mb-4 last:mb-0">
+              <p className="px-2 pb-1.5 text-[9.5px] font-semibold uppercase tracking-[0.14em] text-muted max-[899px]:hidden">
+                {group.label}
+              </p>
+              <ul className="space-y-1">{group.items.map(renderItem)}</ul>
+            </div>
+          ))
+        ) : (
+          <ul className="space-y-1">{flatItems.map(renderItem)}</ul>
+        )}
 
         {me && groups.length === 0 && (
           <p className="px-2 pt-2 text-[11px] text-muted max-[899px]:hidden">
@@ -260,16 +278,22 @@ export default function Sidebar({ active }: { active: NavKey }) {
 
       <div className="shrink-0 border-t border-border p-3">
         <div className="flex items-center gap-2.5 max-[899px]:justify-center">
-          <span
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-sm bg-sand text-[11px] font-semibold text-sand-ink"
-            aria-hidden="true"
-          >
-            {me ? initialsOf(me.name) : '—'}
-          </span>
+          {me?.avatarUrl ? (
+            <img
+              src={me.avatarUrl}
+              alt={`Foto ${displayName}`}
+              className="h-8 w-8 shrink-0 rounded-sm border border-border object-cover"
+            />
+          ) : (
+            <span
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-sm bg-sand text-[11px] font-semibold text-sand-ink"
+              aria-hidden="true"
+            >
+              {me ? initialsOf(displayName) : '—'}
+            </span>
+          )}
           <div className="min-w-0 max-[899px]:hidden">
-            <p className="truncate text-[12px] font-medium text-ink">
-              {me ? (me.name === ROLE_LABEL[me.role] ? me.id : me.name) : 'Belum login'}
-            </p>
+            <p className="truncate text-[12px] font-medium text-ink">{displayName}</p>
             <p className="truncate text-[11px] text-muted">
               {me ? ROLE_LABEL[me.role] : 'Masuk dengan Staff ID'}
             </p>

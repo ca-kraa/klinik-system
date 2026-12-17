@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useStore } from '@nanostores/react';
 import { $sessionId, $staff, canAccess } from '../../stores/clinic';
+import { ROLE_HOME } from '../../stores/seed';
 import Skeleton, { SkeletonScreen } from '../ui/react/Skeleton';
 import type { StaffMember, StaffRole } from '../../stores/seed';
 
@@ -27,16 +28,22 @@ export function useWorkspaceAccess(allowedRoles: StaffRole[]): Access {
   const sessionId = useStore($sessionId);
   const mounted = useMounted();
   const me = staff.find((member) => member.id === sessionId) ?? null;
+  const allowed = mounted && me !== null && canAccess(me.role, allowedRoles);
 
   useEffect(() => {
-    if (mounted && !me) window.location.replace(loginHref());
-  }, [mounted, me]);
+    if (!mounted) return;
+    if (!me) {
+      window.location.replace(loginHref());
+      return;
+    }
+    // Middleware-style guard: rute yang tidak sesuai peran langsung dialihkan
+    // ke halaman utama peran tersebut tanpa menampilkan layar error.
+    if (!canAccess(me.role, allowedRoles)) {
+      window.location.replace(ROLE_HOME[me.role] ?? '/staff-portal');
+    }
+  }, [mounted, me, allowedRoles]);
 
-  return {
-    mounted,
-    me,
-    allowed: mounted && me !== null && canAccess(me.role, allowedRoles),
-  };
+  return { mounted, me, allowed };
 }
 
 export function SessionCheck() {
