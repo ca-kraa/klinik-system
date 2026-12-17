@@ -283,6 +283,14 @@ app.get('/workspace/pembayaran/:id', (req, res, next) => {
   sendHtmlFile(req, res, path.join(DIST, 'workspace', 'pembayaran', 'index.html')).catch(next);
 });
 
+// Detail profil staf berbasis UUID: /workspace/staf/<uuid> dan /workspace/profil/<uuid>.
+app.get('/workspace/staf/:uuid', (req, res, next) => {
+  sendHtmlFile(req, res, path.join(DIST, 'workspace', 'staf', 'index.html')).catch(next);
+});
+app.get('/workspace/profil/:uuid', (req, res, next) => {
+  sendHtmlFile(req, res, path.join(DIST, 'workspace', 'profil', 'index.html')).catch(next);
+});
+
 // Tanpa garis miring di akhir agar /booking/reschedule?ticket=… tetap URL-nya
 // (bukan dialihkan 301 ke versi bertrailing slash).
 app.get('/booking/reschedule', (req, res, next) => {

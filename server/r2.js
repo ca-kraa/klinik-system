@@ -311,6 +311,52 @@ export const listR2Objects = async (prefix = 'resep/') => {
   }
 };
 
+/** Hapus objek R2 secara permanen (404 dianggap sudah terhapus). */
+export const deleteR2Object = async (key) => {
+  if (!r2Configured()) {
+    return {
+      ok: false,
+      code: 'upload_not_configured',
+      message: 'Penyimpanan foto belum dikonfigurasi di server.',
+    };
+  }
+  try {
+    const response = await fetch(objectUrl(key), {
+      method: 'DELETE',
+      headers: authHeaders(),
+      signal: AbortSignal.timeout(20_000),
+    });
+    if (response.ok || response.status === 404) return { ok: true };
+    const data = await response.json().catch(() => ({}));
+    const details = cloudflareDetails(response.status, data, 'Gagal menghapus foto dari penyimpanan.');
+    logFailure('r2_delete_failed', details, { key });
+    return {
+      ok: false,
+      code: 'delete_failed',
+      message: 'Foto gagal dihapus dari penyimpanan. Coba lagi.',
+      developerMessage: developerMessage(details),
+      ...details,
+    };
+  } catch (error) {
+    const details = {
+      cloudflareStatus: null,
+      cloudflareCode: null,
+      cloudflareMessage:
+        error?.name === 'TimeoutError'
+          ? 'Cloudflare R2 tidak merespons saat menghapus foto.'
+          : 'Cloudflare R2 tidak terjangkau saat menghapus foto.',
+    };
+    logFailure('r2_delete_unreachable', details, { key });
+    return {
+      ok: false,
+      code: 'delete_unreachable',
+      message: 'Penyimpanan foto tidak terjangkau. Coba lagi.',
+      developerMessage: details.cloudflareMessage,
+      ...details,
+    };
+  }
+};
+
 /** Ambil objek dari R2 untuk endpoint media internal. */
 export const getR2Object = async (key) => {
   if (!r2Configured()) {

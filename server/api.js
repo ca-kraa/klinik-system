@@ -1,11 +1,11 @@
 import express from 'express';
-import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { hashPassword, sanitizeStaff, sanitizeState, verifyPassword } from './auth.js';
 import { nikTaken, normalizePhone, phoneTaken } from './phone.js';
 import { envValue } from './env.js';
 import multer from 'multer';
 import sharp from 'sharp';
-import { getR2Object, listR2Objects, r2Configured, uploadR2Object } from './r2.js';
+import { deleteR2Object, getR2Object, listR2Objects, r2Configured, uploadR2Object } from './r2.js';
 import { discordConfigured, notifyCashPayment, notifyPayment } from './discord.js';
 import QRCode from 'qrcode';
 import { buildReceiptDocumentHtml } from '../src/lib/receiptDoc.ts';
@@ -814,7 +814,8 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkS
         return;
       }
       const route = `${req.method} ${String(req.path ?? '').replace(/\/+$/, '') || '/'}`;
-      if (MUST_CHANGE_ALLOWED.has(route)) {
+      const mediaDelete = req.method === 'DELETE' && String(req.path ?? '').startsWith('/media/');
+      if (MUST_CHANGE_ALLOWED.has(route) || mediaDelete) {
         next();
         return;
       }
@@ -1602,6 +1603,7 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkS
       res.json({
         ok: true,
         id: member.id,
+        uuid: member.uuid ?? null,
         name: member.name,
         role: member.role,
         avatarUrl: member.avatarUrl ?? null,
@@ -1636,6 +1638,7 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkS
       res.json({
         ok: true,
         id: member.id,
+        uuid: member.uuid ?? null,
         name: member.name,
         role: member.role,
         avatarUrl: member.avatarUrl ?? null,
@@ -2127,6 +2130,61 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkS
     }
   });
 
+  // Hapus foto R2 secara langsung saat pengguna menghapus gambar terunggah.
+  router.delete('/media/*key', async (req, res, next) => {
+    try {
+      if (!req.staff) return unauth(res);
+      const raw = Array.isArray(req.params.key)
+        ? req.params.key.join('/')
+        : String(req.params.key ?? '');
+      let key = raw;
+      try {
+        key = decodeURIComponent(raw);
+      } catch {
+        // Validasi regex di bawah menolak nilai mentah yang tidak valid.
+      }
+      if (!/^(resep|avatars)\/[A-Za-z0-9-]+\.webp$/.test(key)) {
+        res.status(404).json({ error: { code: 'not_found', message: 'Foto tidak ditemukan.' } });
+        return;
+      }
+      const role = String(req.staff.role ?? '').toLowerCase();
+      const isAdmin = role === 'superadmin';
+      if (key.startsWith('resep/') && !isAdmin && role !== 'apoteker') {
+        forbidden(res);
+        return;
+      }
+      const deleted = await deleteR2Object(key);
+      if (!deleted.ok) {
+        const detail = {
+          code: deleted.code,
+          message: deleted.message,
+          ...(deleted.developerMessage ? { developerMessage: deleted.developerMessage } : {}),
+        };
+        res.status(deleted.code === 'upload_not_configured' ? 503 : 502).json({ error: detail });
+        return;
+      }
+      const url = `/api/media/${key}`;
+      await apply((draft) => {
+        if (key.startsWith('avatars/')) {
+          for (const member of draft.staff ?? []) {
+            if (member.avatarUrl === url) delete member.avatarUrl;
+          }
+        } else {
+          for (const booking of draft.bookings ?? []) {
+            if (booking.prescription?.photo === url) {
+              delete booking.prescription.photo;
+              delete booking.prescription.photoName;
+            }
+          }
+        }
+      });
+      res.locals.auditDetail = `Hapus media ${key}`;
+      res.json({ ok: true });
+    } catch (error) {
+      next(error);
+    }
+  });
+
   router.get('/pdf/nota/:invoiceId', allow('apoteker', 'superadmin'), async (req, res, next) => {
     try {
       if (!requirePdfService(res)) return;
@@ -2292,6 +2350,7 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkS
       res.json({
         staff: {
           id: req.staff.staffId,
+          uuid: member?.uuid ?? null,
           name: member?.name ?? req.staff.name,
           role: req.staff.role,
           avatarUrl: member?.avatarUrl ?? null,
@@ -2355,6 +2414,7 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkS
         });
         return;
       }
+      const previousAvatar = currentMember.avatarUrl;
       await apply((draft) => {
         const target = draft.staff.find((row) => row.id === staffId);
         if (!target) throw new Error('not_found');
@@ -2367,6 +2427,9 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkS
         delete target.password;
         delete target.mustChangePassword;
       });
+      if (rawAvatar !== undefined && previousAvatar && previousAvatar !== avatarUrl) {
+        void deleteR2Object(String(previousAvatar).replace(/^\/api\/media\//, ''));
+      }
       // Password berubah: seluruh sesi lama mati, lalu terbitkan sesi baru
       // dengan nama & foto terbaru agar log aktivitas memakai nama lengkap.
       auth.revokeStaff(staffId);
@@ -2406,12 +2469,17 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkS
         return;
       }
       const staffId = req.staff.staffId;
+      const beforeState = await readState();
+      const previousAvatar = beforeState.staff.find((row) => row.id === staffId)?.avatarUrl;
       await apply((draft) => {
         const target = draft.staff.find((row) => row.id === staffId);
         if (!target) throw new Error('not_found');
         if (avatarUrl) target.avatarUrl = avatarUrl;
         else delete target.avatarUrl;
       });
+      if (previousAvatar && previousAvatar !== avatarUrl) {
+        void deleteR2Object(String(previousAvatar).replace(/^\/api\/media\//, ''));
+      }
       res.locals.auditDetail = `Staff ID ${staffId} · perbarui foto profil`;
       res.json({ ok: true, avatarUrl: avatarUrl || null });
     } catch (error) {
@@ -2549,6 +2617,11 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkS
           if (passwordChanged || roleChanged || activeChanged) revoke = true;
         }
         const member = { ...previous, ...incoming, id: incoming.id };
+        const usedUuids = new Set(draft.staff.map((row) => row.uuid).filter(Boolean));
+        if (!member.uuid || (previous && member.uuid !== previous.uuid && usedUuids.has(member.uuid))) {
+          member.uuid = previous?.uuid || randomUUID();
+        }
+        if (usedUuids.has(member.uuid) && previous?.uuid !== member.uuid) member.uuid = randomUUID();
         if (member.active === undefined) member.active = true;
         if (incoming.password) member.passwordHash = hashPassword(incoming.password);
         else if (previous?.passwordHash) member.passwordHash = previous.passwordHash;
@@ -3896,8 +3969,25 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkS
         return;
       }
       if (check.status === 'cancelled' || check.status === 'failed') {
-        const updated = await payments.update(payment.id, { status: check.status, source: 'sync' });
-        void notifyPayment(updated ?? { ...payment, status: check.status }, 'cancelled');
+        // Satu percobaan gagal sebelum expiresAt bukan pembatalan transaksi:
+        // DOKU masih mengizinkan pasien mengulang pada checkout yang sama.
+        // Status tetap pending (MENUNGGU) dan polling terus berjalan.
+        if (!payment.expiresAt || Date.parse(payment.expiresAt) > Date.now()) {
+          const events = [
+            ...(payment.events ?? []),
+            {
+              status: 'pending',
+              at: new Date().toISOString(),
+              source: 'sync',
+              note: 'Percobaan sebelumnya gagal — dapat diulangi',
+            },
+          ].slice(-40);
+          const updated = await payments.update(payment.id, { events, lastAttempt: 'failed' });
+          res.json({ payment: serializePayment(updated ?? payment) });
+          return;
+        }
+        const updated = await payments.update(payment.id, { status: 'expired', source: 'sync' });
+        void notifyPayment(updated ?? { ...payment, status: 'expired' }, 'expired');
         res.json({ payment: serializePayment(updated) });
         return;
       }

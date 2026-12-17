@@ -41,6 +41,8 @@ const handleTicketPath = (req, _res, next) => {
     if (match) req.url = match[0].replace(/\/[^/?#]+$/, '');
     if (/^\/workspace\/pembayaran\/[^/?#]+/.test(req.url)) req.url = '/workspace/pembayaran';
     if (/^\/bayar\/[^/?#]+/.test(req.url)) req.url = '/bayar';
+    if (/^\/workspace\/staf\/[^/?#]+/.test(req.url)) req.url = '/workspace/staf';
+    if (/^\/workspace\/profil\/[^/?#]+/.test(req.url)) req.url = '/workspace/profil';
   }
   next();
 };

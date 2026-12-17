@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { hashPassword, verifyPassword } from './auth.js';
 import { normalizePhone } from './phone.js';
@@ -26,6 +27,7 @@ export const DATA_REVISION = 5;
 const seedStaff = () => [
   {
     id: SEED_ADMIN_ID,
+    uuid: randomUUID(),
     name: 'Super Admin',
     role: 'superadmin',
     active: true,
@@ -133,6 +135,23 @@ const normalizeTransactionIds = (state) => {
   return changed ? { ...state, invoices } : state;
 };
 
+/** Setiap akun staf wajib punya UUID unik; backfill data lama tanpa duplikat. */
+const withStaffUuids = (state) => {
+  if (!Array.isArray(state.staff)) return state;
+  let changed = false;
+  const used = new Set();
+  const staff = state.staff.map((member) => {
+    if (!member || typeof member !== 'object') return member;
+    let uuid = typeof member.uuid === 'string' && member.uuid.trim() ? member.uuid.trim() : '';
+    if (!uuid || used.has(uuid)) uuid = randomUUID();
+    used.add(uuid);
+    if (uuid === member.uuid) return member;
+    changed = true;
+    return { ...member, uuid };
+  });
+  return changed ? { ...state, staff } : state;
+};
+
 export const migrateState = (state) => {
   if (!state || typeof state !== 'object' || Array.isArray(state)) return state;
   const revision = Number(state.dataRevision ?? 0);
@@ -144,7 +163,9 @@ export const migrateState = (state) => {
   const withServices = Array.isArray(state.services)
     ? state
     : { ...state, services: SEED_SERVICES.map((service) => ({ ...service })) };
-  return backfillPublicIds(
-    normalizeTransactionIds(normalizePhones(flagDefaultAdminPassword(withServices))),
+  return withStaffUuids(
+    backfillPublicIds(
+      normalizeTransactionIds(normalizePhones(flagDefaultAdminPassword(withServices))),
+    ),
   );
 };
