@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { navigate } from 'astro:transitions/client';
 import { ArrowLeft, ArrowRight, ShieldCheck } from 'lucide-react';
 import Segmented from '../../ui/react/Segmented';
+import DateField from '../../ui/react/DateField';
 import PhoneInput from '../../forms/PhoneInput';
 import Skeleton, { SkeletonScreen } from '../../ui/react/Skeleton';
 import BookingSteps from './BookingSteps';
@@ -71,8 +72,22 @@ interface Slot {
   time: string;
 }
 
+/** Desktop memakai kalender kustom; perangkat sentuh/mobile memakai date picker native. */
+const useMobilePicker = (): boolean => {
+  const [mobile, setMobile] = useState(false);
+  useEffect(() => {
+    const query = window.matchMedia('(max-width: 767px), (pointer: coarse)');
+    const sync = () => setMobile(query.matches);
+    sync();
+    query.addEventListener('change', sync);
+    return () => query.removeEventListener('change', sync);
+  }, []);
+  return mobile;
+};
+
 export default function PatientForm() {
   const { lang, t } = useI18n();
+  const mobilePicker = useMobilePicker();
   const [slot, setSlot] = useState<Slot | null>(null);
   const [ready, setReady] = useState(false);
   const [mode, setMode] = useState<PatientMode>('new');
@@ -364,7 +379,8 @@ export default function PatientForm() {
     );
   }
 
-  const showDobField = step === 'dob';
+  const isLocked = Boolean(matched);
+  const showDobField = step === 'dob' || isLocked;
   const showBookingFields = mode === 'new' || Boolean(matched);
   const dobLabel = t('booking.dob');
 
@@ -412,7 +428,7 @@ export default function PatientForm() {
           </div>
 
           {mode === 'new' ? (
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div key="new" className="anim-fade-up grid gap-3 sm:grid-cols-2 [&>*]:min-w-0">
               <label className="block" data-invalid={Boolean(errors.name) || undefined}>
                 <span className="mb-1.5 block text-[13px] font-medium text-ink">
                   {t('booking.name')} <RequiredMark />
@@ -441,7 +457,7 @@ export default function PatientForm() {
               />
             </div>
           ) : (
-            <div className="space-y-3">
+            <div key="existing" className="anim-fade-up space-y-3 min-w-0">
               <div>
                 <span className="mb-1.5 block text-[13px] font-medium text-ink">{t('booking.lookupType')}</span>
                 <Segmented
@@ -454,98 +470,127 @@ export default function PatientForm() {
                     { value: 'rm', label: t('booking.lookupRmOption') },
                   ]}
                   className="w-full"
+                  disabled={isLocked || lookingUp}
                 />
                 <p className="mt-1.5 text-[11px] leading-relaxed text-muted">
                   {t('booking.lookupNoPhoneHint')}
                 </p>
               </div>
 
-              {lookupType === 'phone' ? (
-                <div data-invalid={Boolean(errors.lookup) || undefined}>
-                  <PhoneInput
-                    name="booking-lookup-phone"
-                    label={t('booking.lookupPhone')}
-                    required
-                    value={identifier || null}
-                    disabled={lookingUp}
-                    onChange={(value, meta) => {
-                      setIdentifier(value ?? '');
-                      setPhoneValid(meta.isValid);
-                      setStep('idle');
-                      setMatched(null);
-                      setErrors((current) => ({ ...current, lookup: undefined, dob: undefined }));
-                    }}
-                  />
+              <div className="flex items-start gap-2">
+                <div className="min-w-0 flex-1">
+                  {lookupType === 'phone' ? (
+                    <div data-invalid={Boolean(errors.lookup) || undefined}>
+                      <PhoneInput
+                        name="booking-lookup-phone"
+                        label={t('booking.lookupPhone')}
+                        required
+                        value={identifier || null}
+                        disabled={lookingUp || isLocked}
+                        onChange={(value, meta) => {
+                          setIdentifier(value ?? '');
+                          setPhoneValid(meta.isValid);
+                          setStep('idle');
+                          setMatched(null);
+                          setErrors((current) => ({ ...current, lookup: undefined, dob: undefined }));
+                        }}
+                      />
+                    </div>
+                  ) : lookupType === 'nik' ? (
+                    <label className="block min-w-0" data-invalid={Boolean(errors.lookup) || undefined}>
+                      <span className="mb-1.5 block text-[13px] font-medium text-ink">
+                        {t('booking.lookupNikOption')} <RequiredMark />
+                      </span>
+                      <input
+                        value={identifier}
+                        onChange={(event) => {
+                          setIdentifier(event.target.value.replace(/\D/g, '').slice(0, 16));
+                          setStep('idle');
+                          setMatched(null);
+                          setErrors((current) => ({ ...current, lookup: undefined, dob: undefined }));
+                        }}
+                        inputMode="numeric"
+                        maxLength={16}
+                        autoComplete="off"
+                        aria-label={t('booking.lookupNikOption')}
+                        aria-invalid={Boolean(errors.lookup)}
+                        placeholder="16 digit NIK"
+                        disabled={lookingUp || isLocked}
+                        className={`${inputClass} font-mono tabular-nums disabled:cursor-not-allowed disabled:bg-surface-alt disabled:text-muted`}
+                      />
+                    </label>
+                  ) : (
+                    <label className="block min-w-0" data-invalid={Boolean(errors.lookup) || undefined}>
+                      <span className="mb-1.5 block text-[13px] font-medium text-ink">
+                        {t('booking.lookupRmOption')} <RequiredMark />
+                      </span>
+                      <input
+                        value={identifier}
+                        onChange={(event) => {
+                          setIdentifier(formatRmInput(event.target.value));
+                          setStep('idle');
+                          setMatched(null);
+                          setErrors((current) => ({ ...current, lookup: undefined, dob: undefined }));
+                        }}
+                        inputMode="numeric"
+                        autoComplete="off"
+                        aria-label={t('booking.lookupRmOption')}
+                        aria-invalid={Boolean(errors.lookup)}
+                        placeholder={t('booking.rmPh')}
+                        disabled={lookingUp || isLocked}
+                        className={`${inputClass} font-mono uppercase tabular-nums disabled:cursor-not-allowed disabled:bg-surface-alt disabled:text-muted`}
+                      />
+                    </label>
+                  )}
                 </div>
-              ) : lookupType === 'nik' ? (
-                <label className="block" data-invalid={Boolean(errors.lookup) || undefined}>
-                  <span className="mb-1.5 block text-[13px] font-medium text-ink">
-                    {t('booking.lookupNikOption')} <RequiredMark />
-                  </span>
-                  <input
-                    value={identifier}
-                    onChange={(event) => {
-                      setIdentifier(event.target.value.replace(/\D/g, '').slice(0, 16));
-                      setStep('idle');
-                      setMatched(null);
-                      setErrors((current) => ({ ...current, lookup: undefined, dob: undefined }));
-                    }}
-                    inputMode="numeric"
-                    maxLength={16}
-                    autoComplete="off"
-                    aria-label={t('booking.lookupNikOption')}
-                    aria-invalid={Boolean(errors.lookup)}
-                    placeholder="16 digit NIK"
-                    disabled={lookingUp}
-                    className={`${inputClass} font-mono tabular-nums`}
-                  />
-                </label>
-              ) : (
-                <label className="block" data-invalid={Boolean(errors.lookup) || undefined}>
-                  <span className="mb-1.5 block text-[13px] font-medium text-ink">
-                    {t('booking.lookupRmOption')} <RequiredMark />
-                  </span>
-                  <input
-                    value={identifier}
-                    onChange={(event) => {
-                      setIdentifier(formatRmInput(event.target.value));
-                      setStep('idle');
-                      setMatched(null);
-                      setErrors((current) => ({ ...current, lookup: undefined, dob: undefined }));
-                    }}
-                    inputMode="numeric"
-                    autoComplete="off"
-                    aria-label={t('booking.lookupRmOption')}
-                    aria-invalid={Boolean(errors.lookup)}
-                    placeholder={t('booking.rmPh')}
-                    disabled={lookingUp}
-                    className={`${inputClass} font-mono uppercase tabular-nums`}
-                  />
-                </label>
-              )}
+                {matched && (
+                  <button
+                    type="button"
+                    onClick={resetLookup}
+                    className="tap mt-[26px] inline-flex h-10 shrink-0 items-center justify-center rounded-sm border border-border bg-surface px-3 text-[12px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
+                  >
+                    {t('booking.lookupRetry')}
+                  </button>
+                )}
+              </div>
 
               {showDobField && (
-                <label className="block" data-invalid={Boolean(errors.dob) || undefined}>
+                <div data-invalid={Boolean(errors.dob) || undefined}>
                   <span className="mb-1.5 block text-[13px] font-medium text-ink">
                     {dobLabel}
                     <RequiredMark />
                   </span>
-                  <input
-                    type="date"
-                    value={dob}
-                    min="1906-01-01"
-                    max={todayIso()}
-                    onChange={(event) => {
-                      setDob(event.target.value);
-                      setErrors((current) => ({ ...current, dob: undefined, lookup: undefined }));
-                    }}
-                    disabled={lookingUp}
-                    aria-label={dobLabel}
-                    aria-invalid={Boolean(errors.dob)}
-                    className={`${inputClass} font-mono tabular-nums`}
-                  />
+                  {mobilePicker ? (
+                    <input
+                      type="date"
+                      value={dob}
+                      min="1906-01-01"
+                      max={todayIso()}
+                      onChange={(event) => {
+                        setDob(event.target.value);
+                        setErrors((current) => ({ ...current, dob: undefined, lookup: undefined }));
+                      }}
+                      disabled={lookingUp || isLocked}
+                      aria-label={dobLabel}
+                      aria-invalid={Boolean(errors.dob)}
+                      className={`${inputClass} font-mono tabular-nums disabled:cursor-not-allowed disabled:bg-surface-alt disabled:text-muted`}
+                    />
+                  ) : (
+                    <DateField
+                      value={dob || null}
+                      min="1906-01-01"
+                      max={todayIso()}
+                      onChange={(value) => {
+                        setDob(value ?? '');
+                        setErrors((current) => ({ ...current, dob: undefined, lookup: undefined }));
+                      }}
+                      disabled={lookingUp || isLocked}
+                      ariaLabel={dobLabel}
+                      placeholder="DD-MM-YYYY"
+                    />
+                  )}
                   {errors.dob && <span className="mt-1 block text-[11px] text-danger-ink">{errors.dob}</span>}
-                </label>
+                </div>
               )}
 
               <div className="flex flex-col gap-2 sm:flex-row">
@@ -570,15 +615,6 @@ export default function PatientForm() {
                         : needsRelookup
                           ? t('booking.lookupRetry')
                           : t('booking.lookupFind')}
-                  </button>
-                )}
-                {matched && (
-                  <button
-                    type="button"
-                    onClick={resetLookup}
-                    className="tap inline-flex h-10 w-full items-center justify-center rounded-sm border border-border bg-surface px-4 text-sm font-medium text-ink hover:bg-sand sm:w-auto"
-                  >
-                    {t('booking.lookupRetry')}
                   </button>
                 )}
               </div>
@@ -670,10 +706,10 @@ export default function PatientForm() {
             </>
           )}
 
-          <div className="flex flex-col gap-2 border-t border-border pt-4 sm:flex-row">
+          <div className="flex flex-col gap-2 border-t border-border pt-4 sm:flex-row sm:items-center">
             <a
               href={`/booking?date=${slot.date}`}
-              className="btn btn-secondary"
+              className="btn btn-secondary w-full justify-center sm:w-auto"
             >
               <ArrowLeft size={14} strokeWidth={1.9} aria-hidden="true" />
               {t('common.back')}
@@ -683,7 +719,7 @@ export default function PatientForm() {
                 type="submit"
                 disabled={submitting}
                 aria-busy={submitting}
-                className="btn btn-primary flex-1"
+                className="btn btn-primary w-full flex-1 justify-center"
               >
                 {submitting && <Spinner />}
                 {t('booking.submit')}

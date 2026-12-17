@@ -34,6 +34,9 @@ import { fetchPublicAvailability, type PublicAvailability } from '../../../lib/a
 const primary =
   'flex h-11 w-full items-center justify-center gap-2 rounded-sm border border-brand bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg';
 
+// Satu grid untuk semua sesi (pagi/siang/sore) agar tombol jam selalu simetris.
+const SLOT_GRID = 'grid grid-cols-3 gap-2.5 sm:grid-cols-4';
+
 export default function SchedulePicker() {
   const { lang, t } = useI18n();
   // Tanggal, jam praktik, dan kursi bergantung pada perangkat (localStorage &
@@ -267,7 +270,7 @@ export default function SchedulePicker() {
 
             <div key={date} className="anim-fade mt-3 space-y-3" aria-busy={loadingAvailability}>
               {loadingAvailability ? (
-                <div className="grid gap-2 [grid-template-columns:repeat(auto-fit,minmax(84px,1fr))]" aria-label={t('common.loading')}>
+                <div className={SLOT_GRID} aria-label={t('common.loading')}>
                   {Array.from({ length: 6 }).map((_, index) => (
                     <span key={index} className="skeleton h-11 w-full rounded-sm" aria-hidden="true" />
                   ))}
@@ -278,7 +281,7 @@ export default function SchedulePicker() {
                     <p className="mb-1.5 text-[9px] font-semibold uppercase tracking-[0.14em] text-muted">
                       {session.label}
                     </p>
-                    <div className="grid gap-2 [grid-template-columns:repeat(auto-fit,minmax(84px,1fr))]">
+                    <div className={SLOT_GRID}>
                       {session.slots.map((slot) => {
                         const remote = remoteSlots?.find((row) => row.time === slot);
                         const seats = remote ? remote.seatsLeft : seatsLeft(slots, bookings, date, slot);

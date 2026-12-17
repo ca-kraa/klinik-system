@@ -7,7 +7,7 @@ export default function BookingSteps({ current }: { current: 1 | 2 | 3 }) {
   const { t } = useI18n();
 
   return (
-    <ol className="flex items-center gap-1.5 sm:gap-2">
+    <ol key={current} className="anim-fade-up flex items-center gap-1.5 sm:gap-2">
       {STEPS.map((key, index) => {
         const number = index + 1;
         const active = current === number;

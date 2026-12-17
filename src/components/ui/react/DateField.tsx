@@ -93,6 +93,21 @@ export default function DateField({
   useEffect(() => {
     if (open) {
       setRendered(true);
+      if (!menu) {
+        const next = (() => {
+          const rect = rootRef.current?.getBoundingClientRect();
+          if (!rect) return null;
+          const width = Math.min(268, Math.max(160, window.innerWidth - 16));
+          const spaceBelow = window.innerHeight - rect.bottom - 8;
+          const above = spaceBelow < 350 && rect.top > 350;
+          return {
+            top: above ? rect.top - 4 : rect.bottom + 4,
+            left: Math.max(8, Math.min(rect.left, window.innerWidth - width - 8)),
+            above,
+          };
+        })();
+        if (next) setMenu(next);
+      }
       let inner = 0;
       const outer = requestAnimationFrame(() => {
         inner = requestAnimationFrame(() => setVisible(true));
@@ -234,6 +249,7 @@ export default function DateField({
       // bisa di-scroll), buka kalender ke atas agar tidak terpotong.
       const next = measureMenu();
       if (next) setMenu(next);
+      setRendered(true);
     }
     setOpen((current) => !current);
   };

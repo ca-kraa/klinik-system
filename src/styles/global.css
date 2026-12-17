@@ -194,15 +194,15 @@
   }
 }
 
-/* Di luar @layer agar menang atas utility border-* pada field yang tidak valid. */
-:where(input, select, textarea)[aria-invalid='true'] {
+/* Satu gaya error untuk semua field: border merah + ring tipis, tanpa outline ganda. */
+:where(input, select, textarea)[aria-invalid='true'],
+[data-invalid='true'] :where(input, select, textarea, button[aria-haspopup='dialog'], button[aria-haspopup='listbox']) {
   border-color: var(--color-danger-ink);
+  box-shadow: 0 0 0 2px var(--color-danger-bg);
 }
 
 [data-invalid='true'] {
-  border-radius: var(--radius-sm);
-  outline: 1px solid var(--color-danger-ink);
-  outline-offset: 2px;
+  outline: none;
 }
 
 html {
@@ -312,6 +312,16 @@ html {
 .anim-fade-up { animation: clinic-fade-up 0.42s cubic-bezier(0.22, 0.68, 0.24, 1) backwards; }
 .anim-fade { animation: clinic-fade 0.32s ease backwards; }
 .anim-scale { animation: clinic-scale 0.28s cubic-bezier(0.22, 0.68, 0.24, 1) backwards; }
+@keyframes clinic-menu-down {
+  from { opacity: 0; transform: translateY(-4px) scale(0.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes clinic-menu-up {
+  from { opacity: 0; transform: translateY(-100%) translateY(4px) scale(0.98); }
+  to { opacity: 1; transform: translateY(-100%) translateY(0) scale(1); }
+}
+.anim-menu-down { animation: clinic-menu-down 0.16s ease-out backwards; }
+.anim-menu-up { animation: clinic-menu-up 0.16s ease-out backwards; }
 .anim-slide-right { animation: clinic-slide-right 0.32s cubic-bezier(0.22, 0.68, 0.24, 1) backwards; }
 .anim-sheet { animation: clinic-sheet 0.3s cubic-bezier(0.22, 0.68, 0.24, 1) backwards; }
 
@@ -507,6 +517,8 @@ html {
   .anim-fade-up,
   .anim-fade,
   .anim-scale,
+  .anim-menu-down,
+  .anim-menu-up,
   .anim-slide-right,
   .anim-sheet,
   .anim-rise,

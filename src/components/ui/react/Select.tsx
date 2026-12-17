@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, ChevronDown } from 'lucide-react';
 
@@ -21,6 +21,8 @@ interface SelectProps {
 }
 
 const LIST_MAX = 224;
+const ITEM_ESTIMATE = 34;
+const MENU_GAP = 4;
 
 interface MenuRect {
   top: number;
@@ -30,18 +32,27 @@ interface MenuRect {
   above: boolean;
 }
 
-const measure = (element: HTMLElement): MenuRect => {
+const measure = (
+  element: HTMLElement,
+  optionCount: number,
+  lockedAbove?: boolean,
+): MenuRect => {
   const rect = element.getBoundingClientRect();
-  const spaceBelow = window.innerHeight - rect.bottom - 8;
-  const spaceAbove = rect.top - 8;
-  const above = spaceBelow < 168 && spaceAbove > spaceBelow;
+  const spaceBelow = Math.max(0, window.innerHeight - rect.bottom - 8);
+  const spaceAbove = Math.max(0, rect.top - 8);
+  const needed = Math.min(LIST_MAX, optionCount * ITEM_ESTIMATE + 10);
+  // Arah ditentukan sebelum menu tampil: bila bawah tidak cukup dan atas lebih
+  // lega, menu langsung dibuka ke atas tanpa pindah arah setelah render.
+  const above =
+    lockedAbove ?? (spaceBelow < needed && spaceAbove > spaceBelow);
+  const available = Math.max(80, (above ? spaceAbove : spaceBelow) - MENU_GAP);
   const width = Math.min(rect.width, Math.max(120, window.innerWidth - 16));
   const left = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8));
   return {
-    top: above ? rect.top - 4 : rect.bottom + 4,
+    top: above ? rect.top - MENU_GAP : rect.bottom + MENU_GAP,
     left,
     width,
-    maxHeight: Math.max(140, Math.min(LIST_MAX, (above ? spaceAbove : spaceBelow) - 4)),
+    maxHeight: Math.min(LIST_MAX, available),
     above,
   };
 };
@@ -65,15 +76,35 @@ export default function Select({
   const listId = useId();
   const selected = options.find((option) => option.value === value) ?? null;
 
+  const openMenu = () => {
+    const button = buttonRef.current;
+    if (!button) return;
+    const index = options.findIndex((option) => option.value === value);
+    setActive(index >= 0 ? index : 0);
+    setMenu(measure(button, options.length));
+    setOpen(true);
+  };
+
+  useLayoutEffect(() => {
+    if (!open || !menu || !buttonRef.current) return;
+    // Ukur ulang sebelum paint bila ukuran font/zoom berubah.
+    const next = measure(buttonRef.current, options.length, menu.above);
+    if (
+      Math.abs(next.top - menu.top) > 0.5 ||
+      Math.abs(next.left - menu.left) > 0.5 ||
+      next.width !== menu.width ||
+      next.maxHeight !== menu.maxHeight
+    ) {
+      setMenu(next);
+    }
+  }, [open, options.length]);
+
   useEffect(() => {
     if (!open) return;
 
-    const index = options.findIndex((option) => option.value === value);
-    setActive(index >= 0 ? index : 0);
-    if (buttonRef.current) setMenu(measure(buttonRef.current));
-
     const reposition = () => {
-      if (buttonRef.current) setMenu(measure(buttonRef.current));
+      const button = buttonRef.current;
+      if (button) setMenu(measure(button, options.length));
     };
     const onPointerDown = (event: MouseEvent) => {
       const target = event.target as Node;
@@ -99,7 +130,7 @@ export default function Select({
       window.removeEventListener('resize', reposition);
       window.removeEventListener('scroll', onScroll, true);
     };
-  }, [open, options, value]);
+  }, [open, options.length]);
 
   const choose = (index: number) => {
     const option = options[index];
@@ -125,7 +156,7 @@ export default function Select({
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault();
       if (!open) {
-        setOpen(true);
+        openMenu();
         return;
       }
       const delta = event.key === 'ArrowDown' ? 1 : -1;
@@ -144,7 +175,7 @@ export default function Select({
         ref={buttonRef}
         type="button"
         disabled={disabled}
-        onClick={() => setOpen((current) => !current)}
+        onClick={() => (open ? setOpen(false) : openMenu())}
         onKeyDown={onKeyDown}
         aria-haspopup="listbox"
         aria-expanded={open}
@@ -178,6 +209,7 @@ export default function Select({
             id={listId}
             role="listbox"
             aria-label={ariaLabel}
+            data-placement={menu.above ? 'top' : 'bottom'}
             style={{
               position: 'fixed',
               top: menu.top,
@@ -187,7 +219,9 @@ export default function Select({
               transform: menu.above ? 'translateY(-100%)' : undefined,
             }}
             data-select-menu="true"
-            className="anim-fade-up scroll-slim z-[95] overflow-y-auto rounded-sm border border-border bg-surface p-1 shadow-hairline"
+            className={`scroll-slim z-[95] overflow-y-auto rounded-sm border border-border bg-surface p-1 shadow-hairline ${
+              menu.above ? 'anim-menu-up' : 'anim-menu-down'
+            }`}
           >
             {options.map((option, index) => {
               const isSelected = option.value === value;

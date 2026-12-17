@@ -35,7 +35,7 @@ export default function Segmented({
             aria-pressed={active}
             disabled={disabled}
             onClick={() => onChange(option.value)}
-            className={`h-10 shrink-0 snap-start whitespace-nowrap rounded-sm px-3 text-[13px] font-medium transition-colors focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg sm:h-8 disabled:cursor-not-allowed disabled:opacity-60 ${
+            className={`h-10 shrink-0 snap-start whitespace-nowrap rounded-sm px-3 text-[13px] font-medium transition-all duration-200 focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg sm:h-8 disabled:cursor-not-allowed disabled:opacity-60 ${
               active ? 'bg-brand text-white' : 'text-muted hover:bg-surface hover:text-ink'
             }`}
           >
