@@ -291,6 +291,13 @@ html {
   to { opacity: 1; transform: translateY(0); }
 }
 
+@keyframes clinic-tick {
+  from { opacity: 0; transform: translateY(-3px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.anim-tick { animation: clinic-tick 0.2s ease-out backwards; }
+
 @keyframes clinic-pulse-dot {
   0%, 100% { opacity: 1; transform: scale(1); }
   50% { opacity: 0.5; transform: scale(0.85); }

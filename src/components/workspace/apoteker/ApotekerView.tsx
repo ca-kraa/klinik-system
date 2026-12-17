@@ -168,8 +168,9 @@ export default function ApotekerView() {
             ${note ? `<div class="note">Keterangan: ${escapeHtml(note)}</div>` : ''}
             <div class="meta">
               <span>Pasien: ${escapeHtml(selected.patient)}</span>
-              <span>${escapeHtml(selected.code)} · ${escapeHtml(selected.id)}</span>
+              <span>${escapeHtml(selected.code)}</span>
             </div>
+            <div class="note">Ref: ${escapeHtml(selected.id)}</div>
             <div class="foot">
               <span>${escapeHtml(selected.doctor)}</span>
               <span>${expiry ? `ED ${escapeHtml(expiry)}` : escapeHtml(printDate)}</span>
@@ -221,7 +222,7 @@ export default function ApotekerView() {
       return;
     }
     if (!wasChecked && checkedCount + 1 >= selected.items.length) {
-      pushToast(`${selected.id} siap · lanjut pembayaran di kasir apotek.`);
+      pushToast(`${selected.code} siap · lanjut pembayaran di kasir apotek.`);
     }
   };
 
@@ -235,7 +236,7 @@ export default function ApotekerView() {
       return;
     }
     updatePrescription(selected.id, { items: [...selected.items, item] });
-    pushToast(`${item.name} ditambahkan ke resep ${selected.id}.`);
+    pushToast(`${item.name} ditambahkan ke antrean ${selected.code}.`);
   };
 
   const removeRxItem = (name: string) => {
@@ -258,7 +259,7 @@ export default function ApotekerView() {
     setSelectedId(rx.id);
     setOnlineCode(null);
     if (rx.items.length === 0) setPickerOpen(true);
-    pushToast(`${rx.id} dibuka untuk ${rx.patient}. Tambahkan obat lalu selesaikan.`);
+    pushToast(`${onlineBooking.code} dibuka untuk ${rx.patient}. Tambahkan obat lalu selesaikan.`);
   };
 
   const filteredDrugs = drugSearch.trim()
@@ -285,7 +286,8 @@ export default function ApotekerView() {
       <p class="clinic center">${escapeHtml(CLINIC.name)}</p>
       <p class="sub center">${escapeHtml(CLINIC.address)}</p>
       <p class="title center">Surat Persetujuan Penggunaan Obat</p>
-      <p class="sub center mono">${escapeHtml(selected.id)} · ${escapeHtml(today)}</p>
+      <p class="sub center mono">${escapeHtml(selected.code)} · ${escapeHtml(today)}</p>
+      <p class="sub center">Ref: ${escapeHtml(selected.id)}</p>
       <div class="rule"></div>
       <div class="row"><span class="label">Pasien</span><span class="value">${escapeHtml(selected.patient)}</span></div>
       <div class="row"><span class="label">Kode antrean</span><span class="value mono">${escapeHtml(selected.code)}</span></div>
@@ -544,10 +546,10 @@ export default function ApotekerView() {
               <div className="min-w-0">
                 <p className="truncate text-[12.5px] font-semibold text-ink">{selected.patient}</p>
                 <p className="mt-0.5 truncate font-mono text-[10.5px] tabular-nums text-muted">
-                  {selected.code} · {selected.id} · {selected.arrival}
+                  {selected.code} · {selected.arrival}
                 </p>
                 <p className="mt-0.5 truncate text-[10.5px] text-muted">
-                  {selected.doctor} · {selected.type}
+                  {selected.doctor} · {selected.type} · <span className="font-mono">Ref: {selected.id}</span>
                 </p>
                 <WhatsAppActions
                   className="mt-1.5 w-fit"
@@ -957,7 +959,7 @@ export default function ApotekerView() {
       <Drawer
         open={pickerOpen && selected !== null}
         onClose={() => setPickerOpen(false)}
-        eyebrow={selected ? `${selected.id} · ${selected.code}` : undefined}
+        eyebrow={selected ? `${selected.code} · Ref: ${selected.id}` : undefined}
         title="Tambah Obat"
         widthClass="sm:w-[520px]"
       >

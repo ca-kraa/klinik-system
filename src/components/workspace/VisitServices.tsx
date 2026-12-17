@@ -1,20 +1,19 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useState } from 'react';
 import { useStore } from '@nanostores/react';
-import { Layers3, Plus, Search, Trash2 } from 'lucide-react';
+import { Check, Layers3, Plus, Search, Trash2, X } from 'lucide-react';
 import Drawer from '../ui/react/Drawer';
 import ConfirmDialog from '../ui/react/ConfirmDialog';
 import { pushToast } from '../ui/react/Toast';
 import {
   $invoices,
   $services,
-  addVisitService,
+  addVisitServices,
   removeVisitService,
   updateVisitService,
   visitServicesOf,
 } from '../../stores/clinic';
 import { formatIDR } from '../../lib/format';
-import { focusFirstInvalid } from '../../lib/formFocus';
-import type { InvoiceItem } from '../../stores/seed';
+import type { ClinicService, InvoiceItem } from '../../stores/seed';
 
 const idr = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 });
 const moneyDigits = (value: string): string => value.replace(/\D/g, '');
@@ -28,15 +27,15 @@ interface Props {
   canManage: boolean;
 }
 
-interface ServiceForm {
+interface SelectedService {
+  key: string;
+  serviceId?: string;
   name: string;
-  serviceId: string;
   qty: string;
   price: string;
   note: string;
+  manual: boolean;
 }
-
-const EMPTY_FORM: ServiceForm = { name: '', serviceId: '', qty: '1', price: '', note: '' };
 
 function useLineState(item: InvoiceItem, code: string) {
   const [qty, setQty] = useState(String(item.qty));
@@ -78,58 +77,58 @@ function LineEditor({
   );
 
   return (
-      <tr className="align-top">
-        <td className="px-3 py-2">
-          <p className="text-[12px] font-medium text-ink">{item.label}</p>
-          {item.serviceId && <p className="text-[10px] text-muted">Dari katalog layanan</p>}
-        </td>
-        <td className="px-3 py-2">
+    <tr className="align-top">
+      <td className="px-3 py-2">
+        <p className="text-[12px] font-medium text-ink">{item.label}</p>
+        {item.serviceId && <p className="text-[10px] text-muted">Dari katalog layanan</p>}
+      </td>
+      <td className="px-3 py-2">
+        <input
+          value={qty}
+          inputMode="numeric"
+          aria-label={`Kuantitas ${item.label}`}
+          onChange={(event) => updateQty(event.target.value)}
+          className="h-8 w-14 rounded-sm border border-border bg-surface px-2 font-mono text-[11px] tabular-nums text-ink focus:border-brand"
+        />
+      </td>
+      <td className="px-3 py-2">
+        <div className="relative w-[130px]">
+          <span className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-[10px] text-muted">
+            Rp
+          </span>
           <input
-            value={qty}
+            value={moneyOf(price)}
             inputMode="numeric"
-            aria-label={`Kuantitas ${item.label}`}
-            onChange={(event) => updateQty(event.target.value)}
-            className="h-8 w-14 rounded-sm border border-border bg-surface px-2 font-mono text-[11px] tabular-nums text-ink focus:border-brand"
+            aria-label={`Harga satuan ${item.label}`}
+            onChange={(event) => updatePrice(event.target.value)}
+            className="h-8 w-full rounded-sm border border-border bg-surface pl-7 pr-2 font-mono text-[11px] tabular-nums text-ink focus:border-brand"
           />
-        </td>
-        <td className="px-3 py-2">
-          <div className="relative w-[130px]">
-            <span className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-[10px] text-muted">
-              Rp
-            </span>
-            <input
-              value={moneyOf(price)}
-              inputMode="numeric"
-              aria-label={`Harga satuan ${item.label}`}
-              onChange={(event) => updatePrice(event.target.value)}
-              className="h-8 w-full rounded-sm border border-border bg-surface pl-7 pr-2 font-mono text-[11px] tabular-nums text-ink focus:border-brand"
-            />
-          </div>
-        </td>
-        <td className="px-3 py-2 text-right font-mono text-[11px] tabular-nums text-ink">
-          {formatIDR(subtotal)}
-        </td>
-        <td className="px-3 py-2">
-          <input
-            value={note}
-            onChange={(event) => setNote(event.target.value)}
-            onBlur={() => commit({ note })}
-            placeholder="Catatan"
-            aria-label={`Catatan ${item.label}`}
-            className="h-8 w-full min-w-[120px] rounded-sm border border-border bg-surface px-2 text-[11px] text-ink placeholder:text-muted focus:border-brand"
-          />
-        </td>
-        <td className="px-3 py-2 text-right">
-          <button
-            type="button"
-            onClick={() => onDelete(item)}
-            aria-label={`Hapus ${item.label}`}
-            className="inline-flex h-7 w-7 items-center justify-center rounded-sm text-muted hover:bg-danger-bg hover:text-danger-ink"
-          >
-            <Trash2 size={12} strokeWidth={1.9} aria-hidden="true" />
-          </button>
-        </td>
-      </tr>
+        </div>
+      </td>
+      <td className="px-3 py-2 text-right font-mono text-[11px] tabular-nums text-ink">
+        {formatIDR(subtotal)}
+      </td>
+      <td className="px-3 py-2">
+        <input
+          value={note}
+          onChange={(event) => setNote(event.target.value)}
+          onBlur={() => commit({ note })}
+          placeholder="Catatan"
+          aria-label={`Catatan ${item.label}`}
+          className="h-8 w-full min-w-[120px] rounded-sm border border-border bg-surface px-2 text-[11px] text-ink placeholder:text-muted focus:border-brand"
+        />
+      </td>
+      <td className="px-3 py-2 text-right">
+        <button
+          type="button"
+          onClick={() => onDelete(item)}
+          aria-label={`Hapus ${item.label}`}
+          className="inline-flex h-7 w-7 items-center justify-center rounded-sm text-muted hover:bg-danger-bg hover:text-danger-ink"
+        >
+          <Trash2 size={12} strokeWidth={1.9} aria-hidden="true" />
+        </button>
+      </td>
+    </tr>
   );
 }
 
@@ -148,63 +147,138 @@ function LineCard({
   );
 
   return (
-      <li className="rounded-sm border border-border p-3">
-        <div className="flex items-start justify-between gap-2">
-          <div className="min-w-0">
-            <p className="text-[12.5px] font-medium text-ink">{item.label}</p>
-            {item.serviceId && <p className="text-[10px] text-muted">Dari katalog layanan</p>}
-          </div>
-          <button
-            type="button"
-            onClick={() => onDelete(item)}
-            aria-label={`Hapus ${item.label}`}
-            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-sm text-muted hover:bg-danger-bg hover:text-danger-ink"
-          >
-            <Trash2 size={12} strokeWidth={1.9} aria-hidden="true" />
-          </button>
+    <li className="rounded-sm border border-border p-3">
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <p className="text-[12.5px] font-medium text-ink">{item.label}</p>
+          {item.serviceId && <p className="text-[10px] text-muted">Dari katalog layanan</p>}
         </div>
-        <div className="mt-2 grid grid-cols-[64px_minmax(0,1fr)] gap-2">
-          <label className="block">
-            <span className="mb-0.5 block text-[10px] font-medium text-muted">Qty</span>
-            <input
-              value={qty}
-              inputMode="numeric"
-              aria-label={`Kuantitas ${item.label}`}
-                          onChange={(event) => updateQty(event.target.value)}
-              className="h-8 w-full rounded-sm border border-border bg-surface px-2 font-mono text-[11px] tabular-nums text-ink focus:border-brand"
-            />
-          </label>
-          <label className="block">
-            <span className="mb-0.5 block text-[10px] font-medium text-muted">Harga satuan</span>
-            <div className="relative">
-              <span className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-[10px] text-muted">
-                Rp
-              </span>
-              <input
-                value={moneyOf(price)}
-                inputMode="numeric"
-                aria-label={`Harga satuan ${item.label}`}
-                onChange={(event) => updatePrice(event.target.value)}
-                className="h-8 w-full rounded-sm border border-border bg-surface pl-7 pr-2 font-mono text-[11px] tabular-nums text-ink focus:border-brand"
-              />
-            </div>
-          </label>
-        </div>
-        <label className="mt-2 block">
-          <span className="mb-0.5 block text-[10px] font-medium text-muted">Catatan</span>
+        <button
+          type="button"
+          onClick={() => onDelete(item)}
+          aria-label={`Hapus ${item.label}`}
+          className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-sm text-muted hover:bg-danger-bg hover:text-danger-ink"
+        >
+          <Trash2 size={12} strokeWidth={1.9} aria-hidden="true" />
+        </button>
+      </div>
+      <div className="mt-2 grid grid-cols-[64px_minmax(0,1fr)] gap-2">
+        <label className="block">
+          <span className="mb-0.5 block text-[10px] font-medium text-muted">Qty</span>
           <input
-            value={note}
-            onChange={(event) => setNote(event.target.value)}
-            onBlur={() => commit({ note })}
-            placeholder="Catatan"
-            aria-label={`Catatan ${item.label}`}
-            className="h-8 w-full rounded-sm border border-border bg-surface px-2 text-[11px] text-ink placeholder:text-muted focus:border-brand"
+            value={qty}
+            inputMode="numeric"
+            aria-label={`Kuantitas ${item.label}`}
+            onChange={(event) => updateQty(event.target.value)}
+            className="h-8 w-full rounded-sm border border-border bg-surface px-2 font-mono text-[11px] tabular-nums text-ink focus:border-brand"
           />
         </label>
-        <p className="mt-2 text-right font-mono text-[11px] tabular-nums text-ink">
-          Subtotal <span className="font-semibold">{formatIDR(subtotal)}</span>
-        </p>
-      </li>
+        <label className="block">
+          <span className="mb-0.5 block text-[10px] font-medium text-muted">Harga satuan</span>
+          <div className="relative">
+            <span className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-[10px] text-muted">
+              Rp
+            </span>
+            <input
+              value={moneyOf(price)}
+              inputMode="numeric"
+              aria-label={`Harga satuan ${item.label}`}
+              onChange={(event) => updatePrice(event.target.value)}
+              className="h-8 w-full rounded-sm border border-border bg-surface pl-7 pr-2 font-mono text-[11px] tabular-nums text-ink focus:border-brand"
+            />
+          </div>
+        </label>
+      </div>
+      <label className="mt-2 block">
+        <span className="mb-0.5 block text-[10px] font-medium text-muted">Catatan</span>
+        <input
+          value={note}
+          onChange={(event) => setNote(event.target.value)}
+          onBlur={() => commit({ note })}
+          placeholder="Catatan"
+          aria-label={`Catatan ${item.label}`}
+          className="h-8 w-full rounded-sm border border-border bg-surface px-2 text-[11px] text-ink placeholder:text-muted focus:border-brand"
+        />
+      </label>
+      <p className="mt-2 text-right font-mono text-[11px] tabular-nums text-ink">
+        Subtotal <span className="font-semibold">{formatIDR(subtotal)}</span>
+      </p>
+    </li>
+  );
+}
+
+function ServiceDetails({
+  item,
+  onChange,
+  onRemove,
+}: {
+  item: SelectedService;
+  onChange: (patch: Partial<SelectedService>) => void;
+  onRemove: () => void;
+}) {
+  return (
+    <div className="mt-2.5 grid grid-cols-[68px_minmax(0,1fr)] gap-2 border-t border-border pt-2.5">
+      {item.manual && (
+        <label className="col-span-2 block">
+          <span className="mb-1 block text-[10px] font-medium text-muted">Nama layanan</span>
+          <input
+            value={item.name}
+            onChange={(event) => onChange({ name: event.target.value })}
+            placeholder="Nama layanan"
+            className="h-8 w-full rounded-sm border border-border bg-surface px-2 text-[11.5px] text-ink placeholder:text-muted focus:border-brand"
+          />
+        </label>
+      )}
+      <label className="block">
+        <span className="mb-1 block text-[10px] font-medium text-muted">Qty</span>
+        <input
+          value={item.qty}
+          inputMode="numeric"
+          aria-label={`Kuantitas ${item.name}`}
+          onChange={(event) =>
+            onChange({ qty: moneyDigits(event.target.value).slice(0, 3) || '1' })
+          }
+          className="h-8 w-full rounded-sm border border-border bg-surface px-2 font-mono text-[11px] tabular-nums text-ink focus:border-brand"
+        />
+      </label>
+      <label className="block">
+        <span className="mb-1 block text-[10px] font-medium text-muted">Harga satuan</span>
+        <div className="relative">
+          <span className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-[10px] text-muted">
+            Rp
+          </span>
+          <input
+            value={moneyOf(moneyDigits(item.price))}
+            inputMode="numeric"
+            aria-label={`Harga satuan ${item.name}`}
+            onChange={(event) => onChange({ price: moneyDigits(event.target.value) })}
+            placeholder="0"
+            className="h-8 w-full rounded-sm border border-border bg-surface pl-7 pr-2 font-mono text-[11px] tabular-nums text-ink placeholder:text-muted focus:border-brand"
+          />
+        </div>
+      </label>
+      <label className="col-span-2 block">
+        <span className="mb-1 block text-[10px] font-medium text-muted">
+          Catatan <span className="font-normal">(opsional)</span>
+        </span>
+        <input
+          value={item.note}
+          onChange={(event) => onChange({ note: event.target.value })}
+          placeholder="Mis. area pipi kiri, sesi ke-2"
+          className="h-8 w-full rounded-sm border border-border bg-surface px-2 text-[11.5px] text-ink placeholder:text-muted focus:border-brand"
+        />
+      </label>
+      {item.manual && (
+        <button
+          type="button"
+          onClick={onRemove}
+          className="col-span-2 inline-flex h-8 w-fit items-center gap-1.5 rounded-sm px-1.5 text-[11px] font-medium text-muted transition-colors duration-200 ease-out hover:text-danger-ink focus-visible:ring-2 focus-visible:ring-brand"
+        >
+          <X size={12} strokeWidth={2} aria-hidden="true" />
+          Hapus layanan manual
+        </button>
+      )}
+    </div>
   );
 }
 
@@ -213,93 +287,134 @@ export default function VisitServices({ code, patient, createdBy, canManage }: P
   useStore($invoices);
   const lines = visitServicesOf(code);
   const [open, setOpen] = useState(false);
-  const [form, setForm] = useState<ServiceForm>(EMPTY_FORM);
   const [query, setQuery] = useState('');
-  const [debouncedQuery, setDebouncedQuery] = useState('');
+  const [selected, setSelected] = useState<Record<string, SelectedService>>({});
   const [error, setError] = useState('');
-  const [invalidField, setInvalidField] = useState<'name' | 'price' | null>(null);
   const [pendingDelete, setPendingDelete] = useState<InvoiceItem | null>(null);
 
-  useEffect(() => {
-    const timer = window.setTimeout(() => setDebouncedQuery(query), 250);
-    return () => window.clearTimeout(timer);
-  }, [query]);
-
-  const suggestions = useMemo(() => {
-    const key = debouncedQuery.trim().toLowerCase();
-    const active = services.filter((service) => service.active);
-    if (!key) return active.slice(0, 8);
-    return active
-      .filter(
+  const activeServices = services.filter((service) => service.active);
+  const q = query.trim().toLowerCase();
+  const suggestions = q
+    ? activeServices.filter(
         (service) =>
-          service.name.toLowerCase().includes(key) ||
-          service.category.toLowerCase().includes(key),
+          service.name.toLowerCase().includes(q) || service.category.toLowerCase().includes(q),
       )
-      .slice(0, 8);
-  }, [services, debouncedQuery]);
+    : activeServices;
 
-  const subtotal =
-    Math.max(1, Number(form.qty) || 1) * Math.max(0, Number(moneyDigits(form.price)) || 0);
+  const selectedList = Object.values(selected);
+  const selectedCount = selectedList.length;
+  const subtotal = selectedList.reduce(
+    (sum, item) =>
+      sum + Math.max(1, Number(item.qty) || 1) * Math.max(0, Number(moneyDigits(item.price)) || 0),
+    0,
+  );
 
-  const resetForm = () => {
-    setForm(EMPTY_FORM);
+  const resetAll = () => {
+    setSelected({});
     setQuery('');
-    setDebouncedQuery('');
     setError('');
-    setInvalidField(null);
   };
 
   const close = () => {
-    resetForm();
+    resetAll();
     setOpen(false);
   };
 
-  const chooseService = (id: string, name: string, price: number) => {
-    setForm((current) => ({
-      ...current,
-      serviceId: id,
-      name,
-      price: String(price),
-    }));
-    setQuery(name);
+  const toggleService = (service: ClinicService) => {
+    const key = `service:${service.id}`;
     setError('');
-    setInvalidField(null);
+    setSelected((current) => {
+      if (current[key]) {
+        const next = { ...current };
+        delete next[key];
+        return next;
+      }
+      return {
+        ...current,
+        [key]: {
+          key,
+          serviceId: service.id,
+          name: service.name,
+          qty: '1',
+          price: String(service.price),
+          note: '',
+          manual: false,
+        },
+      };
+    });
+  };
+
+  const manualKey = `manual:${q}`;
+  const manualExists =
+    q.length >= 2 &&
+    !activeServices.some((service) => service.name.trim().toLowerCase() === q) &&
+    !selected[manualKey];
+
+  const addManual = () => {
+    const name = query.trim();
+    if (name.length < 2) return;
+    setError('');
+    setSelected((current) => ({
+      ...current,
+      [manualKey]: {
+        key: manualKey,
+        name,
+        qty: '1',
+        price: '',
+        note: '',
+        manual: true,
+      },
+    }));
+    setQuery('');
+  };
+
+  const updateSelected = (key: string, patch: Partial<SelectedService>) => {
+    setSelected((current) =>
+      current[key] ? { ...current, [key]: { ...current[key], ...patch } } : current,
+    );
+  };
+
+  const removeSelected = (key: string) => {
+    setSelected((current) => {
+      if (!current[key]) return current;
+      const next = { ...current };
+      delete next[key];
+      return next;
+    });
   };
 
   const save = () => {
-    const name = form.name.trim();
-    if (!name) {
-      setError('Nama layanan wajib diisi.');
-      setInvalidField('name');
-      focusFirstInvalid();
+    const drafts = Object.values(selected)
+      .map((item) => ({
+        name: item.name.trim(),
+        qty: Math.max(1, Math.round(Number(item.qty) || 1)),
+        unit: Math.max(0, Math.round(Number(moneyDigits(item.price)) || 0)),
+        note: item.note,
+        serviceId: item.serviceId,
+      }))
+      .filter((item) => item.name.length > 0);
+    if (drafts.length === 0) {
+      setError('Pilih minimal satu layanan terlebih dahulu.');
       return;
     }
-    const qty = Math.max(1, Math.round(Number(form.qty) || 1));
-    const unit = Number(moneyDigits(form.price)) || 0;
-    if (!Number.isFinite(unit) || unit < 0) {
-      setError('Harga satuan tidak valid.');
-      setInvalidField('price');
-      focusFirstInvalid();
-      return;
-    }
-    const saved = addVisitService({
-      code,
-      patient,
-      name,
-      qty,
-      unit,
-      note: form.note,
-      serviceId: form.serviceId || undefined,
-      createdBy,
-    });
+    const saved = addVisitServices(
+      drafts.map((item) => ({
+        code,
+        patient,
+        name: item.name,
+        qty: item.qty,
+        unit: item.unit,
+        note: item.note,
+        serviceId: item.serviceId,
+        createdBy,
+      })),
+    );
     if (!saved) {
       setError('Tagihan kunjungan sudah dibayar; layanan tidak bisa ditambah.');
       return;
     }
-    pushToast(`${name} ditambahkan ke layanan kunjungan.`);
-    // Drawer tetap terbuka supaya kasir/dokter bisa menambah beberapa layanan
-    // berurutan. Hanya isian yang direset, daftar item di bawah tetap tampil.
-    resetForm();
+    pushToast(`${drafts.length} layanan ditambahkan ke layanan kunjungan.`);
+    close();
   };
 
   const confirmDelete = () => {
@@ -328,8 +443,7 @@ export default function VisitServices({ code, patient, createdBy, canManage }: P
         <button
           type="button"
           onClick={() => {
-            setForm(EMPTY_FORM);
-            setQuery('');
+            resetAll();
             setOpen(true);
           }}
           className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-sm border border-brand bg-brand px-2.5 text-[11px] font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
@@ -392,44 +506,56 @@ export default function VisitServices({ code, patient, createdBy, canManage }: P
         onClose={close}
         eyebrow="Layanan kunjungan"
         title="Tambah layanan"
-        widthClass="sm:w-[440px]"
+        widthClass="sm:w-[460px]"
         footer={
-          <div className="flex items-center justify-end gap-2">
-            <button type="button" onClick={close} className="btn btn-ghost">
-              Selesai
-            </button>
-            <button type="button" onClick={save} className="btn btn-primary">
-              <Plus size={13} strokeWidth={2} aria-hidden="true" /> Tambah
-            </button>
+          <div className="flex flex-col gap-2.5">
+            <div className="flex items-center justify-between gap-3">
+              <span
+                key={selectedCount}
+                className="anim-tick inline-flex items-center gap-1.5 rounded-sm border border-border bg-surface-alt px-2 py-1 text-[11px] font-medium text-ink"
+              >
+                <span
+                  className={`inline-flex h-3.5 w-3.5 items-center justify-center rounded-sm border transition-colors duration-200 ease-out ${
+                    selectedCount > 0
+                      ? 'border-brand bg-brand text-white'
+                      : 'border-border bg-surface text-transparent'
+                  }`}
+                  aria-hidden="true"
+                >
+                  <Check size={10} strokeWidth={3} />
+                </span>
+                {selectedCount} layanan dipilih
+              </span>
+              <span
+                key={subtotal}
+                className="anim-tick font-mono text-[13px] font-semibold tabular-nums text-ink"
+              >
+                {formatIDR(subtotal)}
+              </span>
+            </div>
+            <div className="flex items-center justify-end gap-2">
+              <button type="button" onClick={close} className="btn btn-ghost">
+                Tutup
+              </button>
+              <button
+                type="button"
+                onClick={save}
+                disabled={selectedCount === 0}
+                className={`btn btn-primary transition-[opacity,background-color,border-color,transform] duration-200 ease-out ${
+                  selectedCount === 0 ? 'opacity-50' : 'opacity-100'
+                }`}
+              >
+                <Check size={14} strokeWidth={2} aria-hidden="true" />
+                Simpan
+              </button>
+            </div>
           </div>
         }
       >
         <div className="space-y-3">
-          {lines.length > 0 && (
-            <div className="rounded-sm border border-border bg-surface-alt p-2.5">
-              <p className="px-1 pb-1 text-[10px] font-semibold uppercase tracking-[0.08em] text-muted">
-                Sudah ditambahkan ({lines.length})
-              </p>
-              <ul className="scroll-slim max-h-[150px] space-y-1 overflow-y-auto">
-                {lines.map((item) => (
-                  <li
-                    key={item.id ?? item.label}
-                    className="flex items-center justify-between gap-2 rounded-sm bg-surface px-2 py-1.5"
-                  >
-                    <span className="min-w-0 truncate text-[11px] text-ink">
-                      {item.qty} × {item.label}
-                    </span>
-                    <span className="shrink-0 font-mono text-[10.5px] tabular-nums text-muted">
-                      {formatIDR(item.qty * item.unit)}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-          <label className="block" data-invalid={invalidField === 'name' || undefined}>
+          <label className="block">
             <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
-              Nama layanan
+              Cari layanan <span className="font-normal normal-case">(opsional)</span>
             </span>
             <div className="relative">
               <Search
@@ -439,120 +565,154 @@ export default function VisitServices({ code, patient, createdBy, canManage }: P
                 aria-hidden="true"
               />
               <input
-                value={form.name}
-                onChange={(event) => {
-                  setForm({ ...form, name: event.target.value, serviceId: '' });
-                  setQuery(event.target.value);
-                  setError('');
-                  setInvalidField(null);
-                }}
-                placeholder="Cari layanan atau ketik nama bebas"
-                aria-invalid={invalidField === 'name'}
-                className="h-10 w-full rounded-sm border border-border bg-surface pl-8 pr-3 text-[12px] text-ink placeholder:text-muted focus:border-brand"
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder="Filter nama atau kategori layanan"
+                aria-label="Cari layanan"
+                className="h-10 w-full rounded-sm border border-border bg-surface pl-8 pr-3 text-[12px] text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
               />
             </div>
           </label>
 
           <div className="rounded-sm border border-border bg-surface-alt p-2">
-            <p className="px-1 pb-1 text-[10px] font-semibold uppercase tracking-[0.08em] text-muted">
-              Katalog layanan
+            <p className="flex items-center justify-between px-1 pb-1 text-[10px] font-semibold uppercase tracking-[0.08em] text-muted">
+              <span>Katalog layanan</span>
+              <span className="font-mono tabular-nums">{suggestions.length}</span>
             </p>
-            <ul className="scroll-slim max-h-[220px] overflow-y-auto">
+            <ul className="space-y-1">
               {suggestions.length === 0 ? (
                 <li className="px-2 py-2 text-[11px] text-muted">
-                  Tidak ada layanan yang cocok. Nama bebas bisa langsung disimpan.
+                  Tidak ada layanan katalog yang cocok.
                 </li>
               ) : (
-                suggestions.map((service) => (
-                  <li key={service.id}>
-                    <button
-                      type="button"
-                      onClick={() => chooseService(service.id, service.name, service.price)}
-                      className={`flex w-full items-start justify-between gap-2 rounded-sm px-2 py-1.5 text-left hover:bg-sand ${
-                        form.serviceId === service.id ? 'bg-sand' : ''
+                suggestions.map((service) => {
+                  const key = `service:${service.id}`;
+                  const item = selected[key];
+                  const checked = Boolean(item);
+                  return (
+                    <li
+                      key={service.id}
+                      className={`rounded-sm border transition-[background-color,border-color] duration-200 ease-out ${
+                        checked
+                          ? 'border-brand bg-surface'
+                          : 'border-transparent bg-surface hover:bg-sand'
                       }`}
                     >
-                      <span className="min-w-0">
-                        <span className="block truncate text-[11.5px] font-medium text-ink">
-                          {service.name}
+                      <label className="flex cursor-pointer items-start gap-2.5 px-2.5 py-2">
+                        <span
+                          className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-sm border transition-[background-color,border-color,transform] duration-200 ease-out ${
+                            checked
+                              ? 'scale-100 border-brand bg-brand text-white'
+                              : 'border-border bg-surface text-transparent'
+                          }`}
+                          aria-hidden="true"
+                        >
+                          <Check size={11} strokeWidth={3} />
                         </span>
-                        <span className="block truncate text-[10px] text-muted">
-                          {service.category}
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() => toggleService(service)}
+                          className="sr-only"
+                        />
+                        <span className="min-w-0 flex-1">
+                          <span className="flex items-start justify-between gap-2">
+                            <span className="min-w-0">
+                              <span className="block truncate text-[12px] font-medium text-ink">
+                                {service.name}
+                              </span>
+                              <span className="block truncate text-[10px] text-muted">
+                                {service.category}
+                              </span>
+                            </span>
+                            <span className="shrink-0 font-mono text-[10.5px] tabular-nums text-ink">
+                              {formatIDR(service.price)}
+                            </span>
+                          </span>
                         </span>
-                      </span>
-                      <span className="shrink-0 font-mono text-[10.5px] tabular-nums text-ink">
-                        {formatIDR(service.price)}
-                      </span>
-                    </button>
-                  </li>
-                ))
+                      </label>
+                      <div
+                        className={`grid transition-[grid-template-rows,opacity] duration-200 ease-out ${
+                          checked ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'
+                        }`}
+                        aria-hidden={!checked}
+                      >
+                        <div className="overflow-hidden px-3 pb-3">
+                          {item && (
+                            <ServiceDetails
+                              item={item}
+                              onChange={(patch) => updateSelected(key, patch)}
+                              onRemove={() => removeSelected(key)}
+                            />
+                          )}
+                        </div>
+                      </div>
+                    </li>
+                  );
+                })
               )}
             </ul>
           </div>
 
-          <div className="grid grid-cols-[80px_minmax(0,1fr)] gap-2">
-            <label className="block">
-              <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
-                Kuantitas
+          {manualExists && (
+            <button
+              type="button"
+              onClick={addManual}
+              className="anim-tick flex w-full items-center justify-between gap-2 rounded-sm border border-dashed border-border bg-surface px-3 py-2 text-left text-[11.5px] font-medium text-ink transition-colors duration-200 ease-out hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
+            >
+              <span className="min-w-0 truncate">
+                Tambah “{query.trim()}” sebagai layanan manual
               </span>
-              <input
-                value={form.qty}
-                inputMode="numeric"
-                min={1}
-                onChange={(event) => {
-                  setForm({ ...form, qty: moneyDigits(event.target.value).slice(0, 3) || '1' });
-                  setError('');
-                }}
-                className="h-10 w-full rounded-sm border border-border bg-surface px-2 font-mono text-[12px] tabular-nums text-ink focus:border-brand"
-              />
-            </label>
-            <label className="block" data-invalid={invalidField === 'price' || undefined}>
-              <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
-                Harga satuan
-              </span>
-              <div className="relative">
-                <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-[11px] text-muted">
-                  Rp
-                </span>
-                <input
-                  value={moneyOf(moneyDigits(form.price))}
-                  inputMode="numeric"
-                  onChange={(event) => {
-                    setForm({ ...form, price: moneyDigits(event.target.value) });
-                    setError('');
-                    setInvalidField(null);
-                  }}
-                  placeholder="0"
-                  aria-invalid={invalidField === 'price'}
-                  className="h-10 w-full rounded-sm border border-border bg-surface pl-8 pr-2 font-mono text-[12px] tabular-nums text-ink placeholder:text-muted focus:border-brand"
-                />
-              </div>
-            </label>
-          </div>
+              <Plus size={13} strokeWidth={2} className="shrink-0" aria-hidden="true" />
+            </button>
+          )}
 
-          <label className="block">
-            <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
-              Catatan <span className="font-normal normal-case">(opsional)</span>
-            </span>
-            <input
-              value={form.note}
-              onChange={(event) => setForm({ ...form, note: event.target.value })}
-              placeholder="Mis. area pipi kiri, sesi ke-2"
-              className="h-10 w-full rounded-sm border border-border bg-surface px-3 text-[12px] text-ink placeholder:text-muted focus:border-brand"
-            />
-          </label>
+          {selectedList.some((item) => item.manual) && (
+            <div className="rounded-sm border border-border bg-surface-alt p-2">
+              <p className="px-1 pb-1 text-[10px] font-semibold uppercase tracking-[0.08em] text-muted">
+                Layanan manual dipilih
+              </p>
+              <ul className="space-y-1">
+                {selectedList
+                  .filter((item) => item.manual)
+                  .map((item) => (
+                    <li
+                      key={item.key}
+                      className="rounded-sm border border-brand bg-surface px-2.5 py-2"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <span className="min-w-0 truncate text-[12px] font-medium text-ink">
+                          {item.name || 'Layanan manual'}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => removeSelected(item.key)}
+                          aria-label={`Hapus ${item.name}`}
+                          className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-sm text-muted transition-colors duration-200 ease-out hover:bg-danger-bg hover:text-danger-ink"
+                        >
+                          <X size={12} strokeWidth={2} aria-hidden="true" />
+                        </button>
+                      </div>
+                      <ServiceDetails
+                        item={item}
+                        onChange={(patch) => updateSelected(item.key, patch)}
+                        onRemove={() => removeSelected(item.key)}
+                      />
+                    </li>
+                  ))}
+              </ul>
+            </div>
+          )}
 
-          <div className="flex items-center justify-between rounded-sm border border-border bg-surface-alt px-3 py-2">
-            <span className="text-[11px] font-medium text-muted">Subtotal</span>
-            <span className="font-mono text-[13px] font-semibold tabular-nums text-ink">
-              {formatIDR(subtotal)}
-            </span>
-          </div>
-
-          {error && <p className="text-[11px] text-danger-ink">{error}</p>}
+          {error && (
+            <p role="alert" className="rounded-sm bg-danger-bg px-3 py-2 text-[11px] text-danger-ink">
+              {error}
+            </p>
+          )}
           <p className="text-[10.5px] leading-relaxed text-muted">
-            Layanan disimpan pada kunjungan ini dan ikut ditagihkan di langkah Bayar.
-            Layanan dengan nama sama akan menambah kuantitas baris yang sudah ada.
+            Centang semua layanan yang dilakukan sekaligus, atur jumlah dan harga bila perlu, lalu
+            tekan <span className="font-medium text-ink">Simpan</span>. Layanan disimpan pada
+            kunjungan ini dan ikut ditagihkan di langkah Bayar.
           </p>
         </div>
       </Drawer>
