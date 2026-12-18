@@ -93,20 +93,30 @@ export default function PhoneInput({
   const emit = useCallback(() => {
     const instance = ref.current?.getInstance();
     if (!instance) return;
-    const number = instance.getNumber() ?? '';
     const selected = instance.getSelectedCountryData();
+    const input = ref.current?.getInput();
+    // Indonesia (+62): pengguna biasa mengetik 08…; buang awalan 0 agar
+    // nomor menjadi +628… dan lolos validasi intl-tel-input.
+    if (selected?.iso2 === 'id' && input && /^0\d/.test(input.value)) {
+      const stripped = input.value.replace(/^0+/, '').replace(/\D/g, '');
+      if (stripped) {
+        instance.setNumber(`+${selected.dialCode ?? ''}${stripped}`);
+      }
+    }
+    const number = instance.getNumber() ?? '';
+    const currentSelected = instance.getSelectedCountryData();
     const isValid = Boolean(number && instance.isValidNumber());
     const nationalNumber = ref.current?.getInput()?.value ?? '';
-    const signature = `${number}|${isValid}|${selected?.iso2 ?? ''}|${nationalNumber}`;
+    const signature = `${number}|${isValid}|${currentSelected?.iso2 ?? ''}|${nationalNumber}`;
 
-    if (selected?.iso2) {
-      setCountry((prev) => (prev === selected.iso2 ? prev : (selected.iso2 as Iso2)));
+    if (currentSelected?.iso2) {
+      setCountry((prev) => (prev === currentSelected.iso2 ? prev : (currentSelected.iso2 as Iso2)));
     }
     if (lastEmitted.current === signature) return;
     lastEmitted.current = signature;
     onChangeRef.current(number || null, {
       isValid,
-      country: selected?.iso2,
+      country: currentSelected?.iso2,
       nationalNumber,
     });
   }, []);
@@ -132,6 +142,11 @@ export default function PhoneInput({
     if (event.ctrlKey || event.metaKey || event.altKey) return;
     if (event.key.length !== 1 || !/\d/.test(event.key)) return;
     const input = event.currentTarget;
+    // Negara +62: awalan 0 nasional tidak perlu diketik karena sudah ada +62.
+    if (country === 'id' && event.key === '0' && nationalDigits(input.value).length === 0) {
+      event.preventDefault();
+      return;
+    }
     const selection = input.selectionStart !== input.selectionEnd;
     if (!selection && nationalDigits(input.value).length >= range.max) event.preventDefault();
   };

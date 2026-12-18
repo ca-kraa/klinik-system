@@ -26,6 +26,8 @@ import RefreshButton from '../../ui/react/RefreshButton';
 import Modal from '../../ui/react/Modal';
 import { useI18n } from '../../../lib/i18n';
 import { formatIDR } from '../../../lib/format';
+import { buildWhatsAppTemplateUrl } from '../../../lib/whatsapp';
+import PhoneInput from '../../forms/PhoneInput';
 import { CLINIC, type Invoice } from '../../../stores/seed';
 import { $invoices, invoiceSubtotal } from '../../../stores/clinic';
 import { escapeHtml, printReceipt } from '../../../lib/print';
@@ -69,30 +71,14 @@ const clockOf = (ms: number): string => {
   return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
 };
 
-const waPhone = (phone: string): string => {
-  const digits = phone.replace(/\D/g, '');
+/** Ubah nomor lama/tersimpan menjadi E.164 tanpa mengubah nomor yang sudah internasional. */
+const toE164 = (phone: string): string => {
+  const digits = String(phone ?? '').replace(/\D/g, '');
   if (!digits) return '';
-  if (digits.startsWith('62')) return digits;
-  if (digits.startsWith('0')) return `62${digits.slice(1)}`;
-  if (digits.startsWith('8')) return `62${digits}`;
-  return digits;
-};
-
-/** Validasi ketat nomor WhatsApp Indonesia (08…/62…/+62…). */
-const isValidIndonesianWa = (value: string): boolean => {
-  const trimmed = value.trim();
-  if (!/^\+?[0-9\s()-]+$/.test(trimmed)) return false;
-  const digits = trimmed.replace(/\D/g, '');
-  if (digits.startsWith('62')) return /^628\d{7,11}$/.test(digits);
-  if (digits.startsWith('0')) return /^08\d{7,11}$/.test(digits);
-  return /^8\d{7,11}$/.test(digits);
-};
-
-const waLink = (phone: string, message: string): string => {
-  const target = waPhone(phone);
-  return target
-    ? `https://wa.me/${target}?text=${encodeURIComponent(message)}`
-    : `https://wa.me/?text=${encodeURIComponent(message)}`;
+  if (digits.startsWith('62')) return `+${digits}`;
+  if (digits.startsWith('0')) return `+62${digits.slice(1)}`;
+  if (digits.startsWith('8')) return `+62${digits}`;
+  return `+${digits}`;
 };
 
 const paidTotalOf = (invoice: Invoice | undefined, payment: DokuPayment): number =>
@@ -122,13 +108,23 @@ export default function PaymentView() {
   const [switchBusy, setSwitchBusy] = useState<DokuMethod | 'cash' | null>(null);
   const [receiptBusy, setReceiptBusy] = useState<'thermal' | 'pdf' | null>(null);
   const [waOpen, setWaOpen] = useState(false);
+  const [waMode, setWaMode] = useState<'bill' | 'receipt'>('bill');
   const [waTarget, setWaTarget] = useState<'registered' | 'other'>('registered');
   const [waManual, setWaManual] = useState('');
+  const [waManualValid, setWaManualValid] = useState(false);
+  const [waTouched, setWaTouched] = useState(false);
   const [waError, setWaError] = useState('');
   const [waBusy, setWaBusy] = useState(false);
+  const [statusChecking, setStatusChecking] = useState(false);
   const invoices = useStore($invoices);
   const pollBusy = useRef(false);
+  const syncInFlightRef = useRef<Promise<void> | null>(null);
+  const paymentRef = useRef<DokuPayment | null>(null);
   const invoice = payment ? invoices.find((row) => row.id === payment.invoiceId) : undefined;
+
+  useEffect(() => {
+    paymentRef.current = payment;
+  }, [payment]);
 
   const load = async () => {
     if (!id) return;
@@ -160,6 +156,50 @@ export default function PaymentView() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
 
+  const syncPaymentStatus = async (notify = false): Promise<void> => {
+    const current = paymentRef.current;
+    if (!current) return;
+    if (syncInFlightRef.current) return syncInFlightRef.current;
+    setStatusChecking(true);
+    const task = (async () => {
+      try {
+        const result = await syncDokuPayment(current.id);
+        if (result?.ok) {
+          const latest = paymentRef.current;
+          const becamePaid = result.payment.status === 'paid' && latest?.status !== 'paid';
+          setPayment(result.payment);
+          setRemaining(remainingOf(result.payment.expiresAt));
+          if (becamePaid) pushToast(t('payment.paidToast'), 'success');
+          else if (notify) pushToast(t('payment.statusRefreshed'), 'success');
+        } else if (notify) {
+          pushToast(result && !result.ok ? result.message : t('payment.statusFailed'), 'warning');
+        }
+      } finally {
+        setStatusChecking(false);
+        syncInFlightRef.current = null;
+      }
+    })();
+    syncInFlightRef.current = task;
+    return task;
+  };
+
+  // Tab utama menerima sinyal dari halaman kembali pembayaran (popup).
+  useEffect(() => {
+    const onMessage = (event: MessageEvent) => {
+      if (event.origin !== window.location.origin) return;
+      const data = event.data as { type?: string; id?: string } | null;
+      if (!data || data.type !== 'PAYMENT_CHECKOUT_RETURN') return;
+      const current = paymentRef.current;
+      if (!current) return;
+      const messageId = String(data.id ?? '');
+      if (messageId !== current.id && messageId !== id) return;
+      void syncPaymentStatus(false);
+    };
+    window.addEventListener('message', onMessage);
+    return () => window.removeEventListener('message', onMessage);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id, t]);
+
   useEffect(() => {
     if (!payment) return;
     setRemaining(remainingOf(payment.expiresAt));
@@ -174,13 +214,12 @@ export default function PaymentView() {
 
   useEffect(() => {
     if (!payment || payment.status !== 'pending') return;
-    // Tanya status ke DOKU tiap 10 detik; kasir tetap bisa cek manual.
+    // Tanya status ke penyedia pembayaran tiap 10 detik; kasir tetap bisa cek manual.
     const poll = async () => {
-      if (pollBusy.current) return;
+      if (pollBusy.current || syncInFlightRef.current) return;
       pollBusy.current = true;
       try {
-        const result = await syncDokuPayment(payment.id);
-        if (result?.ok) setPayment(result.payment);
+        await syncPaymentStatus(false);
       } finally {
         pollBusy.current = false;
       }
@@ -188,7 +227,7 @@ export default function PaymentView() {
     const timer = window.setInterval(() => void poll(), 10_000);
     return () => window.clearInterval(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [payment?.id, payment?.status]);
+  }, [payment?.id, payment?.status, t]);
 
   useEffect(() => {
     if (!payment?.qrContent) {
@@ -309,71 +348,102 @@ export default function PaymentView() {
     window.setTimeout(() => URL.revokeObjectURL(link.href), 5000);
   };
 
-  const openWaDialog = () => {
+  const openWaDialog = (mode: 'bill' | 'receipt' = 'bill') => {
+    setWaMode(mode);
     setWaTarget('registered');
     setWaManual('');
+    setWaManualValid(false);
+    setWaTouched(false);
     setWaError('');
     setWaOpen(true);
   };
 
-  const sendBillWa = async () => {
+  const sendWa = async () => {
     if (!payment) return;
-    let phone = payment.customer.phone ?? '';
+    let phone = '';
     if (waTarget === 'other') {
-      if (!isValidIndonesianWa(waManual)) {
-        setWaError('Nomor WhatsApp tidak valid. Gunakan format 08xxxxxxxxxx atau +628xxxxxxxxxx.');
+      if (!waManualValid || !waManual) {
+        setWaTouched(true);
         return;
       }
-      phone = waPhone(waManual);
-    } else if (!waPhone(phone)) {
-      setWaError('Nomor pasien terdaftar belum tersedia. Pilih kirim ke nomor lain.');
-      return;
+      phone = waManual;
+    } else {
+      phone = toE164(payment.customer.phone ?? '');
+      if (!phone) {
+        setWaError(t('payment.waNoPhone'));
+        return;
+      }
     }
     setWaError('');
     setWaBusy(true);
-    const link = await getPublicPaymentLink(payment.id);
-    setWaBusy(false);
-    if (!link?.ok) {
-      setWaError(link && !link.ok ? link.message : 'Tautan pembayaran gagal dibuat.');
+    let message = '';
+    if (waMode === 'bill') {
+      const link = await getPublicPaymentLink(payment.id);
+      setWaBusy(false);
+      if (!link?.ok) {
+        setWaError(link && !link.ok ? link.message : 'Tautan pembayaran gagal dibuat.');
+        return;
+      }
+      // Host tautan selalu mengikuti origin aktif (localhost, tunnel, atau produksi).
+      let paymentLink = link.url;
+      try {
+        const parsed = new URL(link.url, window.location.origin);
+        paymentLink = `${window.location.origin}${parsed.pathname}${parsed.search}`;
+      } catch {
+        // Biarkan URL dari server bila parsing gagal.
+      }
+      const expires = new Date(payment.expiresAt);
+      const expiredDate = expires.toLocaleDateString('id-ID', {
+        day: 'numeric',
+        month: 'long',
+        year: 'numeric',
+        timeZone: 'Asia/Jakarta',
+      });
+      const expiredTime = expires.toLocaleTimeString('id-ID', {
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false,
+        timeZone: 'Asia/Jakarta',
+      });
+      message = [
+        `Halo *${payment.patient}*,`,
+        '',
+        `Berikut rincian tagihan kunjungan Anda di *${CLINIC.name}*:`,
+        `• *No. Invoice:* ${payment.invoiceNo}`,
+        `• *Total Tagihan:* ${formatIDR(payment.amount)}`,
+        `• *Metode:* ${methodLabel(payment.method)}`,
+        `• *Batas Bayar:* ${expiredDate} pukul ${expiredTime} WIB`,
+        '',
+        'Silakan selesaikan pembayaran melalui tautan berikut:',
+        paymentLink,
+        '',
+        'Jika tautan tidak bisa diklik, silakan balas pesan ini dengan apa saja agar tim kami dapat membantu. Terima kasih.',
+      ].join('\n');
+    } else {
+      const total = paidTotalOf(invoice, payment);
+      message = [
+        `${CLINIC.name} — Struk ${payment.invoiceNo}`,
+        `Pasien: ${payment.patient}`,
+        `Tanggal: ${stampText(payment.paidAt)}`,
+        `Metode: ${methodLabel(payment.method)}`,
+        `Total: ${formatIDR(total)}`,
+        'Status: LUNAS',
+        '',
+        ...receiptLines(invoice, payment).map(
+          (item) => `${item.label} — ${item.qty} × ${formatIDR(item.unit)} = ${formatIDR(item.qty * item.unit)}`,
+        ),
+        '',
+        'Terima kasih. Simpan pesan ini sebagai bukti pembayaran.',
+      ].join('\n');
+      setWaBusy(false);
+    }
+    const url = buildWhatsAppTemplateUrl(phone, message);
+    if (!url) {
+      setWaError(t('payment.waInvalid'));
       return;
     }
-    // Host tautan selalu mengikuti origin aktif (localhost, tunnel, atau produksi).
-    let paymentLink = link.url;
-    try {
-      const parsed = new URL(link.url, window.location.origin);
-      paymentLink = `${window.location.origin}${parsed.pathname}${parsed.search}`;
-    } catch {
-      // Biarkan URL dari server bila parsing gagal.
-    }
-    const expires = new Date(payment.expiresAt);
-    const expiredDate = expires.toLocaleDateString('id-ID', {
-      day: 'numeric',
-      month: 'long',
-      year: 'numeric',
-      timeZone: 'Asia/Jakarta',
-    });
-    const expiredTime = expires.toLocaleTimeString('id-ID', {
-      hour: '2-digit',
-      minute: '2-digit',
-      hour12: false,
-      timeZone: 'Asia/Jakarta',
-    });
-    const message = [
-      `Halo *${payment.patient}*,`,
-      '',
-      `Berikut rincian tagihan kunjungan Anda di *${CLINIC.name}*:`,
-      `• *No. Invoice:* ${payment.invoiceNo}`,
-      `• *Total Tagihan:* ${formatIDR(payment.amount)}`,
-      `• *Metode:* ${methodLabel(payment.method)}`,
-      `• *Batas Bayar:* ${expiredDate} pukul ${expiredTime} WIB`,
-      '',
-      'Silakan selesaikan pembayaran melalui tautan berikut:',
-      paymentLink,
-      '',
-      'Jika tautan tidak bisa diklik, silakan balas pesan ini dengan apa saja agar tim kami dapat membantu. Terima kasih.',
-    ].join('\n');
     setWaOpen(false);
-    window.open(waLink(phone, message), '_blank', 'noopener,noreferrer');
+    window.open(url, '_blank', 'noopener,noreferrer');
   };
 
   const printThermal = () => {
@@ -418,26 +488,6 @@ export default function PaymentView() {
     );
   };
 
-  const sendReceiptWa = () => {
-    if (!payment) return;
-    const total = paidTotalOf(invoice, payment);
-    const message = [
-      `${CLINIC.name} — Struk ${payment.invoiceNo}`,
-      `Pasien: ${payment.patient}`,
-      `Tanggal: ${stampText(payment.paidAt)}`,
-      `Metode: ${methodLabel(payment.method)}`,
-      `Total: ${formatIDR(total)}`,
-      'Status: LUNAS',
-      '',
-      ...receiptLines(invoice, payment).map(
-        (item) => `${item.label} — ${item.qty} × ${formatIDR(item.unit)} = ${formatIDR(item.qty * item.unit)}`,
-      ),
-      '',
-      'Terima kasih. Simpan pesan ini sebagai bukti pembayaran.',
-    ].join('\n');
-    window.open(waLink(payment.customer.phone, message), '_blank', 'noopener,noreferrer');
-  };
-
   const paymentWindow = payment
     ? Math.max(1, Date.parse(payment.expiresAt) - Date.parse(payment.createdAt))
     : 1;
@@ -449,6 +499,13 @@ export default function PaymentView() {
       : payment?.status === 'pending'
         ? 'bg-warn-bg text-warn-ink'
         : 'bg-danger-bg text-danger-ink';
+
+  const phoneError =
+    waTarget === 'other' && waTouched && !waManualValid
+      ? waManual
+        ? t('payment.waInvalid')
+        : t('payment.waRequired')
+      : '';
 
   return (
     <div className="mx-auto w-full max-w-[880px] space-y-4">
@@ -492,19 +549,27 @@ export default function PaymentView() {
                   {payment.invoiceNo} · {payment.code}
                 </p>
               </div>
-              <span
-                className={`rounded-sm px-2 py-1 text-[10px] font-semibold uppercase tracking-[0.08em] ${statusTone}`}
-              >
-                {payment.status === 'paid'
-                  ? t('payment.paid')
-                  : payment.status === 'pending'
-                    ? t('payment.pending')
-                    : payment.status === 'expired'
-                      ? t('payment.expired')
-                      : payment.status === 'cancelled'
-                        ? t('payment.cancelled')
-                        : t('payment.failed')}
-              </span>
+              <div className="flex flex-col items-end gap-1">
+                <span
+                  className={`rounded-sm px-2 py-1 text-[10px] font-semibold uppercase tracking-[0.08em] ${statusTone}`}
+                >
+                  {payment.status === 'paid'
+                    ? t('payment.paid')
+                    : payment.status === 'pending'
+                      ? t('payment.pending')
+                      : payment.status === 'expired'
+                        ? t('payment.expired')
+                        : payment.status === 'cancelled'
+                          ? t('payment.cancelled')
+                          : t('payment.failed')}
+                </span>
+                {statusChecking && (
+                  <span role="status" className="inline-flex items-center gap-1 text-[10px] text-muted">
+                    <RefreshCw size={10} strokeWidth={1.8} className="animate-spin" aria-hidden="true" />
+                    {t('payment.statusChecking')}
+                  </span>
+                )}
+              </div>
             </div>
 
             <dl className="mt-3 grid gap-2 text-[11px] sm:grid-cols-2">
@@ -617,7 +682,7 @@ export default function PaymentView() {
                   <Download size={13} strokeWidth={1.8} aria-hidden="true" />
                   Download QR (PNG)
                 </button>
-                <button type="button" onClick={openWaDialog} className="btn btn-secondary btn-sm">
+                <button type="button" onClick={() => openWaDialog('bill')} className="btn btn-secondary btn-sm">
                   <MessageCircle size={13} strokeWidth={1.8} aria-hidden="true" />
                   {t('payment.sendBillWa')}
                 </button>
@@ -649,7 +714,7 @@ export default function PaymentView() {
                 </p>
               )}
               <div className="mt-3">
-                <button type="button" onClick={openWaDialog} className="btn btn-secondary btn-sm">
+                <button type="button" onClick={() => openWaDialog('bill')} className="btn btn-secondary btn-sm">
                   <MessageCircle size={13} strokeWidth={1.8} aria-hidden="true" />
                   {t('payment.sendWa')}
                 </button>
@@ -688,7 +753,7 @@ export default function PaymentView() {
                   <FileText size={13} strokeWidth={1.8} aria-hidden="true" />
                   Unduh Nota PDF
                 </button>
-                <button type="button" onClick={sendReceiptWa} className="btn btn-secondary btn-sm">
+                <button type="button" onClick={() => openWaDialog('receipt')} className="btn btn-secondary btn-sm">
                   <MessageCircle size={13} strokeWidth={1.8} aria-hidden="true" />
                   Kirim Struk ke WhatsApp
                 </button>
@@ -739,18 +804,16 @@ export default function PaymentView() {
               <>
                 <button
                   type="button"
-                  onClick={async () => {
-                    const result = await syncDokuPayment(payment.id);
-                    if (result?.ok) {
-                      setPayment(result.payment);
-                      pushToast('Status pembayaran diperbarui.');
-                    } else {
-                      pushToast(result && !result.ok ? result.message : 'Gagal cek status.', 'warning');
-                    }
-                  }}
-                  className="btn btn-secondary btn-sm"
+                  onClick={() => void syncPaymentStatus(true)}
+                  disabled={statusChecking}
+                  className="btn btn-secondary btn-sm disabled:opacity-60"
                 >
-                  <RefreshCw size={13} strokeWidth={1.8} aria-hidden="true" />
+                  <RefreshCw
+                    size={13}
+                    strokeWidth={1.8}
+                    className={statusChecking ? 'animate-spin' : ''}
+                    aria-hidden="true"
+                  />
                   Cek status
                 </button>
                 <RefreshButton />
@@ -861,9 +924,11 @@ export default function PaymentView() {
         <div className="flex items-start justify-between gap-3">
           <div>
             <h2 id="wa-bill-title" className="text-[15px] font-semibold text-ink">
-              {t('payment.waTitle')}
+              {waMode === 'receipt' ? t('payment.waReceiptTitle') : t('payment.waTitle')}
             </h2>
-            <p className="mt-0.5 text-[11px] text-muted">{t('payment.waSubtitle')}</p>
+            <p className="mt-0.5 text-[11px] text-muted">
+              {waMode === 'receipt' ? t('payment.waReceiptSubtitle') : t('payment.waSubtitle')}
+            </p>
           </div>
           <button
             type="button"
@@ -889,40 +954,51 @@ export default function PaymentView() {
             <span className="min-w-0">
               <span className="block font-medium text-ink">{t('payment.waRegistered')}</span>
               <span className="mt-0.5 block font-mono text-[11px] tabular-nums text-muted">
-                {payment?.customer.phone ? `+${waPhone(payment.customer.phone)}` : 'Nomor belum tersedia'}
+                {payment?.customer.phone
+                  ? toE164(payment.customer.phone)
+                  : t('payment.waNoPhone')}
               </span>
             </span>
           </label>
-          <label className={`flex cursor-pointer items-start gap-2.5 rounded-sm border p-3 text-[12px] ${waTarget === 'other' ? 'border-brand bg-sand/50' : 'border-border bg-surface'}`}>
-            <input
-              type="radio"
-              name="wa-target"
-              checked={waTarget === 'other'}
-              onChange={() => {
-                setWaTarget('other');
-                setWaError('');
-              }}
-              className="mt-0.5 accent-[var(--color-brand)]"
-            />
-            <span className="min-w-0 flex-1">
-              <span className="block font-medium text-ink">{t('payment.waOther')}</span>
-              {waTarget === 'other' && (
-                <input
-                  value={waManual}
-                  onChange={(event) => {
-                    setWaManual(event.target.value);
+          <div className={`rounded-sm border p-3 text-[12px] ${waTarget === 'other' ? 'border-brand bg-sand/50' : 'border-border bg-surface'}`}>
+            <label className="flex cursor-pointer items-start gap-2.5">
+              <input
+                type="radio"
+                name="wa-target"
+                checked={waTarget === 'other'}
+                onChange={() => {
+                  setWaTarget('other');
+                  setWaError('');
+                  setWaTouched(false);
+                }}
+                className="mt-0.5 accent-[var(--color-brand)]"
+              />
+              <span className="min-w-0 flex-1">
+                <span className="block font-medium text-ink">{t('payment.waOther')}</span>
+              </span>
+            </label>
+            {waTarget === 'other' && (
+              <div
+                className="mt-2 min-w-0"
+                onBlur={() => setWaTouched(true)}
+              >
+                <PhoneInput
+                  name="wa-manual-phone"
+                  label={t('payment.waLabel')}
+                  value={waManual || null}
+                  onChange={(value, meta) => {
+                    setWaManual(value ?? '');
+                    setWaManualValid(Boolean(value && meta.isValid));
+                    if (value || meta.nationalNumber) setWaTouched(true);
                     setWaError('');
                   }}
-                  inputMode="tel"
-                  autoComplete="off"
-                  placeholder="08xxxxxxxxxx"
-                  aria-label="Nomor WhatsApp tujuan"
-                  aria-invalid={Boolean(waError)}
-                  className="mt-2 h-9 w-full rounded-sm border border-border bg-surface px-3 font-mono text-[12px] tabular-nums text-ink focus:border-brand focus-visible:ring-2 focus-visible:ring-brand"
+                  defaultCountry="id"
+                  error={phoneError}
+                  autoComplete="tel"
                 />
-              )}
-            </span>
-          </label>
+              </div>
+            )}
+          </div>
           {waError && (
             <p role="alert" className="rounded-sm bg-danger-bg px-3 py-2 text-[11px] text-danger-ink">
               {waError}
@@ -935,8 +1011,8 @@ export default function PaymentView() {
           </button>
           <button
             type="button"
-            onClick={() => void sendBillWa()}
-            disabled={waBusy}
+            onClick={() => void sendWa()}
+            disabled={waBusy || (waTarget === 'other' && !waManualValid)}
             className="btn btn-primary btn-sm disabled:opacity-60"
           >
             {waBusy ? t('payment.waPreparing') : t('payment.waOpen')}
