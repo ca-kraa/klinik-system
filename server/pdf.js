@@ -67,17 +67,21 @@ const waitForPageAssets = async (page) => {
       // Lanjutkan dengan font yang tersedia.
     }
     await Promise.all(
-      Array.from(document.images).map(
-        (image) =>
-          new Promise((resolve) => {
-            if (image.complete) {
-              resolve();
-              return;
-            }
-            image.addEventListener('load', () => resolve(), { once: true });
-            image.addEventListener('error', () => resolve(), { once: true });
-          }),
-      ),
+      Array.from(document.images).map(async (image) => {
+        if (!image.complete) {
+          await new Promise((resolve) => {
+            image.addEventListener('load', () => resolve(null), { once: true });
+            image.addEventListener('error', () => resolve(null), { once: true });
+          });
+        }
+        // Tunggu gambar selesai didekode agar Chrome tidak memotong waktu
+        // render foto klinis/tanda tangan saat page.pdf dipanggil.
+        try {
+          await image.decode?.();
+        } catch {
+          // Gambar gagal didekode; lanjutkan agar dokumen lain tetap dibuat.
+        }
+      }),
     );
     await new Promise((resolve) =>
       requestAnimationFrame(() => requestAnimationFrame(() => resolve(null))),

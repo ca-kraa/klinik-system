@@ -17,6 +17,15 @@ const waitForImages = async (doc: Document): Promise<void> => {
         }),
     ),
   );
+  await Promise.all(
+    Array.from(doc.images).map(async (image) => {
+      try {
+        await image.decode?.();
+      } catch {
+        // Gambar gagal didekode; cetak sisanya.
+      }
+    }),
+  );
 };
 
 /**

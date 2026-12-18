@@ -411,9 +411,9 @@ body { margin: 0; padding: 0; font-family: Inter, "Segoe UI", system-ui, -apple-
 .doc-title { margin: 3mm 0 2.5mm; text-align: center; font-size: 12pt; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #4A3525; }
 .header-blocks { display: grid; grid-template-columns: 1.25fr 1fr 1.25fr 1.35fr; gap: 2mm; margin-bottom: 3mm; break-inside: avoid; page-break-inside: avoid; }
 .header-block { border: 1px solid #E6DDD0; background: #FAF7F2; padding: 1.6mm 2mm; min-width: 0; }
-.header-block.secret { border-color: #DC2626; background: #FEF2F2; }
+.header-block.secret { border-color: #DC2626; background: #FEF2F2; display: flex; align-items: center; justify-content: center; }
 .header-block-label { display: block; margin: 0 0 0.7mm; font-size: 6.6pt; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #6E5D4F; }
-.header-block.secret .header-block-label { color: #991B1B; }
+.header-block.secret .header-block-label { margin: 0; font-size: 8.4pt; font-weight: 700; letter-spacing: 0.05em; color: #991B1B; }
 .header-block-value { display: block; font-size: 8.4pt; font-weight: 700; color: #2C221B; overflow-wrap: anywhere; }
 .header-block.secret .header-block-value { color: #991B1B; letter-spacing: 0.05em; text-transform: uppercase; }
 .identity-table { width: 100%; border-collapse: collapse; table-layout: fixed; border: 1px solid #E6DDD0; background: #FAF7F2; margin-bottom: 3mm; break-inside: avoid; page-break-inside: avoid; }
@@ -453,16 +453,20 @@ table.rows.vital-grid td { width: 28%; overflow-wrap: anywhere; }
 .endorse-place { margin: 0 0 1mm; }
 .signature-image { display: block; max-height: 16mm; max-width: 55mm; margin: 0 auto 1mm; object-fit: contain; }
 .signature-space { height: 15mm; }
-.photo-grid { display: grid; gap: 2mm; margin-top: 2mm; }
+.photo-section { break-inside: auto; page-break-inside: auto; }
+.photo-grid { display: grid; gap: 2mm; margin-top: 2mm; align-items: start; }
 .photo-item { margin: 0; border: 1px solid #E6DDD0; border-radius: 1mm; background: #FAF7F2; padding: 1.2mm; break-inside: avoid; page-break-inside: avoid; }
-.photo-image { display: block; width: 100%; height: 34mm; object-fit: cover; border-radius: 0.8mm; background: #FFFFFF; }
-.photo-caption { margin-top: 0.8mm; font-size: 7.2pt; color: #6E5D4F; text-align: center; overflow-wrap: anywhere; }
+.photo-image { display: block; width: 100%; height: 34mm; object-fit: contain; border-radius: 0.8mm; background: #F5EFE6; }
+.photo-caption { margin-top: 0.8mm; font-size: 7.2pt; font-weight: 500; color: #6E5D4F; text-align: center; overflow-wrap: anywhere; }
 .endorse-name { margin: 1mm 0 0; font-size: 9pt; font-weight: 700; color: #2C221B; }
 .endorse-sip { margin: 0.4mm 0 0; font-size: 8pt; color: #6E5D4F; }
 .doc-foot { margin-top: 5mm; border-top: 0.6pt solid #E6DDD0; padding-top: 1.5mm; text-align: center; font-size: 8pt; color: #6E5D4F; break-inside: avoid; page-break-inside: avoid; }
 @media print {
   .clinical-head, .header-blocks, .identity-table, .section, .body-map-section, .photo-item, .endorse, .doc-foot { break-inside: avoid; page-break-inside: avoid; }
+  .photo-section { break-inside: auto; page-break-inside: auto; }
+  .photo-item { break-inside: avoid; page-break-inside: avoid; }
   .section-title { break-after: avoid; page-break-after: avoid; }
+  .photo-caption { break-before: avoid; page-break-before: avoid; }
   table.rows tr, .identity-table tr { break-inside: avoid; page-break-inside: avoid; }
   .body-map { break-before: avoid; page-break-before: avoid; }
   .doc-foot { display: none; }
@@ -561,10 +565,6 @@ export const buildVisitRecordBody = (
       <p class="doc-title">REKAM MEDIS RAWAT JALAN</p>
 
       <div class="header-blocks">
-        <div class="header-block secret">
-          <span class="header-block-label">Dokumen</span>
-          <span class="header-block-value">Dokumen Rahasia Medis</span>
-        </div>
         <div class="header-block">
           <span class="header-block-label">Kode Kunjungan</span>
           <span class="header-block-value mono">${escapeHtml(visit.code ?? booking.code ?? '—')}</span>
@@ -576,6 +576,9 @@ export const buildVisitRecordBody = (
         <div class="header-block">
           <span class="header-block-label">Dokter Pemeriksa</span>
           <span class="header-block-value">${escapeHtml(doctorName)}</span>
+        </div>
+        <div class="header-block secret">
+          <span class="header-block-label">Dokumen Rahasia Medis</span>
         </div>
       </div>
 
