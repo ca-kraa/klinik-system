@@ -15,6 +15,8 @@ import {
 } from 'lucide-react';
 import { CLINIC } from '../../stores/seed';
 import { formatIDR } from '../../lib/format';
+import { useI18n } from '../../lib/i18n';
+import ToastHost, { pushToast } from '../ui/react/Toast';
 import {
   getLegacyPublicDokuPayment,
   getPublicDokuPayment,
@@ -50,6 +52,7 @@ const methodLabel = (method: PublicDokuPayment['method']): string =>
   method === 'qris' ? 'QRIS' : method === 'card' ? 'Kartu Debit / Kredit' : 'Tunai';
 
 export default function PublicPayment() {
+  const { t } = useI18n();
   const [selector, setSelector] = useState('');
   const [legacy, setLegacy] = useState<{ id: string; token: string } | null>(null);
   const [payment, setPayment] = useState<PublicDokuPayment | null>(null);
@@ -58,7 +61,14 @@ export default function PublicPayment() {
   const [qrImage, setQrImage] = useState('');
   const [remaining, setRemaining] = useState(0);
   const [busy, setBusy] = useState(false);
+  const [statusRefreshing, setStatusRefreshing] = useState(false);
   const pollBusy = useRef(false);
+  const statusSyncRef = useRef<Promise<void> | null>(null);
+  const paymentRef = useRef<PublicDokuPayment | null>(null);
+
+  useEffect(() => {
+    paymentRef.current = payment;
+  }, [payment]);
 
   useEffect(() => {
     const segments = window.location.pathname.split('/').filter(Boolean);
@@ -102,28 +112,73 @@ export default function PublicPayment() {
     if (!silent) setLoading(false);
   };
 
+  const refreshStatus = async (): Promise<void> => {
+    if (!selector) return;
+    if (statusSyncRef.current) return statusSyncRef.current;
+    setStatusRefreshing(true);
+    const task = (async () => {
+      try {
+        const result = await fetchPayment(mode);
+        if (result?.ok) {
+          const previous = paymentRef.current;
+          setPayment(result.payment);
+          if (result.payment.status === 'paid' && previous?.status !== 'paid') {
+            pushToast(t('payment.paidToast'), 'success');
+          }
+        }
+      } finally {
+        setStatusRefreshing(false);
+        statusSyncRef.current = null;
+      }
+    })();
+    statusSyncRef.current = task;
+    return task;
+  };
+
   useEffect(() => {
     if (!selector) return;
     void load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selector, legacy?.id, legacy?.token]);
 
-  // Poll status agar perubahan dari webhook DOKU tampil otomatis sebagai LUNAS.
+  // Poll status agar perubahan dari webhook pembayaran tampil otomatis sebagai LUNAS.
   useEffect(() => {
     if (!selector) return;
     const timer = window.setInterval(async () => {
-      if (pollBusy.current) return;
+      if (pollBusy.current || statusSyncRef.current) return;
       pollBusy.current = true;
       try {
         const result = await fetchPayment(mode);
-        if (result?.ok) setPayment(result.payment);
+        if (result?.ok) {
+          const previous = paymentRef.current;
+          setPayment(result.payment);
+          if (result.payment.status === 'paid' && previous?.status !== 'paid') {
+            pushToast(t('payment.paidToast'), 'success');
+          }
+        }
       } finally {
         pollBusy.current = false;
       }
     }, 3000);
     return () => window.clearInterval(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selector, legacy?.id, legacy?.token]);
+  }, [selector, legacy?.id, legacy?.token, t]);
+
+  // Tab utama menerima sinyal dari halaman kembali pembayaran (popup).
+  useEffect(() => {
+    if (!selector) return;
+    const onMessage = (event: MessageEvent) => {
+      if (event.origin !== window.location.origin) return;
+      const data = event.data as { type?: string; id?: string } | null;
+      if (!data || data.type !== 'PAYMENT_CHECKOUT_RETURN') return;
+      const messageId = String(data.id ?? '');
+      if (messageId !== selector && messageId !== paymentRef.current?.id) return;
+      void refreshStatus();
+    };
+    window.addEventListener('message', onMessage);
+    return () => window.removeEventListener('message', onMessage);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selector, mode, legacy?.id, legacy?.token, t]);
 
   useEffect(() => {
     if (!payment) return;
@@ -167,7 +222,7 @@ export default function PublicPayment() {
     }
     const popup = window.open(
       url,
-      'doku_checkout',
+      'payment_checkout',
       'width=480,height=720,scrollbars=yes,resizable=yes',
     );
     if (!popup) window.open(url, '_blank', 'noopener,noreferrer');
@@ -272,25 +327,33 @@ export default function PublicPayment() {
                   {payment.invoiceNo} · {payment.code}
                 </p>
               </div>
-              <span
-                className={`rounded-sm px-2 py-1 text-[10px] font-semibold uppercase tracking-[0.08em] ${
-                  paid
-                    ? 'bg-ok-bg text-ok-ink'
+              <div className="flex flex-col items-end gap-1">
+                <span
+                  className={`rounded-sm px-2 py-1 text-[10px] font-semibold uppercase tracking-[0.08em] ${
+                    paid
+                      ? 'bg-ok-bg text-ok-ink'
+                      : pending
+                        ? 'bg-warn-bg text-warn-ink'
+                        : 'bg-danger-bg text-danger-ink'
+                  }`}
+                >
+                  {paid
+                    ? 'LUNAS'
                     : pending
-                      ? 'bg-warn-bg text-warn-ink'
-                      : 'bg-danger-bg text-danger-ink'
-                }`}
-              >
-                {paid
-                  ? 'LUNAS'
-                  : pending
-                    ? 'Menunggu'
-                    : status === 'expired'
-                      ? 'Kedaluwarsa'
-                      : status === 'cancelled'
-                        ? 'Dibatalkan'
-                        : 'Gagal'}
-              </span>
+                      ? 'Menunggu'
+                      : status === 'expired'
+                        ? 'Kedaluwarsa'
+                        : status === 'cancelled'
+                          ? 'Dibatalkan'
+                          : 'Gagal'}
+                </span>
+                {statusRefreshing && (
+                  <span role="status" className="inline-flex items-center gap-1 text-[10px] text-muted">
+                    <RefreshCw size={10} strokeWidth={1.8} className="animate-spin" aria-hidden="true" />
+                    {t('payment.statusChecking')}
+                  </span>
+                )}
+              </div>
             </div>
 
             <div className="mt-4 flex flex-wrap items-end justify-between gap-3">
@@ -384,16 +447,11 @@ export default function PublicPayment() {
                   Pembayaran kartu
                 </p>
                 <p className="mt-1 text-[12px] leading-relaxed text-muted">
-                  Lanjutkan ke halaman checkout DOKU. Status halaman ini diperbarui otomatis setelah
-                  pembayaran berhasil.
+                  {t('payment.publicCardBody')}
                 </p>
                 <div className="mt-3 rounded-sm border border-warn-ink/30 bg-warn-bg p-3 text-[11px] leading-relaxed text-warn-ink">
-                  <p className="font-semibold">Keamanan Pembayaran</p>
-                  <p className="mt-1">
-                    {CLINIC.name} tidak pernah meminta kode OTP, PIN, atau CVV kartu Anda di luar
-                    halaman pembayaran resmi ini. Pastikan Anda hanya memasukkan data kartu pada
-                    tautan checkout resmi.
-                  </p>
+                  <p className="font-semibold">{t('payment.securityTitle')}</p>
+                  <p className="mt-1">{t('payment.publicSecurityBody', { clinic: CLINIC.name })}</p>
                 </div>
                 {payment.paymentUrl ? (
                   <button
@@ -402,10 +460,10 @@ export default function PublicPayment() {
                     className="btn btn-primary mt-3 inline-flex"
                   >
                     <ExternalLink size={14} strokeWidth={1.8} aria-hidden="true" />
-                    Lanjutkan ke Checkout DOKU
+                    {t('payment.publicPayNow')}
                   </button>
                 ) : (
-                  <p className="mt-2 text-[12px] text-danger-ink">Halaman checkout tidak tersedia.</p>
+                  <p className="mt-2 text-[12px] text-danger-ink">{t('payment.publicUnavailable')}</p>
                 )}
               </div>
             )}
@@ -413,7 +471,7 @@ export default function PublicPayment() {
             <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
               <p className="flex items-center gap-1.5 text-[10px] leading-relaxed text-muted">
                 <ShieldCheck size={12} strokeWidth={1.8} aria-hidden="true" />
-                Ref {payment.ref}
+                {t('payment.publicRef')} {payment.ref}
               </p>
               {pending && (
                 <button
@@ -435,6 +493,7 @@ export default function PublicPayment() {
           </p>
         </>
       )}
+      <ToastHost />
     </div>
   );
 }

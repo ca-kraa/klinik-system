@@ -665,6 +665,7 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkS
   };
   const newPublicToken = () => randomBytes(12).toString('base64url');
   const publicPaymentUrlOf = (base, token) => `${base}/bayar/${encodeURIComponent(token)}`;
+  const publicPaymentReturnUrlOf = (base, token) => `${base}/bayar/${encodeURIComponent(token)}/selesai`;
   const issuePublicLink = async (payment, base) => {
     let token = payment.publicToken;
     let exp = Date.parse(payment.publicTokenExp ?? '');
@@ -3982,7 +3983,7 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkS
         : notifyBase;
       const publicToken = newPublicToken();
       const publicTokenExp = new Date(Date.now() + PAYMENT_LINK_TTL_MS).toISOString();
-      const returnUrl = publicPaymentUrlOf(base, publicToken);
+      const returnUrl = publicPaymentReturnUrlOf(base, publicToken);
 
       if (method === 'qris' && !dokuQrisConfigured()) {
         res.status(503).json({

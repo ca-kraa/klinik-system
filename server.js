@@ -274,6 +274,10 @@ app.get('/booking/tiket/:token', (req, res, next) => {
 
 // Halaman pembayaran publik: /bayar/<token> memakai shell statis yang sama
 // dan membaca token dari URL di sisi klien.
+app.get('/bayar/:trxId/selesai', (req, res, next) => {
+  sendHtmlFile(req, res, path.join(DIST, 'bayar', 'selesai', 'index.html')).catch(next);
+});
+
 app.get('/bayar/:trxId', (req, res, next) => {
   sendHtmlFile(req, res, path.join(DIST, 'bayar', 'index.html')).catch(next);
 });
