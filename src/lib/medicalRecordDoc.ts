@@ -451,8 +451,8 @@ table.rows.vital-grid td { width: 28%; overflow-wrap: anywhere; }
 .endorse { margin-top: 6mm; display: flex; justify-content: flex-end; break-inside: avoid; }
 .endorse-box { width: 62mm; text-align: center; font-size: 8.4pt; color: #6E5D4F; }
 .endorse-place { margin: 0 0 1mm; }
-.signature-image { display: block; width: auto; height: auto; max-height: 14mm; max-width: 40mm; margin: 0 auto 1mm; object-fit: contain; }
-.signature-space { height: 13mm; }
+.signature-image { display: block; width: auto; height: auto; max-height: 52px; max-width: 152px; margin: 0 auto 4px; object-fit: contain; }
+.signature-space { height: 52px; }
 .photo-section { break-inside: auto; page-break-inside: auto; }
 .photo-grid { display: grid; gap: 2mm; margin-top: 2mm; align-items: start; }
 .photo-item { margin: 0; border: 1px solid #E6DDD0; border-radius: 1mm; background: #FAF7F2; padding: 1.2mm; break-inside: avoid; page-break-inside: avoid; }
