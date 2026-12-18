@@ -10,6 +10,9 @@ import { usePagination } from '../../../lib/usePagination';
 import type { MedicalRecord } from '../../../stores/clinic';
 import ToastHost, { pushToast } from '../../ui/react/Toast';
 import RecordDocumentModal from './RecordDocumentModal';
+import ClinicalPhotoLightbox from '../../ui/react/ClinicalPhotoLightbox';
+import ClinicalPhotoThumb from '../../ui/react/ClinicalPhotoThumb';
+import { clinicalPhotoItems, type ClinicalPhotoItem } from '../../../lib/clinicalPhotos';
 import {
   $bookings,
   $medicalRecords,
@@ -84,6 +87,10 @@ export default function PatientDataView() {
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState<Patient | null>(null);
   const [historyFor, setHistoryFor] = useState<Patient | null>(null);
+  const [historyLightbox, setHistoryLightbox] = useState<{
+    photos: ClinicalPhotoItem[];
+    index: number;
+  } | null>(null);
   const [editTarget, setEditTarget] = useState<Patient | null>(null);
   const [editForm, setEditForm] = useState({
     name: '',
@@ -801,6 +808,7 @@ export default function PatientDataView() {
                 {visitsOf(bookings, historyFor.rm).map((visit) => {
                   const record = medicalRecords[visit.code];
                   const diagnosis = record?.primaryDiagnosis || visit.concern || '—';
+                  const visitPhotos = clinicalPhotoItems(record);
                   return (
                     <li key={visit.code} className="rounded-sm border border-border bg-surface p-3">
                       <div className="flex flex-wrap items-start justify-between gap-2">
@@ -824,6 +832,22 @@ export default function PatientDataView() {
                           {record ? 'Rekam medis' : visit.status}
                         </span>
                       </div>
+                      {visitPhotos.length > 0 && (
+                        <div className="mt-2 flex flex-wrap gap-1.5">
+                          {visitPhotos.map((photo, photoIndex) => (
+                            <ClinicalPhotoThumb
+                              key={photo.id}
+                              src={photo.url}
+                              filename={photo.filename}
+                              onClick={() =>
+                                setHistoryLightbox({ photos: visitPhotos, index: photoIndex })
+                              }
+                              className="h-14 w-14 border border-border"
+                              imgClassName="h-14 w-14"
+                            />
+                          ))}
+                        </div>
+                      )}
                       <button
                         type="button"
                         onClick={() => openRecord(historyFor, visit.code)}
@@ -850,6 +874,13 @@ export default function PatientDataView() {
           record={viewer.record}
         />
       )}
+
+      <ClinicalPhotoLightbox
+        photos={historyLightbox?.photos ?? []}
+        initialIndex={historyLightbox?.index ?? 0}
+        open={historyLightbox !== null}
+        onClose={() => setHistoryLightbox(null)}
+      />
 
       <Drawer
         open={addOpen}

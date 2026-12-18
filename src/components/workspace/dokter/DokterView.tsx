@@ -16,6 +16,9 @@ import Select from '../../ui/react/Select';
 import ToastHost, { pushToast } from '../../ui/react/Toast';
 import MedicalRecordDrawer from './MedicalRecordDrawer';
 import RecordDocumentModal from './RecordDocumentModal';
+import ClinicalPhotoLightbox from '../../ui/react/ClinicalPhotoLightbox';
+import ClinicalPhotoThumb from '../../ui/react/ClinicalPhotoThumb';
+import { clinicalPhotoItems, type ClinicalPhotoItem } from '../../../lib/clinicalPhotos';
 import AllergyEditor from '../AllergyEditor';
 import VisitServices from '../VisitServices';
 import {
@@ -180,6 +183,10 @@ export default function DokterView() {
     farmasi: true,
   });
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [historyLightbox, setHistoryLightbox] = useState<{
+    photos: ClinicalPhotoItem[];
+    index: number;
+  } | null>(null);
   const [viewerVisit, setViewerVisit] = useState<PastVisit | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [recordOpen, setRecordOpen] = useState(false);
@@ -855,6 +862,13 @@ export default function DokterView() {
         />
       )}
 
+      <ClinicalPhotoLightbox
+        photos={historyLightbox?.photos ?? []}
+        initialIndex={historyLightbox?.index ?? 0}
+        open={historyLightbox !== null}
+        onClose={() => setHistoryLightbox(null)}
+      />
+
       {record && (
         <MedicalRecordDrawer
           open={recordOpen}
@@ -921,6 +935,7 @@ export default function DokterView() {
           <ol className="scroll-slim mt-3 space-y-2">
             {visits.map((visit) => {
               const archived = visit.code ? medicalRecords[visit.code] : undefined;
+              const visitPhotos = clinicalPhotoItems(archived);
               return (
                 <li key={`${visit.date}-${visit.code ?? visit.diagnosis}`} className="rounded-sm border border-border bg-surface p-3">
                   <div className="flex flex-wrap items-start justify-between gap-2">
@@ -937,6 +952,22 @@ export default function DokterView() {
                       {archived ? 'Rekam medis tersimpan' : 'Ringkasan'}
                     </span>
                   </div>
+                  {visitPhotos.length > 0 && (
+                    <div className="mt-2 flex flex-wrap gap-1.5">
+                      {visitPhotos.map((photo, photoIndex) => (
+                        <ClinicalPhotoThumb
+                          key={photo.id}
+                          src={photo.url}
+                          filename={photo.filename}
+                          onClick={() =>
+                            setHistoryLightbox({ photos: visitPhotos, index: photoIndex })
+                          }
+                          className="h-14 w-14 border border-border"
+                          imgClassName="h-14 w-14"
+                        />
+                      ))}
+                    </div>
+                  )}
                   <button
                     type="button"
                     onClick={() => openRecordTab(visit)}

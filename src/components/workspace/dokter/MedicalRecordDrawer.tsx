@@ -35,7 +35,15 @@ import { focusFirstInvalid } from '../../../lib/formFocus';
 import { compressImageToDataUrl } from '../../../lib/image';
 import AllergyEditor from '../AllergyEditor';
 import RecordDocumentModal from './RecordDocumentModal';
+import RecordPreviewFrame from './RecordPreviewFrame';
+import ClinicalPhotoLightbox from '../../ui/react/ClinicalPhotoLightbox';
+import ClinicalPhotoThumb from '../../ui/react/ClinicalPhotoThumb';
 import { pushToast } from '../../ui/react/Toast';
+import {
+  clinicalPhotoItems,
+  isClinicalPhotoSource,
+  type ClinicalPhotoItem,
+} from '../../../lib/clinicalPhotos';
 
 const inputClass =
   'h-10 w-full rounded-sm border border-border bg-surface px-3 text-sm text-ink placeholder:text-muted/70 focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg';
@@ -613,6 +621,11 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
   const [signOpen, setSignOpen] = useState(false);
   const [viewOpen, setViewOpen] = useState(false);
   const [diagnosisInvalid, setDiagnosisInvalid] = useState(false);
+  const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
+  const [historyLightbox, setHistoryLightbox] = useState<{
+    photos: ClinicalPhotoItem[];
+    index: number;
+  } | null>(null);
   const latestDraft = useRef<MedicalRecord>(draft);
   const dirty = useRef(false);
   const sessionId = useStore($sessionId);
@@ -630,10 +643,12 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
     setAestheticOpen(false);
     setActiveTab(TABS[0].id);
     setHistoryOpen(false);
+    setLightboxIndex(null);
+    setHistoryLightbox(null);
     setPhotos(
       (record.clinicalPhotos ?? []).map((src, index) => ({
         name: record.clinicalPhotoNames?.[index]?.trim() || `Foto klinis ${index + 1}`,
-        url: src.startsWith('data:image') ? src : undefined,
+        url: isClinicalPhotoSource(src) ? src : undefined,
       })),
     );
     setPhotoBusy(false);
@@ -688,7 +703,7 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
       (pendingDraft.data.clinicalPhotos ?? []).map((src, index) => ({
         name:
           pendingDraft.data.clinicalPhotoNames?.[index]?.trim() || `Foto klinis ${index + 1}`,
-        url: src.startsWith('data:image') ? src : undefined,
+        url: isClinicalPhotoSource(src) ? src : undefined,
       })),
     );
     setSavedAt(pendingDraft.savedAt);
@@ -741,6 +756,12 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
         .filter((visit) => visit.code !== booking.code)
         .map((visit) => [visit.code ?? `${visit.date}-${visit.diagnosis}`, visit] as const),
     ).values(),
+  );
+
+  const draftPhotoItems: ClinicalPhotoItem[] = photos.flatMap((photo, index) =>
+    photo.url
+      ? [{ id: `upload-${index}`, url: photo.url, filename: photo.name }]
+      : [],
   );
 
   const set = <K extends keyof MedicalRecord>(key: K, value: MedicalRecord[K]) => {
@@ -805,6 +826,7 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
 
   const removePhoto = (index: number) => {
     const nextPhotos = photos.filter((_, itemIndex) => itemIndex !== index);
+    setLightboxIndex(null);
     setPhotos(nextPhotos);
     set(
       'clinicalPhotos',
@@ -1402,28 +1424,39 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
 
               {photos.length > 0 && (
                 <ul className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
-                  {photos.map((photo, index) => (
-                    <li key={`${photo.name}-${index}`} className="overflow-hidden rounded-sm border border-border bg-surface">
-                      <div className="flex h-20 items-center justify-center bg-surface-alt">
-                        {photo.url ? (
-                          <img src={photo.url} alt={photo.name} className="h-full w-full object-cover" />
-                        ) : (
-                          <span className="text-[10px] text-muted">Tersimpan di rekam medis</span>
-                        )}
-                      </div>
-                      <div className="flex items-center justify-between gap-1 px-1.5 py-1">
-                        <span className="truncate text-[10px] text-muted">{photo.name}</span>
-                        <button
-                          type="button"
-                          onClick={() => removePhoto(index)}
-                          aria-label={`Hapus foto ${photo.name}`}
-                          className="flex h-5 w-5 shrink-0 items-center justify-center rounded-sm text-muted hover:bg-danger-bg hover:text-danger-ink"
-                        >
-                          <X size={10} strokeWidth={2} aria-hidden="true" />
-                        </button>
-                      </div>
-                    </li>
-                  ))}
+                  {photos.map((photo, index) => {
+                    const lightboxAt = draftPhotoItems.findIndex(
+                      (item) => item.id === `upload-${index}`,
+                    );
+                    return (
+                      <li key={`${photo.name}-${index}`} className="overflow-hidden rounded-sm border border-border bg-surface">
+                        <div className="flex h-20 items-center justify-center bg-surface-alt">
+                          {photo.url ? (
+                            <ClinicalPhotoThumb
+                              src={photo.url}
+                              filename={photo.name}
+                              onClick={() => setLightboxIndex(lightboxAt >= 0 ? lightboxAt : 0)}
+                              className="h-20 w-full rounded-none"
+                              imgClassName="h-20 w-full"
+                            />
+                          ) : (
+                            <span className="text-[10px] text-muted">Tersimpan di rekam medis</span>
+                          )}
+                        </div>
+                        <div className="flex items-center justify-between gap-1 px-1.5 py-1">
+                          <span className="truncate text-[10px] text-muted">{photo.name}</span>
+                          <button
+                            type="button"
+                            onClick={() => removePhoto(index)}
+                            aria-label={`Hapus foto ${photo.name}`}
+                            className="flex h-6 w-6 shrink-0 items-center justify-center rounded-sm text-muted hover:bg-danger-bg hover:text-danger-ink"
+                          >
+                            <X size={10} strokeWidth={2} aria-hidden="true" />
+                          </button>
+                        </div>
+                      </li>
+                    );
+                  })}
                 </ul>
               )}
             </div>
@@ -1634,6 +1667,7 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
                 <ol className="space-y-2">
                   {visitHistory.map((visit) => {
                     const saved = visit.code ? medicalRecords[visit.code] : undefined;
+                    const savedPhotos = clinicalPhotoItems(saved);
                     return (
                       <li key={visit.code ?? `${visit.date}-${visit.diagnosis}`} className="rounded-sm border border-border p-3">
                         <div className="flex flex-wrap items-start justify-between gap-2">
@@ -1650,6 +1684,22 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
                             <Eye size={11} strokeWidth={1.8} aria-hidden="true" /> Lihat Rekam Medis
                           </button>
                         </div>
+                        {savedPhotos.length > 0 && (
+                          <div className="mt-2 flex flex-wrap gap-1.5">
+                            {savedPhotos.map((photo, photoIndex) => (
+                              <ClinicalPhotoThumb
+                                key={photo.id}
+                                src={photo.url}
+                                filename={photo.filename}
+                                onClick={() =>
+                                  setHistoryLightbox({ photos: savedPhotos, index: photoIndex })
+                                }
+                                className="h-14 w-14 border border-border"
+                                imgClassName="h-14 w-14"
+                              />
+                            ))}
+                          </div>
+                        )}
                         <p className="mt-1.5 text-[10px] text-muted">
                           {saved ? 'Rekam medis tersimpan · read-only' : 'Ringkasan kunjungan · read-only'}
                         </p>
@@ -1713,14 +1763,28 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
                 </div>
               </div>
               <div className="scroll-slim flex-1 overflow-auto bg-bg p-3 sm:p-4">
-                <iframe
+                <RecordPreviewFrame
                   title="Pratinjau rekam medis"
-                  srcDoc={clinicalHtml()}
+                  html={clinicalHtml()}
+                  photos={clinicalPhotoItems(draft)}
                   className="mx-auto block w-full max-w-[794px] rounded-sm border border-border bg-white"
                   style={{ aspectRatio: '210 / 297', minHeight: 480 }}
                 />
               </div>
       </Modal>
+
+      <ClinicalPhotoLightbox
+        photos={draftPhotoItems}
+        initialIndex={lightboxIndex ?? 0}
+        open={lightboxIndex !== null}
+        onClose={() => setLightboxIndex(null)}
+      />
+      <ClinicalPhotoLightbox
+        photos={historyLightbox?.photos ?? []}
+        initialIndex={historyLightbox?.index ?? 0}
+        open={historyLightbox !== null}
+        onClose={() => setHistoryLightbox(null)}
+      />
 
       <Modal
         open={signOpen}

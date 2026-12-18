@@ -7,6 +7,8 @@ import { pushToast } from '../../ui/react/Toast';
 import { buildMedicalRecordDocumentHtml } from '../../../lib/medicalRecordDoc';
 import { findPatientByRm, type MedicalRecord } from '../../../stores/clinic';
 import { DOCTOR, type Booking, type PastVisit } from '../../../stores/seed';
+import RecordPreviewFrame from './RecordPreviewFrame';
+import { clinicalPhotoItems } from '../../../lib/clinicalPhotos';
 
 interface VisitRecordModalProps {
   open: boolean;
@@ -120,9 +122,10 @@ export default function VisitRecordModal({ open, onClose, booking, visit, record
             </p>
           </div>
 
-          <iframe
+          <RecordPreviewFrame
             title="Pratinjau rekam medis"
-            srcDoc={previewHtml}
+            html={previewHtml}
+            photos={clinicalPhotoItems(record)}
             className="mt-3 h-[60vh] w-full rounded-sm border border-border bg-white"
           />
           {!record && (

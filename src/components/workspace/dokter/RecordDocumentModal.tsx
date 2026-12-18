@@ -11,6 +11,8 @@ import { buildMedicalRecordDocumentHtml } from '../../../lib/medicalRecordDoc';
 import { printMedicalRecord } from '../../../lib/medicalRecordPrint';
 import { downloadMedicalRecordPdf, recordPdfFilename } from '../../../lib/medicalRecordPdf';
 import { useStore } from '@nanostores/react';
+import RecordPreviewFrame from './RecordPreviewFrame';
+import { clinicalPhotoItems } from '../../../lib/clinicalPhotos';
 
 interface Props {
   open: boolean;
@@ -107,9 +109,10 @@ export default function RecordDocumentModal({ open, onClose, booking, visit, rec
         </div>
       </div>
       <div className="scroll-slim flex-1 overflow-auto bg-bg p-3 sm:p-4">
-        <iframe
+        <RecordPreviewFrame
           title="Pratinjau rekam medis"
-          srcDoc={html}
+          html={html}
+          photos={clinicalPhotoItems(liveRecord)}
           className="mx-auto block w-full max-w-[794px] rounded-sm border border-border bg-white"
           style={{ aspectRatio: '210 / 297', minHeight: 480 }}
         />
