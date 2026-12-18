@@ -27,6 +27,8 @@ export interface DokuPayment {
   referenceNo: string | null;
   partnerReferenceNo: string | null;
   cashier: string | null;
+  /** Token opaque tautan publik; dipakai untuk mencocokkan sinyal kembali checkout. */
+  publicToken?: string | null;
   events?: { status: DokuStatus; at: string; source?: string; note?: string }[];
   configured: boolean;
 }

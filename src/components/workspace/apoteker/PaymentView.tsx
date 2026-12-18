@@ -199,7 +199,13 @@ export default function PaymentView() {
       const current = paymentRef.current;
       if (!current) return;
       const messageId = String(data.id ?? '');
-      if (messageId !== current.id && messageId !== id) return;
+      if (
+        messageId !== current.id &&
+        messageId !== id &&
+        (!current.publicToken || messageId !== current.publicToken)
+      ) {
+        return;
+      }
       void syncPaymentStatus(false);
     };
     window.addEventListener('message', onMessage);
@@ -508,6 +514,22 @@ export default function PaymentView() {
     }
   };
 
+  const openPaymentCheckout = () => {
+    const url = payment?.paymentUrl;
+    if (!url) return;
+    const isMobile = window.matchMedia('(max-width: 767px), (pointer: coarse)').matches;
+    if (isMobile) {
+      window.open(url, '_blank', 'noopener,noreferrer');
+      return;
+    }
+    const popup = window.open(
+      url,
+      'payment_checkout',
+      'width=480,height=720,scrollbars=yes,resizable=yes',
+    );
+    if (!popup) window.open(url, '_blank', 'noopener,noreferrer');
+  };
+
   const paymentWindow = payment
     ? Math.max(1, Date.parse(payment.expiresAt) - Date.parse(payment.createdAt))
     : 1;
@@ -719,15 +741,14 @@ export default function PaymentView() {
                 {t('payment.cardCheckoutBody')}
               </p>
               {payment.paymentUrl ? (
-                <a
-                  href={payment.paymentUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
+                <button
+                  type="button"
+                  onClick={openPaymentCheckout}
                   className="btn btn-primary mt-3 inline-flex"
                 >
                   <ExternalLink size={14} strokeWidth={1.8} aria-hidden="true" />
                   {t('payment.openCheckout')}
-                </a>
+                </button>
               ) : (
                 <p className="mt-2 text-[12px] text-danger-ink">
                   Halaman pembayaran tidak tersedia.

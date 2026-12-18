@@ -3988,7 +3988,7 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkS
 
   const serializePayment = (payment) => {
     if (!payment) return null;
-    const { publicToken: _token, publicTokenExp: _tokenExp, ...safe } = payment;
+    const { publicTokenExp: _tokenExp, ...safe } = payment;
     return { ...safe, configured: true };
   };
 
