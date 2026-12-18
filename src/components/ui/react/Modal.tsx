@@ -43,9 +43,19 @@ export default function Modal({
 
   useEffect(() => {
     if (open) {
+      // Render dulu keadaan awal (opacity-0 scale-95), lalu aktifkan keadaan
+      // akhir setelah dua frame agar browser sempat melukis awal dan transisi
+      // buka tidak tampil sebagai snap instan.
       setMounted(true);
-      const frame = window.requestAnimationFrame(() => setVisible(true));
-      return () => window.cancelAnimationFrame(frame);
+      setVisible(false);
+      let second = 0;
+      const first = window.requestAnimationFrame(() => {
+        second = window.requestAnimationFrame(() => setVisible(true));
+      });
+      return () => {
+        window.cancelAnimationFrame(first);
+        window.cancelAnimationFrame(second);
+      };
     }
     setVisible(false);
     // Panel baru dilepas setelah transisi keluar selesai.

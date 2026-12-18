@@ -451,8 +451,8 @@ table.rows.vital-grid td { width: 28%; overflow-wrap: anywhere; }
 .endorse { margin-top: 6mm; display: flex; justify-content: flex-end; break-inside: avoid; }
 .endorse-box { width: 62mm; text-align: center; font-size: 8.4pt; color: #6E5D4F; }
 .endorse-place { margin: 0 0 1mm; }
-.signature-image { display: block; max-height: 16mm; max-width: 55mm; margin: 0 auto 1mm; object-fit: contain; }
-.signature-space { height: 15mm; }
+.signature-image { display: block; width: auto; height: auto; max-height: 14mm; max-width: 40mm; margin: 0 auto 1mm; object-fit: contain; }
+.signature-space { height: 13mm; }
 .photo-section { break-inside: auto; page-break-inside: auto; }
 .photo-grid { display: grid; gap: 2mm; margin-top: 2mm; align-items: start; }
 .photo-item { margin: 0; border: 1px solid #E6DDD0; border-radius: 1mm; background: #FAF7F2; padding: 1.2mm; break-inside: avoid; page-break-inside: avoid; }
@@ -461,6 +461,11 @@ table.rows.vital-grid td { width: 28%; overflow-wrap: anywhere; }
 .endorse-name { margin: 1mm 0 0; font-size: 9pt; font-weight: 700; color: #2C221B; }
 .endorse-sip { margin: 0.4mm 0 0; font-size: 8pt; color: #6E5D4F; }
 .doc-foot { margin-top: 5mm; border-top: 0.6pt solid #E6DDD0; padding-top: 1.5mm; text-align: center; font-size: 8pt; color: #6E5D4F; break-inside: avoid; page-break-inside: avoid; }
+@media screen {
+  .photo-item { cursor: zoom-in; transition: transform 150ms ease-out; }
+  .photo-item:hover { transform: scale(1.02); }
+  .photo-item:focus-visible { outline: 2px solid #6B4C35; outline-offset: 2px; }
+}
 @media print {
   .clinical-head, .header-blocks, .identity-table, .section, .body-map-section, .photo-item, .endorse, .doc-foot { break-inside: avoid; page-break-inside: avoid; }
   .photo-section { break-inside: auto; page-break-inside: auto; }
