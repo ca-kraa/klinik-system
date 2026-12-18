@@ -146,6 +146,23 @@ const normalizeRm = (value: string): string => {
   return raw;
 };
 
+/** Tanggal lahir ISO (YYYY-MM-DD) harus valid dan tidak di masa depan. */
+const isValidBirthIso = (iso: string): boolean => {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return false;
+  const [year, month, day] = iso.split('-').map(Number);
+  const date = new Date(year, month - 1, day);
+  if (
+    date.getFullYear() !== year ||
+    date.getMonth() !== month - 1 ||
+    date.getDate() !== day
+  ) {
+    return false;
+  }
+  const today = new Date();
+  const endOfToday = new Date(today.getFullYear(), today.getMonth(), today.getDate(), 23, 59, 59);
+  return date.getTime() <= endOfToday.getTime();
+};
+
 const EMPTY_PATIENT_FORM = {
   name: '',
   phone: '',
@@ -179,6 +196,18 @@ function FieldBadge({ show, label }: { show: boolean; label?: string }) {
     </span>
   );
 }
+
+/** Pesan error inline di bawah field yang gagal validasi. */
+function FieldError({ message }: { message?: string }) {
+  if (!message) return null;
+  return (
+    <p role="alert" className="mt-1.5 text-[11px] font-medium text-danger-ink">
+      {message}
+    </p>
+  );
+}
+
+const ERROR_INPUT_CLASS = 'border-danger-ink ring-2 ring-danger-bg';
 
 function SexField({
   value,
@@ -373,6 +402,7 @@ export default function RegisterView() {
   const [completeForm, setCompleteForm] = useState(EMPTY_PATIENT_FORM);
   const [completeError, setCompleteError] = useState('');
   const [completeSexError, setCompleteSexError] = useState('');
+  const [completeFieldErrors, setCompleteFieldErrors] = useState<Record<string, string>>({});
   const [completeCheckIn, setCompleteCheckIn] = useState(false);
   const [rxTarget, setRxTarget] = useState<Booking | null>(null);
 
@@ -397,6 +427,7 @@ export default function RegisterView() {
   const [walkConcern, setWalkConcern] = useState('');
   const [walkError, setWalkError] = useState('');
   const [walkSexError, setWalkSexError] = useState('');
+  const [walkFieldErrors, setWalkFieldErrors] = useState<Record<string, string>>({});
   const [duplicateTarget, setDuplicateTarget] = useState<Patient | null>(null);
   /** Field yang gagal validasi; dipakai untuk badge dan auto-scroll. */
   const [walkInvalidFields, setWalkInvalidFields] = useState<string[]>([]);
@@ -529,6 +560,7 @@ export default function RegisterView() {
     });
     setCompleteError('');
     setCompleteSexError('');
+    setCompleteFieldErrors({});
   };
 
   const checkInBooking = (booking: Booking) => {
@@ -545,60 +577,76 @@ export default function RegisterView() {
   const setCompleteField = (key: keyof typeof completeForm, value: string) => {
     setCompleteForm((current) => ({ ...current, [key]: value }));
     if (key === 'sex') setCompleteSexError('');
+    setCompleteError('');
+    setCompleteFieldErrors((current) => {
+      if (!(key in current)) return current;
+      const next = { ...current };
+      delete next[key];
+      return next;
+    });
   };
 
   const saveCompleteProfile = () => {
     if (!completeTarget) return;
     setCompleteSexError('');
+    const problems: Array<[string, string]> = [];
+    const duplicatePhone = phoneLooksValid(completeForm.phone)
+      ? findPatientByPhone(completeForm.phone.trim())
+      : undefined;
+    const duplicateNik = /^\d{16}$/.test(completeForm.nik.trim())
+      ? findPatientByNik(completeForm.nik.trim())
+      : undefined;
     if (completeForm.name.trim().length < 3) {
-      setCompleteError(t('register.errName'));
-      return;
-    }
-    if (!phoneLooksValid(completeForm.phone)) {
-      setCompleteError(t('register.errPhone'));
-      return;
-    }
-    const duplicatePhone = findPatientByPhone(completeForm.phone.trim());
-    const duplicateNik = findPatientByNik(completeForm.nik.trim());
-    if (duplicatePhone && duplicatePhone.rm !== completeTarget.rm) {
-      setCompleteError(
-        `Nomor HP sudah terdaftar untuk ${duplicatePhone.name} (${duplicatePhone.rm}).`,
-      );
-      return;
-    }
-    if (duplicateNik && duplicateNik.rm !== completeTarget.rm) {
-      setCompleteError(`NIK sudah terdaftar untuk ${duplicateNik.name} (${duplicateNik.rm}).`);
-      return;
+      problems.push(['name', t('register.errName')]);
     }
     if (!/^\d{16}$/.test(completeForm.nik.trim())) {
-      setCompleteError('NIK harus 16 digit angka.');
-      return;
+      problems.push(['nik', t('register.errNik')]);
+    } else if (duplicateNik && duplicateNik.rm !== completeTarget.rm) {
+      problems.push([
+        'nik',
+        t('register.errDuplicateNikHint', { name: duplicateNik.name, rm: duplicateNik.rm }),
+      ]);
     }
     if (!completeForm.birthPlace.trim()) {
-      setCompleteError(t('register.errBirthPlace'));
-      return;
+      problems.push(['birthPlace', t('register.errBirthPlace')]);
     }
     if (!completeForm.birthDate) {
-      setCompleteError(t('register.errBirthDate'));
-      return;
+      problems.push(['birthDate', t('register.errBirthDate')]);
+    } else if (!isValidBirthIso(completeForm.birthDate)) {
+      problems.push(['birthDate', t('register.errBirthDateInvalid')]);
     }
     if (completeForm.sex !== 'L' && completeForm.sex !== 'P') {
-      setCompleteError('');
-      setCompleteSexError(t('register.errSex'));
-      return;
+      problems.push(['sex', t('register.errSex')]);
+    }
+    if (!phoneLooksValid(completeForm.phone)) {
+      problems.push(['phone', t('register.errPhone')]);
+    } else if (duplicatePhone && duplicatePhone.rm !== completeTarget.rm) {
+      problems.push([
+        'phone',
+        t('register.errDuplicatePhoneHint', { name: duplicatePhone.name, rm: duplicatePhone.rm }),
+      ]);
     }
     if (!completeForm.address.trim()) {
-      setCompleteError(t('register.errAddress'));
-      return;
+      problems.push(['address', t('register.errAddress')]);
     }
     if (!completeForm.occupation.trim()) {
-      setCompleteError(t('register.errOccupation'));
-      return;
+      problems.push(['occupation', t('register.errOccupation')]);
     }
     if (!completeForm.maritalStatus) {
-      setCompleteError(t('register.errMarital'));
+      problems.push(['maritalStatus', t('register.errMarital')]);
+    }
+    if (problems.length > 0) {
+      const [firstField, firstMessage] = problems[0];
+      setCompleteFieldErrors(Object.fromEntries(problems));
+      setCompleteSexError(
+        firstField === 'sex' ? firstMessage : problems.find(([field]) => field === 'sex')?.[1] ?? '',
+      );
+      setCompleteError('');
+      scrollDrawerField(firstField);
       return;
     }
+    setCompleteFieldErrors({});
+    setCompleteError('');
     const details: NewPatientInput = {
       name: completeForm.name.trim(),
       phone: completeForm.phone.trim(),
@@ -645,6 +693,7 @@ export default function RegisterView() {
     setCompleteCheckIn(false);
     setCompleteError('');
     setCompleteSexError('');
+    setCompleteFieldErrors({});
   };
 
   const setField = (key: keyof typeof form, value: string) => {
@@ -657,12 +706,20 @@ export default function RegisterView() {
     if (walkInvalidFields.includes(key)) {
       setWalkInvalidFields((current) => current.filter((field) => field !== key));
     }
+    setWalkFieldErrors((current) => {
+      if (!(key in current)) return current;
+      const next = { ...current };
+      delete next[key];
+      return next;
+    });
   };
 
   /** Gulir drawer ke field yang gagal validasi, lalu fokuskan kontrolnya. */
-  const scrollWalkField = (field: string) => {
+  const scrollDrawerField = (field: string) => {
     requestAnimationFrame(() => {
-      const scope = document.querySelector('[role="dialog"] .scroll-slim');
+      const dialogs = document.querySelectorAll<HTMLElement>('[role="dialog"]');
+      const dialog = dialogs[dialogs.length - 1];
+      const scope = dialog?.querySelector('.scroll-slim');
       const target = scope?.querySelector<HTMLElement>(`[data-field="${field}"]`);
       if (!target) return;
       target.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -680,7 +737,8 @@ export default function RegisterView() {
       firstField === 'sex' ? firstMessage : problems.find(([field]) => field === 'sex')?.[1] ?? '',
     );
     setWalkInvalidFields(problems.map(([field]) => field));
-    scrollWalkField(firstField);
+    setWalkFieldErrors(Object.fromEntries(problems));
+    scrollDrawerField(firstField);
     return false;
   };
 
@@ -701,6 +759,7 @@ export default function RegisterView() {
     setWalkError('');
     setWalkSexError('');
     setWalkInvalidFields([]);
+    setWalkFieldErrors({});
   };
 
   const selectPatient = (patient: Patient) => {
@@ -729,6 +788,7 @@ export default function RegisterView() {
     setWalkError('');
     setWalkSexError('');
     setWalkInvalidFields([]);
+    setWalkFieldErrors({});
   };
 
   const readForm = (): NewPatientInput => ({
@@ -763,17 +823,19 @@ export default function RegisterView() {
     }
     if (!form.birthDate) {
       problems.push(['birthDate', t('register.errBirthDate')]);
+    } else if (!isValidBirthIso(form.birthDate)) {
+      problems.push(['birthDate', t('register.errBirthDateInvalid')]);
     }
     if (form.sex !== 'L' && form.sex !== 'P') {
       problems.push(['sex', t('register.errSex')]);
     }
     if (!/^\d{16}$/.test(form.nik.trim())) {
-      problems.push(['nik', 'NIK harus 16 digit angka.']);
+      problems.push(['nik', t('register.errNik')]);
     } else if (duplicateNik && duplicateNik.rm !== activePatient?.rm) {
       setDuplicateTarget(duplicateNik);
       problems.push([
         'nik',
-        `NIK sudah terdaftar untuk ${duplicateNik.name} (${duplicateNik.rm}). Buka data pasien yang ada.`,
+        t('register.errDuplicateNikHint', { name: duplicateNik.name, rm: duplicateNik.rm }),
       ]);
     }
     if (!phoneLooksValid(form.phone)) {
@@ -782,7 +844,7 @@ export default function RegisterView() {
       if (!duplicateNik) setDuplicateTarget(duplicatePhone);
       problems.push([
         'phone',
-        `Nomor HP sudah terdaftar untuk ${duplicatePhone.name} (${duplicatePhone.rm}). Buka data pasien yang ada.`,
+        t('register.errDuplicatePhoneHint', { name: duplicatePhone.name, rm: duplicatePhone.rm }),
       ]);
     }
     if (!form.address.trim()) {
@@ -796,6 +858,7 @@ export default function RegisterView() {
     }
     if (problems.length > 0) return failWalkFields(problems);
     setWalkInvalidFields([]);
+    setWalkFieldErrors({});
     return true;
   };
 
@@ -806,6 +869,7 @@ export default function RegisterView() {
     if (!walkConcern.trim()) problems.push(['concern', t('register.errConcern')]);
     if (problems.length > 0) return failWalkFields(problems);
     setWalkInvalidFields([]);
+    setWalkFieldErrors({});
     return true;
   };
 
@@ -856,6 +920,7 @@ export default function RegisterView() {
     setWalkError('');
     setWalkSexError('');
     setWalkInvalidFields([]);
+    setWalkFieldErrors({});
     setDuplicateTarget(null);
     scrollDrawerTop();
     pushToast(`Data pasien ${target.name} (${target.rm}) dibuka.`, 'info');
@@ -873,7 +938,7 @@ export default function RegisterView() {
     }
     if (!validateVisit()) return;
     if (!autoSlot) {
-      setWalkError('Tidak ada slot tersisa untuk hari ini.');
+      setWalkError(t('register.errNoSlot'));
       return;
     }
     const details = readForm();
@@ -913,7 +978,7 @@ export default function RegisterView() {
       return;
     }
     if (!autoSlot) {
-      setObatError('Tidak ada slot tersisa untuk hari ini.');
+      setObatError(t('register.errNoSlot'));
       return;
     }
     const booking = createBooking({
@@ -1324,7 +1389,7 @@ export default function RegisterView() {
                       className="inline-flex h-9 items-center gap-1 rounded-sm border border-border bg-surface px-2.5 text-[11px] font-medium text-ink hover:bg-sand"
                     >
                       <FileImage size={12} strokeWidth={1.8} aria-hidden="true" />
-                      Lihat Resep
+                      {t('register.viewRx')}
                     </button>
                   )}
                   {booking.status === 'Booked' && booking.category === 'Resep' && !booking.prescriptionVerified && (
@@ -1333,7 +1398,7 @@ export default function RegisterView() {
                       onClick={() => setRxTarget(booking)}
                       className="h-9 rounded-sm border border-brand bg-brand px-2.5 text-[11px] font-medium text-white hover:bg-brand-hover"
                     >
-                      Verifikasi Resep
+                      {t('register.verifyRx')}
                     </button>
                   )}
                   {booking.status === 'Booked' && booking.category !== 'Resep' && (
@@ -1616,10 +1681,12 @@ export default function RegisterView() {
                 value={form.name}
                 onChange={(event) => setField('name', event.target.value)}
                 readOnly={identityLocked}
-                className={`${inputClass} ${identityLocked ? 'cursor-not-allowed bg-surface-alt text-muted' : ''}`}
+                aria-invalid={Boolean(walkFieldErrors.name)}
+                className={`${inputClass} ${walkFieldErrors.name ? ERROR_INPUT_CLASS : ''} ${identityLocked ? 'cursor-not-allowed bg-surface-alt text-muted' : ''}`}
                 placeholder={t('register.namePh')}
                 required
               />
+              <FieldError message={walkFieldErrors.name} />
             </label>
 
             {patientMode !== 'member' && (
@@ -1658,9 +1725,11 @@ export default function RegisterView() {
                 value={form.birthPlace}
                 onChange={(event) => setField('birthPlace', event.target.value)}
                 readOnly={identityLocked}
-                className={`${inputClass} ${identityLocked ? 'cursor-not-allowed bg-surface-alt text-muted' : ''}`}
+                aria-invalid={Boolean(walkFieldErrors.birthPlace)}
+                className={`${inputClass} ${walkFieldErrors.birthPlace ? ERROR_INPUT_CLASS : ''} ${identityLocked ? 'cursor-not-allowed bg-surface-alt text-muted' : ''}`}
                 placeholder={t('register.birthPlacePh')}
               />
+              <FieldError message={walkFieldErrors.birthPlace} />
             </label>
 
             <div className="block" data-field="birthDate">
@@ -1670,14 +1739,17 @@ export default function RegisterView() {
                 </span>
                 <FieldBadge show={walkInvalidFields.includes('birthDate')} />
               </span>
-              <DateField
-                value={form.birthDate || null}
-                onChange={(iso) => setField('birthDate', iso ?? '')}
-                max={todayIso()}
-                placeholder={t('register.birthDatePh')}
-                ariaLabel={t('register.birthDate')}
-                disabled={identityLocked}
-              />
+              <div className={walkFieldErrors.birthDate ? 'rounded-sm ring-2 ring-danger-bg' : ''}>
+                <DateField
+                  value={form.birthDate || null}
+                  onChange={(iso) => setField('birthDate', iso ?? '')}
+                  max={todayIso()}
+                  placeholder={t('register.birthDatePh')}
+                  ariaLabel={t('register.birthDate')}
+                  disabled={identityLocked}
+                />
+              </div>
+              <FieldError message={walkFieldErrors.birthDate} />
             </div>
 
             <div>
@@ -1708,9 +1780,11 @@ export default function RegisterView() {
                 readOnly={identityLocked}
                 inputMode="numeric"
                 maxLength={16}
-                className={`${inputClass} font-mono tabular-nums ${identityLocked ? 'cursor-not-allowed bg-surface-alt text-muted' : ''}`}
+                aria-invalid={Boolean(walkFieldErrors.nik)}
+                className={`${inputClass} font-mono tabular-nums ${walkFieldErrors.nik ? ERROR_INPUT_CLASS : ''} ${identityLocked ? 'cursor-not-allowed bg-surface-alt text-muted' : ''}`}
                 placeholder={t('register.nikPh')}
               />
+              <FieldError message={walkFieldErrors.nik} />
             </label>
 
             <div className="block sm:col-span-2" data-field="phone">
@@ -1726,7 +1800,10 @@ export default function RegisterView() {
                 value={form.phone || null}
                 onChange={(value) => setField('phone', value ?? '')}
                 disabled={identityLocked}
-                error={walkInvalidFields.includes('phone') ? t('register.phoneInvalid') : undefined}
+                error={
+                  walkFieldErrors.phone ||
+                  (walkInvalidFields.includes('phone') ? t('register.phoneInvalid') : undefined)
+                }
               />
             </div>
 
@@ -1742,9 +1819,11 @@ export default function RegisterView() {
                 value={form.address}
                 onChange={(event) => setField('address', event.target.value)}
                 readOnly={identityLocked}
-                className={`w-full rounded-sm border border-border bg-surface p-3 text-sm leading-relaxed text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg ${identityLocked ? 'cursor-not-allowed bg-surface-alt text-muted' : ''}`}
+                aria-invalid={Boolean(walkFieldErrors.address)}
+                className={`w-full rounded-sm border border-border bg-surface p-3 text-sm leading-relaxed text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg ${walkFieldErrors.address ? ERROR_INPUT_CLASS : ''} ${identityLocked ? 'cursor-not-allowed bg-surface-alt text-muted' : ''}`}
                 placeholder={t('register.addressPh')}
               />
+              <FieldError message={walkFieldErrors.address} />
             </label>
 
             <label className="block" data-field="occupation">
@@ -1758,9 +1837,11 @@ export default function RegisterView() {
                 value={form.occupation}
                 onChange={(event) => setField('occupation', event.target.value)}
                 readOnly={identityLocked}
-                className={`${inputClass} ${identityLocked ? 'cursor-not-allowed bg-surface-alt text-muted' : ''}`}
+                aria-invalid={Boolean(walkFieldErrors.occupation)}
+                className={`${inputClass} ${walkFieldErrors.occupation ? ERROR_INPUT_CLASS : ''} ${identityLocked ? 'cursor-not-allowed bg-surface-alt text-muted' : ''}`}
                 placeholder={t('register.occupationPh')}
               />
+              <FieldError message={walkFieldErrors.occupation} />
             </label>
 
             <div data-field="maritalStatus">
@@ -1770,14 +1851,17 @@ export default function RegisterView() {
                 </span>
                 <FieldBadge show={walkInvalidFields.includes('maritalStatus')} />
               </span>
-              <Select
-                value={form.maritalStatus || null}
-                options={maritalOptions}
-                onChange={(value) => setField('maritalStatus', value)}
-                placeholder={t('register.maritalPh')}
-                ariaLabel={t('register.maritalAria')}
-                disabled={identityLocked}
-              />
+              <div className={walkFieldErrors.maritalStatus ? 'rounded-sm ring-2 ring-danger-bg' : ''}>
+                <Select
+                  value={form.maritalStatus || null}
+                  options={maritalOptions}
+                  onChange={(value) => setField('maritalStatus', value)}
+                  placeholder={t('register.maritalPh')}
+                  ariaLabel={t('register.maritalAria')}
+                  disabled={identityLocked}
+                />
+              </div>
+              <FieldError message={walkFieldErrors.maritalStatus} />
             </div>
           </div>
 
@@ -1788,21 +1872,30 @@ export default function RegisterView() {
               </span>
               <FieldBadge show={walkInvalidFields.includes('category')} />
             </span>
-            <Segmented
-              ariaLabel={t('register.visitPurposeAria')}
-              value={walkCategory}
-              disabled={me.role === 'dokter'}
-              onChange={(value) => {
-                setWalkCategory(value as VisitCategory);
-                setWalkError('');
-                setWalkInvalidFields((current) => current.filter((field) => field !== 'category'));
-              }}
-              options={visitOptions}
-              className="w-full"
-            />
+            <div className={walkFieldErrors.category ? 'rounded-sm ring-2 ring-danger-bg' : ''}>
+              <Segmented
+                ariaLabel={t('register.visitPurposeAria')}
+                value={walkCategory}
+                disabled={me.role === 'dokter'}
+                onChange={(value) => {
+                  setWalkCategory(value as VisitCategory);
+                  setWalkError('');
+                  setWalkInvalidFields((current) => current.filter((field) => field !== 'category'));
+                  setWalkFieldErrors((current) => {
+                    if (!('category' in current)) return current;
+                    const next = { ...current };
+                    delete next.category;
+                    return next;
+                  });
+                }}
+                options={visitOptions}
+                className="w-full"
+              />
+            </div>
             {!walkCategory && (
               <span className="mt-1 block text-[10px] text-muted">{t('register.visitHint')}</span>
             )}
+            <FieldError message={walkFieldErrors.category} />
           </div>
 
           <label className="block" data-field="concern">
@@ -1819,10 +1912,18 @@ export default function RegisterView() {
                 setWalkConcern(event.target.value);
                 setWalkError('');
                 setWalkInvalidFields((current) => current.filter((field) => field !== 'concern'));
+                setWalkFieldErrors((current) => {
+                  if (!('concern' in current)) return current;
+                  const next = { ...current };
+                  delete next.concern;
+                  return next;
+                });
               }}
-              className="w-full rounded-sm border border-border bg-surface p-3 text-sm leading-relaxed text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
+              aria-invalid={Boolean(walkFieldErrors.concern)}
+              className={`w-full rounded-sm border border-border bg-surface p-3 text-sm leading-relaxed text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg ${walkFieldErrors.concern ? ERROR_INPUT_CLASS : ''}`}
               placeholder={t('register.concernPh')}
             />
+            <FieldError message={walkFieldErrors.concern} />
           </label>
                 </>
               )}
@@ -1839,7 +1940,7 @@ export default function RegisterView() {
                   onClick={openDuplicatePatient}
                   className="h-7 rounded-sm border border-brand bg-surface px-2 text-[11px] font-medium text-brand hover:bg-sand"
                 >
-                  Buka data pasien {duplicateTarget.rm}
+                  {t('register.openDuplicate', { rm: duplicateTarget.rm })}
                 </button>
               )}
             </div>
@@ -1854,6 +1955,7 @@ export default function RegisterView() {
           setCompleteCheckIn(false);
           setCompleteError('');
           setCompleteSexError('');
+          setCompleteFieldErrors({});
         }}
         eyebrow={completeCheckIn ? t('register.eyebrowVerify') : t('register.eyebrowPatient')}
         title={t('register.titleComplete')}
@@ -1866,6 +1968,7 @@ export default function RegisterView() {
               setCompleteCheckIn(false);
               setCompleteError('');
               setCompleteSexError('');
+              setCompleteFieldErrors({});
               // Beri jeda agar drawer verifikasi selesai bergeser keluar
               // sebelum pemindai dibuka (hindari dua overlay bertumpuk).
               window.setTimeout(() => setScanOpen(true), 220);
@@ -1887,6 +1990,7 @@ export default function RegisterView() {
                 setCompleteCheckIn(false);
                 setCompleteError('');
                 setCompleteSexError('');
+                setCompleteFieldErrors({});
               }}
               className="h-11 w-full rounded-sm border border-border bg-surface px-4 text-sm font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg sm:h-10"
             >
@@ -1963,64 +2067,85 @@ export default function RegisterView() {
                 {t('register.completeMatchHint')}
               </p>
               <p className="mt-1.5 rounded-sm bg-surface px-2 py-1 text-[10px] leading-relaxed text-muted">
-                Semua kolom bertanda <span className="text-danger-ink">*</span> wajib diisi.
+                {t('register.requiredFieldsNote')}
               </p>
             </div>
 
             <div className="grid gap-3 sm:grid-cols-2">
               <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted sm:col-span-2">
-                Identitas pasien
+                {t('register.identitySection')}
               </p>
-              <label className="block sm:col-span-2">
-                <span className="mb-1.5 block text-[13px] font-medium text-ink">
-                  {t('register.fullName')} <RequiredMark />
+              <label className="block sm:col-span-2" data-field="name">
+                <span className="mb-1.5 flex items-center justify-between gap-2 text-[13px] font-medium text-ink">
+                  <span>
+                    {t('register.fullName')} <RequiredMark />
+                  </span>
+                  <FieldBadge show={Boolean(completeFieldErrors.name)} />
                 </span>
                 <input
                   value={completeForm.name}
                   onChange={(event) => setCompleteField('name', event.target.value)}
-                  className={inputClass}
+                  aria-invalid={Boolean(completeFieldErrors.name)}
+                  className={`${inputClass} ${completeFieldErrors.name ? ERROR_INPUT_CLASS : ''}`}
                   placeholder={t('register.namePh')}
                   autoFocus
                 />
+                <FieldError message={completeFieldErrors.name} />
               </label>
 
-              <label className="block">
-                <span className="mb-1.5 block text-[13px] font-medium text-ink">
-                  NIK <RequiredMark />
+              <label className="block" data-field="nik">
+                <span className="mb-1.5 flex items-center justify-between gap-2 text-[13px] font-medium text-ink">
+                  <span>
+                    NIK <RequiredMark />
+                  </span>
+                  <FieldBadge show={Boolean(completeFieldErrors.nik)} />
                 </span>
                 <input
                   value={completeForm.nik}
                   onChange={(event) => setCompleteField('nik', digitsOnly(event.target.value, 16))}
                   inputMode="numeric"
                   maxLength={16}
-                  className={`${inputClass} font-mono tabular-nums`}
+                  aria-invalid={Boolean(completeFieldErrors.nik)}
+                  className={`${inputClass} font-mono tabular-nums ${completeFieldErrors.nik ? ERROR_INPUT_CLASS : ''}`}
                   placeholder={t('register.nikPh')}
                 />
+                <FieldError message={completeFieldErrors.nik} />
               </label>
 
-              <label className="block">
-                <span className="mb-1.5 block text-[13px] font-medium text-ink">
-                  {t('register.birthPlace')} <RequiredMark />
+              <label className="block" data-field="birthPlace">
+                <span className="mb-1.5 flex items-center justify-between gap-2 text-[13px] font-medium text-ink">
+                  <span>
+                    {t('register.birthPlace')} <RequiredMark />
+                  </span>
+                  <FieldBadge show={Boolean(completeFieldErrors.birthPlace)} />
                 </span>
                 <input
                   value={completeForm.birthPlace}
                   onChange={(event) => setCompleteField('birthPlace', event.target.value)}
-                  className={inputClass}
+                  aria-invalid={Boolean(completeFieldErrors.birthPlace)}
+                  className={`${inputClass} ${completeFieldErrors.birthPlace ? ERROR_INPUT_CLASS : ''}`}
                   placeholder={t('register.birthPlacePh')}
                 />
+                <FieldError message={completeFieldErrors.birthPlace} />
               </label>
 
-              <div className="block">
-                <span className="mb-1.5 block text-[13px] font-medium text-ink">
-                  {t('register.birthDate')} <RequiredMark />
+              <div className="block" data-field="birthDate">
+                <span className="mb-1.5 flex items-center justify-between gap-2 text-[13px] font-medium text-ink">
+                  <span>
+                    {t('register.birthDate')} <RequiredMark />
+                  </span>
+                  <FieldBadge show={Boolean(completeFieldErrors.birthDate)} />
                 </span>
-                <DateField
-                  value={completeForm.birthDate || null}
-                  onChange={(iso) => setCompleteField('birthDate', iso ?? '')}
-                  max={todayIso()}
-                  placeholder={t('register.birthDatePh')}
-                  ariaLabel="Tanggal lahir"
-                />
+                <div className={completeFieldErrors.birthDate ? 'rounded-sm ring-2 ring-danger-bg' : ''}>
+                  <DateField
+                    value={completeForm.birthDate || null}
+                    onChange={(iso) => setCompleteField('birthDate', iso ?? '')}
+                    max={todayIso()}
+                    placeholder={t('register.birthDatePh')}
+                    ariaLabel={t('register.birthDate')}
+                  />
+                </div>
+                <FieldError message={completeFieldErrors.birthDate} />
               </div>
 
               <div className="sm:col-span-2">
@@ -2031,59 +2156,78 @@ export default function RegisterView() {
               </div>
 
               <SexField
+                field="sex"
                 value={completeForm.sex}
                 onChange={(value) => setCompleteField('sex', value)}
-                error={completeSexError}
+                error={completeFieldErrors.sex || completeSexError}
               />
 
               <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted sm:col-span-2">
-                Kontak & domisili
+                {t('register.contactSection')}
               </p>
-              <PhoneInput
-                name="complete-phone"
-                label={t('register.phoneLabel')}
-                required
-                className="sm:col-span-2"
-                value={completeForm.phone || null}
-                onChange={(value) => setCompleteField('phone', value ?? '')}
-              />
+              <div className="sm:col-span-2" data-field="phone">
+                <PhoneInput
+                  name="complete-phone"
+                  label={t('register.phoneLabel')}
+                  required
+                  value={completeForm.phone || null}
+                  onChange={(value) => setCompleteField('phone', value ?? '')}
+                  error={completeFieldErrors.phone}
+                />
+              </div>
 
-              <label className="block sm:col-span-2">
-                <span className="mb-1.5 block text-[13px] font-medium text-ink">
-                  {t('register.address')} <RequiredMark />
+              <label className="block sm:col-span-2" data-field="address">
+                <span className="mb-1.5 flex items-center justify-between gap-2 text-[13px] font-medium text-ink">
+                  <span>
+                    {t('register.address')} <RequiredMark />
+                  </span>
+                  <FieldBadge show={Boolean(completeFieldErrors.address)} />
                 </span>
                 <textarea
                   rows={2}
                   value={completeForm.address}
                   onChange={(event) => setCompleteField('address', event.target.value)}
-                  className="w-full rounded-sm border border-border bg-surface p-3 text-sm leading-relaxed text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
+                  aria-invalid={Boolean(completeFieldErrors.address)}
+                  className={`w-full rounded-sm border border-border bg-surface p-3 text-sm leading-relaxed text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg ${completeFieldErrors.address ? ERROR_INPUT_CLASS : ''}`}
                   placeholder={t('register.addressPh')}
                 />
+                <FieldError message={completeFieldErrors.address} />
               </label>
 
-              <label className="block">
-                <span className="mb-1.5 block text-[13px] font-medium text-ink">
-                  {t('register.occupation')} <RequiredMark />
+              <label className="block" data-field="occupation">
+                <span className="mb-1.5 flex items-center justify-between gap-2 text-[13px] font-medium text-ink">
+                  <span>
+                    {t('register.occupation')} <RequiredMark />
+                  </span>
+                  <FieldBadge show={Boolean(completeFieldErrors.occupation)} />
                 </span>
                 <input
                   value={completeForm.occupation}
                   onChange={(event) => setCompleteField('occupation', event.target.value)}
-                  className={inputClass}
+                  aria-invalid={Boolean(completeFieldErrors.occupation)}
+                  className={`${inputClass} ${completeFieldErrors.occupation ? ERROR_INPUT_CLASS : ''}`}
                   placeholder={t('register.occupationPh')}
                 />
+                <FieldError message={completeFieldErrors.occupation} />
               </label>
 
-              <div>
-                <span className="mb-1.5 block text-[13px] font-medium text-ink">
-                  {t('register.maritalStatus')} <RequiredMark />
+              <div data-field="maritalStatus">
+                <span className="mb-1.5 flex items-center justify-between gap-2 text-[13px] font-medium text-ink">
+                  <span>
+                    {t('register.maritalStatus')} <RequiredMark />
+                  </span>
+                  <FieldBadge show={Boolean(completeFieldErrors.maritalStatus)} />
                 </span>
-                <Select
-                  value={completeForm.maritalStatus || null}
-                  options={maritalOptions}
-                  onChange={(value) => setCompleteField('maritalStatus', value)}
-                  placeholder={t('register.maritalPh')}
-                  ariaLabel="Status perkawinan"
-                />
+                <div className={completeFieldErrors.maritalStatus ? 'rounded-sm ring-2 ring-danger-bg' : ''}>
+                  <Select
+                    value={completeForm.maritalStatus || null}
+                    options={maritalOptions}
+                    onChange={(value) => setCompleteField('maritalStatus', value)}
+                    placeholder={t('register.maritalPh')}
+                    ariaLabel={t('register.maritalAria')}
+                  />
+                </div>
+                <FieldError message={completeFieldErrors.maritalStatus} />
               </div>
             </div>
 
