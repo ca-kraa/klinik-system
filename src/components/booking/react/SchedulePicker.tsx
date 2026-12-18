@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowRight, CalendarDays, Clock, Pill, ShieldCheck } from 'lucide-react';
+import { ArrowRight, CalendarDays, Check, Clock, Pill, ShieldCheck } from 'lucide-react';
 import Calendar, { type CalendarMarker } from '../../ui/react/Calendar';
 import BookingSteps from './BookingSteps';
 import Skeleton, { SkeletonScreen } from '../../ui/react/Skeleton';
@@ -298,7 +298,7 @@ export default function SchedulePicker() {
                               setTime(slot);
                               $slotDraft.set({ date, time: slot });
                             }}
-                            className={`tap flex min-h-11 flex-col items-center justify-center gap-0.5 rounded-sm border px-1.5 py-2 text-center focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface ${
+                            className={`tap relative flex h-12 flex-col items-center justify-center gap-0.5 overflow-hidden rounded-sm border px-1.5 py-2 text-center focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface ${
                               disabled
                                 ? 'cursor-not-allowed border-border bg-surface-alt text-muted'
                                 : selected
@@ -306,20 +306,24 @@ export default function SchedulePicker() {
                                   : 'border-border bg-surface text-ink hover:bg-sand'
                             }`}
                           >
+                            {selected && (
+                              <Check
+                                size={12}
+                                strokeWidth={2.4}
+                                className="absolute right-1.5 top-1.5 text-white"
+                                aria-hidden="true"
+                              />
+                            )}
                             <span
-                              className={`font-mono text-[13px] font-medium tabular-nums ${
+                              className={`font-mono text-[13px] font-medium leading-none tabular-nums ${
                                 booked ? 'line-through' : ''
                               }`}
                             >
                               {formatTime(slot, lang)}
                             </span>
-                            {(booked || selected) && (
-                              <span
-                                className={`text-[9px] font-semibold uppercase tracking-[0.06em] ${
-                                  selected ? 'text-white/85' : 'text-muted'
-                                }`}
-                              >
-                                {booked ? t('common.booked') : t('common.selected')}
+                            {booked && (
+                              <span className="text-[9px] font-semibold uppercase leading-none tracking-[0.06em] text-muted">
+                                {t('common.booked')}
                               </span>
                             )}
                           </button>
