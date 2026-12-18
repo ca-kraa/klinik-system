@@ -31,7 +31,7 @@ import PhoneInput from '../../forms/PhoneInput';
 import { CLINIC, type Invoice } from '../../../stores/seed';
 import { $invoices, invoiceSubtotal } from '../../../stores/clinic';
 import { escapeHtml, printReceipt } from '../../../lib/print';
-import { downloadReceiptPdf as downloadReceiptPdfFile } from '../../../lib/receiptPdf';
+import { downloadReceiptPdfDetailed } from '../../../lib/receiptPdf';
 import {
   cancelDokuPayment,
   createDokuPayment,
@@ -81,18 +81,25 @@ const toE164 = (phone: string): string => {
   return `+${digits}`;
 };
 
-const paidTotalOf = (invoice: Invoice | undefined, payment: DokuPayment): number =>
-  invoice?.total ?? (invoice ? invoiceSubtotal(invoice) : payment.amount);
+const paidTotalOf = (invoice: Invoice | undefined, payment: DokuPayment): number => {
+  const total = invoice?.total ?? (invoice ? invoiceSubtotal(invoice) : Number(payment.amount));
+  return Number.isFinite(total) ? total : 0;
+};
 
-const receiptLines = (invoice: Invoice | undefined, payment: DokuPayment) =>
-  invoice?.items.length
-    ? invoice.items
-    : [{ label: `Pembayaran ${payment.invoiceNo}`, qty: 1, unit: payment.amount }];
+const receiptLines = (invoice: Invoice | undefined, payment: DokuPayment) => {
+  const items = Array.isArray(invoice?.items) ? invoice.items.filter(Boolean) : [];
+  const amount = Number(payment.amount);
+  return items.length
+    ? items
+    : [{ label: `Pembayaran ${payment.invoiceNo}`, qty: 1, unit: Number.isFinite(amount) ? amount : 0 }];
+};
 
-const stampText = (iso: string | null): string =>
-  iso
-    ? new Date(iso).toLocaleString('id-ID', { dateStyle: 'long', timeStyle: 'short' })
-    : '—';
+const stampText = (iso: string | null): string => {
+  if (!iso) return '—';
+  const date = new Date(iso);
+  if (!Number.isFinite(date.getTime())) return '—';
+  return date.toLocaleString('id-ID', { dateStyle: 'long', timeStyle: 'short' });
+};
 
 export default function PaymentView() {
   const { mounted, me, allowed } = useWorkspaceAccess(['apoteker', 'superadmin']);
@@ -368,7 +375,7 @@ export default function PaymentView() {
       }
       phone = waManual;
     } else {
-      phone = toE164(payment.customer.phone ?? '');
+      phone = toE164(payment.customer?.phone ?? '');
       if (!phone) {
         setWaError(t('payment.waNoPhone'));
         return;
@@ -475,17 +482,30 @@ export default function PaymentView() {
   };
 
   const downloadReceiptPdf = async () => {
-    if (!payment) return;
+    if (!payment || receiptBusy !== null) return;
     setReceiptBusy('pdf');
-    const result = await downloadReceiptPdfFile(
-      payment.invoiceId,
-      `Nota-${payment.invoiceNo}.pdf`,
-    );
-    setReceiptBusy(null);
-    pushToast(
-      result === 'downloaded' ? 'Nota PDF diunduh.' : 'Nota PDF gagal dibuat.',
-      result === 'downloaded' ? 'success' : 'error',
-    );
+    try {
+      const result = await downloadReceiptPdfDetailed(
+        payment.id,
+        `Nota-${payment.invoiceNo}.pdf`,
+      );
+      if (result.ok) {
+        pushToast(t('payment.receiptPdfSuccess'), 'success');
+      } else {
+        const code = result.code || (result.status ? `HTTP ${result.status}` : 'error');
+        console.error('[nota-pdf] gagal mengunduh nota', {
+          paymentId: payment.id,
+          invoiceNo: payment.invoiceNo,
+          ...result,
+        });
+        pushToast(`${t('payment.receiptPdfFailed')} (${code})`, 'error');
+      }
+    } catch (error) {
+      console.error('[nota-pdf] error tak terduga', error);
+      pushToast(`${t('payment.receiptPdfFailed')} (unexpected)`, 'error');
+    } finally {
+      setReceiptBusy(null);
+    }
   };
 
   const paymentWindow = payment
@@ -748,10 +768,15 @@ export default function PaymentView() {
                   type="button"
                   onClick={() => void downloadReceiptPdf()}
                   disabled={receiptBusy !== null}
+                  aria-busy={receiptBusy === 'pdf'}
                   className="btn btn-secondary btn-sm"
                 >
-                  <FileText size={13} strokeWidth={1.8} aria-hidden="true" />
-                  Unduh Nota PDF
+                  {receiptBusy === 'pdf' ? (
+                    <RefreshCw size={13} strokeWidth={1.8} className="animate-spin" aria-hidden="true" />
+                  ) : (
+                    <FileText size={13} strokeWidth={1.8} aria-hidden="true" />
+                  )}
+                  {receiptBusy === 'pdf' ? t('payment.preparingPdf') : 'Unduh Nota PDF'}
                 </button>
                 <button type="button" onClick={() => openWaDialog('receipt')} className="btn btn-secondary btn-sm">
                   <MessageCircle size={13} strokeWidth={1.8} aria-hidden="true" />

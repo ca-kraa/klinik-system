@@ -2301,55 +2301,165 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkS
         // Nilai mentah akan ditolak saat pencarian.
       }
       const state = await readState();
-      const invoice = state.invoices.find(
-        (row) =>
-          String(row.id ?? '').toUpperCase() === id.toUpperCase() ||
-          String(row.invoiceNo ?? '').toUpperCase() === id.toUpperCase(),
-      );
-      if (!invoice) {
+      const wanted = id.toUpperCase();
+      const upper = (value) => String(value ?? '').trim().toUpperCase();
+      const invoices = Array.isArray(state.invoices) ? state.invoices : [];
+      const allPayments = payments ? await payments.list({ limit: 500 }) : [];
+      const directInvoice =
+        invoices.find((row) => upper(row.id) === wanted) ??
+        invoices.find((row) => upper(row.invoiceNo) === wanted) ??
+        null;
+      const exactPayment =
+        allPayments.find(
+          (row) =>
+            upper(row.id) === wanted ||
+            upper(row.gatewayInvoiceNo) === wanted ||
+            upper(row.invoiceId) === wanted,
+        ) ?? null;
+
+      // Invoice bisa sudah dibuat ulang/diganti, sedangkan record pembayaran
+      // tetap menyimpan invoiceId lama. Utamakan invoice yang benar-benar
+      // terhubung dengan pembayaran; jangan campur item kunjungan lain yang
+      // kebetulan memakai nomor invoice sama.
+      let invoice = directInvoice;
+      if (exactPayment) {
+        const linkedInvoice =
+          invoices.find((row) => row.id === exactPayment.invoiceId) ??
+          invoices.find(
+            (row) =>
+              upper(row.invoiceNo) === upper(exactPayment.invoiceNo) &&
+              upper(row.code) === upper(exactPayment.code),
+          ) ??
+          null;
+        if (linkedInvoice) {
+          invoice = linkedInvoice;
+        } else if (
+          directInvoice &&
+          directInvoice.id !== exactPayment.invoiceId &&
+          upper(directInvoice.code) !== upper(exactPayment.code)
+        ) {
+          invoice = null;
+        }
+      }
+      const paidPayment =
+        (exactPayment?.status === 'paid' ? exactPayment : null) ??
+        allPayments.find(
+          (row) =>
+            row.status === 'paid' &&
+            (row.invoiceId === invoice?.id ||
+              (invoice &&
+                upper(row.invoiceNo) === upper(invoice.invoiceNo) &&
+                upper(row.code) === upper(invoice.code))),
+        ) ??
+        null;
+
+      if (!invoice && !paidPayment) {
         res.status(404).json({ error: { code: 'not_found', message: 'Invoice tidak ditemukan.' } });
         return;
       }
-      if (invoice.status !== 'Paid') {
+      if (invoice && invoice.status !== 'Paid' && !paidPayment) {
         res.status(409).json({
           error: { code: 'not_paid', message: 'Nota hanya tersedia untuk invoice yang sudah lunas.' },
         });
         return;
       }
-      const booking = state.bookings.find((row) => row.code === invoice.code);
-      const paymentRows = payments ? await payments.list({ invoiceId: invoice.id, limit: 20 }) : [];
-      const paidPayment = paymentRows.find((row) => row.status === 'paid') ?? paymentRows[0];
-      const subtotal = invoiceSubtotalOf(invoice);
-      const total = Number(invoice.total ?? subtotal);
+
+      const useInvoice = Boolean(
+        invoice &&
+          (!paidPayment ||
+            invoice.id === paidPayment.invoiceId ||
+            (upper(invoice.invoiceNo) === upper(paidPayment.invoiceNo) &&
+              upper(invoice.code) === upper(paidPayment.code))),
+      );
+      const code = useInvoice ? invoice?.code : paidPayment?.code;
+      const booking = code ? state.bookings.find((row) => row.code === code) : undefined;
+      const paymentAmount = Number(paidPayment?.amount);
+      const invoiceItems = useInvoice && Array.isArray(invoice?.items) ? invoice.items : [];
+      const items = invoiceItems.map((item) => ({
+        label: String(item?.label ?? 'Layanan').trim() || 'Layanan',
+        qty: Number.isFinite(Number(item?.qty)) ? Number(item.qty) : 0,
+        unit: Number.isFinite(Number(item?.unit)) ? Number(item.unit) : 0,
+      }));
+      if (items.length === 0 && paidPayment && Number.isFinite(paymentAmount)) {
+        items.push({
+          label: `Pembayaran ${String(paidPayment.invoiceNo ?? id).trim() || id}`,
+          qty: 1,
+          unit: paymentAmount,
+        });
+      }
+      const invoiceNo =
+        String(
+          (useInvoice ? invoice?.invoiceNo : paidPayment?.invoiceNo) ??
+            invoice?.invoiceNo ??
+            paidPayment?.invoiceNo ??
+            id,
+        ).trim() || id;
+      const invoiceSubtotal = useInvoice && invoice ? invoiceSubtotalOf(invoice) : NaN;
+      const subtotal = Number.isFinite(invoiceSubtotal) && (items.length > 0 || !paidPayment)
+        ? invoiceSubtotal
+        : Number.isFinite(paymentAmount)
+          ? paymentAmount
+          : 0;
+      const invoiceTotal = useInvoice && invoice ? Number(invoice.total) : NaN;
+      const total = Number.isFinite(invoiceTotal) ? invoiceTotal : subtotal;
       const discount = Math.max(0, subtotal - total);
       const ref =
-        paidPayment?.gatewayInvoiceNo?.trim() ||
-        invoice.invoiceNo;
+        String(
+          paidPayment?.gatewayInvoiceNo?.trim() ||
+            invoice?.invoiceNo?.trim() ||
+            invoiceNo,
+        ).trim() || invoiceNo;
       const data = {
-        invoiceNo: invoice.invoiceNo,
+        invoiceNo,
         ref,
-        patient: invoice.patient,
+        patient: String(
+          (useInvoice ? invoice?.patient : paidPayment?.patient) ??
+            invoice?.patient ??
+            paidPayment?.patient ??
+            '—',
+        ).trim() || '—',
         rm: booking?.rm,
-        code: invoice.code,
-        method: invoice.method || (paidPayment ? paymentMethodLabel(paidPayment.method) : '—'),
-        paidAt: invoice.paidAt ?? paidPayment?.paidAt ?? null,
-        items: (invoice.items ?? []).map((item) => ({
-          label: item.label,
-          qty: Number(item.qty) || 0,
-          unit: Number(item.unit) || 0,
-        })),
+        code: code || '—',
+        method:
+          (useInvoice ? invoice?.method : '') ||
+          (paidPayment ? paymentMethodLabel(paidPayment.method) : '') ||
+          invoice?.method ||
+          '—',
+        paidAt: (useInvoice ? invoice?.paidAt : null) ?? paidPayment?.paidAt ?? null,
+        items,
         subtotal,
         discount,
         total,
-        tendered: invoice.tendered,
-        cashier: invoice.cashier ?? paidPayment?.cashier ?? req.staff?.name ?? 'Kasir',
+        tendered: useInvoice ? invoice?.tendered : total,
+        cashier:
+          String(
+            (useInvoice ? invoice?.cashier : '') ||
+              paidPayment?.cashier ||
+              req.staff?.name ||
+              'Kasir',
+          ).trim() || 'Kasir',
       };
       const html = buildReceiptDocumentHtml(data);
-      const result = await pdf.renderPdf(html, { title: `Nota ${invoice.invoiceNo}` });
-      sendPdfResponse(res, result.bytes, `Nota-${invoice.invoiceNo}.pdf`);
+      const result = await pdf.renderPdf(html, { title: `Nota ${invoiceNo}` });
+      sendPdfResponse(res, result.bytes, `Nota-${invoiceNo}.pdf`);
     } catch (error) {
       if (error?.code === 'pdf_browser_unavailable') {
         res.status(503).json({ error: { code: 'pdf_unavailable', message: error.message } });
+        return;
+      }
+      console.error('[pdf/nota] gagal membuat nota', {
+        invoiceId: req.params?.invoiceId,
+        message: error?.message,
+        code: error?.code,
+        stack: error?.stack,
+      });
+      if (!res.headersSent) {
+        res.status(500).json({
+          error: {
+            code: 'pdf_render_failed',
+            message: 'Nota PDF gagal dibuat di server.',
+          },
+        });
         return;
       }
       next(error);

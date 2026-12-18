@@ -93,24 +93,43 @@ export const receiptStyles = `
 
 /** Body HTML nota pembayaran; sumber tunggal untuk Cetak dan PDF. */
 export const buildReceiptBody = (data: ReceiptPdfData): string => {
-  const paid = wibDateTime(data.paidAt);
+  const toNumber = (value: unknown, fallback = 0): number => {
+    const number = Number(value);
+    return Number.isFinite(number) ? number : fallback;
+  };
+  const invoiceNo = String(data?.invoiceNo ?? '').trim() || '—';
+  const paid = wibDateTime(data?.paidAt);
   const printed = wibDateTime(null, true);
-  const discount = Math.max(0, Number(data.discount ?? 0));
-  const doctor = data.doctor?.trim() || DOCTOR.name;
-  const ref = data.ref?.trim() || data.invoiceNo;
-  const cashier = data.cashier?.trim() || 'Kasir';
+  const subtotal = toNumber(data?.subtotal);
+  const totalRaw = Number(data?.total);
+  const total = data?.total == null || !Number.isFinite(totalRaw) ? subtotal : totalRaw;
+  const discount = Math.max(0, toNumber(data?.discount));
+  const doctor = String(data?.doctor ?? '').trim() || DOCTOR.name;
+  const ref = String(data?.ref ?? '').trim() || invoiceNo;
+  const cashier = String(data?.cashier ?? '').trim() || 'Kasir';
+  const patient = String(data?.patient ?? '').trim() || '—';
+  const rm = String(data?.rm ?? '').trim() || '—';
+  const code = String(data?.code ?? '').trim() || '—';
+  const method = String(data?.method ?? '').trim() || '—';
+  const items = Array.isArray(data?.items) ? data.items : [];
 
-  const rows = data.items
-    .map((item) => {
-      const zero = Number(item.unit) === 0 && Number(item.qty) * Number(item.unit) === 0;
-      return `<tr>
-        <td>${escapeHtml(item.label || '—')}</td>
-        <td class="num">${escapeHtml(String(item.qty))}</td>
-        <td class="num">${zero ? '—' : escapeHtml(formatIDR(item.unit))}</td>
-        <td class="num">${zero ? '<span class="included">Termasuk paket</span>' : escapeHtml(formatIDR(item.qty * item.unit))}</td>
+  const rows = items.length
+    ? items
+        .map((rawItem) => {
+          const item = rawItem ?? ({} as Partial<ReceiptPdfItem>);
+          const label = String(item.label ?? '').trim() || '—';
+          const qty = toNumber(item.qty);
+          const unit = toNumber(item.unit);
+          const zero = unit === 0 && qty * unit === 0;
+          return `<tr>
+        <td>${escapeHtml(label)}</td>
+        <td class="num">${escapeHtml(String(qty))}</td>
+        <td class="num">${zero ? '—' : escapeHtml(formatIDR(unit))}</td>
+        <td class="num">${zero ? '<span class="included">Termasuk paket</span>' : escapeHtml(formatIDR(qty * unit))}</td>
       </tr>`;
-    })
-    .join('');
+        })
+        .join('')
+    : '<tr><td colspan="4">Rincian biaya tidak tersedia.</td></tr>';
 
   const field = (label: string, value: string): string =>
     `<div class="nota-field"><span>${escapeHtml(label)}</span><strong>${escapeHtml(value || '—')}</strong></div>`;
@@ -127,7 +146,7 @@ export const buildReceiptBody = (data: ReceiptPdfData): string => {
       </div>
       <div class="nota-head-right">
         <p class="nota-title">NOTA PEMBAYARAN</p>
-        <p class="nota-invoice">${escapeHtml(data.invoiceNo)}</p>
+        <p class="nota-invoice">${escapeHtml(invoiceNo)}</p>
         <p class="nota-printed">Dicetak ${escapeHtml(printed)}</p>
       </div>
     </header>
@@ -135,13 +154,13 @@ export const buildReceiptBody = (data: ReceiptPdfData): string => {
     <section class="nota-card">
       <div class="nota-grid">
         <div class="nota-col">
-          ${field('Nama Pasien', data.patient)}
-          ${field('No. RM', data.rm ?? '—')}
+          ${field('Nama Pasien', patient)}
+          ${field('No. RM', rm)}
           ${field('Dokter Pemeriksa', doctor)}
         </div>
         <div class="nota-col">
-          ${field('Kode Kunjungan', data.code ?? '—')}
-          ${field('Metode Pembayaran', data.method ?? '—')}
+          ${field('Kode Kunjungan', code)}
+          ${field('Metode Pembayaran', method)}
           ${field('Ref. Pembayaran', ref)}
         </div>
       </div>
@@ -175,13 +194,13 @@ export const buildReceiptBody = (data: ReceiptPdfData): string => {
         </div>
       </div>
       <div class="nota-totals">
-        <div class="nota-total-row"><span>Subtotal</span><span class="val">${escapeHtml(formatIDR(data.subtotal))}</span></div>
+        <div class="nota-total-row"><span>Subtotal</span><span class="val">${escapeHtml(formatIDR(subtotal))}</span></div>
         ${
           discount > 0
             ? `<div class="nota-total-row"><span>Diskon</span><span class="val">− ${escapeHtml(formatIDR(discount))}</span></div>`
             : ''
         }
-        <div class="nota-total-row grand"><span>Total Dibayar</span><span class="val">${escapeHtml(formatIDR(data.total))}</span></div>
+        <div class="nota-total-row grand"><span>Total Dibayar</span><span class="val">${escapeHtml(formatIDR(total))}</span></div>
       </div>
     </div>
 
@@ -191,4 +210,8 @@ export const buildReceiptBody = (data: ReceiptPdfData): string => {
 
 /** Dokumen HTML utuh nota; dipakai Print (klien) dan PDF vector (server). */
 export const buildReceiptDocumentHtml = (data: ReceiptPdfData): string =>
-  buildDocumentHtml(`Nota ${data.invoiceNo}`, buildReceiptBody(data), receiptStyles);
+  buildDocumentHtml(
+    `Nota ${String(data?.invoiceNo ?? '').trim() || 'Pembayaran'}`,
+    buildReceiptBody(data),
+    receiptStyles,
+  );
