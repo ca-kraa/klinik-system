@@ -2392,13 +2392,14 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkS
         res.status(404).json({ error: { code: 'not_found' } });
         return;
       }
-      if (needsOnboarding(currentMember) && (!name || name.length < 3)) {
+      const wasOnboarding = needsOnboarding(currentMember);
+      if (wasOnboarding && (!name || name.length < 3)) {
         bad(res, 'Nama lengkap wajib diisi minimal 3 karakter.');
         return;
       }
       if (
         name !== undefined &&
-        !needsOnboarding(currentMember) &&
+        !wasOnboarding &&
         String(currentMember.name ?? '').trim() &&
         name !== String(currentMember.name).trim()
       ) {
@@ -2430,9 +2431,17 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkS
       if (rawAvatar !== undefined && previousAvatar && previousAvatar !== avatarUrl) {
         void deleteR2Object(String(previousAvatar).replace(/^\/api\/media\//, ''));
       }
-      // Password berubah: seluruh sesi lama mati, lalu terbitkan sesi baru
-      // dengan nama & foto terbaru agar log aktivitas memakai nama lengkap.
+      // Password berubah: seluruh sesi lama mati. Pada alur onboarding staf
+      // wajib login ulang dengan password baru; sesi baru hanya diterbitkan
+      // untuk perubahan password biasa di halaman profil.
       auth.revokeStaff(staffId);
+      if (wasOnboarding) {
+        res.setHeader('Set-Cookie', [auth.clearCookie(req), auth.clearRefreshCookie(req)]);
+        res.locals.auditActor = currentMember;
+        res.locals.auditDetail = `Staff ID ${staffId} · ganti password`;
+        res.json({ ok: true, requireLogin: true });
+        return;
+      }
       const refreshed = await readState();
       const updatedMember = refreshed.staff.find((row) => row.id === staffId);
       if (updatedMember) {

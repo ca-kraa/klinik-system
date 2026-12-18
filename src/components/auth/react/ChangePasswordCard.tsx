@@ -2,11 +2,12 @@ import { useEffect, useState } from 'react';
 import { useStore } from '@nanostores/react';
 import { ImagePlus, X } from 'lucide-react';
 import { useMounted } from '../../workspace/WorkspaceGate';
-import { $sessionId, $staff, changePassword } from '../../../stores/clinic';
+import { $sessionId, $staff, changePassword, logout } from '../../../stores/clinic';
 import { ROLE_HOME } from '../../../stores/seed';
 import { safeNextPath } from '../../../lib/safeRedirect';
 import { focusFirstInvalid } from '../../../lib/formFocus';
 import { api } from '../../../lib/api';
+import { useI18n } from '../../../lib/i18n';
 import Skeleton from '../../ui/react/Skeleton';
 import Spinner from '../../ui/react/Spinner';
 import AvatarCropModal from '../../ui/react/AvatarCropModal';
@@ -14,10 +15,16 @@ import AvatarCropModal from '../../ui/react/AvatarCropModal';
 const inputClass =
   'h-10 w-full rounded-sm border border-border bg-surface px-3 text-sm text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg';
 
+const errorInputClass = 'border-danger-ink ring-2 ring-danger-bg';
+
 const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
 const ALLOWED_PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif'];
+const LOGIN_NOTICE_HREF = '/staff-portal?notice=password-updated';
+
+type FieldKey = 'name' | 'password' | 'confirm';
 
 export default function ChangePasswordCard() {
+  const { t } = useI18n();
   const staff = useStore($staff);
   const sessionId = useStore($sessionId);
   const mounted = useMounted();
@@ -26,6 +33,11 @@ export default function ChangePasswordCard() {
   const [name, setName] = useState('');
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
+  const [touched, setTouched] = useState<Record<FieldKey, boolean>>({
+    name: false,
+    password: false,
+    confirm: false,
+  });
   const [previewUrl, setPreviewUrl] = useState('');
   const [uploadedUrl, setUploadedUrl] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
@@ -33,9 +45,9 @@ export default function ChangePasswordCard() {
   const [removeExistingPhoto, setRemoveExistingPhoto] = useState(false);
   const [cropFile, setCropFile] = useState<File | null>(null);
   const [error, setError] = useState('');
-  const [invalidField, setInvalidField] = useState<
-    'name' | 'password' | 'confirm' | 'photo' | null
-  >(null);
+  const [invalidField, setInvalidField] = useState<'name' | 'password' | 'confirm' | 'photo' | null>(
+    null,
+  );
   const [busy, setBusy] = useState(false);
 
   const nextHref = (): string | null =>
@@ -47,9 +59,12 @@ export default function ChangePasswordCard() {
     window.location.replace(`/staff-portal${next ? `?next=${encodeURIComponent(next)}` : ''}`);
   }, [mounted, sessionId]);
 
-  useEffect(() => () => {
-    if (previewUrl) URL.revokeObjectURL(previewUrl);
-  }, [previewUrl]);
+  useEffect(
+    () => () => {
+      if (previewUrl) URL.revokeObjectURL(previewUrl);
+    },
+    [previewUrl],
+  );
 
   if (!mounted || !me) {
     return (
@@ -61,19 +76,35 @@ export default function ChangePasswordCard() {
     );
   }
 
+  const nameValid = name.trim().length >= 3;
+  const passwordValid = password.length >= 6;
+  const confirmValid = confirm.length > 0 && password === confirm;
+  const canSubmit = nameValid && passwordValid && confirmValid;
+  const fieldErrors: Record<FieldKey, string> = {
+    name: nameValid ? '' : t('onboarding.nameRequired'),
+    password: passwordValid ? '' : t('onboarding.passwordRequired'),
+    confirm: !confirm
+      ? t('onboarding.confirmRequired')
+      : password === confirm
+        ? ''
+        : t('onboarding.confirmMismatch'),
+  };
+  const showError = (field: FieldKey): boolean =>
+    touched[field] && Boolean(fieldErrors[field]);
+
   const existingAvatar = removeExistingPhoto ? '' : uploadedUrl ?? me.avatarUrl ?? '';
   const shownAvatar = previewUrl || existingAvatar;
 
   const pickPhoto = (file: File | null) => {
     if (!file) return;
     if (!ALLOWED_PHOTO_TYPES.includes(file.type.toLowerCase())) {
-      setError('Format foto harus JPG, PNG, WEBP, atau HEIC.');
+      setError(t('profile.photoFormatError'));
       setInvalidField('photo');
       focusFirstInvalid();
       return;
     }
     if (file.size > MAX_PHOTO_BYTES) {
-      setError('Ukuran foto maksimal 5 MB.');
+      setError(t('profile.photoSizeError'));
       setInvalidField('photo');
       focusFirstInvalid();
       return;
@@ -111,7 +142,7 @@ export default function ChangePasswordCard() {
     if (target) {
       const deleted = await api.deleteMedia(target);
       if (!deleted.ok) {
-        setError(deleted.message ?? 'Foto gagal dihapus dari penyimpanan.');
+        setError(deleted.message ?? t('profile.photoRemoveError'));
         setInvalidField('photo');
         return;
       }
@@ -124,23 +155,9 @@ export default function ChangePasswordCard() {
 
   const submit = async (event: { preventDefault: () => void }) => {
     event.preventDefault();
-    if (uploading) return;
-    const trimmedName = name.trim();
-    if (trimmedName.length < 3) {
-      setError('Nama lengkap minimal 3 karakter.');
-      setInvalidField('name');
-      focusFirstInvalid();
-      return;
-    }
-    if (password.length < 6) {
-      setError('Password baru minimal 6 karakter.');
-      setInvalidField('password');
-      focusFirstInvalid();
-      return;
-    }
-    if (password !== confirm) {
-      setError('Ulangi password baru dengan tepat.');
-      setInvalidField('confirm');
+    if (uploading || busy) return;
+    if (!canSubmit) {
+      setTouched({ name: true, password: true, confirm: true });
       focusFirstInvalid();
       return;
     }
@@ -152,10 +169,15 @@ export default function ChangePasswordCard() {
     } else if (removeExistingPhoto) {
       avatarUrl = '';
     }
-    const result = await changePassword(password, { name: trimmedName, avatarUrl });
+    const result = await changePassword(password, { name: name.trim(), avatarUrl });
     if (!result.ok) {
       setBusy(false);
-      setError(result.message ?? 'Password gagal disimpan.');
+      setError(result.message ?? t('profile.passwordSaveError'));
+      return;
+    }
+    if (result.requireLogin) {
+      await logout();
+      window.location.replace(LOGIN_NOTICE_HREF);
       return;
     }
     window.location.href = nextHref() ?? result.home ?? ROLE_HOME[me.role];
@@ -164,22 +186,24 @@ export default function ChangePasswordCard() {
   return (
     <div className="anim-scale w-full max-w-[460px] rounded-md border border-border bg-surface p-5 shadow-hairline sm:p-8">
       <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-muted">
-        Keamanan akun
+        {t('onboarding.eyebrow')}
       </p>
       <h1 className="mt-1.5 text-[22px] font-semibold leading-tight text-ink">
-        Lengkapi akun & ganti password
+        {t('onboarding.title')}
       </h1>
       <p className="mt-2 text-[13px] leading-relaxed text-muted">
-        Staff ID <span className="font-mono text-ink">{me.id}</span> masih memakai password awal.
-        Isi nama lengkap, buat password baru, dan tambahkan foto profil bila diinginkan.
+        {t('onboarding.lead', { id: me.id })}
       </p>
 
-      <form onSubmit={submit} className="mt-6 space-y-4">
-        <div className="rounded-sm border border-border bg-surface-alt p-3" data-invalid={invalidField === 'photo' || undefined}>
+      <form onSubmit={submit} className="mt-6 space-y-4" noValidate>
+        <div
+          className="rounded-sm border border-border bg-surface-alt p-3"
+          data-invalid={invalidField === 'photo' || undefined}
+        >
           {uploading && (
             <div className="mb-2" role="status" aria-live="polite">
               <p className="flex items-center gap-1.5 text-[11px] font-medium text-muted">
-                <Spinner className="h-3 w-3" /> Mengunggah...
+                <Spinner className="h-3 w-3" /> {t('profile.uploading')}
               </p>
               <div className="mt-1 h-1 overflow-hidden rounded-full bg-border">
                 <span className="upload-scan block h-full w-1/2 rounded-full bg-brand" />
@@ -188,14 +212,14 @@ export default function ChangePasswordCard() {
           )}
           {uploadDone && !uploading && (
             <p role="status" className="mb-2 flex items-center gap-1 text-[11px] font-medium text-ok-ink">
-              ✓ Terunggah
+              ✓ {t('profile.uploaded')}
             </p>
           )}
           <div className="flex items-center gap-3">
             {shownAvatar ? (
               <img
                 src={shownAvatar}
-                alt="Pratinjau foto profil"
+                alt={t('profile.photoAlt')}
                 className="h-14 w-14 shrink-0 rounded-sm border border-border object-cover"
               />
             ) : (
@@ -203,19 +227,24 @@ export default function ChangePasswordCard() {
                 className="flex h-14 w-14 shrink-0 items-center justify-center rounded-sm border border-border bg-surface text-[11px] font-medium text-muted"
                 aria-hidden="true"
               >
-                Foto
+                {t('profile.photoPlaceholder')}
               </span>
             )}
             <div className="min-w-0 flex-1">
               <span className="mb-1 block text-[12px] font-medium text-ink">
-                Foto profil <span className="font-normal text-muted">(opsional)</span>
+                {t('profile.photo')}{' '}
+                <span className="font-normal text-muted">{t('profile.photoOptional')}</span>
               </span>
               <label
                 className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-sm border border-border bg-surface px-2.5 text-[11px] font-medium text-ink hover:bg-sand focus-within:ring-2 focus-within:ring-brand"
                 data-invalid={invalidField === 'photo' || undefined}
               >
                 <ImagePlus size={13} strokeWidth={1.8} aria-hidden="true" />
-                {uploading ? 'Mengunggah...' : shownAvatar ? 'Ganti foto' : 'Pilih foto'}
+                {uploading
+                  ? t('profile.uploading')
+                  : shownAvatar
+                    ? t('profile.changePhoto')
+                    : t('profile.pickPhoto')}
                 <input
                   type="file"
                   accept="image/jpeg,image/png,image/webp,image/heic,image/heif"
@@ -234,7 +263,7 @@ export default function ChangePasswordCard() {
                   className="ml-2 inline-flex h-8 items-center gap-1 rounded-sm px-1.5 text-[11px] font-medium text-muted hover:text-danger-ink focus-visible:ring-2 focus-visible:ring-brand"
                 >
                   <X size={12} strokeWidth={2} aria-hidden="true" />
-                  Hapus
+                  {t('profile.remove')}
                 </button>
               )}
             </div>
@@ -242,7 +271,9 @@ export default function ChangePasswordCard() {
         </div>
 
         <label className="block">
-          <span className="mb-1.5 block text-[13px] font-medium text-ink">Nama lengkap</span>
+          <span className="mb-1.5 block text-[13px] font-medium text-ink">
+            {t('profile.fullName')}
+          </span>
           <input
             value={name}
             onChange={(event) => {
@@ -250,21 +281,24 @@ export default function ChangePasswordCard() {
               setError('');
               setInvalidField(null);
             }}
+            onBlur={() => setTouched((current) => ({ ...current, name: true }))}
             type="text"
-            placeholder="Masukkan nama lengkap Anda"
+            placeholder={t('profile.namePlaceholder')}
             autoComplete="name"
-            aria-invalid={invalidField === 'name'}
-            className={inputClass}
+            aria-invalid={showError('name')}
+            className={`${inputClass} ${showError('name') ? errorInputClass : ''}`}
           />
-          {invalidField === 'name' && error && (
+          {showError('name') && (
             <span role="alert" className="mt-1 block text-[11px] text-danger-ink">
-              {error}
+              {fieldErrors.name}
             </span>
           )}
         </label>
 
         <label className="block">
-          <span className="mb-1.5 block text-[13px] font-medium text-ink">Password baru</span>
+          <span className="mb-1.5 block text-[13px] font-medium text-ink">
+            {t('profile.newPassword')}
+          </span>
           <input
             value={password}
             onChange={(event) => {
@@ -272,21 +306,24 @@ export default function ChangePasswordCard() {
               setError('');
               setInvalidField(null);
             }}
+            onBlur={() => setTouched((current) => ({ ...current, password: true }))}
             type="password"
-            placeholder="Minimal 6 karakter"
+            placeholder={t('profile.passwordPlaceholder')}
             autoComplete="new-password"
-            aria-invalid={invalidField === 'password'}
-            className={inputClass}
+            aria-invalid={showError('password')}
+            className={`${inputClass} ${showError('password') ? errorInputClass : ''}`}
           />
-          {invalidField === 'password' && error && (
+          {showError('password') && (
             <span role="alert" className="mt-1 block text-[11px] text-danger-ink">
-              {error}
+              {fieldErrors.password}
             </span>
           )}
         </label>
 
         <label className="block">
-          <span className="mb-1.5 block text-[13px] font-medium text-ink">Ulangi password baru</span>
+          <span className="mb-1.5 block text-[13px] font-medium text-ink">
+            {t('profile.confirmPassword')}
+          </span>
           <input
             value={confirm}
             onChange={(event) => {
@@ -294,15 +331,16 @@ export default function ChangePasswordCard() {
               setError('');
               setInvalidField(null);
             }}
+            onBlur={() => setTouched((current) => ({ ...current, confirm: true }))}
             type="password"
-            placeholder="Ketik ulang password baru"
+            placeholder={t('profile.confirmPlaceholder')}
             autoComplete="new-password"
-            aria-invalid={invalidField === 'confirm'}
-            className={inputClass}
+            aria-invalid={showError('confirm')}
+            className={`${inputClass} ${showError('confirm') ? errorInputClass : ''}`}
           />
-          {invalidField === 'confirm' && error && (
+          {showError('confirm') && (
             <span role="alert" className="mt-1 block text-[11px] text-danger-ink">
-              {error}
+              {fieldErrors.confirm}
             </span>
           )}
         </label>
@@ -315,12 +353,12 @@ export default function ChangePasswordCard() {
 
         <button
           type="submit"
-          disabled={busy || uploading}
+          disabled={busy || uploading || !canSubmit}
           aria-busy={busy}
           className="tap flex h-10 w-full items-center justify-center gap-2 rounded-sm border border-brand bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-60"
         >
           {busy && <Spinner />}
-          {busy ? 'Menyimpan…' : 'Simpan & lanjutkan'}
+          {busy ? t('onboarding.saving') : t('onboarding.save')}
         </button>
       </form>
       <AvatarCropModal

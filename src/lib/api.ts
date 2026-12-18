@@ -271,14 +271,17 @@ export const api = {
     password: string;
     name: string;
     avatarUrl?: string;
-  }): Promise<{ ok: boolean; message?: string }> => {
+  }): Promise<{ ok: boolean; message?: string; requireLogin?: boolean }> => {
     try {
       const response = await apiFetch(`${ENDPOINT}/auth/password`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(input),
       });
-      if (response.ok) return { ok: true };
+      if (response.ok) {
+        const data = (await response.json().catch(() => ({}))) as { requireLogin?: boolean };
+        return { ok: true, requireLogin: data.requireLogin === true };
+      }
       const data = (await response.json().catch(() => ({}))) as {
         error?: { message?: string };
       };

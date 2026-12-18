@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ArrowRight, Eye, EyeOff, IdCard, Lock, ShieldCheck } from 'lucide-react';
 import { $staff, adoptSession, type LoginErrorCode } from '../../../stores/clinic';
 import { ROLE_HOME, type StaffRole } from '../../../stores/seed';
@@ -30,6 +30,12 @@ export default function LoginCard() {
   const [error, setError] = useState('');
   const [invalidField, setInvalidField] = useState<'id' | 'password' | null>(null);
   const [busy, setBusy] = useState(false);
+  const [passwordUpdated, setPasswordUpdated] = useState(false);
+
+  useEffect(() => {
+    const notice = new URLSearchParams(window.location.search).get('notice');
+    if (notice === 'password-updated') setPasswordUpdated(true);
+  }, []);
 
   const submit = async (event: { preventDefault: () => void }) => {
     event.preventDefault();
@@ -98,6 +104,15 @@ export default function LoginCard() {
         <ShieldCheck size={18} strokeWidth={1.6} />
       </div>
       <h1 className="mt-5 text-[22px] font-semibold leading-tight text-ink">{t('login.title')}</h1>
+
+      {passwordUpdated && (
+        <p
+          role="status"
+          className="mt-4 rounded-sm border border-ok-ink/25 bg-ok-bg px-3 py-2 text-[12px] leading-relaxed text-ok-ink"
+        >
+          {t('login.passwordChangedNotice')}
+        </p>
+      )}
 
       <form onSubmit={submit} className="mt-6 space-y-4">
         <label className="block">

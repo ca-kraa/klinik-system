@@ -1559,6 +1559,7 @@ export interface LoginResult {
   home?: string;
   id?: string;
   mustChangePassword?: boolean;
+  requireLogin?: boolean;
 }
 
 /**
@@ -1662,7 +1663,7 @@ export const changePassword = async (
         : row,
     ),
   );
-  return { ok: true, home: ROLE_HOME[member.role] };
+  return { ok: true, home: ROLE_HOME[member.role], requireLogin: saved.requireLogin === true };
 };
 
 export const updateOwnProfile = async (patch: {
@@ -1682,12 +1683,12 @@ export const updateOwnProfile = async (patch: {
   return { ok: true };
 };
 
-export const logout = (): void => {
+export const logout = (): Promise<void> => {
   $sessionId.set(null);
   clearSensitiveCache();
   // Bersihkan sekali lagi setelah cookie sesi benar-benar dihapus, agar polling
   // state yang sempat berjalan tidak mengembalikan data sensitif ke perangkat.
-  void api.logout().finally(clearSensitiveCache);
+  return api.logout().finally(clearSensitiveCache).then(() => undefined);
 };
 
 export const currentStaff = (): StaffMember | null => {
