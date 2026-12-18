@@ -15,7 +15,7 @@ import {
 } from 'lucide-react';
 import { CLINIC } from '../../stores/seed';
 import { formatIDR } from '../../lib/format';
-import { useI18n } from '../../lib/i18n';
+import { localeOf, useI18n } from '../../lib/i18n';
 import ToastHost, { pushToast } from '../ui/react/Toast';
 import {
   getLegacyPublicDokuPayment,
@@ -39,20 +39,24 @@ const clockOf = (ms: number): string => {
   return hours > 0 ? `${hours}:${mm}:${ss}` : `${mm}:${ss}`;
 };
 
-const formatDateTime = (iso?: string | null): string =>
+const formatDateTime = (iso?: string | null, locale = 'id-ID'): string =>
   iso
-    ? new Date(iso).toLocaleString('id-ID', {
+    ? new Date(iso).toLocaleString(locale, {
         dateStyle: 'long',
         timeStyle: 'short',
         timeZone: 'Asia/Jakarta',
       })
     : '—';
 
-const methodLabel = (method: PublicDokuPayment['method']): string =>
-  method === 'qris' ? 'QRIS' : method === 'card' ? 'Kartu Debit / Kredit' : 'Tunai';
-
 export default function PublicPayment() {
-  const { t } = useI18n();
+  const { lang, t } = useI18n();
+  const dateLocale = localeOf(lang);
+  const methodLabel = (method: PublicDokuPayment['method']): string =>
+    method === 'qris'
+      ? 'QRIS'
+      : method === 'card'
+        ? t('payment.methodCard')
+        : t('payment.methodCash');
   const [selector, setSelector] = useState('');
   const [legacy, setLegacy] = useState<{ id: string; token: string } | null>(null);
   const [payment, setPayment] = useState<PublicDokuPayment | null>(null);
@@ -107,7 +111,7 @@ export default function PublicPayment() {
       setPayment(result.payment);
       setError('');
     } else if (!silent) {
-      setError(result && !result.ok ? result.message : 'Tagihan tidak ditemukan.');
+      setError(result && !result.ok ? result.message : t('payment.publicNotFoundTitle'));
     }
     if (!silent) setLoading(false);
   };
@@ -257,7 +261,7 @@ export default function PublicPayment() {
     context.font = '700 28px "Segoe UI", sans-serif';
     context.fillText(CLINIC.name.toUpperCase(), canvas.width / 2, 44);
     context.font = '400 15px "Segoe UI", sans-serif';
-    context.fillText('Pembayaran QRIS', canvas.width / 2, 70);
+    context.fillText(t('payment.publicQrImageTitle'), canvas.width / 2, 70);
     context.fillStyle = '#1F1D1A';
     context.font = '600 20px "Segoe UI", sans-serif';
     context.fillText(payment.invoiceNo, canvas.width / 2, 142);
@@ -266,13 +270,13 @@ export default function PublicPayment() {
     context.drawImage(image, 150, 222, 420, 420);
     context.fillStyle = '#6E6A63';
     context.font = '400 15px "Segoe UI", sans-serif';
-    context.fillText('Berlaku sampai', canvas.width / 2, 692);
+    context.fillText(t('payment.publicValidUntil'), canvas.width / 2, 692);
     context.fillStyle = '#1F1D1A';
     context.font = '600 18px "Segoe UI", sans-serif';
-    context.fillText(formatDateTime(payment.expiresAt), canvas.width / 2, 718);
+    context.fillText(formatDateTime(payment.expiresAt, dateLocale), canvas.width / 2, 718);
     context.fillStyle = '#6E6A63';
     context.font = '400 14px "Segoe UI", sans-serif';
-    context.fillText(`Ref ${payment.ref}`, canvas.width / 2, 760);
+    context.fillText(`${t('payment.publicRef')} ${payment.ref}`, canvas.width / 2, 760);
     context.fillText(CLINIC.address, canvas.width / 2, 1008);
     context.fillText(`WhatsApp ${CLINIC.whatsapp}`, canvas.width / 2, 1032);
     const blob = await new Promise<Blob | null>((resolve) =>
@@ -300,18 +304,18 @@ export default function PublicPayment() {
         className="inline-flex items-center gap-1.5 text-[12px] font-medium text-muted hover:text-ink focus-visible:ring-2 focus-visible:ring-brand"
       >
         <ArrowLeft size={13} strokeWidth={1.9} aria-hidden="true" />
-        Kembali ke beranda
+        {t('payment.publicBackHome')}
       </a>
 
       {loading ? (
         <section className="rounded-md border border-border bg-surface p-6 shadow-hairline">
-          <p className="text-[12px] text-muted">Memuat tagihan…</p>
+          <p className="text-[12px] text-muted">{t('payment.publicLoading')}</p>
         </section>
       ) : !payment ? (
         <section className="rounded-md border border-border bg-surface p-6 shadow-hairline">
-          <p className="text-[15px] font-semibold text-ink">Tagihan tidak ditemukan</p>
+          <p className="text-[15px] font-semibold text-ink">{t('payment.publicNotFoundTitle')}</p>
           <p className="mt-1 text-[12px] text-muted">
-            {error || 'Tautan pembayaran tidak valid atau sudah kedaluwarsa.'}
+            {error || t('payment.publicNotFoundBody')}
           </p>
         </section>
       ) : (
@@ -338,14 +342,14 @@ export default function PublicPayment() {
                   }`}
                 >
                   {paid
-                    ? 'LUNAS'
+                    ? t('payment.publicPaidBadge')
                     : pending
-                      ? 'Menunggu'
+                      ? t('payment.publicPendingBadge')
                       : status === 'expired'
-                        ? 'Kedaluwarsa'
+                        ? t('payment.expired')
                         : status === 'cancelled'
-                          ? 'Dibatalkan'
-                          : 'Gagal'}
+                          ? t('payment.cancelled')
+                          : t('payment.failed')}
                 </span>
                 {statusRefreshing && (
                   <span role="status" className="inline-flex items-center gap-1 text-[10px] text-muted">
@@ -359,16 +363,20 @@ export default function PublicPayment() {
             <div className="mt-4 flex flex-wrap items-end justify-between gap-3">
               <div>
                 <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">
-                  Total tagihan
+                  {t('payment.total')}
                 </p>
                 <p className="mt-1 font-mono text-[28px] font-semibold leading-none tabular-nums text-ink">
                   {formatIDR(payment.amount)}
                 </p>
               </div>
               <p className="text-right text-[11px] text-muted">
-                Metode: <span className="font-medium text-ink">{methodLabel(payment.method)}</span>
+                {t('payment.method')}:{' '}
+                <span className="font-medium text-ink">{methodLabel(payment.method)}</span>
                 <br />
-                Batas bayar: <span className="font-mono tabular-nums text-ink">{formatDateTime(payment.expiresAt)}</span>
+                {t('payment.publicPayBefore')}:{' '}
+                <span className="font-mono tabular-nums text-ink">
+                  {formatDateTime(payment.expiresAt, dateLocale)}
+                </span>
               </p>
             </div>
 
@@ -377,7 +385,7 @@ export default function PublicPayment() {
                 <div className="flex items-center justify-between gap-3">
                   <span className="flex items-center gap-1.5 text-[11px] font-medium text-muted">
                     <Timer size={13} strokeWidth={1.8} aria-hidden="true" />
-                    Sisa waktu pembayaran
+                    {t('payment.publicTimeLeft')}
                   </span>
                   <span
                     className={`font-mono text-[18px] font-semibold tabular-nums ${
@@ -394,9 +402,11 @@ export default function PublicPayment() {
               <div className="mt-4 rounded-sm border border-ok-ink/30 bg-ok-bg px-3 py-2.5 text-[12px] text-ok-ink">
                 <p className="flex items-center gap-2 font-semibold">
                   <Check size={15} strokeWidth={2.2} aria-hidden="true" />
-                  Pembayaran LUNAS
+                  {t('payment.publicPaidTitle')}
                 </p>
-                <p className="mt-1">Dibayar {formatDateTime(payment.paidAt)} WIB.</p>
+                <p className="mt-1">
+                  {t('payment.publicPaidAt', { date: formatDateTime(payment.paidAt, dateLocale) })}
+                </p>
               </div>
             )}
 
@@ -404,9 +414,9 @@ export default function PublicPayment() {
               <div className="mt-4 rounded-sm border border-danger-ink/30 bg-danger-bg px-3 py-2.5 text-[12px] text-danger-ink">
                 <p className="flex items-center gap-2 font-semibold">
                   <X size={15} strokeWidth={2.2} aria-hidden="true" />
-                  Tagihan tidak aktif
+                  {t('payment.publicInactiveTitle')}
                 </p>
-                <p className="mt-1">Hubungi klinik untuk membuat tagihan baru.</p>
+                <p className="mt-1">{t('payment.publicInactiveBody')}</p>
               </div>
             )}
 
@@ -414,19 +424,21 @@ export default function PublicPayment() {
               <div className="mt-5 rounded-sm border border-border bg-bg p-4 text-center">
                 <p className="flex items-center justify-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-muted">
                   <QrCode size={12} strokeWidth={1.9} aria-hidden="true" />
-                  Pindai QRIS
+                  {t('payment.publicScanQris')}
                 </p>
                 <p className="mt-1 text-[11px] text-muted">
-                  QR dinamis berlaku sampai {formatDateTime(payment.expiresAt)} WIB.
+                  {t('payment.publicQrValidUntil', {
+                    date: formatDateTime(payment.expiresAt, dateLocale),
+                  })}
                 </p>
                 {qrImage ? (
                   <img
                     src={qrImage}
-                    alt="QRIS pembayaran"
+                    alt={t('payment.publicQrAlt')}
                     className="mx-auto mt-4 aspect-square w-full max-w-[260px] rounded-sm border border-border bg-white p-2"
                   />
                 ) : (
-                  <p className="mt-6 text-[12px] text-danger-ink">QR gagal dirender.</p>
+                  <p className="mt-6 text-[12px] text-danger-ink">{t('payment.publicQrFailed')}</p>
                 )}
                 <button
                   type="button"
@@ -435,7 +447,7 @@ export default function PublicPayment() {
                   className="btn btn-secondary btn-sm mt-4 disabled:opacity-50"
                 >
                   <Download size={13} strokeWidth={1.8} aria-hidden="true" />
-                  Unduh QR (PNG)
+                  {t('payment.publicDownloadQr')}
                 </button>
               </div>
             )}
@@ -444,7 +456,7 @@ export default function PublicPayment() {
               <div className="mt-5 rounded-sm border border-border bg-bg p-4">
                 <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-muted">
                   <CreditCard size={12} strokeWidth={1.9} aria-hidden="true" />
-                  Pembayaran kartu
+                  {t('payment.publicCardTitle')}
                 </p>
                 <p className="mt-1 text-[12px] leading-relaxed text-muted">
                   {t('payment.publicCardBody')}
@@ -481,7 +493,7 @@ export default function PublicPayment() {
                   className="btn btn-ghost btn-sm"
                 >
                   <RefreshCw size={12} strokeWidth={1.8} aria-hidden="true" />
-                  {busy ? 'Memeriksa…' : 'Cek status'}
+                  {busy ? t('payment.publicChecking') : t('payment.publicCheckStatus')}
                 </button>
               )}
             </div>
@@ -489,7 +501,7 @@ export default function PublicPayment() {
 
           <p className="flex items-center justify-center gap-1.5 text-[11px] text-muted">
             <Clock3 size={12} strokeWidth={1.8} aria-hidden="true" />
-            Halaman ini diperbarui otomatis. Jangan tutup sebelum status berubah menjadi LUNAS.
+            {t('payment.publicFooterNote')}
           </p>
         </>
       )}
