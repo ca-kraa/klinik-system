@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import { Crop, RotateCcw, ZoomIn, ZoomOut } from 'lucide-react';
 import Modal from './Modal';
 import Spinner from './Spinner';
+import { useI18n } from '../../../lib/i18n';
 
 interface Props {
   file: File | null;
@@ -15,6 +16,7 @@ const OUTPUT_SIZE = 512;
 
 /** Modal pangkas foto profil 1:1 sebelum diunggah ke R2 (khusus avatar). */
 export default function AvatarCropModal({ file, busy = false, onCancel, onConfirm }: Props) {
+  const { t } = useI18n();
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const dragRef = useRef<{ x: number; y: number; ox: number; oy: number } | null>(null);
   const [image, setImage] = useState<HTMLImageElement | null>(null);
@@ -214,7 +216,7 @@ export default function AvatarCropModal({ file, busy = false, onCancel, onConfir
         </button>
       </div>
       <p className="mt-2 text-center text-[11px] text-muted">
-        Geser foto di dalam kotak dan atur skala. Hasil crop diunggah sebagai WebP.
+        {t('profile.cropHint')}
       </p>
       {error && (
         <p role="alert" className="mt-3 rounded-sm bg-danger-bg px-3 py-2 text-[11px] text-danger-ink">
