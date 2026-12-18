@@ -76,14 +76,11 @@ const therapyText = (record: MedicalRecord): string => {
 const isImageSource = (value?: string): boolean =>
   Boolean(value && (/^data:image\//i.test(value) || /^https?:\/\//i.test(value) || value.startsWith('/api/media/')));
 
-const photoText = (record: MedicalRecord): string =>
-  [
-    record.clinicalPhoto,
-    ...(record.clinicalPhotoNames ?? []),
-    ...(record.clinicalPhotos ?? []).filter((value) => !isImageSource(value)),
-  ]
-    .filter(filled)
-    .join(' · ');
+const photoText = (record: MedicalRecord): string => {
+  const photoCount = (record.clinicalPhotos ?? []).filter((value) => isImageSource(value)).length;
+  if (photoCount > 0) return photoCount > 1 ? `Ada (${photoCount} foto)` : 'Ada';
+  return filled(record.clinicalPhoto) ? record.clinicalPhoto : '';
+};
 
 const clinicalPhotosOf = (record: MedicalRecord): Array<{ src: string; caption: string }> => {
   const sources = record.clinicalPhotos ?? [];

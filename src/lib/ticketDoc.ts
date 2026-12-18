@@ -34,9 +34,9 @@ export const ticketStyles = `
 `;
 
 const CATEGORY_LABEL: Record<Booking['category'], string> = {
-  Kulit: 'Konsultasi Kulit',
-  Kelamin: 'Konsultasi Kelamin',
-  Estetika: 'Tindakan Estetika',
+  Kulit: 'Kulit',
+  Kelamin: 'Kelamin',
+  Estetika: 'Estetika',
   Resep: 'Tebus Resep',
 };
 

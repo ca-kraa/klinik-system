@@ -122,6 +122,8 @@ export type SlotMap = Record<string, Record<string, SlotState>>;
 export const SEED_SLOTS: SlotMap = {};
 
 export interface Drug {
+  /** Kode unik obat, mis. OBT-001. */
+  code?: string;
   name: string;
   route: DrugRoute;
   dosage: string;
@@ -131,10 +133,40 @@ export interface Drug {
 
 export const DRUG_CATALOG: Drug[] = [];
 
+export const MEDICINE_CODE_PATTERN = /^[A-Z0-9][A-Z0-9._-]{1,23}$/;
+
+export const normalizeMedicineCode = (value?: string): string =>
+  String(value ?? '')
+    .trim()
+    .toUpperCase();
+
+export const isValidMedicineCode = (value?: string): boolean =>
+  MEDICINE_CODE_PATTERN.test(normalizeMedicineCode(value));
+
+export const nextMedicineCodeFrom = (usedCodes: Iterable<string>): string => {
+  let highest = 0;
+  for (const raw of usedCodes) {
+    const match = normalizeMedicineCode(raw).match(/^OBT-(\d+)$/);
+    if (!match) continue;
+    const value = Number.parseInt(match[1] ?? '', 10);
+    if (Number.isFinite(value) && value > highest) highest = value;
+  }
+  let next = highest + 1;
+  const used = new Set(Array.from(usedCodes, (code) => normalizeMedicineCode(code)));
+  let code = `OBT-${String(next).padStart(3, '0')}`;
+  while (used.has(code)) {
+    next += 1;
+    code = `OBT-${String(next).padStart(3, '0')}`;
+  }
+  return code;
+};
+
 export const etiketOf = (route: DrugRoute): string =>
   route === 'oral' ? 'Etiket Putih (Obat Dalam)' : 'Etiket Biru (Obat Luar)';
 
 export interface StockItem {
+  /** Kode unik obat, sejajar dengan katalog. */
+  code?: string;
   name: string;
   /** null = stok tidak terbatas (tidak dilacak); number = stok terbatas. */
   count: number | null;

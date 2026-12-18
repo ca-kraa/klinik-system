@@ -18,7 +18,7 @@ import { queueOf } from '../../../lib/queue';
 import { CLINIC } from '../../../stores/seed';
 import { $displayCode, DISPLAY_UNLOCK_KEY } from '../../../stores/settings';
 import { $syncStatus } from '../../../lib/sync';
-import { useI18n } from '../../../lib/i18n';
+import { categoryKey, useI18n } from '../../../lib/i18n';
 
 const pad = (value: number) => String(value).padStart(2, '0');
 
@@ -368,7 +368,7 @@ export default function PanggilanView() {
                       </div>
                       <p className="mt-0.5 truncate text-[15px] text-ink">{maskName(booking.name)}</p>
                       <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2">
-                        <p className="text-[11px] text-muted">{booking.category}</p>
+                        <p className="text-[11px] text-muted">{t(categoryKey(booking.category))}</p>
                         <p className={`text-[11px] font-medium ${statusOf(booking.code).tone}`}>
                           {statusOf(booking.code).label}
                         </p>

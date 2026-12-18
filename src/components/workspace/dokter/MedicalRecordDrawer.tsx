@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useStore } from '@nanostores/react';
-import { AlertTriangle, Check, Eye, History, Lock, Plus, Printer, Save, Trash2, Upload, X } from 'lucide-react';
+import { AlertTriangle, Check, Eye, History, Lock, Pencil, Plus, Printer, Save, Trash2, Upload, X } from 'lucide-react';
 import DateField from '../../ui/react/DateField';
 import Drawer from '../../ui/react/Drawer';
 import Modal from '../../ui/react/Modal';
@@ -17,7 +17,8 @@ import {
   findPatientByRm,
 } from '../../../stores/clinic';
 import type { CurrentMedication, MedicalRecord, TherapyItem } from '../../../stores/clinic';
-import type { Booking, PastVisit } from '../../../stores/seed';
+import { etiketOf, type Booking, type Drug, type PastVisit } from '../../../stores/seed';
+import { formatIDR } from '../../../lib/format';
 import { buildMedicalRecordDocumentHtml } from '../../../lib/medicalRecordDoc';
 import { api } from '../../../lib/api';
 import { printMedicalRecord } from '../../../lib/medicalRecordPrint';
@@ -270,6 +271,220 @@ function ChipGroup({
           );
         })}
       </div>
+    </div>
+  );
+}
+
+function MedicineCombobox({
+  value,
+  catalog,
+  ariaLabel,
+  onChange,
+  onSelect,
+}: {
+  value: string;
+  catalog: Drug[];
+  ariaLabel: string;
+  onChange: (value: string) => void;
+  onSelect: (drug: Drug) => void;
+}) {
+  const { t } = useI18n();
+  const [open, setOpen] = useState(false);
+  const [activeIndex, setActiveIndex] = useState(0);
+  const [menu, setMenu] = useState<{ top: number; left: number; width: number; above: boolean } | null>(
+    null,
+  );
+  const rootRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  const query = value.trim().toLowerCase();
+  const matches = (
+    query
+      ? catalog.filter(
+          (drug) =>
+            String(drug.code ?? '').toLowerCase().includes(query) ||
+            drug.name.toLowerCase().includes(query),
+        )
+      : catalog
+  ).slice(0, 8);
+
+  const measureList = () => {
+    const rect = rootRef.current?.getBoundingClientRect();
+    if (!rect) return null;
+    const width = Math.max(220, Math.min(Math.max(rect.width, 260), window.innerWidth - 16));
+    const spaceBelow = window.innerHeight - rect.bottom - 8;
+    const above = spaceBelow < 240 && rect.top > 240;
+    return {
+      top: above ? rect.top - 4 : rect.bottom + 4,
+      left: Math.max(8, Math.min(rect.left, window.innerWidth - width - 8)),
+      width,
+      above,
+    };
+  };
+
+  const openList = () => {
+    const next = measureList();
+    if (!next) return;
+    setMenu(next);
+    setOpen(true);
+  };
+
+  useEffect(() => {
+    if (!open) return;
+    const onPointerDown = (event: MouseEvent) => {
+      const target = event.target as Node;
+      if (rootRef.current?.contains(target) || listRef.current?.contains(target)) return;
+      setOpen(false);
+    };
+    const reposition = () => {
+      const next = measureList();
+      if (next) setMenu(next);
+    };
+    const onScroll = (event: Event) => {
+      const target = event.target as Node | null;
+      if (target && listRef.current?.contains(target)) return;
+      reposition();
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    window.addEventListener('scroll', onScroll, true);
+    window.addEventListener('resize', reposition);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      window.removeEventListener('scroll', onScroll, true);
+      window.removeEventListener('resize', reposition);
+    };
+  }, [open]);
+
+  useEffect(() => {
+    setActiveIndex((current) => (current < matches.length ? current : 0));
+  }, [matches.length]);
+
+  const select = (drug: Drug) => {
+    onChange(drug.name);
+    onSelect(drug);
+    setOpen(false);
+  };
+
+  return (
+    <div ref={rootRef} className="relative min-w-0">
+      <div className="flex h-9 items-center gap-1 rounded-sm border border-border bg-surface pl-2.5 pr-1 focus-within:border-brand focus-within:ring-2 focus-within:ring-brand focus-within:ring-offset-2 focus-within:ring-offset-bg">
+        <input
+          ref={inputRef}
+          role="combobox"
+          aria-expanded={open}
+          aria-autocomplete="list"
+          aria-controls="medicine-combobox-list"
+          aria-activedescendant={
+            open && matches[activeIndex] ? `medicine-option-${activeIndex}` : undefined
+          }
+          value={value}
+          onChange={(event) => {
+            onChange(event.target.value);
+            setActiveIndex(0);
+            openList();
+          }}
+          onFocus={openList}
+          onBlur={() => window.setTimeout(() => setOpen(false), 160)}
+          onKeyDown={(event) => {
+            if (event.key === 'ArrowDown') {
+              event.preventDefault();
+              if (!open) openList();
+              else setActiveIndex((current) => Math.min(matches.length - 1, current + 1));
+            } else if (event.key === 'ArrowUp') {
+              event.preventDefault();
+              setActiveIndex((current) => Math.max(0, current - 1));
+            } else if (event.key === 'Enter' && open && matches[activeIndex]) {
+              event.preventDefault();
+              select(matches[activeIndex]);
+            } else if (event.key === 'Escape') {
+              event.preventDefault();
+              setOpen(false);
+            }
+          }}
+          placeholder={t('rm.medicineSearchPlaceholder')}
+          aria-label={ariaLabel}
+          autoComplete="off"
+          className="h-full min-w-0 flex-1 bg-transparent text-[12px] text-ink placeholder:text-muted/70 focus:outline-none"
+        />
+        {value && (
+          <button
+            type="button"
+            aria-label={t('rm.medicineClear')}
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => {
+              onChange('');
+              setActiveIndex(0);
+              inputRef.current?.focus();
+              openList();
+            }}
+            className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-muted transition-colors hover:bg-sand hover:text-ink focus-visible:ring-2 focus-visible:ring-brand"
+          >
+            <X size={11} strokeWidth={2.2} aria-hidden="true" />
+          </button>
+        )}
+      </div>
+      {open &&
+        menu &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            ref={listRef}
+            style={{
+              position: 'fixed',
+              top: menu.top,
+              left: menu.left,
+              width: menu.width,
+              transform: menu.above ? 'translateY(-100%)' : undefined,
+            }}
+            data-placement={menu.above ? 'top' : 'bottom'}
+            className={`z-[60] overflow-hidden rounded-lg border border-border bg-surface shadow-hairline ${
+              menu.above ? 'anim-menu-up' : 'anim-menu-down'
+            }`}
+          >
+            <ul
+              id="medicine-combobox-list"
+              role="listbox"
+              aria-label={t('rm.medicineListLabel')}
+              className="scroll-slim max-h-60 overflow-y-auto p-1"
+            >
+              {matches.length === 0 ? (
+                <li className="px-3 py-2 text-[11px] text-muted">{t('rm.medicineEmpty')}</li>
+              ) : (
+                matches.map((drug, index) => {
+                  const active = index === activeIndex;
+                  return (
+                    <li key={`${drug.code ?? ''}-${drug.name}`} role="presentation">
+                      <button
+                        type="button"
+                        id={`medicine-option-${index}`}
+                        role="option"
+                        aria-selected={active}
+                        onMouseEnter={() => setActiveIndex(index)}
+                        onMouseDown={(event) => event.preventDefault()}
+                        onClick={() => select(drug)}
+                        className={`flex w-full flex-col gap-0.5 rounded-md px-3 py-2 text-left transition-colors ${
+                          active ? 'bg-sand text-sand-ink' : 'text-ink hover:bg-sand'
+                        }`}
+                      >
+                        <span className="flex items-baseline gap-1.5">
+                          <span className="shrink-0 font-mono text-[10px] font-semibold tabular-nums text-brand">
+                            {drug.code ?? '—'}
+                          </span>
+                          <span className="truncate text-[11px] font-medium">{drug.name}</span>
+                        </span>
+                        <span className="pl-0 text-[10px] text-muted">
+                          {etiketOf(drug.route)} · {formatIDR(drug.price)}
+                        </span>
+                      </button>
+                    </li>
+                  );
+                })
+              )}
+            </ul>
+          </div>,
+          document.body,
+        )}
     </div>
   );
 }
@@ -612,6 +827,8 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
   const [aestheticOpen, setAestheticOpen] = useState(false);
   const [activeTab, setActiveTab] = useState(TABS[0].id);
   const [photos, setPhotos] = useState<{ name: string; url?: string }[]>([]);
+  const [renamingIndex, setRenamingIndex] = useState<number | null>(null);
+  const [renameDraft, setRenameDraft] = useState('');
   const [photoBusy, setPhotoBusy] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [previewVisit, setPreviewVisit] = useState<PastVisit | null>(null);
@@ -808,11 +1025,12 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
   const addPhotos = async (files: FileList | null) => {
     if (!files || files.length === 0) return;
     setPhotoBusy(true);
+    const startIndex = (draft.clinicalPhotoNames?.length ?? photos.length) + 1;
     const next: Array<{ name: string; url: string }> = [];
     for (const file of Array.from(files)) {
       try {
         const url = await compressImageToDataUrl(file);
-        next.push({ name: file.name || 'Foto klinis', url });
+        next.push({ name: `Foto klinis ${startIndex + next.length}`, url });
       } catch {
         pushToast(`Foto ${file.name} gagal diproses.`, 'warning');
       }
@@ -827,6 +1045,7 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
   const removePhoto = (index: number) => {
     const nextPhotos = photos.filter((_, itemIndex) => itemIndex !== index);
     setLightboxIndex(null);
+    setRenamingIndex(null);
     setPhotos(nextPhotos);
     set(
       'clinicalPhotos',
@@ -836,6 +1055,25 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
       'clinicalPhotoNames',
       nextPhotos.map((photo) => photo.name),
     );
+  };
+
+  const startRenamePhoto = (index: number) => {
+    setRenamingIndex(index);
+    setRenameDraft(photos[index]?.name ?? '');
+  };
+
+  const commitRenamePhoto = (index: number) => {
+    const label = renameDraft.trim() || `Foto klinis ${index + 1}`;
+    const nextPhotos = photos.map((photo, itemIndex) =>
+      itemIndex === index ? { ...photo, name: label } : photo,
+    );
+    setPhotos(nextPhotos);
+    set(
+      'clinicalPhotoNames',
+      nextPhotos.map((photo) => photo.name),
+    );
+    setRenamingIndex(null);
+    setRenameDraft('');
   };
 
   const recordDate = booking.date
@@ -1381,7 +1619,15 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
               onChange={(value) => set('aestheticHistory', value)}
             />
             <ChipGroup
-              label="Foto klinis"
+              label={
+                photos.length > 0
+                  ? `${t('clinicalPhoto.label')} · ${
+                      photos.length > 1
+                        ? t('rm.photoStatusMany', { count: photos.length })
+                        : t('rm.photoStatusOne')
+                    }`
+                  : t('clinicalPhoto.label')
+              }
               options={['Ada', 'Tidak']}
               value={draft.clinicalPhoto ? [draft.clinicalPhoto] : []}
               onChange={(next) => {
@@ -1389,6 +1635,7 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
                 set('clinicalPhoto', value);
                 if (value !== 'Ada') {
                   setPhotos([]);
+                  setRenamingIndex(null);
                   set('clinicalPhotos', []);
                   set('clinicalPhotoNames', []);
                 }
@@ -1443,17 +1690,70 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
                             <span className="text-[10px] text-muted">Tersimpan di rekam medis</span>
                           )}
                         </div>
-                        <div className="flex items-center justify-between gap-1 px-1.5 py-1">
-                          <span className="truncate text-[10px] text-muted">{photo.name}</span>
-                          <button
-                            type="button"
-                            onClick={() => removePhoto(index)}
-                            aria-label={`Hapus foto ${photo.name}`}
-                            className="flex h-6 w-6 shrink-0 items-center justify-center rounded-sm text-muted hover:bg-danger-bg hover:text-danger-ink"
-                          >
-                            <X size={10} strokeWidth={2} aria-hidden="true" />
-                          </button>
-                        </div>
+                        {renamingIndex === index ? (
+                          <div className="flex items-center gap-1 px-1.5 py-1.5">
+                            <input
+                              autoFocus
+                              value={renameDraft}
+                              onChange={(event) => setRenameDraft(event.target.value)}
+                              onKeyDown={(event) => {
+                                if (event.key === 'Enter') {
+                                  event.preventDefault();
+                                  commitRenamePhoto(index);
+                                } else if (event.key === 'Escape') {
+                                  event.preventDefault();
+                                  setRenamingIndex(null);
+                                  setRenameDraft('');
+                                }
+                              }}
+                              placeholder={t('rm.photoLabelPlaceholder')}
+                              aria-label={t('rm.photoRename')}
+                              className="h-7 min-w-0 flex-1 rounded-sm border border-border bg-surface px-1.5 text-[10px] text-ink placeholder:text-muted focus:border-brand focus-visible:ring-1 focus-visible:ring-brand"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => commitRenamePhoto(index)}
+                              aria-label={t('rm.photoRenameSave')}
+                              className="flex h-6 w-6 shrink-0 items-center justify-center rounded-sm text-ok-ink hover:bg-ok-bg"
+                            >
+                              <Check size={11} strokeWidth={2.2} aria-hidden="true" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setRenamingIndex(null);
+                                setRenameDraft('');
+                              }}
+                              aria-label={t('rm.photoRenameCancel')}
+                              className="flex h-6 w-6 shrink-0 items-center justify-center rounded-sm text-muted hover:bg-sand hover:text-ink"
+                            >
+                              <X size={10} strokeWidth={2} aria-hidden="true" />
+                            </button>
+                          </div>
+                        ) : (
+                          <div className="flex items-center justify-between gap-1 px-1.5 py-1">
+                            <span className="truncate text-[10px] text-muted">{photo.name}</span>
+                            <div className="flex shrink-0 items-center gap-0.5">
+                              <button
+                                type="button"
+                                onClick={() => startRenamePhoto(index)}
+                                aria-label={t('rm.photoRename')}
+                                title={t('rm.photoRename')}
+                                className="flex h-6 w-6 items-center justify-center rounded-sm text-muted hover:bg-sand hover:text-ink"
+                              >
+                                <Pencil size={10} strokeWidth={1.9} aria-hidden="true" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => removePhoto(index)}
+                                aria-label={`Hapus foto ${photo.name}`}
+                                className="flex h-6 w-6 shrink-0 items-center justify-center rounded-sm text-muted hover:bg-danger-bg hover:text-danger-ink"
+                              >
+                                <X size={10} strokeWidth={2} aria-hidden="true" />
+                              </button>
+                            </div>
+                          </div>
+                        )}
                       </li>
                     );
                   })}
@@ -1542,14 +1842,29 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
                           })
                         }
                       />
-                      <input
-                        list="therapy-options"
-                        value={item.name}
-                        onChange={(event) => updateTherapy(index, { name: event.target.value })}
-                        placeholder={item.kind === 'Obat' ? 'Nama obat' : 'Nama tindakan'}
-                        aria-label={`Nama terapi ${index + 1}`}
-                        className={smallInput}
-                      />
+                      {item.kind === 'Obat' ? (
+                        <MedicineCombobox
+                          value={item.name}
+                          catalog={catalog}
+                          ariaLabel={`Nama terapi ${index + 1}`}
+                          onChange={(next) => updateTherapy(index, { name: next })}
+                          onSelect={(drug) =>
+                            updateTherapy(index, {
+                              name: drug.name,
+                              instruction: item.instruction.trim() || drug.dosage,
+                            })
+                          }
+                        />
+                      ) : (
+                        <input
+                          list="therapy-options"
+                          value={item.name}
+                          onChange={(event) => updateTherapy(index, { name: event.target.value })}
+                          placeholder="Nama tindakan"
+                          aria-label={`Nama terapi ${index + 1}`}
+                          className={smallInput}
+                        />
+                      )}
                       <input
                         type="number"
                         min={1}
@@ -1581,12 +1896,12 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
               </ul>
             )}
             <datalist id="therapy-options">
-              {(therapyItems.some((item) => item.kind === 'Obat')
-                ? catalog.map((drug) => drug.name)
-                : services.filter((service) => service.active).map((service) => service.name)
-              ).map((option) => (
-                <option key={option} value={option} />
-              ))}
+              {services
+                .filter((service) => service.active)
+                .map((service) => service.name)
+                .map((option) => (
+                  <option key={option} value={option} />
+                ))}
             </datalist>
           </div>
           <AreaField

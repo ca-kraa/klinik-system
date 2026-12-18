@@ -7,13 +7,24 @@ import ToastHost, { pushToast } from '../../ui/react/Toast';
 import RefreshButton from '../../ui/react/RefreshButton';
 import TablePagination from '../../ui/react/TablePagination';
 import { usePagination } from '../../../lib/usePagination';
-import { $catalog, $stock, addDrugEntry, addStock, saveStockEntry } from '../../../stores/clinic';
+import {
+  $catalog,
+  $stock,
+  addDrugEntry,
+  addStock,
+  medicineCodeExists,
+  nextMedicineCode,
+  saveStockEntry,
+} from '../../../stores/clinic';
+import { useI18n } from '../../../lib/i18n';
 import AccessDenied from '../AccessDenied';
 import { SessionCheck, useWorkspaceAccess } from '../WorkspaceGate';
 import {
   STOCK_THRESHOLD,
   etiketOf,
   isLowStock,
+  isValidMedicineCode,
+  normalizeMedicineCode,
   stockStatusOf,
   type DrugRoute,
 } from '../../../stores/seed';
@@ -23,6 +34,7 @@ import { focusFirstInvalid } from '../../../lib/formFocus';
 interface StockEdit {
   original: string;
   name: string;
+  code: string;
   price: string;
   count: string;
   unit: string;
@@ -30,6 +42,7 @@ interface StockEdit {
 
 interface DrugDraft {
   name: string;
+  code: string;
   route: DrugRoute;
   dosage: string;
   price: string;
@@ -69,9 +82,11 @@ export default function StockView() {
   const [stockOpen, setStockOpen] = useState(false);
   const [editing, setEditing] = useState<StockEdit | null>(null);
   const [editError, setEditError] = useState('');
-  const [editInvalidField, setEditInvalidField] = useState<'name' | 'price' | null>(null);
+  const [editInvalidField, setEditInvalidField] = useState<'name' | 'code' | 'price' | null>(null);
   const [draft, setDraft] = useState<DrugDraft | null>(null);
   const [draftError, setDraftError] = useState('');
+  const [draftInvalidField, setDraftInvalidField] = useState<'name' | 'code' | 'price' | null>(null);
+  const { t } = useI18n();
 
   const drugOf = (name: string) => catalog.find((drug) => drug.name === name);
 
@@ -84,6 +99,7 @@ export default function StockView() {
         const drug = drugOf(item.name);
         return (
           item.name.toLowerCase().includes(clean) ||
+          String(item.code ?? drug?.code ?? '').toLowerCase().includes(clean) ||
           (drug ? etiketOf(drug.route).toLowerCase().includes(clean) : false)
         );
       })
@@ -142,6 +158,7 @@ export default function StockView() {
     setEditing({
       original: name,
       name,
+      code: item.code ?? drugOf(name)?.code ?? nextMedicineCode(),
       price: String(drugOf(name)?.price ?? 0),
       count: item.count === null ? '' : String(item.count),
       unit: item.unit,
@@ -153,6 +170,7 @@ export default function StockView() {
   const saveEdit = () => {
     if (!editing) return;
     const name = editing.name.trim();
+    const code = normalizeMedicineCode(editing.code);
     const price = Number(editing.price.replace(/\D/g, ''));
     const rawCount = editing.count.trim();
     if (!name) {
@@ -167,6 +185,18 @@ export default function StockView() {
     if (duplicate) {
       setEditError('Nama obat tersebut sudah ada di daftar stok.');
       setEditInvalidField('name');
+      focusFirstInvalid();
+      return;
+    }
+    if (!isValidMedicineCode(code)) {
+      setEditError(t('stock.codeInvalid'));
+      setEditInvalidField('code');
+      focusFirstInvalid();
+      return;
+    }
+    if (medicineCodeExists(code, [editing.original, name])) {
+      setEditError(t('stock.codeDuplicate'));
+      setEditInvalidField('code');
       focusFirstInvalid();
       return;
     }
@@ -188,7 +218,7 @@ export default function StockView() {
       }
       count = parsed;
     }
-    saveStockEntry(editing.original, { name, price, count, unit: editing.unit });
+    saveStockEntry(editing.original, { name, code, price, count, unit: editing.unit });
     if (pick === editing.original) setPick(name);
     pushToast(`Data ${name} diperbarui.`);
     setEditing(null);
@@ -196,18 +226,36 @@ export default function StockView() {
   };
 
   const openAdd = () => {
-    setDraft({ name: '', route: 'oral', dosage: '', price: '0', count: '', unit: '' });
+    setDraft({ name: '', code: nextMedicineCode(), route: 'oral', dosage: '', price: '0', count: '', unit: '' });
     setDraftError('');
+    setDraftInvalidField(null);
   };
 
   const saveNewDrug = () => {
     if (!draft) return;
+    const code = normalizeMedicineCode(draft.code);
     if (!draft.name.trim()) {
       setDraftError('Nama obat wajib diisi.');
+      setDraftInvalidField('name');
+      focusFirstInvalid();
+      return;
+    }
+    if (!isValidMedicineCode(code)) {
+      setDraftError(t('stock.codeInvalid'));
+      setDraftInvalidField('code');
+      focusFirstInvalid();
+      return;
+    }
+    if (medicineCodeExists(code)) {
+      setDraftError(t('stock.codeDuplicate'));
+      setDraftInvalidField('code');
+      focusFirstInvalid();
       return;
     }
     if (!draft.price.trim()) {
       setDraftError('Harga obat wajib diisi.');
+      setDraftInvalidField('price');
+      focusFirstInvalid();
       return;
     }
     const rawCount = draft.count.trim();
@@ -224,6 +272,7 @@ export default function StockView() {
     }
     const result = addDrugEntry({
       name: draft.name,
+      code,
       route: draft.route,
       dosage: draft.dosage,
       // Aturan pakai ditulis dokter pada resep, bukan saat menambah obat.
@@ -240,6 +289,7 @@ export default function StockView() {
     pushToast(`Obat ${draft.name.trim()} ditambahkan ke katalog & stok.`);
     setDraft(null);
     setDraftError('');
+    setDraftInvalidField(null);
   };
 
   return (
@@ -306,8 +356,8 @@ export default function StockView() {
                 setQuery(event.target.value);
                 page.setPage(1);
               }}
-              placeholder="Cari nama obat atau etiket…"
-              aria-label="Cari stok obat"
+              placeholder={t('stock.searchPlaceholder')}
+              aria-label={t('stock.searchAria')}
               className="h-9 w-full rounded-sm border border-border bg-surface pl-8 pr-3 text-[12px] text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
             />
           </div>
@@ -329,9 +379,10 @@ export default function StockView() {
         ) : (
           <>
             <div className="scroll-slim hidden overflow-x-auto md:block">
-              <table className="w-full min-w-[640px] border-collapse text-left text-[12px]">
+              <table className="w-full min-w-[720px] border-collapse text-left text-[12px]">
                 <thead>
                   <tr className="border-b border-border text-[10px] font-semibold uppercase tracking-[0.1em] text-muted">
+                    <th className="px-4 py-2.5 font-semibold">{t('stock.code')}</th>
                     <th className="px-4 py-2.5 font-semibold">Obat</th>
                     <th className="px-4 py-2.5 font-semibold">Etiket</th>
                     <th className="px-4 py-2.5 text-right font-semibold">Harga</th>
@@ -346,6 +397,9 @@ export default function StockView() {
                     const view = stockDisplay(item.count, item.unit);
                     return (
                       <tr key={item.name} className="border-b border-border last:border-b-0 hover:bg-surface-alt">
+                        <td className="px-4 py-2.5 font-mono text-[11px] tabular-nums text-muted">
+                          {item.code ?? drug?.code ?? '—'}
+                        </td>
                         <td className="px-4 py-2.5 text-[12px] text-ink">{item.name}</td>
                         <td className="px-4 py-2.5 text-[11px] text-muted">
                           {drug ? etiketOf(drug.route) : '—'}
@@ -409,6 +463,9 @@ export default function StockView() {
                   <li key={item.name} className="flex items-start justify-between gap-3 px-4 py-3">
                     <div className="min-w-0">
                       <p className="text-[12px] text-ink">{item.name}</p>
+                      <p className="mt-0.5 font-mono text-[10px] tabular-nums text-muted">
+                        {item.code ?? drugOf(item.name)?.code ?? '—'}
+                      </p>
                       <p className="mt-0.5 text-[11px] text-muted">
                         <span className={`font-mono tabular-nums ${view.danger ? 'text-danger-ink' : 'text-ink'}`}>
                           {view.text}
@@ -576,7 +633,7 @@ export default function StockView() {
       >
         {draft && (
           <div className="space-y-3">
-            <label className="block">
+            <label className="block" data-invalid={draftInvalidField === 'name' || undefined}>
               <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
                 Nama obat
               </span>
@@ -585,12 +642,44 @@ export default function StockView() {
                 onChange={(event) => {
                   setDraft({ ...draft, name: event.target.value });
                   setDraftError('');
+                  setDraftInvalidField(null);
                 }}
                 placeholder="cth. Azithromycin 500mg"
                 aria-label="Nama obat baru"
                 className="h-9 w-full rounded-sm border border-border bg-surface px-3 text-[12px] text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
               />
             </label>
+            <div>
+              <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
+                {t('stock.code')}
+              </span>
+              <div className="flex items-center gap-1.5">
+                <input
+                  value={draft.code}
+                  onChange={(event) => {
+                    setDraft({ ...draft, code: event.target.value.toUpperCase() });
+                    setDraftError('');
+                    setDraftInvalidField(null);
+                  }}
+                  placeholder="OBT-001"
+                  aria-label={t('stock.code')}
+                  aria-invalid={draftInvalidField === 'code'}
+                  className="h-9 min-w-0 flex-1 rounded-sm border border-border bg-surface px-3 font-mono text-[12px] uppercase tabular-nums text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDraft({ ...draft, code: nextMedicineCode() });
+                    setDraftError('');
+                    setDraftInvalidField(null);
+                  }}
+                  className="h-9 shrink-0 rounded-sm border border-border bg-surface px-2.5 text-[11px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand"
+                >
+                  {t('stock.codeAuto')}
+                </button>
+              </div>
+              <span className="mt-1 block text-[10.5px] text-muted">{t('stock.codeHint')}</span>
+            </div>
             <label className="block">
               <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
                 Golongan / etiket
@@ -638,6 +727,7 @@ export default function StockView() {
                   onChange={(event) => {
                     setDraft({ ...draft, price: event.target.value.replace(/\D/g, '') });
                     setDraftError('');
+                    setDraftInvalidField(null);
                   }}
                   inputMode="numeric"
                   placeholder="0"
@@ -724,6 +814,36 @@ export default function StockView() {
                 className="h-9 w-full rounded-sm border border-border bg-surface px-3 text-[12px] text-ink focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
               />
             </label>
+            <div>
+              <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
+                {t('stock.code')}
+              </span>
+              <div className="flex items-center gap-1.5">
+                <input
+                  value={editing.code}
+                  onChange={(event) => {
+                    setEditing({ ...editing, code: event.target.value.toUpperCase() });
+                    setEditError('');
+                    setEditInvalidField(null);
+                  }}
+                  aria-label={t('stock.code')}
+                  aria-invalid={editInvalidField === 'code'}
+                  className="h-9 min-w-0 flex-1 rounded-sm border border-border bg-surface px-3 font-mono text-[12px] uppercase tabular-nums text-ink focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditing({ ...editing, code: nextMedicineCode() });
+                    setEditError('');
+                    setEditInvalidField(null);
+                  }}
+                  className="h-9 shrink-0 rounded-sm border border-border bg-surface px-2.5 text-[11px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand"
+                >
+                  {t('stock.codeAuto')}
+                </button>
+              </div>
+              <span className="mt-1 block text-[10.5px] text-muted">{t('stock.codeHint')}</span>
+            </div>
             <label className="block">
               <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
                 Harga per unit

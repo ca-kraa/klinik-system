@@ -65,6 +65,7 @@ export default function PublicPayment() {
   const [qrImage, setQrImage] = useState('');
   const [remaining, setRemaining] = useState(0);
   const [busy, setBusy] = useState(false);
+  const [pdfBusy, setPdfBusy] = useState(false);
   const [statusRefreshing, setStatusRefreshing] = useState(false);
   const pollBusy = useRef(false);
   const statusSyncRef = useRef<Promise<void> | null>(null);
@@ -238,6 +239,47 @@ export default function PublicPayment() {
     setBusy(false);
   };
 
+  const downloadReceiptPdf = async () => {
+    if (!selector || pdfBusy) return;
+    setPdfBusy(true);
+    try {
+      const url = legacy
+        ? `/api/pdf/nota/public/${encodeURIComponent(legacy.id)}?token=${encodeURIComponent(legacy.token)}`
+        : `/api/pdf/nota/public/${encodeURIComponent(selector)}`;
+      const response = await fetch(url, { credentials: 'omit', cache: 'no-store' });
+      if (!response.ok) {
+        const data = (await response.json().catch(() => ({}))) as {
+          error?: { message?: string };
+        };
+        pushToast(
+          data.error?.message
+            ? `${t('payment.publicReceiptFailed')} (${data.error.message})`
+            : t('payment.publicReceiptFailed'),
+          'error',
+        );
+        return;
+      }
+      const blob = await response.blob();
+      const disposition = response.headers.get('content-disposition') ?? '';
+      const match = /filename="?([^";]+)"?/i.exec(disposition);
+      const filename = match?.[1]
+        ? decodeURIComponent(match[1])
+        : `Struk-${payment?.invoiceNo ?? 'pembayaran'}.pdf`;
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(blob);
+      link.download = filename;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(link.href), 5000);
+      pushToast(t('payment.publicReceiptSuccess'), 'success');
+    } catch {
+      pushToast(t('payment.publicReceiptFailed'), 'error');
+    } finally {
+      setPdfBusy(false);
+    }
+  };
+
   const downloadQr = async () => {
     if (!payment || !qrImage) return;
     const image = new Image();
@@ -399,15 +441,28 @@ export default function PublicPayment() {
             )}
 
             {paid && (
-              <div className="mt-4 rounded-sm border border-ok-ink/30 bg-ok-bg px-3 py-2.5 text-[12px] text-ok-ink">
-                <p className="flex items-center gap-2 font-semibold">
-                  <Check size={15} strokeWidth={2.2} aria-hidden="true" />
-                  {t('payment.publicPaidTitle')}
-                </p>
-                <p className="mt-1">
-                  {t('payment.publicPaidAt', { date: formatDateTime(payment.paidAt, dateLocale) })}
-                </p>
-              </div>
+              <>
+                <div className="mt-4 rounded-sm border border-ok-ink/30 bg-ok-bg px-3 py-2.5 text-[12px] text-ok-ink">
+                  <p className="flex items-center gap-2 font-semibold">
+                    <Check size={15} strokeWidth={2.2} aria-hidden="true" />
+                    {t('payment.publicPaidTitle')}
+                  </p>
+                  <p className="mt-1">
+                    {t('payment.publicPaidAt', { date: formatDateTime(payment.paidAt, dateLocale) })}
+                  </p>
+                </div>
+                <div className="mt-3">
+                  <button
+                    type="button"
+                    onClick={() => void downloadReceiptPdf()}
+                    disabled={pdfBusy}
+                    className="btn btn-primary btn-sm inline-flex disabled:opacity-60"
+                  >
+                    <Download size={13} strokeWidth={1.8} aria-hidden="true" />
+                    {pdfBusy ? t('payment.preparingPdf') : t('payment.publicDownloadReceipt')}
+                  </button>
+                </div>
+              </>
             )}
 
             {closed && (

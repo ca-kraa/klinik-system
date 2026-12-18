@@ -162,6 +162,7 @@ model PracticeSlot {
 // ---------------------------------------------------------------------------
 model Drug {
   id          Int      @id @default(autoincrement())
+  code        String?  @unique // kode obat unik, mis. OBT-001
   name        String   @unique // simpan nama ternormalisasi agar unik tanpa beda huruf
   route       String // oral | topical | compounded | skincare
   dosage      String   @default("")

@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { useStore } from '@nanostores/react';
 import {
   AlertTriangle,
+  Check,
   ChevronDown,
   ClipboardList,
   Megaphone,
@@ -40,9 +41,11 @@ import {
   setNeedsPrescription,
   setRxDraft,
   syncTherapyToInvoice,
+  updateBookingStatus,
   type Soap,
   type TherapyItem,
 } from '../../../stores/clinic';
+import { categoryKey, useI18n } from '../../../lib/i18n';
 import AccessDenied from '../AccessDenied';
 import { SessionCheck, useWorkspaceAccess } from '../WorkspaceGate';
 import {
@@ -51,19 +54,33 @@ import {
   type Drug,
   type PastVisit,
   type RxItem,
-  type VisitCategory,
 } from '../../../stores/seed';
 import { ageDetail } from '../../../lib/format';
 import { queueOf } from '../../../lib/queue';
 
 const PLAN_CHIPS = ['Chemical Peeling', 'Laser Nd:YAG', 'Kauterisasi', 'Injeksi Intralesi'];
 
-/** Label layanan yang tampil di antrean — bukan jenis kelamin pasien. */
-const SERVICE_LABEL: Record<VisitCategory, string> = {
-  Kulit: 'Dermatologi',
-  Kelamin: 'Venereologi',
-  Estetika: 'Estetika',
-  Resep: 'Resep',
+const diagnosisText = (diagnosis: string, icd: string): string => {
+  let text = diagnosis.trim();
+  const code = icd.trim();
+  if (!text) return code;
+  if (!code) return text;
+  // Rapikan duplikasi lama: "Diagnosis — kode — kode" menjadi satu kali.
+  while (text.endsWith(code)) {
+    const head = text
+      .slice(0, text.length - code.length)
+      .replace(/[\s—–-]+$/, '')
+      .trim();
+    if (!head) break;
+    if (head === code || head.endsWith(code)) {
+      text = head;
+      continue;
+    }
+    return `${head} — ${code}`;
+  }
+  if (text.includes(code)) return text;
+  if (code.includes(text)) return code;
+  return `${text} — ${code}`;
 };
 
 const soapLabels: { key: keyof Soap; label: string; hint: string; rows: number }[] = [
@@ -169,6 +186,7 @@ function Panel({
 }
 
 export default function DokterView() {
+  const { t } = useI18n();
   const bookings = useStore($bookings);
   const activeCode = useStore($activePatient);
   const soapMap = useStore($soap);
@@ -365,6 +383,13 @@ export default function DokterView() {
     setHistoryOpen(false);
   };
 
+  const startConsultation = () => {
+    if (!active) return;
+    if (active.status === 'In Room') return;
+    updateBookingStatus(active.code, 'In Room');
+    pushToast(t('doctor.consultStarted', { code: active.code }));
+  };
+
   /** Dokter memanggil pasien langsung; panggilan langsung tayang di layar antrean. */
   const sendCall = async () => {
     if (!active || callBusy) return;
@@ -465,7 +490,7 @@ export default function DokterView() {
                     </div>
                     <div className="mt-1 flex items-center gap-2">
                       <span className="rounded-sm border border-border bg-bg px-1.5 py-0.5 text-[10px] uppercase tracking-[0.06em] text-muted">
-                        {SERVICE_LABEL[booking.category]}
+                        {t(categoryKey(booking.category))}
                       </span>
                       <span className="font-mono text-[11px] tabular-nums text-muted">{booking.time}</span>
                     </div>
@@ -598,6 +623,17 @@ export default function DokterView() {
                 >
                   <Megaphone size={13} strokeWidth={1.8} aria-hidden="true" />
                   Panggil
+                </button>
+                <button
+                  type="button"
+                  onClick={startConsultation}
+                  disabled={active.status === 'In Room'}
+                  className="inline-flex h-8 items-center gap-1.5 rounded-sm border border-brand bg-surface px-2.5 text-[11px] font-medium text-brand hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  <Check size={13} strokeWidth={2} aria-hidden="true" />
+                  {active.status === 'In Room'
+                    ? t('doctor.consulting')
+                    : t('doctor.startConsult')}
                 </button>
                 <button
                   type="button"
@@ -903,8 +939,7 @@ export default function DokterView() {
             saveSoap(active.code, {
               s: saved.chiefComplaint || soap.s,
               o: soap.o,
-              a:
-                [saved.primaryDiagnosis, saved.icd10].filter(Boolean).join(' — ') || soap.a,
+              a: diagnosisText(saved.primaryDiagnosis, saved.icd10) || soap.a,
               p: [saved.therapy, saved.education].filter(Boolean).join('\n') || soap.p,
             });
             syncRxFromTherapy(therapyItems);

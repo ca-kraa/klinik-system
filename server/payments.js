@@ -62,6 +62,9 @@ export function createPaymentStore({ file, logger = console } = {}) {
       if (!wanted) return null;
       const payment = records.find((row) => row.publicToken === wanted) ?? null;
       if (!payment) return null;
+      // Tautan pembayaran yang sudah LUNAS tetap dapat dibuka untuk mengunduh
+      // struk meskipun masa berlaku tautan bayarnya sudah lewat.
+      if (payment.status === 'paid') return payment;
       const exp = Date.parse(payment.publicTokenExp ?? '');
       if (!Number.isFinite(exp) || exp <= Date.now()) return null;
       return payment;

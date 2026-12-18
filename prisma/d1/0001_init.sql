@@ -101,6 +101,7 @@ CREATE TABLE "PracticeSlot" (
 -- CreateTable
 CREATE TABLE "Drug" (
     "id" INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+    "code" TEXT,
     "name" TEXT NOT NULL,
     "route" TEXT NOT NULL,
     "dosage" TEXT NOT NULL DEFAULT '',
@@ -338,6 +339,7 @@ CREATE INDEX "Booking_patientRm_idx" ON "Booking"("patientRm");
 
 -- CreateIndex
 CREATE UNIQUE INDEX "Drug_name_key" ON "Drug"("name");
+CREATE UNIQUE INDEX "Drug_code_key" ON "Drug"("code");
 
 -- CreateIndex
 CREATE INDEX "Drug_name_idx" ON "Drug"("name");

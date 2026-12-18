@@ -12,6 +12,9 @@ import {
   STOCK_WATCHLIST,
   DOCTOR,
   DRUG_CATALOG,
+  isValidMedicineCode,
+  nextMedicineCodeFrom,
+  normalizeMedicineCode,
   ROLE_HOME,
   ROLE_LABEL,
   DATE_BY_DAY,
@@ -1825,6 +1828,37 @@ export const toggleStaffActive = (id: string): void => {
   if (updated) void api.updateStaff(id, { active: updated.active });
 };
 
+export const nextMedicineCode = (): string =>
+  nextMedicineCodeFrom([
+    ...$catalog.get().map((drug) => drug.code ?? ''),
+    ...$stock.get().map((item) => item.code ?? ''),
+  ]);
+
+export const medicineCodeExists = (
+  code: string,
+  ignoreName?: string | string[],
+): boolean => {
+  const wanted = normalizeMedicineCode(code);
+  if (!wanted) return false;
+  const ignored = new Set(
+    (Array.isArray(ignoreName) ? ignoreName : [ignoreName ?? '']).map((name) =>
+      name.trim().toLowerCase(),
+    ),
+  );
+  return (
+    $catalog.get().some(
+      (drug) =>
+        !ignored.has(drug.name.trim().toLowerCase()) &&
+        normalizeMedicineCode(drug.code) === wanted,
+    ) ||
+    $stock.get().some(
+      (item) =>
+        !ignored.has(item.name.trim().toLowerCase()) &&
+        normalizeMedicineCode(item.code) === wanted,
+    )
+  );
+};
+
 export const addStock = (name: string, amount: number, unit?: string): boolean => {
   const stock = $stock.get();
   const target = stock.find((item) => item.name === name);
@@ -1842,7 +1876,13 @@ export const addStock = (name: string, amount: number, unit?: string): boolean =
     if (updated) void api.addStock(updated);
     return true;
   }
-  const nextStock = { name, count: Math.max(0, amount), unit: unit ?? 'unit' };
+  const catalogCode = $catalog.get().find((drug) => drug.name === name)?.code;
+  const nextStock = {
+    ...(catalogCode ? { code: catalogCode } : {}),
+    name,
+    count: Math.max(0, amount),
+    unit: unit ?? 'unit',
+  };
   $stock.set([...stock, nextStock]);
   void api.addStock(nextStock);
   return true;
@@ -1850,6 +1890,7 @@ export const addStock = (name: string, amount: number, unit?: string): boolean =
 
 export interface StockEntryInput {
   name: string;
+  code?: string;
   /** null = stok tidak terbatas. */
   count: number | null;
   unit: string;
@@ -1859,16 +1900,19 @@ export interface StockEntryInput {
 export const saveStockEntry = (originalName: string, input: StockEntryInput): void => {
   const name = input.name.trim();
   if (!name) return;
+  const code = normalizeMedicineCode(input.code) || undefined;
   const count = input.count === null ? null : Math.max(0, Math.round(input.count));
   const price = Math.max(0, Math.round(input.price));
   const unit = input.unit.trim() || 'unit';
 
   $catalog.set(
-    $catalog.get().map((drug) => (drug.name === originalName ? { ...drug, name, price } : drug)),
+    $catalog.get().map((drug) =>
+      drug.name === originalName ? { ...drug, code, name, price } : drug,
+    ),
   );
   $stock.set(
     $stock.get().map((item) =>
-      item.name === originalName ? { ...item, name, count, unit } : item,
+      item.name === originalName ? { ...item, code, name, count, unit } : item,
     ),
   );
   if (name !== originalName) {
@@ -1888,6 +1932,7 @@ export const saveStockEntry = (originalName: string, input: StockEntryInput): vo
 
 export interface DrugEntryInput {
   name: string;
+  code?: string;
   route: DrugRoute;
   dosage: string;
   application: string;
@@ -1897,14 +1942,21 @@ export interface DrugEntryInput {
   unit: string;
 }
 
-export const addDrugEntry = (input: DrugEntryInput): { ok: boolean; error?: string } => {
+export const addDrugEntry = (input: DrugEntryInput): { ok: boolean; error?: string; field?: string } => {
   const name = input.name.trim();
-  if (!name) return { ok: false, error: 'Nama obat wajib diisi.' };
+  if (!name) return { ok: false, error: 'Nama obat wajib diisi.', field: 'name' };
   const lower = name.toLowerCase();
   const exists =
     $catalog.get().some((drug) => drug.name.toLowerCase() === lower) ||
     $stock.get().some((item) => item.name.toLowerCase() === lower);
-  if (exists) return { ok: false, error: 'Nama obat tersebut sudah ada di daftar.' };
+  if (exists) return { ok: false, error: 'Nama obat tersebut sudah ada di daftar.', field: 'name' };
+  const code = normalizeMedicineCode(input.code) || nextMedicineCode();
+  if (!isValidMedicineCode(code)) {
+    return { ok: false, error: 'Kode obat tidak valid. Gunakan huruf/angka, titik, garis bawah, atau tanda hubung (2–24 karakter).', field: 'code' };
+  }
+  if (medicineCodeExists(code)) {
+    return { ok: false, error: 'Kode obat sudah dipakai obat lain.', field: 'code' };
+  }
   if (!Number.isFinite(input.price) || input.price < 0) {
     return { ok: false, error: 'Harga obat harus berupa angka 0 atau lebih.' };
   }
@@ -1922,6 +1974,7 @@ export const addDrugEntry = (input: DrugEntryInput): { ok: boolean; error?: stri
   $catalog.set([
     ...$catalog.get(),
     {
+      code,
       name,
       route: input.route,
       dosage: input.dosage.trim() || 'Sesuai instruksi dokter.',
@@ -1929,7 +1982,7 @@ export const addDrugEntry = (input: DrugEntryInput): { ok: boolean; error?: stri
       price,
     },
   ]);
-  $stock.set([...$stock.get(), { name, count, unit }]);
+  $stock.set([...$stock.get(), { code, name, count, unit }]);
   const drug = $catalog.get().find((entry) => entry.name === name);
   const item = $stock.get().find((entry) => entry.name === name);
   if (drug && item) void api.addDrug(drug, item);

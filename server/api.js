@@ -387,10 +387,55 @@ const emptyState = () => ({
   displayCode: null,
 });
 
-const normalize = (state) => ({
-  ...emptyState(),
-  ...(state && typeof state === 'object' && !Array.isArray(state) ? state : {}),
-});
+const normalizeMedicineCodeTop = (value) => String(value ?? '').trim().toUpperCase();
+const ensureMedicineCodes = (state) => {
+  const catalog = Array.isArray(state.catalog) ? state.catalog : [];
+  const stock = Array.isArray(state.stock) ? state.stock : [];
+  const hasMissing =
+    catalog.some((row) => !normalizeMedicineCodeTop(row?.code)) ||
+    stock.some((row) => !normalizeMedicineCodeTop(row?.code));
+  if (!hasMissing) return state;
+  const used = new Set(
+    [...catalog, ...stock]
+      .map((row) => normalizeMedicineCodeTop(row?.code))
+      .filter(Boolean),
+  );
+  let highest = 0;
+  for (const code of used) {
+    const match = code.match(/^OBT-(\d+)$/);
+    const value = Number.parseInt(match?.[1] ?? '', 10);
+    if (Number.isFinite(value) && value > highest) highest = value;
+  }
+  const nextCode = () => {
+    let next = highest + 1;
+    let candidate = `OBT-${String(next).padStart(3, '0')}`;
+    while (used.has(candidate)) {
+      next += 1;
+      candidate = `OBT-${String(next).padStart(3, '0')}`;
+    }
+    highest = next;
+    used.add(candidate);
+    return candidate;
+  };
+  const nextCatalog = catalog.map((row) => {
+    if (!row || normalizeMedicineCodeTop(row.code)) return row;
+    return { ...row, code: nextCode() };
+  });
+  const codeByName = new Map(nextCatalog.map((row) => [row?.name, row?.code]));
+  const nextStock = stock.map((row) => {
+    if (!row || normalizeMedicineCodeTop(row.code)) return row;
+    const matched = codeByName.get(row.name);
+    if (matched) return { ...row, code: matched };
+    return { ...row, code: nextCode() };
+  });
+  return { ...state, catalog: nextCatalog, stock: nextStock };
+};
+
+const normalize = (state) =>
+  ensureMedicineCodes({
+    ...emptyState(),
+    ...(state && typeof state === 'object' && !Array.isArray(state) ? state : {}),
+  });
 
 const upsert = (list, key, item) => {
   if (!item || typeof item !== 'object') throw new TypeError(`${key} harus berupa objek`);
@@ -2466,6 +2511,123 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkS
     }
   });
 
+  const buildNotaDataForPayment = (payment, state) => {
+    const upper = (value) => String(value ?? '').trim().toUpperCase();
+    const invoices = Array.isArray(state.invoices) ? state.invoices : [];
+    const invoice =
+      invoices.find((row) => row.id === payment.invoiceId) ??
+      invoices.find(
+        (row) =>
+          upper(row.invoiceNo) === upper(payment.invoiceNo) &&
+          upper(row.code) === upper(payment.code),
+      ) ??
+      null;
+    const code = String(payment.code ?? invoice?.code ?? '').trim();
+    const booking = code ? (state.bookings ?? []).find((row) => row.code === code) : undefined;
+    const paymentAmount = Number(payment.amount);
+    const invoiceItems = Array.isArray(invoice?.items) ? invoice.items : [];
+    const items = invoiceItems.map((item) => ({
+      label: String(item?.label ?? 'Layanan').trim() || 'Layanan',
+      qty: Number.isFinite(Number(item?.qty)) ? Number(item.qty) : 0,
+      unit: Number.isFinite(Number(item?.unit)) ? Number(item.unit) : 0,
+    }));
+    if (items.length === 0 && Number.isFinite(paymentAmount)) {
+      items.push({
+        label: `Pembayaran ${String(payment.invoiceNo ?? payment.id ?? '').trim() || payment.id}`,
+        qty: 1,
+        unit: paymentAmount,
+      });
+    }
+    const invoiceNo =
+      String(payment.invoiceNo ?? invoice?.invoiceNo ?? payment.id ?? '').trim() || String(payment.id ?? '—');
+    const invoiceSubtotal = invoice ? invoiceSubtotalOf(invoice) : NaN;
+    const subtotal = Number.isFinite(invoiceSubtotal) && (items.length > 0 || !Number.isFinite(paymentAmount))
+      ? invoiceSubtotal
+      : Number.isFinite(paymentAmount)
+        ? paymentAmount
+        : 0;
+    const invoiceTotal = invoice ? Number(invoice.total) : NaN;
+    const total = Number.isFinite(invoiceTotal) ? invoiceTotal : subtotal;
+    const discount = Math.max(0, subtotal - total);
+    return {
+      invoiceNo,
+      ref: String(payment.gatewayInvoiceNo ?? payment.invoiceNo ?? invoiceNo).trim() || invoiceNo,
+      patient: String(payment.patient ?? invoice?.patient ?? '—').trim() || '—',
+      rm: booking?.rm,
+      code: code || '—',
+      method: paymentMethodLabel(payment.method) || invoice?.method || '—',
+      paidAt: payment.paidAt ?? invoice?.paidAt ?? null,
+      items,
+      subtotal,
+      discount,
+      total,
+      tendered: total,
+      cashier:
+        String(payment.cashier || invoice?.cashier || 'Kasir').trim() || 'Kasir',
+    };
+  };
+
+  // Struk PDF publik untuk halaman /bayar/<token> saat status LUNAS. Token
+  // opaque atau tautan lama bertanda tangan HMAC menjadi bukti akses; tanpa sesi staf.
+  router.get('/pdf/nota/public/:selector', async (req, res, next) => {
+    try {
+      if (!requirePdfService(res)) return;
+      if (limited(req, res, 'pdf-nota-public', 60, 15 * 60 * 1000)) return;
+      if (!requirePayments(req, res)) return;
+      let selector = String(req.params.selector ?? '').trim();
+      try {
+        selector = decodeURIComponent(selector);
+      } catch {
+        // Nilai mentah akan ditolak saat pencarian.
+      }
+      const legacyToken = String(req.query.token ?? '');
+      let payment = null;
+      if (legacyToken) {
+        if (!verifyPaymentLink(selector, legacyToken)) {
+          res.status(404).json({ error: { code: 'not_found', message: 'Tagihan tidak ditemukan.' } });
+          return;
+        }
+        payment = await payments.get(selector);
+      } else {
+        const rows = await payments.list({ limit: 500 });
+        payment = rows.find((row) => row.publicToken === selector) ?? null;
+      }
+      payment = await expireIfNeeded(payment);
+      if (!payment) {
+        res.status(404).json({ error: { code: 'not_found', message: 'Tagihan tidak ditemukan.' } });
+        return;
+      }
+      if (payment.status !== 'paid') {
+        res.status(409).json({
+          error: { code: 'not_paid', message: 'Struk hanya tersedia untuk pembayaran yang sudah lunas.' },
+        });
+        return;
+      }
+      const state = await readState();
+      const data = buildNotaDataForPayment(payment, state);
+      const html = buildReceiptDocumentHtml(data);
+      const result = await pdf.renderPdf(html, { title: `Nota ${data.invoiceNo}` });
+      sendPdfResponse(res, result.bytes, `Nota-${data.invoiceNo}.pdf`);
+    } catch (error) {
+      if (error?.code === 'pdf_browser_unavailable') {
+        res.status(503).json({ error: { code: 'pdf_unavailable', message: error.message } });
+        return;
+      }
+      console.error('[pdf/nota/public] gagal membuat nota', {
+        selector: req.params?.selector,
+        message: error?.message,
+        code: error?.code,
+      });
+      if (!res.headersSent) {
+        res.status(500).json({
+          error: { code: 'pdf_render_failed', message: 'Struk PDF gagal dibuat di server.' },
+        });
+        return;
+      }
+      next(error);
+    }
+  });
+
   router.get('/pdf/medical-record/:id', allow('dokter', 'superadmin'), async (req, res, next) => {
     try {
       if (!requirePdfService(res)) return;
@@ -4091,8 +4253,16 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkS
       const notifyUrl = notifyToken
         ? `${notifyBase}${notifyBase.includes('?') ? '&' : '?'}token=${encodeURIComponent(notifyToken)}`
         : notifyBase;
-      const publicToken = newPublicToken();
-      const publicTokenExp = new Date(Date.now() + PAYMENT_LINK_TTL_MS).toISOString();
+      // Ganti metode memakai ulang token tautan publik pembayaran lama agar
+      // /bayar/<token> yang sudah dikirim ke pasien tetap membuka metode terbaru.
+      const previousPending = await payments.list({ invoiceId: invoice.id, status: 'pending', limit: 20 });
+      const inherited = previousPending.find((row) => {
+        const exp = Date.parse(row.publicTokenExp ?? '');
+        return Boolean(row.publicToken) && Number.isFinite(exp) && exp > Date.now() + 60_000;
+      });
+      const publicToken = inherited?.publicToken ?? newPublicToken();
+      const publicTokenExp =
+        inherited?.publicTokenExp ?? new Date(Date.now() + PAYMENT_LINK_TTL_MS).toISOString();
       const returnUrl = publicPaymentReturnUrlOf(base, publicToken);
 
       if (method === 'qris' && !dokuQrisConfigured()) {
@@ -4158,6 +4328,19 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkS
         publicToken,
         publicTokenExp,
       };
+      // Nonaktifkan pembayaran lama pada invoice yang sama; token publiknya
+      // sudah dipindahkan ke record baru sehingga tautan lama tidak menunjuk
+      // ke transaksi yang sudah diganti.
+      for (const old of previousPending) {
+        if (old.id === record.id) continue;
+        const updatedOld = await payments.update(old.id, {
+          status: 'cancelled',
+          source: 'replace',
+          publicToken: null,
+          publicTokenExp: null,
+        });
+        void notifyPayment(updatedOld ?? { ...old, status: 'cancelled' }, 'cancelled');
+      }
       record.events = [{ status: 'pending', at: record.createdAt, source: 'create' }];
       await payments.create(record);
       void notifyPayment(record, 'created');
@@ -4325,9 +4508,19 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkS
     }
   });
 
-  router.get('/stock', allow('apoteker', 'superadmin'), async (_req, res, next) => {
+  router.get('/stock', allow('apoteker', 'superadmin'), async (req, res, next) => {
     try {
-      res.json({ items: (await readState()).stock });
+      const q = String(req.query?.q ?? '').trim().toLowerCase();
+      const items = (await readState()).stock;
+      res.json({
+        items: q
+          ? items.filter((item) =>
+              [item.code, item.name].some((value) =>
+                String(value ?? '').toLowerCase().includes(q),
+              ),
+            )
+          : items,
+      });
     } catch (error) {
       next(error);
     }
@@ -4344,6 +4537,54 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkS
     return count;
   };
 
+  const MEDICINE_CODE_PATTERN = /^[A-Z0-9][A-Z0-9._-]{1,23}$/;
+  const normalizeMedicineCode = (value) => String(value ?? '').trim().toUpperCase();
+  const nextMedicineCodeFor = (state) => {
+    const used = [
+      ...(state.catalog ?? []).map((row) => row.code ?? ''),
+      ...(state.stock ?? []).map((row) => row.code ?? ''),
+    ];
+    let highest = 0;
+    for (const code of used) {
+      const match = normalizeMedicineCode(code).match(/^OBT-(\d+)$/);
+      const value = Number.parseInt(match?.[1] ?? '', 10);
+      if (Number.isFinite(value) && value > highest) highest = value;
+    }
+    const set = new Set(used.map((code) => normalizeMedicineCode(code)));
+    let next = highest + 1;
+    let candidate = `OBT-${String(next).padStart(3, '0')}`;
+    while (set.has(candidate)) {
+      next += 1;
+      candidate = `OBT-${String(next).padStart(3, '0')}`;
+    }
+    return candidate;
+  };
+  const assertMedicineCode = (state, rawCode, ignoreName) => {
+    if (rawCode === undefined || rawCode === null) return undefined;
+    const code = normalizeMedicineCode(rawCode);
+    if (!code) return undefined;
+    if (!MEDICINE_CODE_PATTERN.test(code)) {
+      throw reject(
+        400,
+        'Kode obat tidak valid. Gunakan huruf/angka, titik, garis bawah, atau tanda hubung (2–24 karakter).',
+      );
+    }
+    const ignore = String(ignoreName ?? '').trim().toLowerCase();
+    const duplicate =
+      (state.catalog ?? []).some(
+        (row) =>
+          String(row.name ?? '').trim().toLowerCase() !== ignore &&
+          normalizeMedicineCode(row.code) === code,
+      ) ||
+      (state.stock ?? []).some(
+        (row) =>
+          String(row.name ?? '').trim().toLowerCase() !== ignore &&
+          normalizeMedicineCode(row.code) === code,
+      );
+    if (duplicate) throw reject(409, 'Kode obat sudah dipakai obat lain.');
+    return code;
+  };
+
   router.post('/stock', allow('apoteker', 'superadmin'), async (req, res, next) => {
     try {
       const incoming = req.body?.item;
@@ -4357,6 +4598,8 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkS
       }
       const item = { ...incoming, count: normalizeStockCount(incoming.count) };
       await apply((state) => {
+        const code = assertMedicineCode(state, incoming.code, incoming.name);
+        if (code) item.code = code;
         upsert(state.stock, 'name', item);
       });
       res.status(201).json({ item });
@@ -4382,6 +4625,11 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkS
       }
       const item = { ...incomingItem, count: normalizeStockCount(incomingItem.count) };
       await apply((state) => {
+        const code = assertMedicineCode(state, drug?.code ?? item.code, item.name ?? originalName);
+        if (code) {
+          item.code = code;
+          if (drug) drug.code = code;
+        }
         if (drug) {
           const index = state.catalog.findIndex((row) => row.name === originalName);
           if (index >= 0) state.catalog[index] = { ...state.catalog[index], ...drug };
@@ -4409,9 +4657,19 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkS
     }
   });
 
-  router.get('/drugs', allow('apoteker', 'superadmin'), async (_req, res, next) => {
+  router.get('/drugs', allow('apoteker', 'superadmin'), async (req, res, next) => {
     try {
-      res.json({ items: (await readState()).catalog });
+      const q = String(req.query?.q ?? '').trim().toLowerCase();
+      const items = (await readState()).catalog;
+      res.json({
+        items: q
+          ? items.filter((item) =>
+              [item.code, item.name].some((value) =>
+                String(value ?? '').toLowerCase().includes(q),
+              ),
+            )
+          : items,
+      });
     } catch (error) {
       next(error);
     }
@@ -4432,6 +4690,9 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkS
         ? { ...incomingItem, count: normalizeStockCount(incomingItem.count) }
         : undefined;
       await apply((state) => {
+        const code = assertMedicineCode(state, drug.code, drug.name) ?? nextMedicineCodeFor(state);
+        drug.code = code;
+        if (item) item.code = code;
         upsert(state.catalog, 'name', drug);
         if (item) upsert(state.stock, 'name', item);
       });
