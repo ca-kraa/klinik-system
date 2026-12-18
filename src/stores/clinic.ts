@@ -444,6 +444,8 @@ export const setBookingAllergies = (code: string, allergies: string[]): void => 
 };
 
 export interface NewBookingInput {
+  /** Tandai booking yang dibuat dari formulir Front Desk agar server memvalidasi ketat. */
+  frontDesk?: boolean;
   name: string;
   phone: string;
   rm?: string;
@@ -519,6 +521,8 @@ export const setSlotState = (date: string, time: string, state: SlotState): void
 };
 
 export interface NewPatientInput {
+  /** Tandai isian pasien dari formulir Front Desk agar server memvalidasi ketat. */
+  frontDesk?: boolean;
   name: string;
   phone: string;
   nik?: string;
@@ -632,11 +636,15 @@ export const addPatient = (input: NewPatientInput): Patient => {
     ...(memberNo ? { memberNo } : {}),
   };
   $patients.set([...patients, patient]);
-  void api.addPatient(patient);
+  void api.addPatient(patient, { frontDesk: input.frontDesk === true });
   return patient;
 };
 
-export const updatePatient = (rm: string, patch: Partial<NewPatientInput>): Patient | null => {
+export const updatePatient = (
+  rm: string,
+  patch: Partial<NewPatientInput>,
+  options?: { frontDesk?: boolean },
+): Patient | null => {
   if (!rm.trim()) return null;
   const patients = $patients.get();
   const target = patients.find((patient) => patient.rm === rm);
@@ -658,7 +666,7 @@ export const updatePatient = (rm: string, patch: Partial<NewPatientInput>): Pati
         : target.memberNo,
   };
   $patients.set(patients.map((patient) => (patient.rm === rm ? next : patient)));
-  void api.updatePatient(rm, next);
+  void api.updatePatient(rm, next, { frontDesk: options?.frontDesk === true });
   return next;
 };
 
@@ -836,7 +844,7 @@ export const createBooking = (input: NewBookingInput): Booking => {
     prescription: input.prescription,
   };
   $bookings.set([...bookings, booking]);
-  void api.addBooking(booking);
+  void api.addBooking(booking, { frontDesk: input.frontDesk === true });
   if (bookingsAt([...bookings, booking], date, input.time).length >= SLOT_CAPACITY) {
     setSlotState(date, input.time, 'booked');
   }

@@ -52,6 +52,111 @@ const MAX_RX_NOTE_CHARS = 1000;
 const MAX_RX_NAME_CHARS = 120;
 const MAX_PHOTO_DATA_URL_CHARS = 1_500_000;
 const MAX_INVOICE_ITEMS = 100;
+const FRONT_DESK_MARITAL = new Set(['Belum menikah', 'Menikah', 'Cerai']);
+const ID_PHONE = /^\+62\d{8,13}$/;
+
+/** Validasi ketat field pasien Front Desk (defense in depth di server). */
+const frontDeskPatientError = (patient) => {
+  const value = patient && typeof patient === 'object' ? patient : {};
+  const name = String(value.name ?? '').trim();
+  if (name.length < 3 || name.length > 120) return 'Nama pasien harus 3–120 karakter.';
+  const nik = nikKey(value.nik);
+  if (nik.length !== 16) return 'NIK harus 16 digit angka.';
+  if (!String(value.birthPlace ?? '').trim()) return 'Tempat lahir wajib diisi.';
+  if (!isPlausibleDob(value.birthDate)) return 'Tanggal lahir tidak valid.';
+  if (value.sex !== 'L' && value.sex !== 'P') return 'Jenis kelamin wajib dipilih.';
+  const phone = normalizePhone(value.phone);
+  if (!phone || !ID_PHONE.test(phone)) return 'Nomor HP harus berupa nomor Indonesia yang valid (+62).';
+  if (String(value.address ?? '').trim().length < 5) return 'Alamat wajib diisi minimal 5 karakter.';
+  if (!String(value.occupation ?? '').trim()) return 'Pekerjaan wajib diisi.';
+  if (!FRONT_DESK_MARITAL.has(String(value.maritalStatus ?? '').trim())) {
+    return 'Status perkawinan wajib dipilih.';
+  }
+  return null;
+};
+
+/** Validasi booking yang dibuat Front Desk; Tebus Obat mandiri hanya butuh nama & HP. */
+const frontDeskBookingError = (booking) => {
+  const value = booking && typeof booking === 'object' ? booking : {};
+  const name = String(value.name ?? '').trim();
+  if (name.length < 3 || name.length > 120) return 'Nama pasien harus 3–120 karakter.';
+  const phone = normalizePhone(value.phone);
+  if (!phone || !ID_PHONE.test(phone)) return 'Nomor HP harus berupa nomor Indonesia yang valid (+62).';
+  if (!VISIT_CATEGORIES.has(value.category)) return 'Tujuan kunjungan wajib dipilih.';
+  if (value.category === 'Resep' && !String(value.rm ?? '').trim()) return null;
+  if (!String(value.rm ?? '').trim()) return 'No. RM wajib diisi.';
+  if (nikKey(value.nik).length !== 16) return 'NIK harus 16 digit angka.';
+  if (!isPlausibleDob(value.dob)) return 'Tanggal lahir tidak valid.';
+  if (value.gender !== 'Laki-laki' && value.gender !== 'Perempuan') {
+    return 'Jenis kelamin wajib dipilih.';
+  }
+  if (!String(value.concern ?? '').trim()) return 'Keluhan wajib diisi.';
+  return null;
+};
+
+const PHOTO_MIME_BY_EXT = {
+  webp: 'image/webp',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  png: 'image/png',
+};
+
+/**
+ * Ubah sumber foto klinis menjadi data URL agar PDF server tidak bergantung
+ * pada cookie sesi, CORS, atau lazy-load browser. Data URL yang sudah ada
+ * dipakai apa adanya.
+ */
+const embedPhotoSource = async (src) => {
+  const value = String(src ?? '').trim();
+  if (!value) return '';
+  if (/^data:image\//i.test(value)) return value;
+  if (value.startsWith('/api/media/')) {
+    let key = value.slice('/api/media/'.length).split('?')[0];
+    try {
+      key = decodeURIComponent(key);
+    } catch {
+      // Key mentah akan ditolak oleh validasi di bawah.
+    }
+    if (!/^(resep|avatars|klinis|clinical)\/[A-Za-z0-9-]+\.(webp|jpe?g|png)$/i.test(key)) {
+      return '';
+    }
+    const object = await getR2Object(key);
+    if (!object.ok || !object.body?.length) return '';
+    const ext = key.split('.').pop()?.toLowerCase() ?? '';
+    const mime = object.contentType || PHOTO_MIME_BY_EXT[ext] || 'image/webp';
+    return `data:${mime};base64,${Buffer.from(object.body).toString('base64')}`;
+  }
+  if (/^https?:\/\//i.test(value)) {
+    try {
+      const response = await fetch(value, { signal: AbortSignal.timeout(10_000) });
+      if (!response.ok) return '';
+      const mime = String(response.headers.get('content-type') ?? '').split(';')[0].trim();
+      if (!/^image\//i.test(mime)) return '';
+      const buffer = Buffer.from(await response.arrayBuffer());
+      return `data:${mime};base64,${buffer.toString('base64')}`;
+    } catch {
+      return '';
+    }
+  }
+  return '';
+};
+
+const embedClinicalRecordPhotos = async (record) => {
+  if (!record || !Array.isArray(record.clinicalPhotos) || record.clinicalPhotos.length === 0) {
+    return record;
+  }
+  const photos = [];
+  const names = [];
+  for (let index = 0; index < record.clinicalPhotos.length; index += 1) {
+    const embedded = await embedPhotoSource(record.clinicalPhotos[index]);
+    if (!embedded) continue;
+    photos.push(embedded);
+    names.push(
+      String(record.clinicalPhotoNames?.[index] ?? '').trim() || `Foto klinis ${photos.length}`,
+    );
+  }
+  return { ...record, clinicalPhotos: photos, clinicalPhotoNames: names };
+};
 
 const normalizeInvoiceItems = (value) => {
   if (!Array.isArray(value) || value.length === 0 || value.length > MAX_INVOICE_ITEMS) return null;
@@ -2322,7 +2427,8 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkS
         : undefined;
       const footer = booking.rm ?? booking.code;
       const footerNote = 'Dokumen rahasia medis — jaga kerahasiaan dan akses sesuai ketentuan.';
-      const html = buildMedicalRecordDocumentHtml(booking, visit, record, {
+      const pdfRecord = await embedClinicalRecordPhotos(record);
+      const html = buildMedicalRecordDocumentHtml(booking, visit, pdfRecord, {
         patient,
         footer,
         footerNote,
@@ -2727,6 +2833,13 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkS
         bad(res, 'patient.rm wajib diisi');
         return;
       }
+      if (req.body?.frontDesk === true) {
+        const message = frontDeskPatientError(patient);
+        if (message) {
+          bad(res, message);
+          return;
+        }
+      }
       if (patient.name !== undefined && (String(patient.name).trim().length < 3 || String(patient.name).trim().length > 120)) {
         bad(res, 'Nama pasien 3–120 karakter.');
         return;
@@ -2784,6 +2897,13 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkS
   router.patch('/patients/:rm', allow('register', 'dokter', 'apoteker', 'superadmin'), async (req, res, next) => {
     try {
       const patch = req.body?.patch ?? {};
+      if (req.body?.frontDesk === true) {
+        const message = frontDeskPatientError(patch);
+        if (message) {
+          bad(res, message);
+          return;
+        }
+      }
       if (patch.name !== undefined && (String(patch.name).trim().length < 3 || String(patch.name).trim().length > 120)) {
         bad(res, 'Nama pasien 3–120 karakter.');
         return;
@@ -2938,6 +3058,13 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkS
       if (!booking?.code) {
         bad(res, 'booking.code wajib diisi');
         return;
+      }
+      if (req.body?.frontDesk === true) {
+        const message = frontDeskBookingError(booking);
+        if (message) {
+          bad(res, message);
+          return;
+        }
       }
       if (
         booking.name !== undefined &&

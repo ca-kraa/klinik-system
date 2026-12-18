@@ -51,7 +51,7 @@ import AccessDenied from '../AccessDenied';
 import { SessionCheck, useWorkspaceAccess } from '../WorkspaceGate';
 import { dateOfBooking, type Booking, type Patient, type VisitCategory } from '../../../stores/seed';
 import {
-  ageDetail,
+  ageShort,
   digitsOnly,
   formatTime,
 } from '../../../lib/format';
@@ -132,9 +132,8 @@ const PATIENT_MODE_OPTIONS: Array<{ value: string; labelKey: TranslationKey }> =
   { value: 'member', labelKey: 'register.modeMember' },
 ];
 
-// Nilai dari PhoneInput selalu E.164; nomor yang tidak valid tidak pernah
-// dikirim oleh komponen.
-const phoneLooksValid = (value: string): boolean => /^\+\d{8,15}$/.test(value.trim());
+// Nilai dari PhoneInput selalu E.164; Front Desk mewajibkan nomor Indonesia.
+const phoneLooksValid = (value: string): boolean => /^\+62\d{8,13}$/.test(value.trim());
 
 /** Samakan kode tiket/antrean: tanpa spasi, huruf besar. */
 const normalizeCode = (value: string): string => value.trim().toUpperCase().replace(/\s+/g, '');
@@ -160,8 +159,21 @@ const isValidBirthIso = (iso: string): boolean => {
   }
   const today = new Date();
   const endOfToday = new Date(today.getFullYear(), today.getMonth(), today.getDate(), 23, 59, 59);
-  return date.getTime() <= endOfToday.getTime();
+  const oldest = new Date(today.getFullYear() - 120, today.getMonth(), today.getDate());
+  return date.getTime() <= endOfToday.getTime() && date.getTime() >= oldest.getTime();
 };
+
+/** Data pasien lama lengkap dipakai untuk mengunci identitas di formulir. */
+const patientRecordComplete = (patient: Patient): boolean =>
+  patient.name.trim().length >= 3 &&
+  /^\d{16}$/.test((patient.nik ?? '').trim()) &&
+  Boolean(patient.birthPlace.trim()) &&
+  isValidBirthIso(patient.birthDate) &&
+  (patient.sex === 'L' || patient.sex === 'P') &&
+  phoneLooksValid(patient.phone) &&
+  patient.address.trim().length >= 5 &&
+  Boolean(patient.occupation.trim()) &&
+  Boolean(patient.maritalStatus.trim());
 
 const EMPTY_PATIENT_FORM = {
   name: '',
@@ -435,13 +447,77 @@ export default function RegisterView() {
   const activePatient = selectedPatient ?? savedPatient;
   // Begitu pasien ditemukan/dipilih, identitas dikunci; hanya tujuan kunjungan
   // dan keluhan yang masih boleh diubah petugas sebelum nomor antrean dibuat.
-  const identityLocked = Boolean(activePatient);
+  const identityLocked = Boolean(activePatient) && patientRecordComplete(activePatient!);
   // Selama pasien masih di alur layanan (menunggu dokter/obat/pembayaran),
   // nomor antrean baru ditolak agar tidak ada antrean ganda.
   const activeQueue = activePatient
     ? findActiveQueue({ rm: activePatient.rm, phone: form.phone, nik: form.nik })
     : undefined;
   const queueBlocked = Boolean(activeQueue) && !generated;
+
+  /**
+   * Aturan field wajib Front Desk dalam satu tempat, dipakai untuk validasi
+   * submit, status disabled tombol, dan validasi inline saat blur.
+   */
+  const collectPatientProblems = (
+    values: typeof EMPTY_PATIENT_FORM,
+    ignoreRm?: string,
+  ): Array<[string, string]> => {
+    const problems: Array<[string, string]> = [];
+    const duplicateNik = /^\d{16}$/.test(values.nik.trim())
+      ? findPatientByNik(values.nik.trim())
+      : undefined;
+    const duplicatePhone = phoneLooksValid(values.phone)
+      ? findPatientByPhone(values.phone.trim())
+      : undefined;
+    if (values.name.trim().length < 3) {
+      problems.push(['name', t('register.errName')]);
+    }
+    if (!values.birthPlace.trim()) {
+      problems.push(['birthPlace', t('register.errBirthPlace')]);
+    }
+    if (!values.birthDate) {
+      problems.push(['birthDate', t('register.errBirthDate')]);
+    } else if (!isValidBirthIso(values.birthDate)) {
+      problems.push(['birthDate', t('register.errBirthDateInvalid')]);
+    }
+    if (values.sex !== 'L' && values.sex !== 'P') {
+      problems.push(['sex', t('register.errSex')]);
+    }
+    if (!/^\d{16}$/.test(values.nik.trim())) {
+      problems.push(['nik', t('register.errNik')]);
+    } else if (duplicateNik && duplicateNik.rm !== ignoreRm) {
+      problems.push([
+        'nik',
+        t('register.errDuplicateNikHint', { name: duplicateNik.name, rm: duplicateNik.rm }),
+      ]);
+    }
+    if (!phoneLooksValid(values.phone)) {
+      problems.push(['phone', t('register.errPhone')]);
+    } else if (duplicatePhone && duplicatePhone.rm !== ignoreRm) {
+      problems.push([
+        'phone',
+        t('register.errDuplicatePhoneHint', { name: duplicatePhone.name, rm: duplicatePhone.rm }),
+      ]);
+    }
+    if (values.address.trim().length < 5) {
+      problems.push(['address', t('register.errAddress')]);
+    }
+    if (!values.occupation.trim()) {
+      problems.push(['occupation', t('register.errOccupation')]);
+    }
+    if (!values.maritalStatus) {
+      problems.push(['maritalStatus', t('register.errMarital')]);
+    }
+    return problems;
+  };
+
+  const collectVisitProblems = (): Array<[string, string]> => {
+    const problems: Array<[string, string]> = [];
+    if (!walkCategory) problems.push(['category', t('register.errCategory')]);
+    if (!walkConcern.trim()) problems.push(['concern', t('register.errConcern')]);
+    return problems;
+  };
 
   const waiting = today.filter((booking) => booking.status === 'Checked-In').length;
   const inRoom = today.filter((booking) => booking.status === 'In Room').length;
@@ -586,55 +662,29 @@ export default function RegisterView() {
     });
   };
 
+  const completeProblems = completeTarget
+    ? collectPatientProblems(completeForm, completeTarget.rm)
+    : [];
+  const completeFormValid = Boolean(completeTarget) && completeProblems.length === 0;
+
+  /** Validasi inline field verifikasi/check-in saat pengguna meninggalkan field. */
+  const touchCompleteField = (field: string, override?: Partial<typeof completeForm>) => {
+    if (!completeTarget) return;
+    const values = override ? { ...completeForm, ...override } : completeForm;
+    const message =
+      collectPatientProblems(values, completeTarget.rm).find(([name]) => name === field)?.[1] ?? '';
+    setCompleteFieldErrors((current) => {
+      const next = { ...current };
+      if (message) next[field] = message;
+      else delete next[field];
+      return next;
+    });
+  };
+
   const saveCompleteProfile = () => {
     if (!completeTarget) return;
     setCompleteSexError('');
-    const problems: Array<[string, string]> = [];
-    const duplicatePhone = phoneLooksValid(completeForm.phone)
-      ? findPatientByPhone(completeForm.phone.trim())
-      : undefined;
-    const duplicateNik = /^\d{16}$/.test(completeForm.nik.trim())
-      ? findPatientByNik(completeForm.nik.trim())
-      : undefined;
-    if (completeForm.name.trim().length < 3) {
-      problems.push(['name', t('register.errName')]);
-    }
-    if (!/^\d{16}$/.test(completeForm.nik.trim())) {
-      problems.push(['nik', t('register.errNik')]);
-    } else if (duplicateNik && duplicateNik.rm !== completeTarget.rm) {
-      problems.push([
-        'nik',
-        t('register.errDuplicateNikHint', { name: duplicateNik.name, rm: duplicateNik.rm }),
-      ]);
-    }
-    if (!completeForm.birthPlace.trim()) {
-      problems.push(['birthPlace', t('register.errBirthPlace')]);
-    }
-    if (!completeForm.birthDate) {
-      problems.push(['birthDate', t('register.errBirthDate')]);
-    } else if (!isValidBirthIso(completeForm.birthDate)) {
-      problems.push(['birthDate', t('register.errBirthDateInvalid')]);
-    }
-    if (completeForm.sex !== 'L' && completeForm.sex !== 'P') {
-      problems.push(['sex', t('register.errSex')]);
-    }
-    if (!phoneLooksValid(completeForm.phone)) {
-      problems.push(['phone', t('register.errPhone')]);
-    } else if (duplicatePhone && duplicatePhone.rm !== completeTarget.rm) {
-      problems.push([
-        'phone',
-        t('register.errDuplicatePhoneHint', { name: duplicatePhone.name, rm: duplicatePhone.rm }),
-      ]);
-    }
-    if (!completeForm.address.trim()) {
-      problems.push(['address', t('register.errAddress')]);
-    }
-    if (!completeForm.occupation.trim()) {
-      problems.push(['occupation', t('register.errOccupation')]);
-    }
-    if (!completeForm.maritalStatus) {
-      problems.push(['maritalStatus', t('register.errMarital')]);
-    }
+    const problems = collectPatientProblems(completeForm, completeTarget.rm);
     if (problems.length > 0) {
       const [firstField, firstMessage] = problems[0];
       setCompleteFieldErrors(Object.fromEntries(problems));
@@ -648,6 +698,7 @@ export default function RegisterView() {
     setCompleteFieldErrors({});
     setCompleteError('');
     const details: NewPatientInput = {
+      frontDesk: true,
       name: completeForm.name.trim(),
       phone: completeForm.phone.trim(),
       nik: completeForm.nik,
@@ -668,7 +719,7 @@ export default function RegisterView() {
       findPatientByPhone(completeForm.phone.trim()) ??
       findPatientByNik(completeForm.nik.trim());
     const patient = existingPatient
-      ? updatePatient(existingPatient.rm, details)
+      ? updatePatient(existingPatient.rm, details, { frontDesk: true })
       : addPatient(details);
     if (!patient) {
       setCompleteError(t('register.errPatientNotFound'));
@@ -792,6 +843,7 @@ export default function RegisterView() {
   };
 
   const readForm = (): NewPatientInput => ({
+    frontDesk: true,
     name: form.name.trim(),
     phone: form.phone.trim(),
     nik: form.nik,
@@ -806,56 +858,19 @@ export default function RegisterView() {
   const validatePatient = (): boolean => {
     // Kumpulkan semua masalah sekaligus agar setiap field kosong langsung
     // mendapat badge, lalu drawer menggulir ke field pertama yang bermasalah.
-    const problems: Array<[string, string]> = [];
     setWalkSexError('');
+    const problems = collectPatientProblems(form, activePatient?.rm);
     const duplicateNik = /^\d{16}$/.test(form.nik.trim())
       ? findPatientByNik(form.nik.trim())
       : undefined;
     const duplicatePhone = phoneLooksValid(form.phone)
       ? findPatientByPhone(form.phone.trim())
       : undefined;
-    setDuplicateTarget(null);
-    if (form.name.trim().length < 3) {
-      problems.push(['name', t('register.errName')]);
-    }
-    if (!form.birthPlace.trim()) {
-      problems.push(['birthPlace', t('register.errBirthPlace')]);
-    }
-    if (!form.birthDate) {
-      problems.push(['birthDate', t('register.errBirthDate')]);
-    } else if (!isValidBirthIso(form.birthDate)) {
-      problems.push(['birthDate', t('register.errBirthDateInvalid')]);
-    }
-    if (form.sex !== 'L' && form.sex !== 'P') {
-      problems.push(['sex', t('register.errSex')]);
-    }
-    if (!/^\d{16}$/.test(form.nik.trim())) {
-      problems.push(['nik', t('register.errNik')]);
-    } else if (duplicateNik && duplicateNik.rm !== activePatient?.rm) {
-      setDuplicateTarget(duplicateNik);
-      problems.push([
-        'nik',
-        t('register.errDuplicateNikHint', { name: duplicateNik.name, rm: duplicateNik.rm }),
-      ]);
-    }
-    if (!phoneLooksValid(form.phone)) {
-      problems.push(['phone', t('register.errPhone')]);
-    } else if (duplicatePhone && duplicatePhone.rm !== activePatient?.rm) {
-      if (!duplicateNik) setDuplicateTarget(duplicatePhone);
-      problems.push([
-        'phone',
-        t('register.errDuplicatePhoneHint', { name: duplicatePhone.name, rm: duplicatePhone.rm }),
-      ]);
-    }
-    if (!form.address.trim()) {
-      problems.push(['address', t('register.errAddress')]);
-    }
-    if (!form.occupation.trim()) {
-      problems.push(['occupation', t('register.errOccupation')]);
-    }
-    if (!form.maritalStatus) {
-      problems.push(['maritalStatus', t('register.errMarital')]);
-    }
+    const duplicate =
+      (duplicateNik && duplicateNik.rm !== activePatient?.rm ? duplicateNik : undefined) ??
+      (duplicatePhone && duplicatePhone.rm !== activePatient?.rm ? duplicatePhone : undefined) ??
+      null;
+    setDuplicateTarget(duplicate);
     if (problems.length > 0) return failWalkFields(problems);
     setWalkInvalidFields([]);
     setWalkFieldErrors({});
@@ -864,13 +879,37 @@ export default function RegisterView() {
 
   const validateVisit = (): boolean => {
     if (!validatePatient()) return false;
-    const problems: Array<[string, string]> = [];
-    if (!walkCategory) problems.push(['category', t('register.errCategory')]);
-    if (!walkConcern.trim()) problems.push(['concern', t('register.errConcern')]);
+    const problems = collectVisitProblems();
     if (problems.length > 0) return failWalkFields(problems);
     setWalkInvalidFields([]);
     setWalkFieldErrors({});
     return true;
+  };
+
+  const walkPatientProblems = collectPatientProblems(form, activePatient?.rm);
+  const walkVisitProblems = collectVisitProblems();
+  const walkPatientValid = walkPatientProblems.length === 0;
+  const walkVisitValid = walkVisitProblems.length === 0;
+  const walkFormValid = walkPatientValid && walkVisitValid;
+
+  /** Tampilkan error inline pada field yang ditinggalkan tanpa menggulir drawer. */
+  const touchWalkField = (field: string, override?: Partial<typeof form>) => {
+    const values = override ? { ...form, ...override } : form;
+    const problems = [...collectPatientProblems(values, activePatient?.rm), ...collectVisitProblems()];
+    const message = problems.find(([name]) => name === field)?.[1] ?? '';
+    setWalkFieldErrors((current) => {
+      const next = { ...current };
+      if (message) next[field] = message;
+      else delete next[field];
+      return next;
+    });
+    setWalkInvalidFields((current) =>
+      message
+        ? current.includes(field)
+          ? current
+          : [...current, field]
+        : current.filter((name) => name !== field),
+    );
   };
 
   const openWalkIn = () => {
@@ -885,7 +924,7 @@ export default function RegisterView() {
   };
 
   const saveNewPatient = () => {
-    if (!validatePatient()) return;
+    if (!validateVisit()) return;
     const patient = addPatient({
       ...readForm(),
       member: patientMode === 'member',
@@ -942,8 +981,9 @@ export default function RegisterView() {
       return;
     }
     const details = readForm();
-    const patient = updatePatient(base.rm, details) ?? base;
+    const patient = updatePatient(base.rm, details, { frontDesk: true }) ?? base;
     const booking = createBooking({
+      frontDesk: true,
       name: details.name,
       phone: details.phone,
       rm: patient.rm,
@@ -1488,7 +1528,7 @@ export default function RegisterView() {
               <button
                 type="button"
                 onClick={generateQueue}
-                disabled={queueBlocked}
+                disabled={queueBlocked || !walkPatientValid || !walkVisitValid}
                 className="h-10 w-full rounded-sm border border-brand bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {t('register.continueQueue')}
@@ -1498,7 +1538,9 @@ export default function RegisterView() {
             <button
               type="button"
               onClick={patientMode === 'new' || patientMode === 'member' ? saveNewPatient : generateQueue}
-              disabled={(patientMode === 'existing' && !selectedPatient) || queueBlocked}
+              disabled={
+                (patientMode === 'existing' && !selectedPatient) || queueBlocked || !walkFormValid
+              }
               className="h-10 w-full rounded-sm border border-brand bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg disabled:cursor-not-allowed disabled:opacity-50"
             >
               {patientMode === 'member'
@@ -1680,6 +1722,7 @@ export default function RegisterView() {
               <input
                 value={form.name}
                 onChange={(event) => setField('name', event.target.value)}
+                onBlur={() => touchWalkField('name')}
                 readOnly={identityLocked}
                 aria-invalid={Boolean(walkFieldErrors.name)}
                 className={`${inputClass} ${walkFieldErrors.name ? ERROR_INPUT_CLASS : ''} ${identityLocked ? 'cursor-not-allowed bg-surface-alt text-muted' : ''}`}
@@ -1724,6 +1767,7 @@ export default function RegisterView() {
               <input
                 value={form.birthPlace}
                 onChange={(event) => setField('birthPlace', event.target.value)}
+                onBlur={() => touchWalkField('birthPlace')}
                 readOnly={identityLocked}
                 aria-invalid={Boolean(walkFieldErrors.birthPlace)}
                 className={`${inputClass} ${walkFieldErrors.birthPlace ? ERROR_INPUT_CLASS : ''} ${identityLocked ? 'cursor-not-allowed bg-surface-alt text-muted' : ''}`}
@@ -1732,30 +1776,35 @@ export default function RegisterView() {
               <FieldError message={walkFieldErrors.birthPlace} />
             </label>
 
-            <div className="block" data-field="birthDate">
-              <span className="mb-1.5 flex items-center justify-between gap-2 text-[13px] font-medium text-ink">
-                <span>
-                  {t('register.birthDate')} <RequiredMark />
+            <div className="grid grid-cols-1 gap-3 sm:col-span-2 sm:grid-cols-2">
+              <div className="block" data-field="birthDate">
+                <span className="mb-1.5 flex items-center justify-between gap-2 text-[13px] font-medium text-ink">
+                  <span>
+                    {t('register.birthDate')} <RequiredMark />
+                  </span>
+                  <FieldBadge show={walkInvalidFields.includes('birthDate')} />
                 </span>
-                <FieldBadge show={walkInvalidFields.includes('birthDate')} />
-              </span>
-              <div className={walkFieldErrors.birthDate ? 'rounded-sm ring-2 ring-danger-bg' : ''}>
-                <DateField
-                  value={form.birthDate || null}
-                  onChange={(iso) => setField('birthDate', iso ?? '')}
-                  max={todayIso()}
-                  placeholder={t('register.birthDatePh')}
-                  ariaLabel={t('register.birthDate')}
-                  disabled={identityLocked}
-                />
+                <div className={walkFieldErrors.birthDate ? 'rounded-sm ring-2 ring-danger-bg' : ''}>
+                  <DateField
+                    value={form.birthDate || null}
+                    onChange={(iso) => {
+                      setField('birthDate', iso ?? '');
+                      touchWalkField('birthDate', { birthDate: iso ?? '' });
+                    }}
+                    max={todayIso()}
+                    placeholder={t('register.birthDatePh')}
+                    ariaLabel={t('register.birthDate')}
+                    disabled={identityLocked}
+                  />
+                </div>
+                <FieldError message={walkFieldErrors.birthDate} />
               </div>
-              <FieldError message={walkFieldErrors.birthDate} />
-            </div>
 
-            <div>
-              <span className="mb-1.5 block text-[13px] font-medium text-ink">{t('register.age')}</span>
-              <div className="flex h-10 items-center rounded-sm border border-border bg-surface-alt px-3 font-mono text-[13px] tabular-nums text-muted">
-                {ageDetail(form.birthDate)}
+              <div>
+                <span className="mb-1.5 block text-[13px] font-medium text-ink">{t('register.age')}</span>
+                <div className="flex h-10 w-full items-center overflow-hidden rounded-sm border border-border bg-surface-alt px-3 font-mono text-[13px] tabular-nums text-muted">
+                  <span className="truncate whitespace-nowrap">{ageShort(form.birthDate)}</span>
+                </div>
               </div>
             </div>
 
@@ -1777,6 +1826,7 @@ export default function RegisterView() {
               <input
                 value={form.nik}
                 onChange={(event) => setField('nik', digitsOnly(event.target.value, 16))}
+                onBlur={() => touchWalkField('nik')}
                 readOnly={identityLocked}
                 inputMode="numeric"
                 maxLength={16}
@@ -1818,6 +1868,7 @@ export default function RegisterView() {
                 rows={2}
                 value={form.address}
                 onChange={(event) => setField('address', event.target.value)}
+                onBlur={() => touchWalkField('address')}
                 readOnly={identityLocked}
                 aria-invalid={Boolean(walkFieldErrors.address)}
                 className={`w-full rounded-sm border border-border bg-surface p-3 text-sm leading-relaxed text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg ${walkFieldErrors.address ? ERROR_INPUT_CLASS : ''} ${identityLocked ? 'cursor-not-allowed bg-surface-alt text-muted' : ''}`}
@@ -1836,6 +1887,7 @@ export default function RegisterView() {
               <input
                 value={form.occupation}
                 onChange={(event) => setField('occupation', event.target.value)}
+                onBlur={() => touchWalkField('occupation')}
                 readOnly={identityLocked}
                 aria-invalid={Boolean(walkFieldErrors.occupation)}
                 className={`${inputClass} ${walkFieldErrors.occupation ? ERROR_INPUT_CLASS : ''} ${identityLocked ? 'cursor-not-allowed bg-surface-alt text-muted' : ''}`}
@@ -1919,6 +1971,7 @@ export default function RegisterView() {
                   return next;
                 });
               }}
+              onBlur={() => touchWalkField('concern')}
               aria-invalid={Boolean(walkFieldErrors.concern)}
               className={`w-full rounded-sm border border-border bg-surface p-3 text-sm leading-relaxed text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg ${walkFieldErrors.concern ? ERROR_INPUT_CLASS : ''}`}
               placeholder={t('register.concernPh')}
@@ -1999,7 +2052,8 @@ export default function RegisterView() {
             <button
               type="button"
               onClick={saveCompleteProfile}
-              className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-sm border border-brand bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg sm:h-10"
+              disabled={!completeFormValid}
+              className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-sm border border-brand bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg disabled:cursor-not-allowed disabled:opacity-50 sm:h-10"
             >
               <ShieldCheck size={15} strokeWidth={1.8} aria-hidden="true" />
               {completeCheckIn ? t('register.completeAndCheckInAction') : t('register.completeAndSave')}
@@ -2085,6 +2139,7 @@ export default function RegisterView() {
                 <input
                   value={completeForm.name}
                   onChange={(event) => setCompleteField('name', event.target.value)}
+                  onBlur={() => touchCompleteField('name')}
                   aria-invalid={Boolean(completeFieldErrors.name)}
                   className={`${inputClass} ${completeFieldErrors.name ? ERROR_INPUT_CLASS : ''}`}
                   placeholder={t('register.namePh')}
@@ -2103,6 +2158,7 @@ export default function RegisterView() {
                 <input
                   value={completeForm.nik}
                   onChange={(event) => setCompleteField('nik', digitsOnly(event.target.value, 16))}
+                  onBlur={() => touchCompleteField('nik')}
                   inputMode="numeric"
                   maxLength={16}
                   aria-invalid={Boolean(completeFieldErrors.nik)}
@@ -2122,6 +2178,7 @@ export default function RegisterView() {
                 <input
                   value={completeForm.birthPlace}
                   onChange={(event) => setCompleteField('birthPlace', event.target.value)}
+                  onBlur={() => touchCompleteField('birthPlace')}
                   aria-invalid={Boolean(completeFieldErrors.birthPlace)}
                   className={`${inputClass} ${completeFieldErrors.birthPlace ? ERROR_INPUT_CLASS : ''}`}
                   placeholder={t('register.birthPlacePh')}
@@ -2129,29 +2186,34 @@ export default function RegisterView() {
                 <FieldError message={completeFieldErrors.birthPlace} />
               </label>
 
-              <div className="block" data-field="birthDate">
-                <span className="mb-1.5 flex items-center justify-between gap-2 text-[13px] font-medium text-ink">
-                  <span>
-                    {t('register.birthDate')} <RequiredMark />
+              <div className="grid grid-cols-1 gap-3 sm:col-span-2 sm:grid-cols-2">
+                <div className="block" data-field="birthDate">
+                  <span className="mb-1.5 flex items-center justify-between gap-2 text-[13px] font-medium text-ink">
+                    <span>
+                      {t('register.birthDate')} <RequiredMark />
+                    </span>
+                    <FieldBadge show={Boolean(completeFieldErrors.birthDate)} />
                   </span>
-                  <FieldBadge show={Boolean(completeFieldErrors.birthDate)} />
-                </span>
-                <div className={completeFieldErrors.birthDate ? 'rounded-sm ring-2 ring-danger-bg' : ''}>
-                  <DateField
-                    value={completeForm.birthDate || null}
-                    onChange={(iso) => setCompleteField('birthDate', iso ?? '')}
-                    max={todayIso()}
-                    placeholder={t('register.birthDatePh')}
-                    ariaLabel={t('register.birthDate')}
-                  />
+                  <div className={completeFieldErrors.birthDate ? 'rounded-sm ring-2 ring-danger-bg' : ''}>
+                    <DateField
+                      value={completeForm.birthDate || null}
+                      onChange={(iso) => {
+                      setCompleteField('birthDate', iso ?? '');
+                      touchCompleteField('birthDate', { birthDate: iso ?? '' });
+                    }}
+                      max={todayIso()}
+                      placeholder={t('register.birthDatePh')}
+                      ariaLabel={t('register.birthDate')}
+                    />
+                  </div>
+                  <FieldError message={completeFieldErrors.birthDate} />
                 </div>
-                <FieldError message={completeFieldErrors.birthDate} />
-              </div>
 
-              <div className="sm:col-span-2">
-                <span className="mb-1.5 block text-[13px] font-medium text-ink">{t('register.age')}</span>
-                <div className="flex h-10 items-center rounded-sm border border-border bg-surface-alt px-3 font-mono text-[12px] tabular-nums text-ink">
-                  {ageDetail(completeForm.birthDate)}
+                <div>
+                  <span className="mb-1.5 block text-[13px] font-medium text-ink">{t('register.age')}</span>
+                  <div className="flex h-10 w-full items-center overflow-hidden rounded-sm border border-border bg-surface-alt px-3 font-mono text-[13px] tabular-nums text-muted">
+                    <span className="truncate whitespace-nowrap">{ageShort(completeForm.birthDate)}</span>
+                  </div>
                 </div>
               </div>
 
@@ -2187,6 +2249,7 @@ export default function RegisterView() {
                   rows={2}
                   value={completeForm.address}
                   onChange={(event) => setCompleteField('address', event.target.value)}
+                  onBlur={() => touchCompleteField('address')}
                   aria-invalid={Boolean(completeFieldErrors.address)}
                   className={`w-full rounded-sm border border-border bg-surface p-3 text-sm leading-relaxed text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg ${completeFieldErrors.address ? ERROR_INPUT_CLASS : ''}`}
                   placeholder={t('register.addressPh')}
@@ -2204,6 +2267,7 @@ export default function RegisterView() {
                 <input
                   value={completeForm.occupation}
                   onChange={(event) => setCompleteField('occupation', event.target.value)}
+                  onBlur={() => touchCompleteField('occupation')}
                   aria-invalid={Boolean(completeFieldErrors.occupation)}
                   className={`${inputClass} ${completeFieldErrors.occupation ? ERROR_INPUT_CLASS : ''}`}
                   placeholder={t('register.occupationPh')}
@@ -2335,7 +2399,8 @@ export default function RegisterView() {
             <button
               type="button"
               onClick={submitObatMandiri}
-              className="inline-flex h-10 flex-1 items-center justify-center rounded-sm border border-brand bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover"
+              disabled={obatName.trim().length < 3 || !phoneLooksValid(obatPhone) || !autoSlot}
+              className="inline-flex h-10 flex-1 items-center justify-center rounded-sm border border-brand bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-50"
             >
               {t('register.obatSubmit')}
             </button>

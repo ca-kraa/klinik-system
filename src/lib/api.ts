@@ -131,11 +131,16 @@ export const loginRemote = async (
 };
 
 export const api = {
-  addPatient: (patient: Patient) => void send('POST', '/patients', { patient }),
-  updatePatient: (rm: string, patch: Partial<Patient>) =>
-    void send('PATCH', `/patients/${segment(rm)}`, { patch }),
+  addPatient: (patient: Patient, options?: { frontDesk?: boolean }) =>
+    void send('POST', '/patients', { patient, ...(options?.frontDesk ? { frontDesk: true } : {}) }),
+  updatePatient: (rm: string, patch: Partial<Patient>, options?: { frontDesk?: boolean }) =>
+    void send('PATCH', `/patients/${segment(rm)}`, {
+      patch,
+      ...(options?.frontDesk ? { frontDesk: true } : {}),
+    }),
 
-  addBooking: (booking: Booking) => void send('POST', '/bookings', { booking }),
+  addBooking: (booking: Booking, options?: { frontDesk?: boolean }) =>
+    void send('POST', '/bookings', { booking, ...(options?.frontDesk ? { frontDesk: true } : {}) }),
   deleteBooking: (code: string) => void send('DELETE', `/bookings/${segment(code)}`),
   setSlot: (date: string, time: string, state: string) =>
     void send('POST', '/slots', { date, time, state }),
