@@ -944,7 +944,7 @@ export default function PaymentView() {
         onClose={() => setWaOpen(false)}
         labelledBy="wa-bill-title"
         closeOnBackdrop={false}
-        panelClassName="w-full max-w-[420px] rounded-md border border-border bg-surface p-5 shadow-hairline"
+        panelClassName="w-full max-w-[420px] overflow-visible rounded-md border border-border bg-surface p-5 shadow-hairline"
       >
         <div className="flex items-start justify-between gap-3">
           <div>
@@ -979,7 +979,7 @@ export default function PaymentView() {
             <span className="min-w-0">
               <span className="block font-medium text-ink">{t('payment.waRegistered')}</span>
               <span className="mt-0.5 block font-mono text-[11px] tabular-nums text-muted">
-                {payment?.customer.phone
+                {payment?.customer?.phone
                   ? toE164(payment.customer.phone)
                   : t('payment.waNoPhone')}
               </span>

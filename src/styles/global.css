@@ -602,7 +602,8 @@ html {
   border-radius: var(--radius-sm);
   background-color: var(--color-surface);
   box-shadow: var(--shadow-hairline);
-  z-index: 80;
+  z-index: 200;
+  max-width: calc(100vw - 1rem);
 }
 
 .iti .iti__search-input {
@@ -614,8 +615,22 @@ html {
 }
 
 .iti .iti__country {
+  min-height: 36px;
   padding: 6px 10px;
   font-size: 12px;
+}
+
+/* Target sentuh minimal 44px untuk daftar negara di layar kecil. */
+@media (max-width: 640px) {
+  .iti .iti__search-input {
+    min-height: 44px;
+    font-size: 16px;
+  }
+
+  .iti .iti__country {
+    min-height: 44px;
+    padding: 10px 12px;
+  }
 }
 
 .iti .iti__country.iti__highlight {
