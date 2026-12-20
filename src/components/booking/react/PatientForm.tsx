@@ -8,7 +8,7 @@ import Skeleton, { SkeletonScreen } from '../../ui/react/Skeleton';
 import BookingSteps from './BookingSteps';
 import { $bookings, $slotDraft, createBooking } from '../../../stores/clinic';
 import { DOCTOR, dayKeyOfIso, type Booking, type VisitCategory } from '../../../stores/seed';
-import { $settings, timeSlotsOf } from '../../../stores/settings';
+import { $settings, consultationSlotsOn } from '../../../stores/settings';
 import {
   formatDateLong,
   isBookable,
@@ -113,11 +113,10 @@ export default function PatientForm() {
     const time = params.get('time');
     const draft = $slotDraft.get();
     const settings = $settings.get();
-    const slotTimes = timeSlotsOf(settings);
     const fromUrl =
       date &&
       time &&
-      slotTimes.includes(time) &&
+      consultationSlotsOn(settings, date).includes(time) &&
       isBookable(date, settings.closedDays, settings.holidays) &&
       isWithinBookingWindow(date)
         ? { date, time }
@@ -126,7 +125,7 @@ export default function PatientForm() {
       fromUrl ??
         (draft &&
         isBookable(draft.date, settings.closedDays, settings.holidays) &&
-        slotTimes.includes(draft.time) &&
+        consultationSlotsOn(settings, draft.date).includes(draft.time) &&
         isWithinBookingWindow(draft.date)
           ? draft
           : null),

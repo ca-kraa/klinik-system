@@ -55,9 +55,9 @@ export default function PrescriptionBooking() {
 
   const pickup = useMemo(() => {
     if (!hydrated) return null;
-    const date = nextOpenDate(slots, bookings, 7, settings);
+    const date = nextOpenDate(slots, bookings, 7, settings, 'Resep');
     if (!date) return null;
-    const times = availableSlotsOn(slots, bookings, date, settings);
+    const times = availableSlotsOn(slots, bookings, date, settings, 'Resep');
     if (times.length === 0) return null;
     return { date, time: times[0] };
   }, [hydrated, slots, bookings, settings]);

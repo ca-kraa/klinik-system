@@ -206,6 +206,78 @@ const validTimeZone = (value) => {
   }
 };
 
+const CONSULTATION_SLOT_MIN = 5;
+const CONSULTATION_SLOT_MAX = 240;
+const CONSULTATION_QUOTA_MIN = 1;
+const CONSULTATION_QUOTA_MAX = 200;
+const weekdaysOf = [0, 1, 2, 3, 4, 5, 6];
+
+/** Jam konsultasi bawaan mengikuti jam operasional klinik. */
+const defaultConsultationDays = (openTime, closeTime, closedDays = [0]) => {
+  const days = {};
+  for (const day of weekdaysOf) {
+    days[String(day)] = {
+      active: !closedDays.includes(day),
+      start: openTime,
+      end: closeTime,
+      slotMinutes: null,
+      quota: null,
+    };
+  }
+  return { days };
+};
+
+/** Validasi jam konsultasi dokter per hari; null bila ada isian tidak sah. */
+const normalizeConsultationSettings = (input, fallback) => {
+  if (input === undefined || input === null) return fallback;
+  if (typeof input !== 'object' || Array.isArray(input)) return null;
+  const source = input.days;
+  if (!source || typeof source !== 'object' || Array.isArray(source)) return null;
+  const days = {};
+  for (const day of weekdaysOf) {
+    const key = String(day);
+    const base = fallback.days[key];
+    const raw = source[key];
+    if (raw === undefined || raw === null) {
+      days[key] = { ...base };
+      continue;
+    }
+    if (typeof raw !== 'object' || Array.isArray(raw)) return null;
+    const active = raw.active === undefined ? base.active : raw.active;
+    if (typeof active !== 'boolean') return null;
+    const start = raw.start === undefined ? base.start : raw.start;
+    const end = raw.end === undefined ? base.end : raw.end;
+    if (!isClock(start) || !isClock(end)) return null;
+    if (minutesOf(start) >= minutesOf(end)) return null;
+    let slotMinutes = null;
+    if (raw.slotMinutes !== undefined && raw.slotMinutes !== null && raw.slotMinutes !== '') {
+      const value = Number(raw.slotMinutes);
+      if (
+        !Number.isInteger(value) ||
+        value < CONSULTATION_SLOT_MIN ||
+        value > CONSULTATION_SLOT_MAX
+      ) {
+        return null;
+      }
+      slotMinutes = value;
+    }
+    let quota = null;
+    if (raw.quota !== undefined && raw.quota !== null && raw.quota !== '') {
+      const value = Number(raw.quota);
+      if (
+        !Number.isInteger(value) ||
+        value < CONSULTATION_QUOTA_MIN ||
+        value > CONSULTATION_QUOTA_MAX
+      ) {
+        return null;
+      }
+      quota = value;
+    }
+    days[key] = { active, start, end, slotMinutes, quota };
+  }
+  return { days };
+};
+
 /** Bersihkan & validasi objek pengaturan klinik; null bila ada isian tidak sah. */
 const normalizeClinicSettings = (input) => {
   if (!input || typeof input !== 'object' || Array.isArray(input)) return null;
@@ -235,6 +307,9 @@ const normalizeClinicSettings = (input) => {
   if (!timezone || timezone.length > 64 || !validTimeZone(timezone)) return null;
   const confidentialPrint = input.confidentialPrint ?? true;
   if (typeof confidentialPrint !== 'boolean') return null;
+  const fallbackConsultation = defaultConsultationDays(openTime, closeTime, closedDays);
+  const consultation = normalizeConsultationSettings(input.consultation, fallbackConsultation);
+  if (!consultation) return null;
   return {
     openTime,
     closeTime,
@@ -243,6 +318,7 @@ const normalizeClinicSettings = (input) => {
     holidays: [...new Set(holidays)].sort(),
     timezone,
     confidentialPrint,
+    consultation,
   };
 };
 const digitsOf = (value) => String(value ?? '').replace(/\D/g, '');
@@ -1105,15 +1181,28 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkS
     return agent ? agent.slice(0, 140) : 'Perangkat tidak dikenal';
   };
 
-  const settingsOf = (state) => ({
-    openTime: '09:00',
-    closeTime: '21:00',
-    slotMinutes: 30,
-    closedDays: [0],
-    timezone: 'Asia/Jakarta',
-    confidentialPrint: true,
-    ...(state.settings ?? {}),
-  });
+  const settingsOf = (state) => {
+    const saved =
+      state.settings && typeof state.settings === 'object' && !Array.isArray(state.settings)
+        ? state.settings
+        : {};
+    const base = {
+      openTime: '09:00',
+      closeTime: '21:00',
+      slotMinutes: 30,
+      closedDays: [0],
+      holidays: [],
+      timezone: 'Asia/Jakarta',
+      confidentialPrint: true,
+      ...saved,
+    };
+    base.consultation =
+      normalizeConsultationSettings(
+        saved.consultation,
+        defaultConsultationDays(base.openTime, base.closeTime, base.closedDays),
+      ) ?? defaultConsultationDays(base.openTime, base.closeTime, base.closedDays);
+    return base;
+  };
 
   const slotTimesOf = (settings) => {
     const step = settings.slotMinutes > 0 ? settings.slotMinutes : 30;
@@ -1124,16 +1213,69 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkS
     return times;
   };
 
-  const availabilityOf = (state, date) => {
+  const timesBetween = (start, end, stepInput) => {
+    const step = stepInput > 0 ? stepInput : 30;
+    const from = minutesOf(start);
+    const to = minutesOf(end);
+    const times = [];
+    for (let minute = from; minute + step <= to; minute += step) times.push(timeLabel(minute));
+    return times;
+  };
+
+  const weekdayOfIso = (date) => new Date(`${date}T00:00:00Z`).getUTCDay();
+
+  const isClinicClosedDate = (settings, date) => {
+    const day = weekdayOfIso(date);
+    if (Array.isArray(settings.closedDays) && settings.closedDays.includes(day)) return true;
+    return Array.isArray(settings.holidays) && settings.holidays.includes(date);
+  };
+
+  const consultationDayForDate = (settings, date) =>
+    settings.consultation.days[String(weekdayOfIso(date))] ?? null;
+
+  /** Jam praktik untuk kategori kunjungan; konsultasi memakai Jam Konsultasi Dokter. */
+  const slotTimesForDate = (settings, date, category) => {
+    if (category === 'Resep') return slotTimesOf(settings);
+    const day = consultationDayForDate(settings, date);
+    if (!day || !day.active) return [];
+    return timesBetween(day.start, day.end, day.slotMinutes ?? settings.slotMinutes);
+  };
+
+  const quotaForDate = (settings, date, category) => {
+    if (category === 'Resep') return SLOT_CAPACITY;
+    const day = consultationDayForDate(settings, date);
+    return day?.quota ?? SLOT_CAPACITY;
+  };
+
+  const availabilityOf = (state, date, category = 'Kulit') => {
     const settings = settingsOf(state);
-    const day = new Date(`${date}T00:00:00Z`).getUTCDay();
-    if (Array.isArray(settings.closedDays) && settings.closedDays.includes(day)) {
-      return { date, closed: true, capacity: SLOT_CAPACITY, slots: [] };
+    const isConsultation = category !== 'Resep';
+    if (isClinicClosedDate(settings, date)) {
+      return {
+        date,
+        closed: true,
+        consultationClosed: isConsultation,
+        capacity: isConsultation ? quotaForDate(settings, date, category) : SLOT_CAPACITY,
+        slots: [],
+      };
+    }
+    if (isConsultation) {
+      const day = consultationDayForDate(settings, date);
+      if (!day || !day.active) {
+        return {
+          date,
+          closed: true,
+          consultationClosed: true,
+          capacity: SLOT_CAPACITY,
+          slots: [],
+        };
+      }
     }
     const clock = clinicClockOf(settings);
     const todayIso = clock.date;
     const nowMinutes = minutesOf(clock.time) + SLOT_PAST_BUFFER_MINUTES;
-    const slots = slotTimesOf(settings).map((time) => {
+    const capacity = quotaForDate(settings, date, category);
+    const slots = slotTimesForDate(settings, date, category).map((time) => {
       const taken = (state.bookings ?? []).filter(
         (booking) => booking.date === date && booking.time === time && booking.status !== 'Completed',
       ).length;
@@ -1141,13 +1283,19 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkS
       return {
         time,
         taken,
-        seatsLeft: Math.max(0, SLOT_CAPACITY - taken),
-        state: past ? 'past' : taken >= SLOT_CAPACITY ? 'booked' : 'available',
+        seatsLeft: Math.max(0, capacity - taken),
+        state: past ? 'past' : taken >= capacity ? 'booked' : 'available',
       };
     });
     // Slot yang sudah lewat tidak dikirim ke klien (pertahanan berlapis di
     // samping filter klien); data slot yang disimpan tidak berubah.
-    return { date, closed: false, capacity: SLOT_CAPACITY, slots: slots.filter((slot) => slot.state !== 'past') };
+    return {
+      date,
+      closed: false,
+      consultationClosed: false,
+      capacity,
+      slots: slots.filter((slot) => slot.state !== 'past'),
+    };
   };
 
   const prefixOf = (category) => (category === 'Estetika' ? 'ES' : category === 'Resep' ? 'RX' : 'DV');
@@ -1227,7 +1375,9 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkS
         bad(res, 'date harus YYYY-MM-DD');
         return;
       }
-      res.json(availabilityOf(await readState(), date));
+      const requested = String(req.query.category ?? '');
+      const category = VISIT_CATEGORIES.has(requested) ? requested : 'Kulit';
+      res.json(availabilityOf(await readState(), date, category));
     } catch (error) {
       next(error);
     }
@@ -1438,19 +1588,41 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkS
         bad(res, 'Tanggal di luar rentang booking yang tersedia.');
         return;
       }
-      const availability = availabilityOf(state, date);
+      const availability = availabilityOf(state, date, category);
       const slot = availability.slots.find((row) => row.time === time);
       const holidays = Array.isArray(settings.holidays) ? settings.holidays : [];
+      if (availability.consultationClosed && category !== 'Resep') {
+        res.status(422).json({
+          error: {
+            code: 'consultation_closed',
+            message: 'Dokter tidak membuka jam konsultasi pada tanggal tersebut.',
+          },
+        });
+        return;
+      }
       if (availability.closed || holidays.includes(date)) {
         bad(res, 'Klinik tutup pada tanggal tersebut.');
         return;
       }
       if (!slot || slot.state === 'past') {
-        bad(res, 'Jam yang dipilih tidak tersedia.');
+        res.status(422).json({
+          error: {
+            code: 'outside_consultation_hours',
+            message:
+              category === 'Resep'
+                ? 'Jam yang dipilih sudah lewat atau di luar jam praktik.'
+                : 'Jam yang dipilih di luar jam konsultasi dokter atau sudah lewat.',
+          },
+        });
         return;
       }
       if (slot.state === 'booked') {
-        res.status(409).json({ error: { code: 'slot_full', message: 'Slot sudah penuh.' } });
+        res.status(409).json({
+          error: {
+            code: 'slot_full',
+            message: 'Kuota pasien pada slot ini sudah penuh.',
+          },
+        });
         return;
       }
 
@@ -3295,16 +3467,23 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkS
     if (nextDate < clock.date || nextDate > latestDate) {
       throw reject(400, 'Tanggal di luar rentang booking yang tersedia.');
     }
-    const day = new Date(`${nextDate}T00:00:00Z`).getUTCDay();
-    const holidays = Array.isArray(settings.holidays) ? settings.holidays : [];
-    if (
-      (Array.isArray(settings.closedDays) && settings.closedDays.includes(day)) ||
-      holidays.includes(nextDate)
-    ) {
+    if (isClinicClosedDate(settings, nextDate)) {
       throw reject(400, 'Klinik tutup pada tanggal tersebut.');
     }
-    if (!slotTimesOf(settings).includes(nextTime)) {
-      throw reject(400, 'Jam yang dipilih tidak tersedia.');
+    const category = next.category ?? existing.category;
+    if (category !== 'Resep') {
+      const consultDay = consultationDayForDate(settings, nextDate);
+      if (!consultDay || !consultDay.active) {
+        throw reject(422, 'Dokter tidak membuka jam konsultasi pada tanggal tersebut.');
+      }
+    }
+    if (!slotTimesForDate(settings, nextDate, category).includes(nextTime)) {
+      throw reject(
+        422,
+        category === 'Resep'
+          ? 'Jam yang dipilih tidak tersedia.'
+          : 'Jam yang dipilih di luar jam konsultasi dokter.',
+      );
     }
     if (nextDate === clock.date && minutesOf(nextTime) < minutesOf(clock.time) + SLOT_PAST_BUFFER_MINUTES) {
       throw reject(400, 'Jam yang dipilih sudah lewat.');
@@ -3316,7 +3495,9 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkS
         row.time === nextTime &&
         row.status !== 'Completed',
     ).length;
-    if (taken >= SLOT_CAPACITY) throw reject(422, 'Slot tujuan sudah penuh.');
+    if (taken >= quotaForDate(settings, nextDate, category)) {
+      throw reject(422, 'Kuota pasien pada slot tujuan sudah penuh.');
+    }
     return {
       ...existing,
       ...next,
@@ -3377,6 +3558,39 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkS
         // ditolak selama kunjungan sebelumnya belum selesai (menunggu dokter,
         // di ruang konsultasi, menunggu obat, atau menunggu pembayaran).
         if (!existing) {
+          // Validasi jam konsultasi juga untuk booking yang dibuat staf/front desk.
+          const bookingDate = booking.date;
+          const bookingTime = booking.time;
+          if (bookingDate && bookingTime) {
+            const settings = settingsOf(state);
+            if (isClinicClosedDate(settings, bookingDate)) {
+              throw reject(400, 'Klinik tutup pada tanggal tersebut.');
+            }
+            const category = booking.category;
+            if (category !== 'Resep') {
+              const consultDay = consultationDayForDate(settings, bookingDate);
+              if (!consultDay || !consultDay.active) {
+                throw reject(422, 'Dokter tidak membuka jam konsultasi pada tanggal tersebut.');
+              }
+            }
+            if (!slotTimesForDate(settings, bookingDate, category).includes(bookingTime)) {
+              throw reject(
+                422,
+                category === 'Resep'
+                  ? 'Jam yang dipilih tidak tersedia.'
+                  : 'Jam yang dipilih di luar jam konsultasi dokter.',
+              );
+            }
+            const taken = state.bookings.filter(
+              (row) =>
+                row.date === bookingDate &&
+                row.time === bookingTime &&
+                row.status !== 'Completed',
+            ).length;
+            if (taken >= quotaForDate(settings, bookingDate, category)) {
+              throw reject(422, 'Kuota pasien pada slot tersebut sudah penuh.');
+            }
+          }
           const rm = String(booking.rm ?? '').trim().toUpperCase();
           const phone = normalizePhone(booking.phone);
           const nik = nikKey(booking.nik);
@@ -3420,7 +3634,9 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkS
       res.status(201).json({ booking });
     } catch (error) {
       if (error?.status) {
-        res.status(error.status).json({ error: { code: 'rejected', message: error.message } });
+        res.status(error.status).json({
+          error: { code: error.code ?? (error.status === 422 ? 'validation_failed' : 'rejected'), message: error.message },
+        });
         return;
       }
       if (error instanceof TypeError) {
@@ -3564,45 +3780,9 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkS
         bad(res, 'date harus YYYY-MM-DD');
         return;
       }
-      const state = await readState();
-      const settings = {
-        openTime: '09:00',
-        closeTime: '21:00',
-        slotMinutes: 30,
-        closedDays: [0],
-        holidays: [],
-        timezone: 'Asia/Jakarta',
-        ...(state.settings ?? {}),
-      };
-      const day = new Date(`${date}T00:00:00Z`).getUTCDay();
-      if (
-        (Array.isArray(settings.closedDays) && settings.closedDays.includes(day)) ||
-        (Array.isArray(settings.holidays) && settings.holidays.includes(date))
-      ) {
-        res.json({ date, closed: true, capacity: SLOT_CAPACITY, slots: [] });
-        return;
-      }
-      const step = settings.slotMinutes > 0 ? settings.slotMinutes : 30;
-      const start = minutesOf(settings.openTime);
-      const end = minutesOf(settings.closeTime);
-      const clock = clinicClockOf(settings);
-      const todayIso = clock.date;
-      const nowMinutes = minutesOf(clock.time) + SLOT_PAST_BUFFER_MINUTES;
-      const slots = [];
-      for (let minute = start; minute + step <= end; minute += step) {
-        const time = timeLabel(minute);
-        const taken = state.bookings.filter(
-          (booking) => booking.date === date && booking.time === time && booking.status !== 'Completed',
-        ).length;
-        const past = date < todayIso || (date === todayIso && minutesOf(time) < nowMinutes);
-        slots.push({
-          time,
-          taken,
-          seatsLeft: Math.max(0, SLOT_CAPACITY - taken),
-          state: past ? 'past' : taken >= SLOT_CAPACITY ? 'booked' : 'available',
-        });
-      }
-      res.json({ date, closed: false, capacity: SLOT_CAPACITY, slots });
+      const requested = String(req.query.category ?? '');
+      const category = VISIT_CATEGORIES.has(requested) ? requested : 'Kulit';
+      res.json(availabilityOf(await readState(), date, category));
     } catch (error) {
       next(error);
     }

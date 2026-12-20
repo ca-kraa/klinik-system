@@ -19,7 +19,7 @@ import {
   $stock,
   migratePhoneState,
 } from '../stores/clinic';
-import { $displayCode, $settings, DEFAULT_SETTINGS } from '../stores/settings';
+import { $displayCode, $settings, normalizeClinicSettings } from '../stores/settings';
 import { apiFetch } from './api';
 
 type SyncAtom = {
@@ -88,12 +88,7 @@ const NULLABLE_KEYS = new Set(['activeCall']);
 
 const normalize = (key: string, value: unknown): unknown => {
   if (key === 'settings' && value && typeof value === 'object' && !Array.isArray(value)) {
-    const settings = value as Record<string, unknown>;
-    return {
-      ...DEFAULT_SETTINGS,
-      ...settings,
-      holidays: Array.isArray(settings.holidays) ? settings.holidays : [],
-    };
+    return normalizeClinicSettings(value);
   }
   return value;
 };

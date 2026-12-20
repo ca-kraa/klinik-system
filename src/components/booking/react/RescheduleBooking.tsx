@@ -5,7 +5,7 @@ import { ArrowLeft, ArrowRight, CalendarClock, Clock, Search, ShieldCheck } from
 import Calendar from '../../ui/react/Calendar';
 import { $bookings, $slots, availableSlotsOn, rescheduleBooking } from '../../../stores/clinic';
 import { dateOfBooking, DOCTOR, type Booking } from '../../../stores/seed';
-import { $settings } from '../../../stores/settings';
+import { $settings, WEEKDAYS, consultationDayForWeekday } from '../../../stores/settings';
 import { bookingWindowMax, formatDateLong, isSlotPast, monthOfIso, todayIso } from '../../../lib/date';
 import { formatTime } from '../../../lib/format';
 import { useI18n } from '../../../lib/i18n';
@@ -64,13 +64,21 @@ export default function RescheduleBooking() {
 
   const maxDate = bookingWindowMax();
   const originalDate = booking ? dateOfBooking(booking) : null;
+  const category = booking?.category;
   const available = useMemo(
     () =>
-      availableSlotsOn(slots, bookings, date, settings).filter(
+      availableSlotsOn(slots, bookings, date, settings, category).filter(
         (slot) => !(booking && date === originalDate && slot === booking.time),
       ),
-    [slots, bookings, date, settings, booking, originalDate],
+    [slots, bookings, date, settings, booking, originalDate, category],
   );
+  const calendarClosedDays = useMemo(() => {
+    if (category === 'Resep') return settings.closedDays;
+    const inactive = WEEKDAYS.filter(
+      (day) => !consultationDayForWeekday(settings, day.value).active,
+    ).map((day) => day.value);
+    return Array.from(new Set([...settings.closedDays, ...inactive]));
+  }, [settings, category]);
 
   const lookup = () => {
     setError('');
@@ -205,7 +213,7 @@ export default function RescheduleBooking() {
               selected={date}
               onSelect={pickDate}
               markers={{}}
-              closedDays={settings.closedDays}
+              closedDays={calendarClosedDays}
               holidays={settings.holidays}
               maxDate={maxDate}
             />

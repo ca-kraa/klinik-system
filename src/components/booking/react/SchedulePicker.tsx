@@ -7,13 +7,18 @@ import {
   $bookings,
   $slotDraft,
   $slots,
-  SLOT_CAPACITY,
   availableSlotsOn,
   nextOpenDate,
+  quotaFor,
   seatsLeft,
 } from '../../../stores/clinic';
 import { DATE_BY_DAY, DOCTOR, dateOfBooking } from '../../../stores/seed';
-import { $settings, timeSlotsOf } from '../../../stores/settings';
+import {
+  $settings,
+  WEEKDAYS,
+  consultationDayForWeekday,
+  consultationSlotsOn,
+} from '../../../stores/settings';
 import {
   bookingWindowMax,
   deviceOffsetLabel,
@@ -23,6 +28,7 @@ import {
   isSlotPast,
   isWithinBookingWindow,
   monthOfIso,
+  parseIso,
   todayIso,
 } from '../../../lib/date';
 import { translateNow, useI18n } from '../../../lib/i18n';
@@ -46,13 +52,16 @@ export default function SchedulePicker() {
   const bookings = useHydratedStore($bookings);
   const slots = useHydratedStore($slots);
   const settings = useHydratedStore($settings);
-  const slotTimes = useMemo(() => timeSlotsOf(settings), [settings]);
   // Jam dinding klinik hanya diambil ulang tiap menit; daftar slot yang lewat
   // ikut menyusut tanpa perlu re-render terus-menerus.
   const [clockTick, setClockTick] = useState(0);
 
   const [month, setMonth] = useState<Date | null>(null);
   const [date, setDate] = useState<string | null>(null);
+  const slotTimes = useMemo(
+    () => (date ? consultationSlotsOn(settings, date) : []),
+    [settings, date],
+  );
   const [time, setTime] = useState<string | null>(null);
   const [availability, setAvailability] = useState<PublicAvailability | null>(null);
   const availabilityCache = useRef(new Map<string, PublicAvailability>());
@@ -79,13 +88,18 @@ export default function SchedulePicker() {
     const paramValid =
       Boolean(paramDate) &&
       isBookable(paramDate as string, currentSettings.closedDays, currentSettings.holidays) &&
+      consultationDayForWeekday(currentSettings, parseIso(paramDate as string).getDay()).active &&
       isWithinBookingWindow(paramDate as string);
     if (paramValid && paramDate) next = paramDate;
     if (next > maxDate) next = maxDate;
 
     setDate(next);
     setMonth(monthOfIso(next));
-    if (paramValid && paramTime && timeSlotsOf(currentSettings).includes(paramTime)) {
+    if (
+      paramValid &&
+      paramTime &&
+      consultationSlotsOn(currentSettings, next).includes(paramTime)
+    ) {
       setTime(paramTime);
       $slotDraft.set({ date: next, time: paramTime });
     }
@@ -118,10 +132,24 @@ export default function SchedulePicker() {
   const available = date ? availableSlotsOn(slots, bookings, date, settings) : [];
   const remoteSlots = date && availability?.date === date ? availability.slots : null;
   const closed = Boolean(date && availability?.date === date && availability.closed);
+  const consultationClosed = Boolean(
+    date && availability?.date === date && availability.consultationClosed,
+  );
   const availableCount = remoteSlots
     ? remoteSlots.filter((slot) => slot.state === 'available').length
     : available.length;
   const loadingAvailability = Boolean(date) && availability?.date !== date;
+  const dayQuota = date ? (remoteSlots ? availability?.capacity : quotaFor(settings, date)) : 4;
+  const dayStep = date
+    ? (consultationDayForWeekday(settings, parseIso(date).getDay()).slotMinutes ??
+      settings.slotMinutes)
+    : settings.slotMinutes;
+  const calendarClosedDays = useMemo(() => {
+    const inactive = WEEKDAYS.filter(
+      (day) => !consultationDayForWeekday(settings, day.value).active,
+    ).map((day) => day.value);
+    return Array.from(new Set([...settings.closedDays, ...inactive]));
+  }, [settings]);
 
   // Kelompokkan jam praktik agar daftar tetap terbaca di layar sempit. Slot
   // yang sudah lewat (zona waktu klinik + buffer) disembunyikan, bukan sekadar
@@ -160,7 +188,9 @@ export default function SchedulePicker() {
     const remote = remoteSlots?.find((row) => row.time === time);
     const unavailable =
       isSlotPast(date, time, settings.timezone) ||
-      (remote ? remote.state !== 'available' : seatsLeft(slots, bookings, date, time) === 0);
+      (remote
+        ? remote.state !== 'available'
+        : seatsLeft(slots, bookings, date, time, quotaFor(settings, date)) === 0);
     if (!unavailable) return;
     setTime(null);
     $slotDraft.set(null);
@@ -246,7 +276,7 @@ export default function SchedulePicker() {
             selected={date}
             onSelect={pickDate}
             markers={markers}
-            closedDays={settings.closedDays}
+            closedDays={calendarClosedDays}
             holidays={settings.holidays}
             minDate={today}
             maxDate={maxDate}
@@ -264,7 +294,8 @@ export default function SchedulePicker() {
                 <p className="mt-1 text-[14px] font-medium capitalize text-ink">{formatDateLong(date, lang)}</p>
               </div>
               <span className="font-mono text-[11px] tabular-nums text-muted">
-                {availableCount} / {visibleCount} · {SLOT_CAPACITY} {t('slots.perSlot')} · {settings.slotMinutes} {t('common.minutes')}
+                {availableCount} / {visibleCount} · {dayQuota} {t('slots.perSlot')} · {dayStep}{' '}
+                {t('common.minutes')}
               </span>
             </div>
 
@@ -284,7 +315,9 @@ export default function SchedulePicker() {
                     <div className={SLOT_GRID}>
                       {session.slots.map((slot) => {
                         const remote = remoteSlots?.find((row) => row.time === slot);
-                        const seats = remote ? remote.seatsLeft : seatsLeft(slots, bookings, date, slot);
+                        const seats = remote
+                          ? remote.seatsLeft
+                          : seatsLeft(slots, bookings, date, slot, quotaFor(settings, date));
                         const booked = remote ? remote.state === 'booked' : seats === 0;
                         const disabled = Boolean(closed) || booked;
                         const selected = time === slot;
@@ -335,7 +368,11 @@ export default function SchedulePicker() {
               )}
               {!loadingAvailability && availableCount === 0 && (
                 <p className="rounded-sm border border-border bg-surface-alt px-3 py-2 text-[11px] text-muted">
-                  {date === today ? t('slots.emptyToday') : t('slots.empty')}
+                  {consultationClosed
+                    ? t('slots.consultationClosed')
+                    : date === today
+                      ? t('slots.emptyToday')
+                      : t('slots.empty')}
                 </p>
               )}
             </div>

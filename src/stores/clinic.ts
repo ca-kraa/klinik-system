@@ -53,7 +53,14 @@ const asE164 = (value: string | undefined): string | null => {
   return `+${digits}`;
 };
 import { formatDmy, isBookable, isSlotPast, todayIso, upcomingOpenDates } from '../lib/date';
-import { $settings, DEFAULT_SETTINGS, timeSlotsOf, type ClinicSettings } from './settings';
+import {
+  $settings,
+  DEFAULT_SETTINGS,
+  consultationQuotaOn,
+  consultationSlotsOn,
+  timeSlotsOf,
+  type ClinicSettings,
+} from './settings';
 import { generateQueueCode, newTicketId, newTransactionId, nextMemberNo } from '../lib/queue';
 import { api } from '../lib/api';
 
@@ -479,25 +486,52 @@ export const SLOT_CAPACITY = 4;
 const bookingsAt = (bookings: Booking[], iso: string, time: string): Booking[] =>
   bookings.filter((booking) => dateOfBooking(booking) === iso && booking.time === time);
 
-export const seatsLeft = (slots: SlotMap, bookings: Booking[], iso: string, time: string): number =>
+export const seatsLeft = (
+  slots: SlotMap,
+  bookings: Booking[],
+  iso: string,
+  time: string,
+  quota: number = SLOT_CAPACITY,
+): number =>
   slotsOn(slots, iso)[time] === 'booked'
     ? 0
-    : Math.max(0, SLOT_CAPACITY - bookingsAt(bookings, iso, time).length);
+    : Math.max(0, quota - bookingsAt(bookings, iso, time).length);
 
-export const seatsTaken = (slots: SlotMap, bookings: Booking[], iso: string, time: string): number =>
-  SLOT_CAPACITY - seatsLeft(slots, bookings, iso, time);
+export const seatsTaken = (
+  slots: SlotMap,
+  bookings: Booking[],
+  iso: string,
+  time: string,
+  quota: number = SLOT_CAPACITY,
+): number => quota - seatsLeft(slots, bookings, iso, time, quota);
+
+/** Jam yang boleh dipesan untuk kategori kunjungan; resep memakai jam klinik. */
+export const slotTimesFor = (
+  settings: ClinicSettings,
+  iso: string,
+  category?: VisitCategory,
+): string[] => (category === 'Resep' ? timeSlotsOf(settings) : consultationSlotsOn(settings, iso));
+
+export const quotaFor = (
+  settings: ClinicSettings,
+  iso: string,
+  category?: VisitCategory,
+): number => (category === 'Resep' ? SLOT_CAPACITY : consultationQuotaOn(settings, iso));
 
 export const availableSlotsOn = (
   slots: SlotMap,
   bookings: Booking[],
   iso: string,
   settings: ClinicSettings = $settings.get(),
+  category?: VisitCategory,
 ): string[] => {
   const config = settings ?? DEFAULT_SETTINGS;
   if (!isBookable(iso, config.closedDays, config.holidays)) return [];
-  return timeSlotsOf(config).filter(
+  const quota = quotaFor(config, iso, category);
+  return slotTimesFor(config, iso, category).filter(
     (time) =>
-      !isSlotPast(iso, time, config.timezone) && seatsLeft(slots, bookings, iso, time) > 0,
+      !isSlotPast(iso, time, config.timezone) &&
+      seatsLeft(slots, bookings, iso, time, quota) > 0,
   );
 };
 
@@ -506,9 +540,10 @@ export const nextOpenDate = (
   bookings: Booking[],
   days = 14,
   settings: ClinicSettings = $settings.get(),
+  category?: VisitCategory,
 ): string | null =>
   upcomingOpenDates(days, settings.closedDays, undefined, settings.holidays).find(
-    (iso) => availableSlotsOn(slots, bookings, iso, settings).length > 0,
+    (iso) => availableSlotsOn(slots, bookings, iso, settings, category).length > 0,
   ) ?? null;
 
 export const setSlotState = (date: string, time: string, state: SlotState): void => {
@@ -848,7 +883,9 @@ export const createBooking = (input: NewBookingInput): Booking => {
   };
   $bookings.set([...bookings, booking]);
   void api.addBooking(booking, { frontDesk: input.frontDesk === true });
-  if (bookingsAt([...bookings, booking], date, input.time).length >= SLOT_CAPACITY) {
+  const settings = $settings.get();
+  const quota = quotaFor(settings, date, input.category);
+  if (bookingsAt([...bookings, booking], date, input.time).length >= quota) {
     setSlotState(date, input.time, 'booked');
   }
   return booking;
@@ -976,10 +1013,22 @@ export const rescheduleBooking = (
   if (!isBookable(date, config.closedDays, config.holidays)) {
     return { ok: false, message: 'Tanggal yang dipilih tutup atau sudah lewat.' };
   }
+  const category = target.category;
+  const allowedTimes = slotTimesFor(config, date, category);
+  if (!allowedTimes.includes(time)) {
+    return {
+      ok: false,
+      message:
+        category === 'Resep'
+          ? 'Jam yang dipilih tidak tersedia.'
+          : 'Jam yang dipilih di luar jam konsultasi dokter atau dokter libur pada hari tersebut.',
+    };
+  }
   if (isSlotPast(date, time, config.timezone)) {
     return { ok: false, message: 'Jam tersebut sudah lewat.' };
   }
-  if (seatsLeft($slots.get(), bookings, date, time) === 0) {
+  const quota = quotaFor(config, date, category);
+  if (seatsLeft($slots.get(), bookings, date, time, quota) === 0) {
     return { ok: false, message: 'Slot tersebut sudah penuh.' };
   }
   const oldDate = dateOfBooking(target);
@@ -1003,7 +1052,7 @@ export const rescheduleBooking = (
   if (bookingsAt(nextBookings, oldDate, oldTime).length === 0) {
     setSlotState(oldDate, oldTime, 'available');
   }
-  if (bookingsAt(nextBookings, date, time).length >= SLOT_CAPACITY) {
+  if (bookingsAt(nextBookings, date, time).length >= quota) {
     setSlotState(date, time, 'booked');
   }
   return { ok: true };

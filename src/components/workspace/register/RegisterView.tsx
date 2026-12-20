@@ -27,6 +27,7 @@ import PrescriptionPhotoViewer from './PrescriptionPhotoViewer';
 import RefreshButton from '../../ui/react/RefreshButton';
 import TablePagination from '../../ui/react/TablePagination';
 import { usePagination } from '../../../lib/usePagination';
+import { $settings } from '../../../stores/settings';
 import {
   $bookings,
   $slots,
@@ -522,7 +523,13 @@ export default function RegisterView() {
   const waiting = today.filter((booking) => booking.status === 'Checked-In').length;
   const inRoom = today.filter((booking) => booking.status === 'In Room').length;
   const completed = today.filter((booking) => booking.status === 'Completed').length;
-  const availableTimes = availableSlotsOn(slots, bookings, todayIso());
+  const availableTimes = availableSlotsOn(
+    slots,
+    bookings,
+    todayIso(),
+    $settings.get(),
+    walkCategory || undefined,
+  );
   const autoSlot = availableTimes[0];
 
   /**

@@ -25,19 +25,27 @@ import { focusFirstInvalid } from '../../../lib/formFocus';
 import {
   $displayCode,
   $settings,
+  CONSULTATION_MINUTES_OPTIONS,
   DEFAULT_DISPLAY_CODE,
   DEFAULT_SETTINGS,
+  DEFAULT_SLOT_QUOTA,
   HOUR_OPTIONS,
   SLOT_MINUTE_OPTIONS,
   WEEKDAYS,
+  consultationDayForWeekday,
+  consultationSlotsForWeekday,
   isValidDisplayCode,
   minutesOf,
   openDaysLabel,
   saveDisplayCode,
   saveSettings,
   timeSlotsOf,
+  validateConsultation,
   type ClinicSettings,
+  type ConsultationDay,
+  type ConsultationIssue,
 } from '../../../stores/settings';
+import type { TranslationKey } from '../../../lib/i18n';
 
 const hourOptions = HOUR_OPTIONS.map((value) => ({ value, label: value }));
 const minuteOptions = SLOT_MINUTE_OPTIONS.map((value) => ({ value: String(value), label: `${value} menit` }));
@@ -55,7 +63,8 @@ const sameSettings = (a: ClinicSettings, b: ClinicSettings): boolean =>
   a.closedDays.length === b.closedDays.length &&
   [...a.closedDays].sort().every((day, index) => day === [...b.closedDays].sort()[index]) &&
   a.holidays.length === b.holidays.length &&
-  [...a.holidays].sort().every((iso, index) => iso === [...b.holidays].sort()[index]);
+  [...a.holidays].sort().every((iso, index) => iso === [...b.holidays].sort()[index]) &&
+  JSON.stringify(a.consultation) === JSON.stringify(b.consultation);
 
 type PaymentConfig = {
   mode: string;
@@ -69,10 +78,12 @@ type PaymentConfig = {
 
 export default function SettingsView() {
   const settings = useStore($settings);
-  const { t } = useI18n();
+  const { lang, t } = useI18n();
   const { mounted, me, allowed } = useWorkspaceAccess(['register', 'dokter', 'superadmin']);
 
   const [draft, setDraft] = useState<ClinicSettings>(settings);
+  const [tab, setTab] = useState<'operational' | 'consultation'>('operational');
+  const [consultIssues, setConsultIssues] = useState<ConsultationIssue[]>([]);
   const [holidayDraft, setHolidayDraft] = useState<string | null>(null);
   const [error, setError] = useState('');
   const [invalidField, setInvalidField] = useState<'closeTime' | 'closedDays' | null>(null);
@@ -172,6 +183,9 @@ export default function SettingsView() {
   const openMinutes = minutesOf(draft.openTime);
   const closeMinutes = minutesOf(draft.closeTime);
   const dirty = !sameSettings(draft, settings);
+  const activeConsultDays = WEEKDAYS.filter(
+    (day) => consultationDayForWeekday(draft, day.value).active,
+  ).length;
 
   if (!mounted) return <SessionCheck />;
   if (!me) return <AccessDenied signedIn={false} />;
@@ -209,29 +223,60 @@ export default function SettingsView() {
     update({ holidays: draft.holidays.filter((value) => value !== iso) });
   };
 
+  const updateConsultDay = (weekday: number, patch: Partial<ConsultationDay>) => {
+    setDraft((current) => ({
+      ...current,
+      consultation: {
+        days: {
+          ...current.consultation.days,
+          [String(weekday)]: {
+            ...consultationDayForWeekday(current, weekday),
+            ...patch,
+          },
+        },
+      },
+    }));
+    setError('');
+    setInvalidField(null);
+    setConsultIssues((current) => current.filter((issue) => issue.weekday !== weekday));
+  };
+
   const submit = () => {
     if (closeMinutes <= openMinutes) {
       setError('Jam tutup harus lebih lambat dari jam buka.');
       setInvalidField('closeTime');
+      setTab('operational');
       focusFirstInvalid();
       return;
     }
     if (draft.closedDays.length === 7) {
       setError('Minimal satu hari harus buka agar pasien bisa memesan.');
       setInvalidField('closedDays');
+      setTab('operational');
+      focusFirstInvalid();
+      return;
+    }
+    const issues = validateConsultation(draft);
+    if (issues.length > 0) {
+      setError('');
+      setInvalidField(null);
+      setConsultIssues(issues);
+      setTab('consultation');
       focusFirstInvalid();
       return;
     }
     setError('');
     setInvalidField(null);
+    setConsultIssues([]);
     saveSettings(draft);
-    pushToast('Pengaturan jam praktik disimpan.');
+    pushToast(t('consult.saved'));
   };
 
   const reset = () => {
     setDraft(DEFAULT_SETTINGS);
     setError('');
     setInvalidField(null);
+    setConsultIssues([]);
     pushToast('Form dikembalikan ke pengaturan awal.');
   };
 
@@ -260,6 +305,36 @@ export default function SettingsView() {
         </span>
       </div>
 
+      <div
+        role="tablist"
+        aria-label={t('consult.ariaTab')}
+        className="anim-fade-up flex flex-wrap gap-2"
+      >
+        {(['operational', 'consultation'] as const).map((key) => (
+          <button
+            key={key}
+            type="button"
+            role="tab"
+            aria-selected={tab === key}
+            onClick={() => setTab(key)}
+            className={`tap inline-flex h-9 items-center gap-1.5 rounded-sm border px-3 text-[12px] font-medium focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg ${
+              tab === key
+                ? 'border-brand bg-brand text-white hover:bg-brand-hover'
+                : 'border-border bg-surface text-ink hover:bg-sand'
+            }`}
+          >
+            {key === 'operational' ? (
+              <Clock3 size={13} strokeWidth={1.8} aria-hidden="true" />
+            ) : (
+              <CalendarDays size={13} strokeWidth={1.8} aria-hidden="true" />
+            )}
+            {key === 'operational' ? t('consult.tabOperational') : t('consult.tabConsultation')}
+          </button>
+        ))}
+      </div>
+
+      {tab === 'operational' && (
+        <>
       <section className="anim-fade-up anim-delay-1 grid gap-4 rounded-md border border-border bg-surface p-4 shadow-hairline sm:grid-cols-3">
         <div>
           <span className="mb-1.5 flex items-center gap-1.5 text-[13px] font-medium text-ink">
@@ -428,6 +503,208 @@ export default function SettingsView() {
           berjalan.
         </p>
       </section>
+        </>
+      )}
+
+      {tab === 'consultation' && (
+        <>
+          <section className="anim-fade-up rounded-md border border-border bg-surface p-4 shadow-hairline">
+            <div className="flex items-start gap-3">
+              <span
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-sm bg-sand text-sand-ink"
+                aria-hidden="true"
+              >
+                <CalendarDays size={16} strokeWidth={1.7} />
+              </span>
+              <div>
+                <h2 className="text-[15px] font-semibold text-ink">{t('consult.heading')}</h2>
+                <p className="mt-0.5 text-[12px] leading-relaxed text-muted">{t('consult.body')}</p>
+              </div>
+            </div>
+
+            <div className="mt-4 grid gap-3 sm:grid-cols-2">
+              <div className="rounded-sm border border-border bg-surface-alt p-3">
+                <p className="text-[10px] font-semibold uppercase tracking-[0.1em] text-muted">
+                  {t('consult.clinicSummary')}
+                </p>
+                <p className="mt-1 font-mono text-[13px] tabular-nums text-ink">
+                  {t('consult.clinicRange', {
+                    open: settings.openTime,
+                    close: settings.closeTime,
+                  })}
+                </p>
+                <p className="mt-1 text-[11px] text-muted">{openDaysLabel(settings, lang)}</p>
+              </div>
+              <div className="rounded-sm border border-border bg-sand p-3">
+                <p className="text-[10px] font-semibold uppercase tracking-[0.1em] text-muted">
+                  {t('consult.doctorSummary')}
+                </p>
+                <p className="mt-1 font-mono text-[13px] tabular-nums text-ink">
+                  {t('consult.activeDays', { count: activeConsultDays })}
+                </p>
+                <p className="mt-1 text-[11px] text-muted">
+                  {t('consult.patients')} · {draft.slotMinutes} {t('common.minutes')}
+                </p>
+              </div>
+            </div>
+            <p className="mt-3 rounded-sm border border-border bg-surface-alt px-3 py-2 text-[11px] leading-relaxed text-muted">
+              {t('consult.compareHint')}
+            </p>
+          </section>
+
+          <section className="anim-fade-up anim-delay-1 space-y-2 rounded-md border border-border bg-surface p-4 shadow-hairline">
+            {WEEKDAYS.map((day) => {
+              const config = consultationDayForWeekday(draft, day.value);
+              const dayLabel = t(`weekday.${day.value}` as TranslationKey);
+              const timeError = consultIssues.some(
+                (issue) => issue.weekday === day.value && issue.field === 'time',
+              );
+              const durationError = consultIssues.some(
+                (issue) => issue.weekday === day.value && issue.field === 'duration',
+              );
+              const quotaError = consultIssues.some(
+                (issue) => issue.weekday === day.value && issue.field === 'quota',
+              );
+              const preview = consultationSlotsForWeekday(draft, day.value);
+              const step = config.slotMinutes ?? draft.slotMinutes;
+              const quota = config.quota ?? DEFAULT_SLOT_QUOTA;
+              return (
+                <div
+                  key={day.value}
+                  data-invalid={timeError || durationError || quotaError || undefined}
+                  className="rounded-sm border border-border bg-bg p-3"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-[13px] font-medium text-ink">{dayLabel}</p>
+                    <div className="flex gap-1.5" role="group" aria-label={t('consult.ariaDay', { day: dayLabel })}>
+                      <button
+                        type="button"
+                        aria-pressed={config.active}
+                        onClick={() => updateConsultDay(day.value, { active: true })}
+                        className={`tap h-8 rounded-sm border px-3 text-[11px] font-medium focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg ${
+                          config.active
+                            ? 'border-brand bg-brand text-white hover:bg-brand-hover'
+                            : 'border-border bg-surface text-muted hover:bg-sand'
+                        }`}
+                      >
+                        {t('consult.active')}
+                      </button>
+                      <button
+                        type="button"
+                        aria-pressed={!config.active}
+                        onClick={() => updateConsultDay(day.value, { active: false })}
+                        className={`tap h-8 rounded-sm border px-3 text-[11px] font-medium focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg ${
+                          !config.active
+                            ? 'border-brand bg-brand text-white hover:bg-brand-hover'
+                            : 'border-border bg-surface text-muted hover:bg-sand'
+                        }`}
+                      >
+                        {t('consult.closed')}
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                    <div data-invalid={timeError || undefined}>
+                      <span className="mb-1 block text-[11px] font-medium text-muted">
+                        {t('consult.start')}
+                      </span>
+                      <Select
+                        value={config.start}
+                        ariaLabel={`${t('consult.start')} ${dayLabel}`}
+                        options={hourOptions}
+                        onChange={(value) => updateConsultDay(day.value, { start: value })}
+                      />
+                    </div>
+                    <div data-invalid={timeError || undefined}>
+                      <span className="mb-1 block text-[11px] font-medium text-muted">
+                        {t('consult.end')}
+                      </span>
+                      <Select
+                        value={config.end}
+                        ariaLabel={`${t('consult.end')} ${dayLabel}`}
+                        options={hourOptions}
+                        onChange={(value) => updateConsultDay(day.value, { end: value })}
+                      />
+                      {timeError && (
+                        <p role="alert" className="mt-1 text-[11px] text-danger-ink">
+                          {t('consult.errTime')}
+                        </p>
+                      )}
+                    </div>
+                    <div data-invalid={durationError || undefined}>
+                      <span className="mb-1 block text-[11px] font-medium text-muted">
+                        {t('consult.slotDuration')}
+                      </span>
+                      <Select
+                        value={config.slotMinutes === null ? '' : String(config.slotMinutes)}
+                        ariaLabel={`${t('consult.slotDuration')} ${dayLabel}`}
+                        options={[
+                          {
+                            value: '',
+                            label: t('consult.followClinic', { minutes: draft.slotMinutes }),
+                          },
+                          ...CONSULTATION_MINUTES_OPTIONS.map((value) => ({
+                            value: String(value),
+                            label: `${value} ${t('common.minutes')}`,
+                          })),
+                        ]}
+                        onChange={(value) =>
+                          updateConsultDay(day.value, {
+                            slotMinutes: value === '' ? null : Number(value),
+                          })
+                        }
+                      />
+                      {durationError && (
+                        <p role="alert" className="mt-1 text-[11px] text-danger-ink">
+                          {t('consult.errDuration')}
+                        </p>
+                      )}
+                    </div>
+                    <div data-invalid={quotaError || undefined}>
+                      <span className="mb-1 block text-[11px] font-medium text-muted">
+                        {t('consult.quota')}
+                      </span>
+                      <input
+                        type="number"
+                        min={1}
+                        max={200}
+                        step={1}
+                        inputMode="numeric"
+                        value={config.quota ?? ''}
+                        placeholder={t('consult.defaultQuota', { quota: DEFAULT_SLOT_QUOTA })}
+                        aria-label={`${t('consult.quota')} ${dayLabel}`}
+                        onChange={(event) => {
+                          const raw = event.target.value.trim();
+                          updateConsultDay(day.value, {
+                            quota: raw === '' ? null : Number(raw),
+                          });
+                        }}
+                        className="h-10 w-full rounded-sm border border-border bg-surface px-3 font-mono text-[13px] tabular-nums text-ink placeholder:text-muted focus-visible:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
+                      />
+                      {quotaError && (
+                        <p role="alert" className="mt-1 text-[11px] text-danger-ink">
+                          {t('consult.errQuota')}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+
+                  <p className="mt-2 font-mono text-[11px] leading-relaxed tabular-nums text-muted">
+                    {config.active && preview.length > 0
+                      ? `${preview.slice(0, 8).join(' · ')}${
+                          preview.length > 8 ? ` … (+${preview.length - 8})` : ''
+                        } · ${step} ${t('common.minutes')} · ${quota} ${t('consult.patients')}`
+                      : config.active
+                        ? t('consult.errTime')
+                        : t('consult.dayOff')}
+                  </p>
+                </div>
+              );
+            })}
+          </section>
+        </>
+      )}
 
       <section className="anim-fade-up anim-delay-2 rounded-md border border-border bg-surface p-4 shadow-hairline">
         <div className="flex items-start gap-3">

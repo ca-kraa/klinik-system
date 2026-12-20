@@ -431,16 +431,19 @@ export interface PublicSlot {
 export interface PublicAvailability {
   date: string;
   closed: boolean;
+  consultationClosed?: boolean;
   capacity: number;
   slots: PublicSlot[];
 }
 
 export const fetchPublicAvailability = async (
   date: string,
-  options: { signal?: AbortSignal } = {},
+  options: { signal?: AbortSignal; category?: string } = {},
 ): Promise<PublicAvailability | null> => {
   try {
-    const response = await fetch(`${ENDPOINT}/public/availability?date=${encodeURIComponent(date)}`, {
+    const query = new URLSearchParams({ date });
+    if (options.category) query.set('category', options.category);
+    const response = await fetch(`${ENDPOINT}/public/availability?${query.toString()}`, {
       cache: 'no-store',
       signal: options.signal,
     });
