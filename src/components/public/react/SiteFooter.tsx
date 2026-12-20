@@ -34,7 +34,7 @@ export default function SiteFooter() {
 
   return (
     <footer className="mt-auto w-full shrink-0 border-t border-border bg-surface">
-      <div className="mx-auto w-full max-w-[1200px] px-5 pb-10 pt-10 sm:px-8 sm:pb-12 sm:pt-12">
+      <div data-reveal className="mx-auto w-full max-w-[1200px] px-5 pb-10 pt-10 sm:px-8 sm:pb-12 sm:pt-12">
         <div className="grid gap-8 sm:grid-cols-2 lg:grid-cols-4">
           <div className="min-w-0">
             <button

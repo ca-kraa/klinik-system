@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { useStore } from '@nanostores/react';
 import {
   Banknote,
@@ -15,8 +16,11 @@ import {
   Settings2,
   Stethoscope,
   Users,
+  X,
 } from 'lucide-react';
 import { $sessionId, $staff, logout } from '../../stores/clinic';
+import { $sidebarOpen } from '../../stores/ui';
+import { lockBodyScroll } from '../../lib/scrollLock';
 import { useMounted } from './WorkspaceGate';
 import { CLINIC, type StaffRole } from '../../stores/seed';
 import { useI18n, type TranslationKey } from '../../lib/i18n';
@@ -224,8 +228,33 @@ export default function Sidebar({ active }: { active: NavKey }) {
   const { t } = useI18n();
   const staff = useStore($staff);
   const sessionId = useStore($sessionId);
+  const sidebarOpen = useStore($sidebarOpen);
   const mounted = useMounted();
   const me = mounted ? staff.find((member) => member.id === sessionId) ?? null : null;
+
+  // Tutup drawer saat pindah halaman, klik backdrop, Esc, atau kembali ke desktop.
+  useEffect(() => {
+    $sidebarOpen.set(false);
+  }, [active]);
+
+  useEffect(() => {
+    if (!sidebarOpen) return;
+    const unlock = lockBodyScroll();
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') $sidebarOpen.set(false);
+    };
+    const media = window.matchMedia('(min-width: 1024px)');
+    const onMedia = () => {
+      if (media.matches) $sidebarOpen.set(false);
+    };
+    document.addEventListener('keydown', onKey);
+    media.addEventListener('change', onMedia);
+    return () => {
+      unlock();
+      document.removeEventListener('keydown', onKey);
+      media.removeEventListener('change', onMedia);
+    };
+  }, [sidebarOpen]);
 
   const groups = me
     ? GROUPS.map((group) => ({
@@ -256,19 +285,20 @@ export default function Sidebar({ active }: { active: NavKey }) {
           target={item.newTab ? '_blank' : undefined}
           rel={item.newTab ? 'noopener' : undefined}
           aria-current={isActive ? 'page' : undefined}
-          className={`tap flex h-10 items-center gap-3 border-l-2 px-3 text-[13px] font-medium transition-colors focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface-alt ${
+          onClick={() => $sidebarOpen.set(false)}
+          className={`tap flex h-11 items-center gap-3 border-l-2 px-3 text-[13px] font-medium transition-colors focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface-alt lg:h-10 ${
             isActive
               ? 'border-brand bg-surface text-ink'
               : 'border-transparent text-muted hover:bg-surface hover:text-ink'
-          } max-[899px]:justify-center max-[899px]:gap-0 max-[899px]:px-0`}
+          }`}
         >
           <Icon size={17} strokeWidth={1.6} className="shrink-0" aria-hidden="true" />
-          <span className="min-w-0 flex-1 truncate max-[899px]:hidden">{label}</span>
+          <span className="min-w-0 flex-1 truncate">{label}</span>
           {item.newTab && (
             <ExternalLink
               size={11}
               strokeWidth={1.8}
-              className="shrink-0 text-muted max-[899px]:hidden"
+              className="shrink-0 text-muted"
               aria-hidden="true"
             />
           )}
@@ -280,99 +310,127 @@ export default function Sidebar({ active }: { active: NavKey }) {
   const displayName = me ? me.name?.trim() || me.id : t('nav.notLoggedIn');
 
   return (
-    <aside className="fixed inset-y-0 left-0 z-30 flex w-[240px] flex-col border-r border-border bg-surface-alt max-[899px]:w-[64px]">
-      <a
-        href="/"
-        title={CLINIC.name}
-        className="flex h-16 shrink-0 items-center gap-2.5 border-b border-border px-4 max-[899px]:justify-center max-[899px]:px-0"
+    <>
+      {sidebarOpen && (
+        <div
+          className="anim-fade fixed inset-0 z-30 bg-ink/35 lg:hidden"
+          onClick={() => $sidebarOpen.set(false)}
+          aria-hidden="true"
+        />
+      )}
+      <aside
+        id="workspace-sidebar"
+        aria-label={t('nav.menuAria')}
+        className={`fixed inset-y-0 left-0 z-40 flex w-[260px] max-w-[85vw] flex-col border-r border-border bg-surface-alt transition-[transform,visibility] duration-300 ease-out lg:z-30 lg:w-[240px] lg:translate-x-0 lg:visible lg:shadow-none ${
+          sidebarOpen ? 'translate-x-0 shadow-hairline' : '-translate-x-full max-lg:invisible'
+        }`}
       >
-        <span className="h-5 w-5 shrink-0 bg-brand" aria-hidden="true" />
-        <span className="text-[12px] font-semibold uppercase tracking-[0.14em] text-ink max-[899px]:hidden">
-          {CLINIC.name}
-        </span>
-      </a>
-
-      <nav
-        className="scroll-slim min-h-0 flex-1 overflow-y-auto px-2 py-4"
-        aria-label="Workspace"
-      >
-        <p className="px-2 pb-3 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted max-[899px]:hidden">
-          {me ? t(ROLE_KEYS[me.role]) : 'Workspace'}
-        </p>
-
-        {showGroupHeaders ? (
-          groups.map((group) => (
-            <div key={group.key} className="mb-4 last:mb-0">
-              <p className="px-2 pb-1.5 text-[9.5px] font-semibold uppercase tracking-[0.14em] text-muted max-[899px]:hidden">
-                {t(GROUP_LABEL_KEYS[group.key] ?? 'nav.group.frontdesk')}
-              </p>
-              <ul className="space-y-1">{group.items.map(renderItem)}</ul>
-            </div>
-          ))
-        ) : (
-          <ul className="space-y-1">{flatItems.map(renderItem)}</ul>
-        )}
-
-        {me && groups.length === 0 && (
-          <p className="px-2 pt-2 text-[11px] text-muted max-[899px]:hidden">
-            {t('nav.empty')}
-          </p>
-        )}
-      </nav>
-
-      <div className="shrink-0 border-t border-border p-3">
-        <a
-          href="/workspace/profil"
-          title={t('nav.profil')}
-          aria-current={active === 'profil' ? 'page' : undefined}
-          className={`tap -m-1 mb-2 flex items-center gap-2.5 rounded-sm p-1 hover:bg-surface focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface-alt max-[899px]:justify-center ${
-            active === 'profil' ? 'bg-surface' : ''
-          }`}
-        >
-          {me?.avatarUrl ? (
-            <img
-              src={me.avatarUrl}
-              alt={`Foto ${displayName}`}
-              className="h-8 w-8 shrink-0 rounded-sm border border-border object-cover"
-            />
-          ) : (
-            <span
-              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-sm bg-sand text-[11px] font-semibold text-sand-ink"
-              aria-hidden="true"
-            >
-              {me ? initialsOf(displayName) : '—'}
+        <div className="flex h-16 shrink-0 items-center justify-between gap-2 border-b border-border px-4">
+          <a
+            href="/"
+            title={CLINIC.name}
+            onClick={() => $sidebarOpen.set(false)}
+            className="flex min-w-0 items-center gap-2.5"
+          >
+            <span className="h-5 w-5 shrink-0 bg-brand" aria-hidden="true" />
+            <span className="truncate text-[12px] font-semibold uppercase tracking-[0.14em] text-ink">
+              {CLINIC.name}
             </span>
-          )}
-          <div className="min-w-0 max-[899px]:hidden">
-            <p className="truncate text-[12px] font-medium text-ink">{displayName}</p>
-            <p className="truncate text-[11px] text-muted">
-              {me ? t(ROLE_KEYS[me.role]) : t('nav.login')}
-            </p>
-          </div>
-        </a>
-
-        {me && (
+          </a>
           <button
             type="button"
-            onClick={handleLogout}
-            title={t('nav.logout')}
-            className="tap mt-3 flex h-8 w-full items-center justify-center gap-1.5 rounded-sm text-[11px] text-muted hover:bg-surface hover:text-ink focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface-alt"
+            onClick={() => $sidebarOpen.set(false)}
+            aria-label={t('nav.menuClose')}
+            className="tap flex h-9 w-9 shrink-0 items-center justify-center rounded-sm border border-border bg-surface text-muted hover:bg-sand hover:text-ink focus-visible:ring-2 focus-visible:ring-brand lg:hidden"
           >
-            <LogOut size={13} strokeWidth={1.7} className="shrink-0" aria-hidden="true" />
-            <span className="max-[899px]:hidden">{t('nav.logout')}</span>
+            <X size={16} strokeWidth={1.9} aria-hidden="true" />
           </button>
-        )}
+        </div>
 
-        {mounted && !me && (
+        <nav
+          className="scroll-slim min-h-0 flex-1 overflow-y-auto px-2 py-4"
+          aria-label="Workspace"
+        >
+          <p className="px-2 pb-3 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted">
+            {me ? t(ROLE_KEYS[me.role]) : 'Workspace'}
+          </p>
+
+          {showGroupHeaders ? (
+            groups.map((group) => (
+              <div key={group.key} className="mb-4 last:mb-0">
+                <p className="px-2 pb-1.5 text-[9.5px] font-semibold uppercase tracking-[0.14em] text-muted">
+                  {t(GROUP_LABEL_KEYS[group.key] ?? 'nav.group.frontdesk')}
+                </p>
+                <ul className="space-y-1">{group.items.map(renderItem)}</ul>
+              </div>
+            ))
+          ) : (
+            <ul className="space-y-1">{flatItems.map(renderItem)}</ul>
+          )}
+
+          {me && groups.length === 0 && (
+            <p className="px-2 pt-2 text-[11px] text-muted">
+              {t('nav.empty')}
+            </p>
+          )}
+        </nav>
+
+        <div className="shrink-0 border-t border-border p-3">
           <a
-            href="/staff-portal"
-            className="tap mt-3 flex h-8 w-full items-center justify-center gap-2 rounded-sm border border-border bg-surface text-[11px] text-ink hover:bg-sand"
+            href="/workspace/profil"
+            onClick={() => $sidebarOpen.set(false)}
+            title={t('nav.profil')}
+            aria-current={active === 'profil' ? 'page' : undefined}
+            className={`tap -m-1 mb-2 flex items-center gap-2.5 rounded-sm p-1 hover:bg-surface focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface-alt ${
+              active === 'profil' ? 'bg-surface' : ''
+            }`}
           >
-            <LogOut size={13} strokeWidth={1.7} className="shrink-0" aria-hidden="true" />
-            <span className="max-[899px]:hidden">{t('nav.loginAction')}</span>
+            {me?.avatarUrl ? (
+              <img
+                src={me.avatarUrl}
+                alt={`Foto ${displayName}`}
+                className="h-8 w-8 shrink-0 rounded-sm border border-border object-cover"
+              />
+            ) : (
+              <span
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-sm bg-sand text-[11px] font-semibold text-sand-ink"
+                aria-hidden="true"
+              >
+                {me ? initialsOf(displayName) : '—'}
+              </span>
+            )}
+            <div className="min-w-0">
+              <p className="truncate text-[12px] font-medium text-ink">{displayName}</p>
+              <p className="truncate text-[11px] text-muted">
+                {me ? t(ROLE_KEYS[me.role]) : t('nav.login')}
+              </p>
+            </div>
           </a>
-        )}
-      </div>
-    </aside>
+
+          {me && (
+            <button
+              type="button"
+              onClick={handleLogout}
+              title={t('nav.logout')}
+              className="tap mt-3 flex h-10 w-full items-center justify-center gap-1.5 rounded-sm text-[11px] text-muted hover:bg-surface hover:text-ink focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface-alt lg:h-8"
+            >
+              <LogOut size={13} strokeWidth={1.7} className="shrink-0" aria-hidden="true" />
+              <span>{t('nav.logout')}</span>
+            </button>
+          )}
+
+          {mounted && !me && (
+            <a
+              href="/staff-portal"
+              onClick={() => $sidebarOpen.set(false)}
+              className="tap mt-3 flex h-10 w-full items-center justify-center gap-2 rounded-sm border border-border bg-surface text-[11px] text-ink hover:bg-sand lg:h-8"
+            >
+              <LogOut size={13} strokeWidth={1.7} className="shrink-0" aria-hidden="true" />
+              <span>{t('nav.loginAction')}</span>
+            </a>
+          )}
+        </div>
+      </aside>
+    </>
   );
 }

@@ -52,7 +52,7 @@ export default function SessionTimeout() {
   return (
     <div
       role="alert"
-      className="no-print fixed bottom-20 right-4 z-[75] w-[268px] max-w-[calc(100vw-2rem)] rounded-md border border-border bg-warn-bg p-3 shadow-hairline"
+      className="anim-fade-up no-print fixed bottom-20 right-4 z-[75] w-[268px] max-w-[calc(100vw-2rem)] rounded-md border border-border bg-warn-bg p-3 shadow-hairline"
     >
       <p className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.1em] text-warn-ink">
         <TimerReset size={12} strokeWidth={1.9} aria-hidden="true" />

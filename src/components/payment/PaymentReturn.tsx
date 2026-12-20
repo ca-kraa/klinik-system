@@ -89,7 +89,7 @@ export default function PaymentReturn() {
       <section
         role="status"
         aria-live="polite"
-        className="mx-auto w-full max-w-[440px] rounded-md border border-border bg-surface p-6 text-center shadow-hairline"
+        className="anim-fade-up mx-auto w-full max-w-[440px] rounded-md border border-border bg-surface p-6 text-center shadow-hairline"
       >
         <span className="mx-auto flex h-11 w-11 items-center justify-center rounded-full bg-ok-bg text-ok-ink">
           <Check size={18} strokeWidth={2.1} aria-hidden="true" />
@@ -105,7 +105,7 @@ export default function PaymentReturn() {
   }
 
   return (
-    <section className="mx-auto w-full max-w-[440px] rounded-md border border-border bg-surface p-6 text-center shadow-hairline">
+    <section className="anim-fade-up mx-auto w-full max-w-[440px] rounded-md border border-border bg-surface p-6 text-center shadow-hairline">
       <span className="mx-auto flex h-11 w-11 items-center justify-center rounded-full bg-ok-bg text-ok-ink">
         <Check size={18} strokeWidth={2.1} aria-hidden="true" />
       </span>
