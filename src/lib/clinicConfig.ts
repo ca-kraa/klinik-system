@@ -19,7 +19,10 @@ const envClinicName = (viteClinicName || nodeClinicName).trim();
 
 export const CLINIC = {
   name: envClinicName || 'Klinik Badag',
-  address: 'Jl. Cendana Raya No. 24, Kebayoran Baru, Jakarta Selatan',
+  address: 'Kota Payakumbuh, Sumatera Barat',
+  city: 'Payakumbuh',
+  province: 'Sumatera Barat',
+  country: 'ID',
   whatsapp: '+62 811 9000 214',
   hours: '09:00 – 21:00',
 };

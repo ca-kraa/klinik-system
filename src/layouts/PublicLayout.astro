@@ -8,17 +8,19 @@ import AccessibilityWidget from '../components/ui/react/AccessibilityWidget';
 import OfflineIndicator from '../components/ui/react/OfflineIndicator';
 import ScrollReveal from '../components/public/react/ScrollReveal';
 import Analytics from '../components/ui/Analytics.astro';
-import { CLINIC } from '../stores/seed';
+import { CLINIC, DOCTOR } from '../stores/seed';
 
 interface Props {
   title?: string;
   description?: string;
+  keywords?: string;
   image?: string;
 }
 
 const {
-  title = `${CLINIC.name} — Dermatologi, Venereologi & Estetika`,
-  description = `${CLINIC.name}: layanan kulit, kelamin, dan estetika dengan protokol privasi klinis dan estetika berbasis bukti. Booking online cepat tanpa antre.`,
+  title = `${CLINIC.name} — Klinik Kecantikan, Kulit & Estetika di Payakumbuh`,
+  description = `${CLINIC.name} — klinik kecantikan, kulit, dan estetika medis di Payakumbuh, Sumatera Barat. Dokter spesialis, privasi terjaga, booking online.`,
+  keywords = `klinik kecantikan Payakumbuh, klinik kulit Payakumbuh, dermatologi Payakumbuh, venereologi Payakumbuh, estetika medis Payakumbuh, ${CLINIC.name}`,
   image = '/images/og-cover.jpg',
 } = Astro.props;
 
@@ -31,24 +33,52 @@ const siteUrl = configuredSiteUrl || (import.meta.env.DEV ? Astro.url.origin : '
 const pathname = Astro.url.pathname.startsWith('/') ? Astro.url.pathname : `/${Astro.url.pathname}`;
 const canonical = `${siteUrl}${pathname}`;
 const socialImage = `${siteUrl}${image.startsWith('/') ? image : `/${image}`}`;
-const structuredData = {
-  '@context': 'https://schema.org',
-  '@type': 'MedicalClinic',
-  name: CLINIC.name,
-  description,
-  url: siteUrl,
-  image: socialImage,
-  telephone: CLINIC.whatsapp,
-  address: {
-    '@type': 'PostalAddress',
-    streetAddress: CLINIC.address,
-    addressLocality: 'Jakarta Selatan',
-    addressRegion: 'DKI Jakarta',
-    addressCountry: 'ID',
+const structuredData = [
+  {
+    '@context': 'https://schema.org',
+    '@type': ['MedicalClinic', 'HealthAndBeautyBusiness'],
+    '@id': `${siteUrl}/#clinic`,
+    name: CLINIC.name,
+    alternateName: `${CLINIC.name} — Klinik Kecantikan Payakumbuh`,
+    description,
+    url: siteUrl,
+    image: socialImage,
+    telephone: CLINIC.whatsapp,
+    address: {
+      '@type': 'PostalAddress',
+      addressLocality: CLINIC.city,
+      addressRegion: CLINIC.province,
+      addressCountry: CLINIC.country,
+    },
+    areaServed: [
+      { '@type': 'City', name: CLINIC.city },
+      { '@type': 'State', name: CLINIC.province },
+    ],
+    openingHours: `Mo-Su ${CLINIC.hours.replace(/\s*–\s*/, '-')}`,
+    medicalSpecialty: ['Dermatology', 'Venereology', 'AestheticMedicine'],
+    availableService: DOCTOR.services.map((name) => ({ '@type': 'MedicalProcedure', name })),
+    contactPoint: [
+      {
+        '@type': 'ContactPoint',
+        telephone: CLINIC.whatsapp,
+        contactType: 'customer service',
+        areaServed: CLINIC.country,
+        availableLanguage: ['id'],
+      },
+    ],
+    currenciesAccepted: 'IDR',
+    inLanguage: 'id-ID',
   },
-  openingHours: `Mo-Su ${CLINIC.hours.replace(/\s*–\s*/, '-')}`,
-  medicalSpecialty: ['Dermatology', 'Venereology', 'AestheticMedicine'],
-};
+  {
+    '@context': 'https://schema.org',
+    '@type': 'WebSite',
+    '@id': `${siteUrl}/#website`,
+    name: CLINIC.name,
+    url: siteUrl,
+    inLanguage: 'id-ID',
+    publisher: { '@id': `${siteUrl}/#clinic` },
+  },
+];
 ---
 
 <!doctype html>
@@ -58,10 +88,14 @@ const structuredData = {
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{title}</title>
     <meta name="description" content={description} />
+    <meta name="keywords" content={keywords} />
     <meta name="robots" content="index, follow, max-image-preview:large" />
     <meta name="author" content={CLINIC.name} />
+    <meta name="geo.region" content="ID-SB" />
+    <meta name="geo.placename" content={CLINIC.city} />
     <meta name="theme-color" content="#1F1D1A" />
     <link rel="canonical" href={canonical} />
+    <link rel="alternate" hreflang="id-ID" href={canonical} />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content={CLINIC.name} />
     <meta property="og:locale" content="id_ID" />
@@ -71,7 +105,7 @@ const structuredData = {
     <meta property="og:image" content={socialImage} />
     <meta property="og:image:width" content="1392" />
     <meta property="og:image:height" content="752" />
-    <meta property="og:image:alt" content={`${CLINIC.name} — ruang praktik dermatologi dan estetika`} />
+    <meta property="og:image:alt" content={`${CLINIC.name} — klinik kecantikan, kulit, dan estetika di Payakumbuh`} />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content={title} />
     <meta name="twitter:description" content={description} />

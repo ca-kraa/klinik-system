@@ -209,6 +209,28 @@ const renderHtml = async (file, origin) => {
     : template;
 };
 
+const sendOriginText = (route, file, contentType) => {
+  app.get(route, async (req, res, next) => {
+    try {
+      const full = path.join(DIST, file);
+      if (!fs.existsSync(full)) {
+        next();
+        return;
+      }
+      const body = await renderHtml(full, requestOrigin(req));
+      res.setHeader('Content-Type', contentType);
+      res.setHeader('Cache-Control', 'public, max-age=3600');
+      res.send(body);
+    } catch (error) {
+      next(error);
+    }
+  });
+};
+
+sendOriginText('/robots.txt', 'robots.txt', 'text/plain; charset=utf-8');
+sendOriginText('/sitemap.xml', 'sitemap.xml', 'application/xml; charset=utf-8');
+sendOriginText('/llms.txt', 'llms.txt', 'text/plain; charset=utf-8');
+
 const sendHtmlFile = async (req, res, file, status = 200) => {
   const html = await renderHtml(file, requestOrigin(req));
   res.status(status);

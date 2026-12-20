@@ -1,8 +1,0 @@
-User-agent: *
-Allow: /
-Disallow: /api/
-Disallow: /workspace/
-Disallow: /staff-portal/
-Allow: /booking$
-Allow: /booking/$
-Disallow: /booking/*

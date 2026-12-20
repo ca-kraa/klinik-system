@@ -612,7 +612,7 @@ export const buildVisitRecordBody = (
 
       <div class="endorse">
         <div class="endorse-box">
-          <p class="endorse-place">Jakarta, ${escapeHtml(visitDate)}</p>
+          <p class="endorse-place">Payakumbuh, ${escapeHtml(visitDate)}</p>
           ${
             record?.signature?.startsWith('data:image')
               ? `<img class="signature-image" src="${escapeHtml(record.signature)}" alt="Tanda tangan dokter" />`
