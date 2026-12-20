@@ -1,6 +1,6 @@
 import { persistentStore } from '../lib/store';
 import { parseIso } from '../lib/date';
-import { api } from '../lib/api';
+import { api, fetchPublicSettings } from '../lib/api';
 import type { Lang } from '../lib/i18n';
 
 export interface ConsultationDay {
@@ -176,6 +176,32 @@ export const $settings = persistentStore<ClinicSettings>('dv_clinic:settings', D
   // State server lama bisa berisi `settings: null`; selalu lengkapi dengan default.
   decode: (value) => normalizeSettingsValue(JSON.parse(value) as Partial<ClinicSettings> | null),
 });
+
+let publicSettingsSync: Promise<ClinicSettings | null> | null = null;
+let publicSettingsSyncedAt = 0;
+const PUBLIC_SETTINGS_TTL_MS = 30_000;
+
+/** Ambil pengaturan publik dari server agar kalender/jam praktik tidak memakai localStorage basi. */
+export const syncPublicSettings = (force = false): Promise<ClinicSettings | null> => {
+  if (typeof window === 'undefined') return Promise.resolve(null);
+  if (!force && Date.now() - publicSettingsSyncedAt < PUBLIC_SETTINGS_TTL_MS) {
+    return Promise.resolve($settings.get());
+  }
+  if (publicSettingsSync) return publicSettingsSync;
+  publicSettingsSync = fetchPublicSettings()
+    .then((remote) => {
+      if (!remote) return null;
+      const next = normalizeClinicSettings(remote);
+      const current = $settings.get();
+      if (JSON.stringify(current) !== JSON.stringify(next)) $settings.set(next);
+      publicSettingsSyncedAt = Date.now();
+      return next;
+    })
+    .finally(() => {
+      publicSettingsSync = null;
+    });
+  return publicSettingsSync;
+};
 
 export const saveSettings = (next: ClinicSettings): void => {
   $settings.set(next);

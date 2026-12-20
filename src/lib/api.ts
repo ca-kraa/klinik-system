@@ -485,6 +485,26 @@ export interface PublicSlot {
   state: 'available' | 'booked' | 'past';
 }
 
+export interface PublicClinicSettings {
+  openTime: string;
+  closeTime: string;
+  slotMinutes: number;
+  closedDays: number[];
+  holidays: string[];
+  timezone: string;
+  consultation?: unknown;
+}
+
+export const fetchPublicSettings = async (): Promise<PublicClinicSettings | null> => {
+  try {
+    const response = await fetch(`${ENDPOINT}/public/settings`, { cache: 'no-store' });
+    if (!response.ok) return null;
+    return (await response.json()) as PublicClinicSettings;
+  } catch {
+    return null;
+  }
+};
+
 export interface PublicAvailability {
   date: string;
   closed: boolean;

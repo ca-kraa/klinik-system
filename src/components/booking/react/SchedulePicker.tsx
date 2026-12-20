@@ -18,6 +18,7 @@ import {
   WEEKDAYS,
   consultationDayForWeekday,
   consultationSlotsOn,
+  syncPublicSettings,
 } from '../../../stores/settings';
 import {
   bookingWindowMax,
@@ -58,20 +59,34 @@ export default function SchedulePicker() {
 
   const [month, setMonth] = useState<Date | null>(null);
   const [date, setDate] = useState<string | null>(null);
-  const slotTimes = useMemo(
-    () => (date ? consultationSlotsOn(settings, date) : []),
-    [settings, date],
-  );
   const [time, setTime] = useState<string | null>(null);
   const [availability, setAvailability] = useState<PublicAvailability | null>(null);
   const availabilityCache = useRef(new Map<string, PublicAvailability>());
+  const [settingsSynced, setSettingsSynced] = useState(false);
+  const slotTimes = useMemo(() => {
+    if (!date) return [];
+    // Bila availability server sudah ada untuk tanggal ini, pakai daftar jam
+    // server apa adanya agar tidak ada slot hantu dari pengaturan lokal basi.
+    if (availability?.date === date) return availability.slots.map((slot) => slot.time);
+    return consultationSlotsOn(settings, date);
+  }, [availability, settings, date]);
 
+  useEffect(() => {
+    let cancelled = false;
+    void syncPublicSettings().finally(() => {
+      if (!cancelled) setSettingsSynced(true);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
   useEffect(() => {
     const timer = window.setInterval(() => setClockTick((tick) => tick + 1), 60_000);
     return () => window.clearInterval(timer);
   }, []);
 
   useEffect(() => {
+    if (!settingsSynced) return;
     const currentSettings = $settings.get();
     const currentSlots = $slots.get();
     const currentBookings = $bookings.get();
@@ -108,7 +123,7 @@ export default function SchedulePicker() {
       setTime(paramTime);
       $slotDraft.set({ date: next, time: paramTime });
     }
-  }, []);
+  }, [settingsSynced]);
 
   useEffect(() => {
     if (!date) return;
@@ -192,15 +207,17 @@ export default function SchedulePicker() {
     if (!time || !date || loadingAvailability) return;
     const remote = remoteSlots?.find((row) => row.time === time);
     const unavailable =
+      closed ||
       isSlotPast(date, time, settings.timezone) ||
       (remote
         ? remote.state !== 'available'
-        : seatsLeft(slots, bookings, date, time, quotaFor(settings, date)) === 0);
+        : !slotTimes.includes(time) ||
+          seatsLeft(slots, bookings, date, time, quotaFor(settings, date)) === 0);
     if (!unavailable) return;
     setTime(null);
     $slotDraft.set(null);
     pushToast(translateNow('slots.taken'), 'warning');
-  }, [time, date, remoteSlots, loadingAvailability, settings.timezone, slots, bookings]);
+  }, [time, date, remoteSlots, loadingAvailability, settings.timezone, slots, bookings, closed, slotTimes]);
 
   const markers = useMemo(() => {
     const result: Record<string, CalendarMarker> = {};

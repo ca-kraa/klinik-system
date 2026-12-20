@@ -3,7 +3,7 @@ import { CalendarClock, Pill } from 'lucide-react';
 import { useI18n } from '../../../lib/i18n';
 import { useHydratedStore } from '../../../lib/useHydrated';
 import { CLINIC } from '../../../stores/seed';
-import { $settings } from '../../../stores/settings';
+import { $settings, syncPublicSettings } from '../../../stores/settings';
 import LangSwitcher from '../../ui/react/LangSwitcher';
 
 export default function SiteHeader() {
@@ -14,6 +14,7 @@ export default function SiteHeader() {
   useEffect(() => {
     const syncPath = () => setPathname(window.location.pathname);
     syncPath();
+    void syncPublicSettings();
     document.addEventListener('astro:page-load', syncPath);
     return () => document.removeEventListener('astro:page-load', syncPath);
   }, []);

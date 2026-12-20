@@ -1367,6 +1367,28 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkS
     }
   });
 
+  // Pengaturan publik yang aman dibaca tanpa sesi: jam praktik, hari tutup,
+  // libur, zona waktu, dan jam konsultasi. Tanpa kode display/opsi internal.
+  const publicSettingsOf = (settings) => ({
+    openTime: settings.openTime,
+    closeTime: settings.closeTime,
+    slotMinutes: settings.slotMinutes,
+    closedDays: settings.closedDays,
+    holidays: settings.holidays,
+    timezone: settings.timezone,
+    consultation: settings.consultation,
+  });
+
+  router.get('/public/settings', async (req, res, next) => {
+    try {
+      if (limited(req, res, 'public-settings', 120, 60 * 1000)) return;
+      res.setHeader('Cache-Control', 'no-store');
+      res.json(publicSettingsOf(settingsOf(await readState())));
+    } catch (error) {
+      next(error);
+    }
+  });
+
   router.get('/public/availability', async (req, res, next) => {
     try {
       if (limited(req, res, 'public-availability', 120, 60 * 1000)) return;
@@ -1591,6 +1613,10 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkS
       const availability = availabilityOf(state, date, category);
       const slot = availability.slots.find((row) => row.time === time);
       const holidays = Array.isArray(settings.holidays) ? settings.holidays : [];
+      if (availability.closed || holidays.includes(date)) {
+        bad(res, 'Klinik tutup pada tanggal tersebut.');
+        return;
+      }
       if (availability.consultationClosed && category !== 'Resep') {
         res.status(422).json({
           error: {
@@ -1598,10 +1624,6 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkS
             message: 'Dokter tidak membuka jam konsultasi pada tanggal tersebut.',
           },
         });
-        return;
-      }
-      if (availability.closed || holidays.includes(date)) {
-        bad(res, 'Klinik tutup pada tanggal tersebut.');
         return;
       }
       if (!slot || slot.state === 'past') {
@@ -3163,6 +3185,7 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkS
         if (incoming.password) member.passwordHash = hashPassword(incoming.password);
         else if (previous?.passwordHash) member.passwordHash = previous.passwordHash;
         else if (previous?.password) member.passwordHash = hashPassword(previous.password);
+        else if (!previous) member.passwordHash = hashPassword(staffId);
         if (!previous) member.mustChangePassword = true;
         delete member.password;
         upsert(draft.staff, 'id', member);
@@ -4790,8 +4813,8 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkS
       }
       const item = { ...incoming, count: normalizeStockCount(incoming.count) };
       await apply((state) => {
-        const code = assertMedicineCode(state, incoming.code, incoming.name);
-        if (code) item.code = code;
+        const code = assertMedicineCode(state, incoming.code, incoming.name) ?? nextMedicineCodeFor(state);
+        item.code = code;
         upsert(state.stock, 'name', item);
       });
       res.status(201).json({ item });
