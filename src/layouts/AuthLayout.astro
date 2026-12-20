@@ -18,12 +18,21 @@ const { title = `Internal Clinical Operations — ${CLINIC.name}` } = Astro.prop
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{title}</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
       href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap"
       rel="stylesheet"
+      media="print"
+      onload="this.media='all'"
     />
+    <noscript>
+      <link
+        href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap"
+        rel="stylesheet"
+      />
+    </noscript>
     <ClientRouter />
     <Analytics />
   </head>
@@ -42,9 +51,11 @@ const { title = `Internal Clinical Operations — ${CLINIC.name}` } = Astro.prop
     <OfflineIndicator client:load />
 
     <script>
+      import { $sessionId } from '../stores/clinic';
       import { startSync } from '../lib/sync';
 
-      startSync();
+      // Halaman login tidak punya sesi: jangan memanggil /api/state (401) sebelum login.
+      if ($sessionId.get()) startSync();
     </script>
   </body>
 </html>

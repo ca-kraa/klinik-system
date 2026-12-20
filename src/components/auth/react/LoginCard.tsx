@@ -48,9 +48,13 @@ export default function LoginCard() {
 
   // Cegah form login berkedip saat sesi staf masih aktif: periksa sesi dulu,
   // lalu arahkan ke halaman peran (atau onboarding) tanpa merender form.
+  // Pemeriksaan dibatasi ~3 detik di fetchActiveSession; apa pun hasilnya,
+  // status "memeriksa" selalu ditutup di finally agar form login tampil.
   useEffect(() => {
     let active = true;
+    let redirecting = false;
     const go = (target: string) => {
+      redirecting = true;
       window.location.replace(target);
     };
     const redirectFor = (staff: {
@@ -67,50 +71,58 @@ export default function LoginCard() {
       return ROLE_HOME[(staff.role ?? '') as StaffRole] ?? '/workspace/register';
     };
 
-    void fetchActiveSession().then((result) => {
-      if (!active) return;
-      if (result.status === 'active') {
-        const session = result.staff;
-        adoptSession({
-          id: session.id,
-          uuid: session.uuid,
-          name: session.name ?? '',
-          role: session.role,
-          mustChangePassword:
-            session.mustChangePassword === true || !String(session.name ?? '').trim(),
-          avatarUrl: session.avatarUrl,
-        });
-        go(redirectFor(session));
-        return;
+    void (async () => {
+      let result: Awaited<ReturnType<typeof fetchActiveSession>>;
+      try {
+        result = await fetchActiveSession();
+      } catch {
+        result = { status: 'unreachable' };
       }
-      if (result.status === 'none') {
-        const hadLocal = Boolean($sessionId.get());
-        if (hadLocal) {
+      if (!active) return;
+      try {
+        if (result.status === 'active') {
+          const session = result.staff;
+          adoptSession({
+            id: session.id,
+            uuid: session.uuid,
+            name: session.name ?? '',
+            role: session.role,
+            mustChangePassword:
+              session.mustChangePassword === true || !String(session.name ?? '').trim(),
+            avatarUrl: session.avatarUrl,
+          });
+          go(redirectFor(session));
+          return;
+        }
+        if (result.status === 'none') {
+          const hadLocal = Boolean($sessionId.get());
+          if (hadLocal) {
+            $sessionId.set(null);
+            clearSensitiveCache();
+            setExpiredNotice(true);
+          } else if (new URLSearchParams(window.location.search).get('expired') === '1') {
+            setExpiredNotice(true);
+          }
+          return;
+        }
+        // Tanpa backend (mode localStorage): pakai sesi lokal yang masih sah.
+        const localId = $sessionId.get();
+        const member = localId
+          ? $staff.get().find((row) => row.id === localId && row.active !== false)
+          : undefined;
+        if (member) {
+          go(redirectFor(member));
+          return;
+        }
+        if (localId) {
           $sessionId.set(null);
           clearSensitiveCache();
           setExpiredNotice(true);
-        } else if (new URLSearchParams(window.location.search).get('expired') === '1') {
-          setExpiredNotice(true);
         }
-        setCheckingSession(false);
-        return;
+      } finally {
+        if (active && !redirecting) setCheckingSession(false);
       }
-      // Tanpa backend (mode localStorage): pakai sesi lokal yang masih sah.
-      const localId = $sessionId.get();
-      const member = localId
-        ? $staff.get().find((row) => row.id === localId && row.active !== false)
-        : undefined;
-      if (member) {
-        go(redirectFor(member));
-        return;
-      }
-      if (localId) {
-        $sessionId.set(null);
-        clearSensitiveCache();
-        setExpiredNotice(true);
-      }
-      setCheckingSession(false);
-    });
+    })();
     return () => {
       active = false;
     };
@@ -132,49 +144,56 @@ export default function LoginCard() {
       return;
     }
     setBusy(true);
-    const remote = await loginRemote(staffId, password);
-    if (remote?.ok && remote.id && remote.role) {
-      const remoteName = remote.name ?? '';
-      const needsOnboarding = remote.mustChangePassword === true || !remoteName.trim();
-      adoptSession({
-        id: remote.id,
-        uuid: remote.uuid,
-        name: remoteName,
-        role: remote.role,
-        mustChangePassword: needsOnboarding,
-        avatarUrl: remote.avatarUrl,
-      });
-      setError('');
-      const next = nextHref();
-      window.location.href = needsOnboarding
-        ? `${CHANGE_PASSWORD_HREF}${next ? `?next=${encodeURIComponent(next)}` : ''}`
-        : (next ?? ROLE_HOME[remote.role as StaffRole] ?? '/workspace/register');
-      return;
-    }
-    if (remote === null) {
-      // Mode tanpa backend: verifikasi terhadap data staf di localStorage.
-      const id = staffId.trim().toUpperCase();
-      const member = $staff.get().find((row) => row.id.toUpperCase() === id);
-      const expected = member?.password ?? member?.id;
-      if (member && member.active && password === expected) {
-        adoptSession(member);
+    let navigating = false;
+    try {
+      const remote = await loginRemote(staffId, password);
+      if (remote?.ok && remote.id && remote.role) {
+        const remoteName = remote.name ?? '';
+        const needsOnboarding = remote.mustChangePassword === true || !remoteName.trim();
+        adoptSession({
+          id: remote.id,
+          uuid: remote.uuid,
+          name: remoteName,
+          role: remote.role,
+          mustChangePassword: needsOnboarding,
+          avatarUrl: remote.avatarUrl,
+        });
         setError('');
         const next = nextHref();
-        const needsOnboarding = member.mustChangePassword === true || !member.name?.trim();
+        navigating = true;
         window.location.href = needsOnboarding
           ? `${CHANGE_PASSWORD_HREF}${next ? `?next=${encodeURIComponent(next)}` : ''}`
-          : (next ?? ROLE_HOME[member.role]);
+          : (next ?? ROLE_HOME[remote.role as StaffRole] ?? '/workspace/register');
         return;
       }
-      setBusy(false);
-      setError(
-        member && member.active ? t('login.errPassword') : t('login.errId'),
-      );
-      return;
+      if (remote === null) {
+        // Mode tanpa backend: verifikasi terhadap data staf di localStorage.
+        const id = staffId.trim().toUpperCase();
+        const member = $staff.get().find((row) => row.id.toUpperCase() === id);
+        const expected = member?.password ?? member?.id;
+        if (member && member.active && password === expected) {
+          adoptSession(member);
+          setError('');
+          const next = nextHref();
+          const needsOnboarding = member.mustChangePassword === true || !member.name?.trim();
+          navigating = true;
+          window.location.href = needsOnboarding
+            ? `${CHANGE_PASSWORD_HREF}${next ? `?next=${encodeURIComponent(next)}` : ''}`
+            : (next ?? ROLE_HOME[member.role]);
+          return;
+        }
+        setError(
+          member && member.active ? t('login.errPassword') : t('login.errId'),
+        );
+        return;
+      }
+      const code = remote.ok === false ? remote.code : undefined;
+      setError(code ? t(ERROR_KEYS[code]) : t('login.errPassword'));
+    } catch {
+      setError(t('login.errServer'));
+    } finally {
+      if (!navigating) setBusy(false);
     }
-    setBusy(false);
-    const code = remote.ok === false ? remote.code : undefined;
-    setError(code ? t(ERROR_KEYS[code]) : t('login.errPassword'));
   };
 
   if (checkingSession) {

@@ -19,6 +19,9 @@ const timers = new Map<string, number>();
 
 /** Batas waktu permintaan publik (ms) agar loading tidak menggantung selamanya. */
 export const REQUEST_TIMEOUT_MS = 12_000;
+const UPLOAD_TIMEOUT_MS = 60_000;
+/** Cek sesi staf harus cepat selesai; lewat dari ini halaman login tampil. */
+const SESSION_CHECK_TIMEOUT_MS = 3_000;
 
 /**
  * fetch dengan batas waktu. Signal dari pemanggil (mis. AbortController efek)
@@ -73,8 +76,13 @@ export const apiFetch = async (
   const methods = (init.method ?? 'GET').toUpperCase();
   const track = methods !== 'GET';
   if (track) startProgress();
+  const isUpload = typeof FormData !== 'undefined' && init.body instanceof FormData;
   const run = (): Promise<Response> =>
-    fetch(input, { ...init, credentials: 'include', cache: 'no-store' });
+    fetchWithTimeout(
+      input,
+      { ...init, credentials: 'include', cache: 'no-store' },
+      isUpload ? UPLOAD_TIMEOUT_MS : REQUEST_TIMEOUT_MS,
+    );
   try {
     let response = await run();
     if (
@@ -159,10 +167,15 @@ export type ActiveSessionResult =
  * habis, coba perbarui lewat cookie refresh sebelum menyatakan sesi berakhir.
  */
 export const fetchActiveSession = async (): Promise<ActiveSessionResult> => {
+  // Satu batas waktu untuk seluruh cek sesi (me + refresh) agar halaman login
+  // tidak pernah tertahan di skeleton lebih dari ~3 detik.
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), SESSION_CHECK_TIMEOUT_MS);
   try {
     const me = await fetch(`${ENDPOINT}/auth/me`, {
       credentials: 'same-origin',
       cache: 'no-store',
+      signal: controller.signal,
     });
     if (me.ok) {
       const data = (await me.json().catch(() => null)) as { staff?: RemoteSession } | null;
@@ -175,6 +188,7 @@ export const fetchActiveSession = async (): Promise<ActiveSessionResult> => {
       method: 'POST',
       credentials: 'same-origin',
       cache: 'no-store',
+      signal: controller.signal,
     });
     if (!refreshed.ok) return { status: 'none' };
     const data = (await refreshed.json().catch(() => null)) as RemoteLogin | null;
@@ -194,6 +208,8 @@ export const fetchActiveSession = async (): Promise<ActiveSessionResult> => {
     return { status: 'none' };
   } catch {
     return { status: 'unreachable' };
+  } finally {
+    clearTimeout(timer);
   }
 };
 
@@ -202,7 +218,7 @@ export const loginRemote = async (
   password: string,
 ): Promise<RemoteLogin | null> => {
   try {
-    const response = await fetch(`${ENDPOINT}/auth/login`, {
+    const response = await fetchWithTimeout(`${ENDPOINT}/auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ staffId, password }),

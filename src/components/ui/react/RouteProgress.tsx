@@ -62,7 +62,19 @@ export default function RouteProgress() {
       start();
     };
 
-    document.addEventListener('astro:before-preparation', start);
+    const beforePreparation = (event: Event) => {
+      start();
+      // Bila pengambilan halaman gagal/timeout, selesaikan batang progres.
+      const loader = (event as CustomEvent<{ loader?: Promise<unknown> }>).detail?.loader;
+      if (loader && typeof loader.then === 'function') {
+        loader.then(
+          () => {},
+          () => finish(),
+        );
+      }
+    };
+
+    document.addEventListener('astro:before-preparation', beforePreparation);
     document.addEventListener('astro:after-swap', finish);
     document.addEventListener('astro:page-load', finish);
     window.addEventListener('dv:progress-start', startEvent);
@@ -73,7 +85,7 @@ export default function RouteProgress() {
       window.clearTimeout(timer.current);
       window.clearTimeout(fallback.current);
       window.clearInterval(ticking.current);
-      document.removeEventListener('astro:before-preparation', start);
+      document.removeEventListener('astro:before-preparation', beforePreparation);
       document.removeEventListener('astro:after-swap', finish);
       document.removeEventListener('astro:page-load', finish);
       window.removeEventListener('dv:progress-start', startEvent);

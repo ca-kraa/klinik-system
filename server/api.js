@@ -2308,6 +2308,12 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkS
       next();
       return;
     }
+    // /auth/me menangani tamu tanpa sesi sendiri (200 { staff: null }) agar
+    // halaman login tidak menghasilkan 401 di konsol.
+    if (req.method === 'GET' && String(req.path ?? '') === '/auth/me') {
+      next();
+      return;
+    }
     return authGate(req, res, (error) => {
       if (error) {
         next(error);
@@ -2893,17 +2899,35 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkS
     }
   });
 
-  router.get('/auth/me', authGate, async (req, res, next) => {
+  router.get('/auth/me', async (req, res, next) => {
     try {
-      if (!req.staff) return forbidden(res);
-      const member = (await readState()).staff.find((row) => row.id === req.staff.staffId);
+      // Tamu tanpa sesi dan tanpa cookie refresh bukan galat: balas 200
+      // { staff: null } agar halaman login tidak memicu 401 di konsol.
+      // Bila cookie refresh masih ada, tetap 401 supaya klien mencoba refresh.
+      const session = auth.get(req);
+      if (!session) {
+        res.setHeader('Cache-Control', 'no-store');
+        if (auth.verifyRefresh(req)) {
+          res.status(401).json({ error: { code: 'unauthorized' } });
+          return;
+        }
+        res.json({ staff: null });
+        return;
+      }
+      const member = (await readState()).staff.find((row) => row.id === session.staffId);
+      if (!member || member.active === false) {
+        res.setHeader('Cache-Control', 'no-store');
+        res.json({ staff: null });
+        return;
+      }
+      res.setHeader('Cache-Control', 'no-store');
       res.json({
         staff: {
-          id: req.staff.staffId,
-          uuid: member?.uuid ?? null,
-          name: member?.name ?? req.staff.name,
-          role: req.staff.role,
-          avatarUrl: member?.avatarUrl ?? null,
+          id: session.staffId,
+          uuid: member.uuid ?? null,
+          name: member.name ?? session.name,
+          role: session.role,
+          avatarUrl: member.avatarUrl ?? null,
           mustChangePassword: needsOnboarding(member),
         },
       });

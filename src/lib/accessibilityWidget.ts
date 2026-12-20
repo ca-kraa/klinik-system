@@ -17,23 +17,61 @@ const scriptPresent = (): boolean =>
 const containerPresent = (): boolean =>
   typeof document !== 'undefined' && Boolean(document.querySelector('.asw-container'));
 
+let cancelPendingInject: (() => void) | null = null;
+
+/** Tunda injeksi script pihak ketiga sampai browser idle agar tidak menahan hidrasi. */
+const scheduleInject = (run: () => void): void => {
+  cancelPendingInject?.();
+  if (typeof window === 'undefined') {
+    run();
+    return;
+  }
+  if (typeof window.requestIdleCallback === 'function') {
+    const id = window.requestIdleCallback(
+      () => {
+        cancelPendingInject = null;
+        run();
+      },
+      { timeout: 2000 },
+    );
+    cancelPendingInject = () => {
+      window.cancelIdleCallback(id);
+      cancelPendingInject = null;
+    };
+    return;
+  }
+  const id = window.setTimeout(() => {
+    cancelPendingInject = null;
+    run();
+  }, 1200);
+  cancelPendingInject = () => {
+    window.clearTimeout(id);
+    cancelPendingInject = null;
+  };
+};
+
 /** Muat widget aksesibilitas bila belum terpasang. */
 export const loadAccessibilityWidget = (): void => {
   if (typeof document === 'undefined') return;
-  if (scriptPresent() || containerPresent()) return;
-  const lang = (document.documentElement.lang || 'id').split(/[-_]/)[0]?.trim() || 'id';
-  const script = document.createElement('script');
-  script.src = WIDGET_SRC;
-  script.async = true;
-  script.setAttribute(WIDGET_SCRIPT_ATTR, 'true');
-  script.setAttribute('data-lang', lang);
-  script.setAttribute('data-position', 'bottom-left');
-  document.body.appendChild(script);
+  if (scriptPresent() || containerPresent() || cancelPendingInject) return;
+  scheduleInject(() => {
+    if (scriptPresent() || containerPresent()) return;
+    if (!isAccessibilityWidgetPage(window.location.pathname)) return;
+    const lang = (document.documentElement.lang || 'id').split(/[-_]/)[0]?.trim() || 'id';
+    const script = document.createElement('script');
+    script.src = WIDGET_SRC;
+    script.async = true;
+    script.setAttribute(WIDGET_SCRIPT_ATTR, 'true');
+    script.setAttribute('data-lang', lang);
+    script.setAttribute('data-position', 'bottom-left');
+    document.body.appendChild(script);
+  });
 };
 
 /** Bersihkan DOM, style, dan script widget agar tidak terbawa ke area internal. */
 export const removeAccessibilityWidget = (): void => {
   if (typeof document === 'undefined') return;
+  cancelPendingInject?.();
   document.querySelectorAll('.asw-container, .asw-container *').forEach((node) => node.remove());
   document
     .querySelectorAll('style[id^="asw-"], link[id^="asw-"]')
