@@ -80,9 +80,22 @@ const structuredData = {
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
+      rel="preload"
+      as="style"
+      href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap"
+    />
+    <link
       href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap"
       rel="stylesheet"
+      media="print"
+      onload="this.media='all'"
     />
+    <noscript>
+      <link
+        href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap"
+        rel="stylesheet"
+      />
+    </noscript>
     <script>
       import '../scripts/boot-lang.js';
     </script>
@@ -91,7 +104,7 @@ const structuredData = {
   </head>
   <body class="flex min-h-dvh flex-col bg-bg">
     <SiteHeader client:load />
-    <RouteProgress client:load />
+    <RouteProgress client:idle />
     <ScrollReveal client:idle />
 
     <main class="anim-fade w-full min-w-0 flex-1">
@@ -99,8 +112,8 @@ const structuredData = {
     </main>
 
     <SiteFooter client:idle />
-    <OfflineIndicator client:load />
-    <AccessibilityWidget client:load />
+    <OfflineIndicator client:idle />
+    <AccessibilityWidget client:idle />
 
   </body>
 </html>
