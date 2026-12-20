@@ -194,33 +194,41 @@ export default function PatientForm() {
     setLookingUp(true);
     const seq = lookupSeq.current + 1;
     lookupSeq.current = seq;
-    const result = await lookupBookingPatient({
-      identifierType: lookupType,
-      identifier:
-        lookupType === 'rm' ? formatRmInput(identifier) : identifier.trim(),
-      dateOfBirth: dob || undefined,
-    });
-    // Abaikan hasil lookup lama bila pengguna sudah mengganti jenis identitas.
-    if (lookupSeq.current !== seq) return;
-    setLookingUp(false);
-    if (result && 'requiresDob' in result) {
+    try {
+      const result = await lookupBookingPatient({
+        identifierType: lookupType,
+        identifier:
+          lookupType === 'rm' ? formatRmInput(identifier) : identifier.trim(),
+        dateOfBirth: dob || undefined,
+      });
+      // Abaikan hasil lookup lama bila pengguna sudah mengganti jenis identitas.
+      if (lookupSeq.current !== seq) return;
+      if (result && 'requiresDob' in result) {
+        setMatched(null);
+        setStep('dob');
+        return;
+      }
+      if (result?.found && 'patient' in result && 'token' in result) {
+        setMatched({ ...result.patient, token: result.token });
+        setStep('verified');
+        return;
+      }
       setMatched(null);
-      setStep('dob');
-      return;
+      setStep('idle');
+      setErrors((current) => ({
+        ...current,
+        lookup: result
+          ? (result.message ?? t('booking.lookupFailed'))
+          : t('booking.lookupUnavailable'),
+      }));
+    } catch {
+      if (lookupSeq.current !== seq) return;
+      setMatched(null);
+      setStep('idle');
+      setErrors((current) => ({ ...current, lookup: t('booking.lookupUnavailable') }));
+    } finally {
+      if (lookupSeq.current === seq) setLookingUp(false);
     }
-    if (result?.found && 'patient' in result && 'token' in result) {
-      setMatched({ ...result.patient, token: result.token });
-      setStep('verified');
-      return;
-    }
-    setMatched(null);
-    setStep('idle');
-    setErrors((current) => ({
-      ...current,
-      lookup: result
-        ? (result.message ?? t('booking.lookupFailed'))
-        : t('booking.lookupUnavailable'),
-    }));
   };
 
   const startLookup = () => {
@@ -267,69 +275,72 @@ export default function PatientForm() {
       return;
     }
     setSubmitting(true);
+    try {
+      if (mode === 'existing' && matched) {
+        const remote = await createPublicBooking({
+          name: '',
+          phone: '',
+          patientToken: matched.token,
+          category: form.category,
+          concern: form.concern,
+          date: slot.date,
+          time: slot.time,
+          website,
+        });
+        if (!remote || !remote.ok) {
+          if (remote?.code === 'lookup_expired' || remote?.code === 'verification_required') {
+            setMatched(null);
+            setStep('idle');
+            setDob('');
+            setNeedsRelookup(true);
+          }
+          setErrors({
+            form: remote?.message ?? t('booking.lookupUnavailable'),
+          });
+          return;
+        }
+        const booking = remote.booking;
+        $bookings.set([...$bookings.get().filter((row) => row.code !== booking.code), booking]);
+        $slotDraft.set(null);
+        void navigate(`/booking/tiket/${encodeURIComponent(booking.publicId ?? booking.code)}`);
+        return;
+      }
 
-    if (mode === 'existing' && matched) {
-      const remote = await createPublicBooking({
-        name: '',
-        phone: '',
-        patientToken: matched.token,
+      const input = {
+        name: form.name,
+        phone: form.phone,
         category: form.category,
         concern: form.concern,
         date: slot.date,
         time: slot.time,
         website,
-      });
-      if (!remote || !remote.ok) {
-        setSubmitting(false);
-        if (remote?.code === 'lookup_expired' || remote?.code === 'verification_required') {
-          setMatched(null);
-          setStep('idle');
-          setDob('');
-          setNeedsRelookup(true);
-        }
-        setErrors({
-          form: remote?.message ?? t('booking.lookupUnavailable'),
-        });
+      };
+
+      const remote = await createPublicBooking(input);
+      if (remote && !remote.ok) {
+        setErrors({ form: remote.message ?? t('booking.errServer') });
         return;
       }
-      const booking = remote.booking;
-      $bookings.set([...$bookings.get().filter((row) => row.code !== booking.code), booking]);
+
+      let booking: Booking;
+      if (remote?.ok) {
+        booking = remote.booking;
+        $bookings.set([...$bookings.get().filter((row) => row.code !== booking.code), booking]);
+      } else {
+        booking = createBooking({
+          ...input,
+          day: dayKeyOfIso(slot.date) ?? 'week',
+          online: true,
+          profileIncomplete: true,
+        });
+      }
       $slotDraft.set(null);
       void navigate(`/booking/tiket/${encodeURIComponent(booking.publicId ?? booking.code)}`);
-      return;
-    }
-
-    const input = {
-      name: form.name,
-      phone: form.phone,
-      category: form.category,
-      concern: form.concern,
-      date: slot.date,
-      time: slot.time,
-      website,
-    };
-
-    const remote = await createPublicBooking(input);
-    if (remote && !remote.ok) {
+    } catch {
+      setErrors({ form: t('booking.errServer') });
+    } finally {
       setSubmitting(false);
-      setErrors({ form: remote.message ?? t('booking.errServer') });
-      return;
     }
-
-    let booking: Booking;
-    if (remote?.ok) {
-      booking = remote.booking;
-      $bookings.set([...$bookings.get().filter((row) => row.code !== booking.code), booking]);
-    } else {
-      booking = createBooking({
-        ...input,
-        day: dayKeyOfIso(slot.date) ?? 'week',
-        online: true,
-        profileIncomplete: true,
-      });
-    }
-    $slotDraft.set(null);
-    void navigate(`/booking/tiket/${encodeURIComponent(booking.publicId ?? booking.code)}`);
   };
 
   if (!ready) {

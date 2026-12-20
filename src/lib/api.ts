@@ -17,6 +17,34 @@ type JsonObject = Record<string, unknown>;
 const ENDPOINT = '/api';
 const timers = new Map<string, number>();
 
+/** Batas waktu permintaan publik (ms) agar loading tidak menggantung selamanya. */
+export const REQUEST_TIMEOUT_MS = 12_000;
+
+/**
+ * fetch dengan batas waktu. Signal dari pemanggil (mis. AbortController efek)
+ * tetap dihormati, dan timer selalu dibersihkan di finally.
+ */
+const fetchWithTimeout = async (
+  input: string,
+  init: RequestInit = {},
+  timeoutMs = REQUEST_TIMEOUT_MS,
+): Promise<Response> => {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const external = init.signal;
+  const forwardAbort = () => controller.abort();
+  if (external) {
+    if (external.aborted) controller.abort();
+    else external.addEventListener('abort', forwardAbort, { once: true });
+  }
+  try {
+    return await fetch(input, { ...init, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+    external?.removeEventListener('abort', forwardAbort);
+  }
+};
+
 const segment = (value: string): string => encodeURIComponent(value);
 const CHANGE_PASSWORD_HREF = '/staff-portal/ganti-password';
 
@@ -497,7 +525,7 @@ export interface PublicClinicSettings {
 
 export const fetchPublicSettings = async (): Promise<PublicClinicSettings | null> => {
   try {
-    const response = await fetch(`${ENDPOINT}/public/settings`, { cache: 'no-store' });
+    const response = await fetchWithTimeout(`${ENDPOINT}/public/settings`, { cache: 'no-store' });
     if (!response.ok) return null;
     return (await response.json()) as PublicClinicSettings;
   } catch {
@@ -520,7 +548,7 @@ export const fetchPublicAvailability = async (
   try {
     const query = new URLSearchParams({ date });
     if (options.category) query.set('category', options.category);
-    const response = await fetch(`${ENDPOINT}/public/availability?${query.toString()}`, {
+    const response = await fetchWithTimeout(`${ENDPOINT}/public/availability?${query.toString()}`, {
       cache: 'no-store',
       signal: options.signal,
     });
@@ -557,7 +585,7 @@ export const lookupBookingPatient = async (
   input: BookingLookupInput,
 ): Promise<PublicPatientLookupResult> => {
   try {
-    const response = await fetch(`${ENDPOINT}/booking/lookup`, {
+    const response = await fetchWithTimeout(`${ENDPOINT}/booking/lookup`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(input),
@@ -614,7 +642,7 @@ export const createPublicBooking = async (
   input: PublicBookingInput,
 ): Promise<PublicBookingResult> => {
   try {
-    const response = await fetch(`${ENDPOINT}/public/bookings`, {
+    const response = await fetchWithTimeout(`${ENDPOINT}/public/bookings`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(input),

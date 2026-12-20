@@ -84,6 +84,8 @@ export const uploadPrescriptionPhoto = (
     request.open('POST', '/api/upload/resep');
     request.withCredentials = true;
     request.responseType = 'json';
+    // Batas waktu unggah agar loading foto tidak menggantung selamanya.
+    request.timeout = 15_000;
 
     request.upload.onprogress = (event) => {
       if (event.lengthComputable && event.total > 0) {

@@ -4,11 +4,16 @@ import { useEffect, useRef, useState } from 'react';
  * Batang progres tipis di paling atas layar (gaya NProgress). Tampil saat
  * navigasi halaman (ClientRouter) dan saat aksi async memanggil startProgress().
  */
+// Navigasi yang gagal/menggantung tidak selalu memicu astro:page-load; batas
+// waktu ini memastikan batang progres tetap selesai di jalur gagal.
+const NAVIGATION_FALLBACK_MS = 15_000;
+
 export default function RouteProgress() {
   const [visible, setVisible] = useState(false);
   const [value, setValue] = useState(0);
   const timer = useRef<number | undefined>(undefined);
   const ticking = useRef<number | undefined>(undefined);
+  const fallback = useRef<number | undefined>(undefined);
   const active = useRef(false);
 
   useEffect(() => {
@@ -20,16 +25,21 @@ export default function RouteProgress() {
       });
     };
 
+    let finish = () => {};
+
     const start = () => {
       window.clearTimeout(timer.current);
+      window.clearTimeout(fallback.current);
       window.clearInterval(ticking.current);
       active.current = true;
       setValue((current) => (current > 0 && current < 90 ? current : 8));
       setVisible(true);
       ticking.current = window.setInterval(tick, 180);
+      fallback.current = window.setTimeout(() => finish(), NAVIGATION_FALLBACK_MS);
     };
 
-    const finish = () => {
+    finish = () => {
+      window.clearTimeout(fallback.current);
       window.clearInterval(ticking.current);
       if (!active.current) {
         window.clearTimeout(timer.current);
@@ -61,6 +71,7 @@ export default function RouteProgress() {
 
     return () => {
       window.clearTimeout(timer.current);
+      window.clearTimeout(fallback.current);
       window.clearInterval(ticking.current);
       document.removeEventListener('astro:before-preparation', start);
       document.removeEventListener('astro:after-swap', finish);

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowRight, CalendarDays, Check, Clock, Pill, ShieldCheck } from 'lucide-react';
+import { ArrowRight, CalendarDays, Check, Clock, Pill, RotateCw, ShieldCheck } from 'lucide-react';
 import Calendar, { type CalendarMarker } from '../../ui/react/Calendar';
 import BookingSteps from './BookingSteps';
 import Skeleton, { SkeletonScreen } from '../../ui/react/Skeleton';
@@ -44,6 +44,33 @@ const primary =
 // Satu grid untuk semua sesi (pagi/siang/sore) agar tombol jam selalu simetris.
 const SLOT_GRID = 'grid grid-cols-3 gap-2.5 sm:grid-cols-4';
 
+function ScheduleError({
+  title,
+  body,
+  retryLabel,
+  onRetry,
+}: {
+  title: string;
+  body: string;
+  retryLabel: string;
+  onRetry: () => void;
+}) {
+  return (
+    <div role="alert" className="anim-fade-up rounded-md border border-border bg-surface p-6 shadow-hairline">
+      <p className="text-[13px] font-semibold text-ink">{title}</p>
+      <p className="mt-1 max-w-[440px] text-[12px] leading-relaxed text-muted">{body}</p>
+      <button
+        type="button"
+        onClick={onRetry}
+        className="mt-4 inline-flex h-10 items-center justify-center gap-2 rounded-sm border border-brand bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
+      >
+        <RotateCw size={14} strokeWidth={1.9} aria-hidden="true" />
+        {retryLabel}
+      </button>
+    </div>
+  );
+}
+
 export default function SchedulePicker() {
   const { lang, t } = useI18n();
   // Tanggal, jam praktik, dan kursi bergantung pada perangkat (localStorage &
@@ -63,6 +90,11 @@ export default function SchedulePicker() {
   const [availability, setAvailability] = useState<PublicAvailability | null>(null);
   const availabilityCache = useRef(new Map<string, PublicAvailability>());
   const [settingsSynced, setSettingsSynced] = useState(false);
+  const [settingsError, setSettingsError] = useState(false);
+  const [settingsAttempt, setSettingsAttempt] = useState(0);
+  const [availabilityLoading, setAvailabilityLoading] = useState(false);
+  const [availabilityError, setAvailabilityError] = useState(false);
+  const [availabilityAttempt, setAvailabilityAttempt] = useState(0);
   const slotTimes = useMemo(() => {
     if (!date) return [];
     // Bila availability server sudah ada untuk tanggal ini, pakai daftar jam
@@ -71,22 +103,33 @@ export default function SchedulePicker() {
     return consultationSlotsOn(settings, date);
   }, [availability, settings, date]);
 
+  // Sinkronisasi pengaturan publik dibatasi waktu di api.ts. Status loading
+  // selalu ditutup di finally; kegagalan/timeout menampilkan error + Coba Lagi.
   useEffect(() => {
     let cancelled = false;
-    void syncPublicSettings().finally(() => {
-      if (!cancelled) setSettingsSynced(true);
-    });
+    setSettingsSynced(false);
+    setSettingsError(false);
+    void syncPublicSettings(settingsAttempt > 0)
+      .then((result) => {
+        if (!cancelled && !result) setSettingsError(true);
+      })
+      .catch(() => {
+        if (!cancelled) setSettingsError(true);
+      })
+      .finally(() => {
+        if (!cancelled) setSettingsSynced(true);
+      });
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [settingsAttempt]);
   useEffect(() => {
     const timer = window.setInterval(() => setClockTick((tick) => tick + 1), 60_000);
     return () => window.clearInterval(timer);
   }, []);
 
   useEffect(() => {
-    if (!settingsSynced) return;
+    if (!settingsSynced || settingsError) return;
     const currentSettings = $settings.get();
     const currentSlots = $slots.get();
     const currentBookings = $bookings.get();
@@ -123,30 +166,58 @@ export default function SchedulePicker() {
       setTime(paramTime);
       $slotDraft.set({ date: next, time: paramTime });
     }
-  }, [settingsSynced]);
+  }, [settingsSynced, settingsError]);
 
+  // Root cause skeleton macet: status loading dulu dihitung dari
+  // `availability?.date !== date`, sehingga respons gagal (null) dianggap
+  // masih memuat selamanya. Sekarang loading/error dikelola state eksplisit
+  // dan selalu ditutup di finally; retry hanya terjadi saat tombol diklik.
   useEffect(() => {
-    if (!date) return;
+    if (!date) {
+      setAvailability(null);
+      setAvailabilityLoading(false);
+      setAvailabilityError(false);
+      return;
+    }
     const cached = availabilityCache.current.get(date);
     if (cached) {
       setAvailability(cached);
+      setAvailabilityLoading(false);
+      setAvailabilityError(false);
       return;
     }
     // Skeleton slot hanya muncul sebentar; minimal 280 ms mencegah kedip, dan
     // AbortController membatalkan permintaan bila tanggal diganti lagi.
     const controller = new AbortController();
-    const startedAt = performance.now();
-    setAvailability(null);
-    void fetchPublicAvailability(date, { signal: controller.signal }).then((data) => {
-      const wait = Math.max(0, 280 - (performance.now() - startedAt));
-      window.setTimeout(() => {
-        if (controller.signal.aborted) return;
-        if (data) availabilityCache.current.set(date, data);
-        setAvailability(data);
-      }, wait);
-    });
-    return () => controller.abort();
-  }, [date]);
+    let active = true;
+    const load = async () => {
+      setAvailability(null);
+      setAvailabilityLoading(true);
+      setAvailabilityError(false);
+      try {
+        const startedAt = performance.now();
+        const data = await fetchPublicAvailability(date, { signal: controller.signal });
+        const wait = Math.max(0, 280 - (performance.now() - startedAt));
+        if (wait > 0) await new Promise((resolve) => window.setTimeout(resolve, wait));
+        if (!active) return;
+        if (data) {
+          availabilityCache.current.set(date, data);
+          setAvailability(data);
+        } else {
+          setAvailabilityError(true);
+        }
+      } catch {
+        if (active) setAvailabilityError(true);
+      } finally {
+        if (active) setAvailabilityLoading(false);
+      }
+    };
+    void load();
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [date, availabilityAttempt]);
 
   const today = todayIso(settings.timezone);
   const maxDate = bookingWindowMax(today);
@@ -159,7 +230,8 @@ export default function SchedulePicker() {
   const availableCount = remoteSlots
     ? remoteSlots.filter((slot) => slot.state === 'available').length
     : available.length;
-  const loadingAvailability = Boolean(date) && availability?.date !== date;
+  const loadingAvailability = Boolean(date) && availabilityLoading;
+  const availabilityFailed = Boolean(date) && availabilityError && !availabilityLoading;
   const dayQuota = date ? (remoteSlots ? availability?.capacity : quotaFor(settings, date)) : 4;
   const dayStep = date
     ? (consultationDayForWeekday(settings, parseIso(date).getDay()).slotMinutes ??
@@ -204,7 +276,7 @@ export default function SchedulePicker() {
   // bersihkan pilihan dan beri tahu, jangan biarkan tombol Book mengarah ke
   // slot yang sudah tidak tersedia.
   useEffect(() => {
-    if (!time || !date || loadingAvailability) return;
+    if (!time || !date || loadingAvailability || availabilityFailed) return;
     const remote = remoteSlots?.find((row) => row.time === time);
     const unavailable =
       closed ||
@@ -217,7 +289,7 @@ export default function SchedulePicker() {
     setTime(null);
     $slotDraft.set(null);
     pushToast(translateNow('slots.taken'), 'warning');
-  }, [time, date, remoteSlots, loadingAvailability, settings.timezone, slots, bookings, closed, slotTimes]);
+  }, [time, date, remoteSlots, loadingAvailability, availabilityFailed, settings.timezone, slots, bookings, closed, slotTimes]);
 
   const markers = useMemo(() => {
     const result: Record<string, CalendarMarker> = {};
@@ -265,7 +337,7 @@ export default function SchedulePicker() {
       </header>
   );
 
-  if (!hydrated || date === null || month === null) {
+  if (!hydrated || (!settingsError && (date === null || month === null))) {
     return (
       <div className="space-y-6">
         {header}
@@ -276,6 +348,20 @@ export default function SchedulePicker() {
             <Skeleton className="h-[260px] w-full" />
           </div>
         </SkeletonScreen>
+      </div>
+    );
+  }
+
+  if (settingsError || date === null || month === null) {
+    return (
+      <div className="space-y-6">
+        {header}
+        <ScheduleError
+          title={t('booking.loadErrorTitle')}
+          body={t('booking.loadErrorBody')}
+          retryLabel={t('common.tryAgain')}
+          onRetry={() => setSettingsAttempt((attempt) => attempt + 1)}
+        />
       </div>
     );
   }
@@ -328,6 +414,23 @@ export default function SchedulePicker() {
                   {Array.from({ length: 6 }).map((_, index) => (
                     <span key={index} className="skeleton h-11 w-full rounded-sm" aria-hidden="true" />
                   ))}
+                </div>
+              ) : availabilityFailed ? (
+                <div
+                  role="alert"
+                  className="flex flex-col gap-3 rounded-sm border border-border bg-surface-alt px-3 py-3 sm:flex-row sm:items-center sm:justify-between"
+                >
+                  <p className="text-[12px] leading-relaxed text-muted">
+                    {t('booking.availabilityError')}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setAvailabilityAttempt((attempt) => attempt + 1)}
+                    className="inline-flex h-9 shrink-0 items-center justify-center gap-2 rounded-sm border border-brand bg-brand px-3 text-[12px] font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
+                  >
+                    <RotateCw size={13} strokeWidth={1.9} aria-hidden="true" />
+                    {t('common.tryAgain')}
+                  </button>
                 </div>
               ) : (
                 sessions.map((session) => (
@@ -389,7 +492,7 @@ export default function SchedulePicker() {
                   </div>
                 ))
               )}
-              {!loadingAvailability && availableCount === 0 && (
+              {!loadingAvailability && !availabilityFailed && availableCount === 0 && (
                 <p className="rounded-sm border border-border bg-surface-alt px-3 py-2 text-[11px] text-muted">
                   {consultationClosed
                     ? t('slots.consultationClosed')
