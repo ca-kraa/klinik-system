@@ -526,7 +526,7 @@ export const availableSlotsOn = (
   category?: VisitCategory,
 ): string[] => {
   const config = settings ?? DEFAULT_SETTINGS;
-  if (!isBookable(iso, config.closedDays, config.holidays)) return [];
+  if (!isBookable(iso, config.closedDays, config.holidays, config.timezone)) return [];
   const quota = quotaFor(config, iso, category);
   return slotTimesFor(config, iso, category).filter(
     (time) =>
@@ -542,7 +542,13 @@ export const nextOpenDate = (
   settings: ClinicSettings = $settings.get(),
   category?: VisitCategory,
 ): string | null =>
-  upcomingOpenDates(days, settings.closedDays, undefined, settings.holidays).find(
+  upcomingOpenDates(
+    days,
+    settings.closedDays,
+    todayIso(settings.timezone),
+    settings.holidays,
+    settings.timezone,
+  ).find(
     (iso) => availableSlotsOn(slots, bookings, iso, settings, category).length > 0,
   ) ?? null;
 
@@ -1010,7 +1016,7 @@ export const rescheduleBooking = (
   if (target.status !== 'Booked') {
     return { ok: false, message: 'Jadwal hanya bisa diubah selama status masih Booked.' };
   }
-  if (!isBookable(date, config.closedDays, config.holidays)) {
+  if (!isBookable(date, config.closedDays, config.holidays, config.timezone)) {
     return { ok: false, message: 'Tanggal yang dipilih tutup atau sudah lewat.' };
   }
   const category = target.category;

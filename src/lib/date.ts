@@ -88,17 +88,19 @@ export const isHoliday = (iso: string, holidays: string[] = []): boolean => holi
 
 export const isClosed = (
   iso: string,
-  closedDays: number[] = [0],
+  closedDays: number[] = [],
   holidays: string[] = [],
 ): boolean => closedDays.includes(parseIso(iso).getDay()) || isHoliday(iso, holidays);
 
-export const isPast = (iso: string): boolean => iso < todayIso();
+export const isPast = (iso: string, timeZone: string = CLINIC_TIMEZONE): boolean =>
+  iso < todayIso(timeZone);
 
 export const isBookable = (
   iso: string,
-  closedDays: number[] = [0],
+  closedDays: number[] = [],
   holidays: string[] = [],
-): boolean => !isClosed(iso, closedDays, holidays) && !isPast(iso);
+  timeZone: string = CLINIC_TIMEZONE,
+): boolean => !isClosed(iso, closedDays, holidays) && !isPast(iso, timeZone);
 
 export const slotStart = (iso: string, time: string): Date => {
   const date = parseIso(iso);
@@ -180,15 +182,16 @@ export const formatDateNatural = (iso: string, lang: Lang = 'id'): string =>
 
 export const upcomingOpenDates = (
   count: number,
-  closedDays: number[] = [0],
+  closedDays: number[] = [],
   from: string = todayIso(),
   holidays: string[] = [],
+  timeZone: string = CLINIC_TIMEZONE,
 ): string[] => {
   const dates: string[] = [];
   const cursor = parseIso(from);
   for (let guard = 0; dates.length < count && guard < 90; guard += 1) {
     const iso = isoOf(cursor.getFullYear(), cursor.getMonth(), cursor.getDate());
-    if (isBookable(iso, closedDays, holidays)) dates.push(iso);
+    if (isBookable(iso, closedDays, holidays, timeZone)) dates.push(iso);
     cursor.setDate(cursor.getDate() + 1);
   }
   return dates;

@@ -113,20 +113,21 @@ export default function PatientForm() {
     const time = params.get('time');
     const draft = $slotDraft.get();
     const settings = $settings.get();
+    const today = todayIso(settings.timezone);
     const fromUrl =
       date &&
       time &&
       consultationSlotsOn(settings, date).includes(time) &&
-      isBookable(date, settings.closedDays, settings.holidays) &&
-      isWithinBookingWindow(date)
+      isBookable(date, settings.closedDays, settings.holidays, settings.timezone) &&
+      isWithinBookingWindow(date, today)
         ? { date, time }
         : null;
     setSlot(
       fromUrl ??
         (draft &&
-        isBookable(draft.date, settings.closedDays, settings.holidays) &&
+        isBookable(draft.date, settings.closedDays, settings.holidays, settings.timezone) &&
         consultationSlotsOn(settings, draft.date).includes(draft.time) &&
-        isWithinBookingWindow(draft.date)
+        isWithinBookingWindow(draft.date, today)
           ? draft
           : null),
     );

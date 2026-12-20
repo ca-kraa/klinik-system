@@ -38,8 +38,8 @@ export default function RescheduleBooking() {
 
   const [ticket, setTicket] = useState('');
   const [booking, setBooking] = useState<Booking | null>(null);
-  const [date, setDate] = useState(todayIso());
-  const [month, setMonth] = useState(() => monthOfIso(todayIso()));
+  const [date, setDate] = useState(() => todayIso(settings.timezone));
+  const [month, setMonth] = useState(() => monthOfIso(todayIso(settings.timezone)));
   const [time, setTime] = useState<string | null>(null);
   const [error, setError] = useState('');
   const [invalidField, setInvalidField] = useState<'ticket' | 'time' | null>(null);
@@ -62,7 +62,8 @@ export default function RescheduleBooking() {
     setTime(null);
   }, []);
 
-  const maxDate = bookingWindowMax();
+  const today = todayIso(settings.timezone);
+  const maxDate = bookingWindowMax(today);
   const originalDate = booking ? dateOfBooking(booking) : null;
   const category = booking?.category;
   const available = useMemo(
@@ -93,8 +94,8 @@ export default function RescheduleBooking() {
     }
     setBooking(found);
     const current = dateOfBooking(found);
-    setDate(current < todayIso() ? todayIso() : current);
-    setMonth(monthOfIso(current < todayIso() ? todayIso() : current));
+    setDate(current < today ? today : current);
+    setMonth(monthOfIso(current < today ? today : current));
     setTime(null);
   };
 
@@ -215,6 +216,7 @@ export default function RescheduleBooking() {
               markers={{}}
               closedDays={calendarClosedDays}
               holidays={settings.holidays}
+              timezone={settings.timezone}
               maxDate={maxDate}
             />
           </div>

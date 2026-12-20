@@ -3280,6 +3280,18 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkS
       }
       let conflict = null;
       await apply((state) => {
+        // Pendaftaran pasien baru dari Front Desk ditolak pada hari tutup/libur.
+        if (req.body?.frontDesk === true) {
+          const settings = settingsOf(state);
+          const clock = clinicClockOf(settings);
+          if (isClinicClosedDate(settings, clock.date)) {
+            throw reject(
+              422,
+              'Klinik sedang tutup atau libur hari ini. Pendaftaran pasien baru dinonaktifkan.',
+              'clinic_closed',
+            );
+          }
+        }
         const samePhone = state.patients.find(
           (row) =>
             row.rm !== patient.rm &&
@@ -3301,6 +3313,12 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkS
     } catch (error) {
       if (error instanceof TypeError) {
         bad(res, error.message);
+        return;
+      }
+      if (error?.status) {
+        res.status(error.status).json({
+          error: { code: error.code ?? 'rejected', message: error.message },
+        });
         return;
       }
       if (error.message === 'patient_exists') {
@@ -3540,8 +3558,19 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkS
           const bookingTime = booking.time;
           if (bookingDate && bookingTime) {
             const settings = settingsOf(state);
+            const clock = clinicClockOf(settings);
+            const maxDate = new Date(`${clock.date}T00:00:00Z`);
+            maxDate.setUTCDate(maxDate.getUTCDate() + 6);
+            const latestDate = maxDate.toISOString().slice(0, 10);
+            if (bookingDate < clock.date || bookingDate > latestDate) {
+              throw reject(400, 'Tanggal di luar rentang booking yang tersedia.');
+            }
             if (isClinicClosedDate(settings, bookingDate)) {
-              throw reject(400, 'Klinik tutup pada tanggal tersebut.');
+              throw reject(
+                req.body?.frontDesk === true ? 422 : 400,
+                'Klinik tutup pada tanggal tersebut.',
+                'clinic_closed',
+              );
             }
             const category = booking.category;
             if (category !== 'Resep') {
@@ -3557,6 +3586,12 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkS
                   ? 'Jam yang dipilih tidak tersedia.'
                   : 'Jam yang dipilih di luar jam konsultasi dokter.',
               );
+            }
+            if (
+              bookingDate === clock.date &&
+              minutesOf(bookingTime) < minutesOf(clock.time) + SLOT_PAST_BUFFER_MINUTES
+            ) {
+              throw reject(400, 'Jam yang dipilih sudah lewat.');
             }
             const taken = state.bookings.filter(
               (row) =>

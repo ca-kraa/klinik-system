@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useStore } from '@nanostores/react';
 import {
+  AlertTriangle,
   Check,
   CheckCircle2,
   FileImage,
@@ -27,7 +28,7 @@ import PrescriptionPhotoViewer from './PrescriptionPhotoViewer';
 import RefreshButton from '../../ui/react/RefreshButton';
 import TablePagination from '../../ui/react/TablePagination';
 import { usePagination } from '../../../lib/usePagination';
-import { $settings } from '../../../stores/settings';
+import { $settings, isClosedOn } from '../../../stores/settings';
 import {
   $bookings,
   $slots,
@@ -343,6 +344,9 @@ export default function RegisterView() {
   const maritalOptions = withLabels(MARITAL_OPTIONS);
   const bookings = useStore($bookings);
   const slots = useStore($slots);
+  const settings = useStore($settings);
+  const todayDate = todayIso(settings.timezone);
+  const clinicClosedToday = isClosedOn(settings, todayDate);
   const [omniQuery, setOmniQuery] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
   const [searching, setSearching] = useState(false);
@@ -526,8 +530,8 @@ export default function RegisterView() {
   const availableTimes = availableSlotsOn(
     slots,
     bookings,
-    todayIso(),
-    $settings.get(),
+    todayDate,
+    settings,
     walkCategory || undefined,
   );
   const autoSlot = availableTimes[0];
@@ -561,7 +565,7 @@ export default function RegisterView() {
       (/^\d{6,}$/.test(clean.replace(/\D/g, '')) ? findPatientByNik(clean) : undefined);
     if (patient) {
       const todayBooking = fresh.find(
-        (booking) => booking.rm === patient.rm && dateOfBooking(booking) === todayIso(),
+        (booking) => booking.rm === patient.rm && dateOfBooking(booking) === todayDate,
       );
       setHighlight(todayBooking?.code ?? null);
       if (todayBooking) {
@@ -920,6 +924,10 @@ export default function RegisterView() {
   };
 
   const openWalkIn = () => {
+    if (clinicClosedToday) {
+      pushToast(t('register.closedError'), 'warning');
+      return;
+    }
     setWalkCategory('Kulit');
     setWalkOpen(true);
   };
@@ -931,6 +939,10 @@ export default function RegisterView() {
   };
 
   const saveNewPatient = () => {
+    if (clinicClosedToday) {
+      setWalkError(t('register.closedError'));
+      return;
+    }
     if (!validateVisit()) return;
     const patient = addPatient({
       ...readForm(),
@@ -973,6 +985,10 @@ export default function RegisterView() {
   };
 
   const generateQueue = () => {
+    if (clinicClosedToday) {
+      setWalkError(t('register.closedError'));
+      return;
+    }
     const base = activePatient;
     if (!base) {
       setWalkError(t('register.errSelectOld'));
@@ -1016,6 +1032,10 @@ export default function RegisterView() {
    * medis. Pasien langsung check-in agar masuk antrean apotek.
    */
   const submitObatMandiri = () => {
+    if (clinicClosedToday) {
+      setObatError(t('register.closedError'));
+      return;
+    }
     if (obatName.trim().length < 3) {
       setObatError(t('register.errObatName'));
       return;
@@ -1068,8 +1088,9 @@ export default function RegisterView() {
             <button
               type="button"
               onClick={openWalkIn}
-              className="btn btn-primary btn-sm"
-              title={t('register.addPatient')}
+              disabled={clinicClosedToday}
+              className="btn btn-primary btn-sm disabled:cursor-not-allowed disabled:opacity-50"
+              title={clinicClosedToday ? t('register.closedButtonHint') : t('register.addPatient')}
             >
               <UserPlus size={14} strokeWidth={1.8} aria-hidden="true" />
               <span className="hidden xl:inline">{t('register.addPatient')}</span>
@@ -1077,6 +1098,16 @@ export default function RegisterView() {
           </div>,
           actionsHost,
         )}
+
+      {clinicClosedToday && (
+        <div
+          role="status"
+          className="anim-fade-up flex items-start gap-2 rounded-md border border-warn-ink/30 bg-warn-bg px-3 py-2.5 text-[12px] leading-relaxed text-warn-ink"
+        >
+          <AlertTriangle size={15} strokeWidth={1.8} className="mt-0.5 shrink-0" aria-hidden="true" />
+          <span>{t('register.closedBanner')}</span>
+        </div>
+      )}
 
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         <Kpi
@@ -1136,6 +1167,8 @@ export default function RegisterView() {
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
+              disabled={clinicClosedToday}
+              title={clinicClosedToday ? t('register.closedButtonHint') : undefined}
               onClick={() => {
                 setObatName('');
                 setObatPhone('');
@@ -1143,7 +1176,7 @@ export default function RegisterView() {
                 setObatTicket(null);
                 setObatOpen(true);
               }}
-              className="inline-flex h-8 items-center gap-1.5 rounded-sm border border-border bg-surface px-2.5 text-[11px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand"
+              className="inline-flex h-8 items-center gap-1.5 rounded-sm border border-border bg-surface px-2.5 text-[11px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand disabled:cursor-not-allowed disabled:opacity-50"
             >
               <FlaskConical size={12} strokeWidth={1.8} aria-hidden="true" />
               {t('register.rxWalkIn')}
@@ -1535,7 +1568,7 @@ export default function RegisterView() {
               <button
                 type="button"
                 onClick={generateQueue}
-                disabled={queueBlocked || !walkPatientValid || !walkVisitValid}
+                disabled={clinicClosedToday || queueBlocked || !walkPatientValid || !walkVisitValid}
                 className="h-10 w-full rounded-sm border border-brand bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {t('register.continueQueue')}
@@ -1546,7 +1579,10 @@ export default function RegisterView() {
               type="button"
               onClick={patientMode === 'new' || patientMode === 'member' ? saveNewPatient : generateQueue}
               disabled={
-                (patientMode === 'existing' && !selectedPatient) || queueBlocked || !walkFormValid
+                clinicClosedToday ||
+                (patientMode === 'existing' && !selectedPatient) ||
+                queueBlocked ||
+                !walkFormValid
               }
               className="h-10 w-full rounded-sm border border-brand bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg disabled:cursor-not-allowed disabled:opacity-50"
             >
@@ -1596,6 +1632,14 @@ export default function RegisterView() {
             </>
           ) : (
             <>
+              {clinicClosedToday && (
+                <p
+                  role="alert"
+                  className="rounded-sm border border-warn-ink/30 bg-warn-bg px-3 py-2 text-[12px] leading-relaxed text-warn-ink"
+                >
+                  {t('register.closedError')}
+                </p>
+              )}
               {queueBlocked && (
                 <p
                   role="alert"
@@ -1798,7 +1842,7 @@ export default function RegisterView() {
                       setField('birthDate', iso ?? '');
                       touchWalkField('birthDate', { birthDate: iso ?? '' });
                     }}
-                    max={todayIso()}
+                    max={todayDate}
                     placeholder={t('register.birthDatePh')}
                     ariaLabel={t('register.birthDate')}
                     disabled={identityLocked}
@@ -2208,7 +2252,7 @@ export default function RegisterView() {
                       setCompleteField('birthDate', iso ?? '');
                       touchCompleteField('birthDate', { birthDate: iso ?? '' });
                     }}
-                      max={todayIso()}
+                      max={todayDate}
                       placeholder={t('register.birthDatePh')}
                       ariaLabel={t('register.birthDate')}
                     />
@@ -2406,7 +2450,12 @@ export default function RegisterView() {
             <button
               type="button"
               onClick={submitObatMandiri}
-              disabled={obatName.trim().length < 3 || !phoneLooksValid(obatPhone) || !autoSlot}
+              disabled={
+                clinicClosedToday ||
+                obatName.trim().length < 3 ||
+                !phoneLooksValid(obatPhone) ||
+                !autoSlot
+              }
               className="inline-flex h-10 flex-1 items-center justify-center rounded-sm border border-brand bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-50"
             >
               {t('register.obatSubmit')}

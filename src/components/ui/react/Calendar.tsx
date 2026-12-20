@@ -27,6 +27,7 @@ interface CalendarProps {
   markers: Record<string, CalendarMarker>;
   closedDays?: number[];
   holidays?: string[];
+  timezone?: string;
   minDate?: string;
   maxDate?: string;
 }
@@ -42,14 +43,15 @@ export default function Calendar({
   selected,
   onSelect,
   markers,
-  closedDays = [0],
+  closedDays = [],
   holidays = [],
+  timezone,
   minDate,
   maxDate,
 }: CalendarProps) {
   const { lang, t } = useI18n();
   const [view, setView] = useState<PickerView>('days');
-  const today = todayIso();
+  const today = todayIso(timezone);
   const cells = monthCells(month);
   const weekdays = weekdayNarrow(lang);
   const year = month.getFullYear();
@@ -96,7 +98,7 @@ export default function Calendar({
 
   const prevLabel = view === 'days' ? t('cal.prev') : t('cal.prev');
   const nextLabel = view === 'days' ? t('cal.next') : t('cal.next');
-  const minMonth = monthOfIso(minDate ?? todayIso());
+  const minMonth = monthOfIso(minDate ?? today);
   const maxMonth = maxDate ? monthOfIso(maxDate) : null;
   const canGoPrev =
     view === 'days'
@@ -163,7 +165,10 @@ export default function Calendar({
               const closed = isClosed(cell.iso, closedDays, holidays);
               const outsideWindow = Boolean(maxDate && cell.iso > maxDate);
               const beforeWindow = Boolean(minDate && cell.iso < minDate);
-              const disabled = !isBookable(cell.iso, closedDays, holidays) || outsideWindow || beforeWindow;
+              const disabled =
+                !isBookable(cell.iso, closedDays, holidays, timezone) ||
+                outsideWindow ||
+                beforeWindow;
               const marker = markers[cell.iso];
               const isSelected = selected === cell.iso;
               const isToday = cell.iso === today;

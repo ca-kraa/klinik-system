@@ -198,11 +198,27 @@ export default function SettingsView() {
   };
 
   const toggleDay = (day: number) => {
-    update({
-      closedDays: draft.closedDays.includes(day)
-        ? draft.closedDays.filter((value) => value !== day)
-        : [...draft.closedDays, day],
-    });
+    const opening = draft.closedDays.includes(day);
+    const closedDays = opening
+      ? draft.closedDays.filter((value) => value !== day)
+      : [...draft.closedDays, day];
+    // Hari buka dan hari konsultasi selalu sinkron agar kalender booking tidak
+    // memakai nilai lama saat hari (termasuk Minggu) dibuka/tutup di Pengaturan.
+    setDraft((current) => ({
+      ...current,
+      closedDays,
+      consultation: {
+        days: {
+          ...current.consultation.days,
+          [String(day)]: {
+            ...consultationDayForWeekday(current, day),
+            active: opening,
+          },
+        },
+      },
+    }));
+    setError('');
+    setInvalidField(null);
   };
 
   const addHoliday = () => {
@@ -224,18 +240,25 @@ export default function SettingsView() {
   };
 
   const updateConsultDay = (weekday: number, patch: Partial<ConsultationDay>) => {
-    setDraft((current) => ({
-      ...current,
-      consultation: {
-        days: {
-          ...current.consultation.days,
-          [String(weekday)]: {
-            ...consultationDayForWeekday(current, weekday),
-            ...patch,
+    setDraft((current) => {
+      const closedDays =
+        patch.active === true
+          ? current.closedDays.filter((value) => value !== weekday)
+          : current.closedDays;
+      return {
+        ...current,
+        closedDays,
+        consultation: {
+          days: {
+            ...current.consultation.days,
+            [String(weekday)]: {
+              ...consultationDayForWeekday(current, weekday),
+              ...patch,
+            },
           },
         },
-      },
-    }));
+      };
+    });
     setError('');
     setInvalidField(null);
     setConsultIssues((current) => current.filter((issue) => issue.weekday !== weekday));

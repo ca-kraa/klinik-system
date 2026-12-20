@@ -75,8 +75,8 @@ export default function SchedulePicker() {
     const currentSettings = $settings.get();
     const currentSlots = $slots.get();
     const currentBookings = $bookings.get();
-    const maxDate = bookingWindowMax();
-    const today = todayIso();
+    const today = todayIso(currentSettings.timezone);
+    const maxDate = bookingWindowMax(today);
     let next =
       availableSlotsOn(currentSlots, currentBookings, today, currentSettings).length > 0
         ? today
@@ -87,9 +87,14 @@ export default function SchedulePicker() {
     const paramTime = params.get('time');
     const paramValid =
       Boolean(paramDate) &&
-      isBookable(paramDate as string, currentSettings.closedDays, currentSettings.holidays) &&
+      isBookable(
+        paramDate as string,
+        currentSettings.closedDays,
+        currentSettings.holidays,
+        currentSettings.timezone,
+      ) &&
       consultationDayForWeekday(currentSettings, parseIso(paramDate as string).getDay()).active &&
-      isWithinBookingWindow(paramDate as string);
+      isWithinBookingWindow(paramDate as string, today);
     if (paramValid && paramDate) next = paramDate;
     if (next > maxDate) next = maxDate;
 
@@ -128,7 +133,8 @@ export default function SchedulePicker() {
     return () => controller.abort();
   }, [date]);
 
-  const maxDate = bookingWindowMax();
+  const today = todayIso(settings.timezone);
+  const maxDate = bookingWindowMax(today);
   const available = date ? availableSlotsOn(slots, bookings, date, settings) : [];
   const remoteSlots = date && availability?.date === date ? availability.slots : null;
   const closed = Boolean(date && availability?.date === date && availability.closed);
@@ -178,7 +184,6 @@ export default function SchedulePicker() {
   }, [date, slotTimes, remoteSlots, settings.timezone, clockTick, lang]);
   const visibleCount = sessions.reduce((total, session) => total + session.slots.length, 0);
   const filled = visibleCount - availableCount;
-  const today = todayIso(settings.timezone);
 
   // Slot pilihan bisa hilang karena lewat waktu atau diambil pasien lain:
   // bersihkan pilihan dan beri tahu, jangan biarkan tombol Book mengarah ke
@@ -278,6 +283,7 @@ export default function SchedulePicker() {
             markers={markers}
             closedDays={calendarClosedDays}
             holidays={settings.holidays}
+            timezone={settings.timezone}
             minDate={today}
             maxDate={maxDate}
           />
