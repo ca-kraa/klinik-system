@@ -1,5 +1,4 @@
 import type { APIRoute } from 'astro';
-import { CLINIC } from '../stores/seed';
 
 const AI_AGENTS = [
   'GPTBot',
@@ -43,13 +42,9 @@ export const GET: APIRoute = () => {
     .replace(/\/$/, '');
   const origin = configured || '__SITE_ORIGIN__';
   const lines = [
-    `# ${CLINIC.name} — klinik kecantikan, kulit, dan estetika di Payakumbuh, Sumatera Barat.`,
-    '# Semua halaman publik boleh dirayapi, termasuk oleh crawler AI.',
-    '',
     'User-agent: *',
     ...RULES,
     '',
-    '# Crawler AI yang diizinkan secara eksplisit',
     ...AI_AGENTS.map((agent) => `User-agent: ${agent}`),
     ...RULES,
     '',
