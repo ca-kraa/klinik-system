@@ -221,10 +221,14 @@ export const saveDisplayCode = (code: string): void => {
 
 export const DISPLAY_UNLOCK_KEY = 'dv_clinic:display_unlocked';
 
-export const minutesOf = (time: string): number => {
+// Fungsi (bukan const) agar hoisted: normalizeConsultation memanggil ini saat
+// persistentStore menjalankan decode di inisialisasi modul. Sebelumnya const ini
+// berada di bawah store sehingga memicu TDZ ReferenceError saat localStorage berisi
+// pengaturan tersimpan, dan semua island yang mengimpor settings gagal hidrasi.
+export function minutesOf(time: string): number {
   const [hour = 0, minute = 0] = time.split(':').map(Number);
   return hour * 60 + minute;
-};
+}
 
 export const toTimeLabel = (minutes: number): string =>
   `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
