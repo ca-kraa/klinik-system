@@ -1,5 +1,6 @@
 import type { APIRoute } from 'astro';
 import { CLINIC, DOCTOR } from '../stores/seed';
+import { PUBLIC_SERVICE_GROUPS } from '../lib/publicServices';
 
 export const GET: APIRoute = () => {
   const configured = (import.meta.env.PUBLIC_SITE_URL as string | undefined)
@@ -14,7 +15,9 @@ export const GET: APIRoute = () => {
 ${CLINIC.name} adalah klinik kecantikan dan kulit di Payakumbuh yang melayani konsultasi dermatologi, venereologi, dan tindakan estetika medis. Pelayanan dilakukan oleh dokter spesialis dengan protokol privasi pasien dan booking online.
 
 ## Layanan
-${DOCTOR.services.map((service) => `- ${service}`).join('\n')}
+${PUBLIC_SERVICE_GROUPS.map(
+  (group) => `### ${group.category}\n${group.services.map((service) => `- ${service.name}`).join('\n')}`,
+).join('\n\n')}
 
 ## Dokter
 - ${DOCTOR.name} — ${DOCTOR.title}

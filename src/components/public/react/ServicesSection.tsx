@@ -1,37 +1,16 @@
-import { ArrowRight, ShieldCheck, Sparkles, Stethoscope } from 'lucide-react';
-import { useI18n, type TranslationKey } from '../../../lib/i18n';
+import { ArrowRight, Droplets, ShieldCheck, Sparkles, Stethoscope, Syringe, Zap } from 'lucide-react';
+import { useI18n } from '../../../lib/i18n';
+import { PUBLIC_SERVICE_GROUPS } from '../../../lib/publicServices';
 
-interface ServiceGroup {
-  key: string;
-  title: TranslationKey;
-  body: TranslationKey;
-  icon: typeof Stethoscope;
-  treatments: TranslationKey[];
-}
-
-const GROUPS: ServiceGroup[] = [
-  {
-    key: 'derma',
-    title: 'services.dermaTitle',
-    body: 'services.dermaBody',
-    icon: Stethoscope,
-    treatments: ['services.derma1', 'services.derma2', 'services.derma3'],
-  },
-  {
-    key: 'venere',
-    title: 'services.venereTitle',
-    body: 'services.venereBody',
-    icon: ShieldCheck,
-    treatments: ['services.venere1', 'services.venere2', 'services.venere3'],
-  },
-  {
-    key: 'aesthetic',
-    title: 'services.aestheticTitle',
-    body: 'services.aestheticBody',
-    icon: Sparkles,
-    treatments: ['services.aesthetic1', 'services.aesthetic2', 'services.aesthetic3'],
-  },
-];
+const iconFor = (category: string) => {
+  const value = category.toLowerCase();
+  if (value.includes('konsultasi')) return Stethoscope;
+  if (value.includes('bedah') || value.includes('injeksi') || value.includes('vaksin')) return ShieldCheck;
+  if (value.includes('facial') || value.includes('peeling')) return Droplets;
+  if (value.includes('laser') || value.includes('ipl') || value.includes('pico')) return Zap;
+  if (value.includes('microneedling') || value.includes('prp') || value.includes('vital') || value.includes('botox') || value.includes('filler')) return Syringe;
+  return Sparkles;
+};
 
 export default function ServicesSection() {
   const { t } = useI18n();
@@ -47,57 +26,58 @@ export default function ServicesSection() {
           <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted">
             {t('services.eyebrow')}
           </p>
-          <h2 className="mt-1.5 text-[22px] font-semibold leading-tight tracking-[-0.01em] text-ink sm:text-[26px]">
+          <h2 className="mt-1.5 max-w-[520px] text-[22px] font-semibold leading-tight tracking-[-0.01em] text-ink sm:text-[26px]">
             {t('services.title')}
           </h2>
         </div>
         <p className="max-w-[460px] text-[12px] leading-relaxed text-muted">{t('services.lead')}</p>
       </div>
 
-      <div className="mt-5 grid gap-4 sm:grid-cols-3">
-        {GROUPS.map((group, index) => {
-          const Icon = group.icon;
+      <div className="mt-5 grid items-start gap-4 md:grid-cols-2 xl:grid-cols-3">
+        {PUBLIC_SERVICE_GROUPS.map((group, index) => {
+          const Icon = iconFor(group.category);
           return (
             <article
-              key={group.key}
+              key={group.category}
               data-reveal
-              style={{ animationDelay: `${index * 60}ms` }}
+              style={{ animationDelay: `${Math.min(index, 5) * 50}ms` }}
               className="hover-lift flex flex-col rounded-md border border-border bg-surface p-4 shadow-hairline"
             >
-              <span
-                className="flex h-9 w-9 items-center justify-center rounded-sm bg-sand text-sand-ink"
-                aria-hidden="true"
-              >
-                <Icon size={16} strokeWidth={1.7} />
-              </span>
-              <h3 className="mt-3 text-[14px] font-semibold text-ink">{t(group.title)}</h3>
-              <p className="mt-1 text-[11px] leading-relaxed text-muted">{t(group.body)}</p>
+              <div className="flex items-start gap-3">
+                <span
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-sm bg-sand text-sand-ink"
+                  aria-hidden="true"
+                >
+                  <Icon size={16} strokeWidth={1.7} />
+                </span>
+                <h3 className="mt-1 min-w-0 text-[14px] font-semibold leading-snug text-ink">
+                  {group.category}
+                </h3>
+              </div>
 
-              <p className="mt-4 text-[9px] font-semibold uppercase tracking-[0.12em] text-muted">
-                {t('services.popular')}
-              </p>
-              <ul className="mt-1.5 flex-1 space-y-1">
-                {group.treatments.map((treatment) => (
+              <ul className="mt-3 flex flex-1 flex-wrap gap-1.5">
+                {group.services.map((service) => (
                   <li
-                    key={treatment}
-                    className="flex items-center gap-1.5 text-[12px] text-ink"
+                    key={service.id}
+                    className="rounded-sm border border-border bg-bg px-2 py-1 text-[11px] leading-snug text-ink"
                   >
-                    <span className="h-1 w-1 rounded-full bg-brand" aria-hidden="true" />
-                    {t(treatment)}
+                    {service.name}
                   </li>
                 ))}
               </ul>
-
-              <a
-                href="/booking"
-                className="tap mt-4 inline-flex h-9 items-center justify-center gap-1.5 rounded-sm border border-brand bg-surface px-3 text-[12px] font-medium text-brand hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
-              >
-                {t('services.cta')}
-                <ArrowRight size={13} strokeWidth={1.9} aria-hidden="true" />
-              </a>
             </article>
           );
         })}
+      </div>
+
+      <div className="mt-5 flex justify-center">
+        <a
+          href="/booking"
+          className="tap inline-flex h-10 items-center justify-center gap-1.5 rounded-sm border border-brand bg-brand px-4 text-[12px] font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
+        >
+          {t('services.cta')}
+          <ArrowRight size={13} strokeWidth={1.9} aria-hidden="true" />
+        </a>
       </div>
     </section>
   );

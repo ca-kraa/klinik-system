@@ -8,7 +8,8 @@ import AccessibilityWidget from '../components/ui/react/AccessibilityWidget';
 import OfflineIndicator from '../components/ui/react/OfflineIndicator';
 import ScrollReveal from '../components/public/react/ScrollReveal';
 import Analytics from '../components/ui/Analytics.astro';
-import { CLINIC, DOCTOR } from '../stores/seed';
+import { CLINIC } from '../stores/seed';
+import { PUBLIC_SERVICE_NAMES } from '../lib/publicServices';
 
 interface Props {
   title?: string;
@@ -56,7 +57,7 @@ const structuredData = [
     ],
     openingHours: `Mo-Su ${CLINIC.hours.replace(/\s*–\s*/, '-')}`,
     medicalSpecialty: ['Dermatology', 'Venereology', 'AestheticMedicine'],
-    availableService: DOCTOR.services.map((name) => ({ '@type': 'MedicalProcedure', name })),
+    availableService: PUBLIC_SERVICE_NAMES.map((name) => ({ '@type': 'MedicalProcedure', name })),
     contactPoint: [
       {
         '@type': 'ContactPoint',
