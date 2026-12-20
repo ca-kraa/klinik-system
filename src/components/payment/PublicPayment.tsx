@@ -16,6 +16,7 @@ import {
 import { CLINIC } from '../../stores/seed';
 import { formatIDR } from '../../lib/format';
 import { localeOf, useI18n } from '../../lib/i18n';
+import { downloadPdfDetailed } from '../../lib/pdfDownload';
 import ToastHost, { pushToast } from '../ui/react/Toast';
 import {
   getLegacyPublicDokuPayment,
@@ -246,34 +247,24 @@ export default function PublicPayment() {
       const url = legacy
         ? `/api/pdf/nota/public/${encodeURIComponent(legacy.id)}?token=${encodeURIComponent(legacy.token)}`
         : `/api/pdf/nota/public/${encodeURIComponent(selector)}`;
-      const response = await fetch(url, { credentials: 'omit', cache: 'no-store' });
-      if (!response.ok) {
-        const data = (await response.json().catch(() => ({}))) as {
-          error?: { message?: string };
-        };
-        pushToast(
-          data.error?.message
-            ? `${t('payment.publicReceiptFailed')} (${data.error.message})`
-            : t('payment.publicReceiptFailed'),
-          'error',
-        );
+      const filename = `Nota-${payment?.invoiceNo ?? 'pembayaran'}.pdf`;
+      const result = await downloadPdfDetailed(url, filename);
+      if (result.ok) {
+        pushToast(t('payment.publicReceiptSuccess'), 'success');
         return;
       }
-      const blob = await response.blob();
-      const disposition = response.headers.get('content-disposition') ?? '';
-      const match = /filename="?([^";]+)"?/i.exec(disposition);
-      const filename = match?.[1]
-        ? decodeURIComponent(match[1])
-        : `Struk-${payment?.invoiceNo ?? 'pembayaran'}.pdf`;
-      const link = document.createElement('a');
-      link.href = URL.createObjectURL(blob);
-      link.download = filename;
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      window.setTimeout(() => URL.revokeObjectURL(link.href), 5000);
-      pushToast(t('payment.publicReceiptSuccess'), 'success');
-    } catch {
+      console.error('[nota-pdf] gagal mengunduh struk publik', {
+        selector,
+        ...result,
+      });
+      pushToast(
+        result.message
+          ? `${t('payment.publicReceiptFailed')} (${result.message})`
+          : t('payment.publicReceiptFailed'),
+        'error',
+      );
+    } catch (error) {
+      console.error('[nota-pdf] error tak terduga', error);
       pushToast(t('payment.publicReceiptFailed'), 'error');
     } finally {
       setPdfBusy(false);
@@ -456,9 +447,14 @@ export default function PublicPayment() {
                     type="button"
                     onClick={() => void downloadReceiptPdf()}
                     disabled={pdfBusy}
-                    className="btn btn-primary btn-sm inline-flex disabled:opacity-60"
+                    aria-busy={pdfBusy}
+                    className="btn btn-primary btn-sm inline-flex disabled:cursor-not-allowed disabled:opacity-60"
                   >
-                    <Download size={13} strokeWidth={1.8} aria-hidden="true" />
+                    {pdfBusy ? (
+                      <RefreshCw size={13} strokeWidth={1.8} className="animate-spin" aria-hidden="true" />
+                    ) : (
+                      <Download size={13} strokeWidth={1.8} aria-hidden="true" />
+                    )}
                     {pdfBusy ? t('payment.preparingPdf') : t('payment.publicDownloadReceipt')}
                   </button>
                 </div>

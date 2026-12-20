@@ -159,6 +159,7 @@ export const buildReceiptBody = (data: ReceiptPdfData): string => {
           ${field('Dokter Pemeriksa', doctor)}
         </div>
         <div class="nota-col">
+          ${field('Tanggal Lunas', paid)}
           ${field('Kode Kunjungan', code)}
           ${field('Metode Pembayaran', method)}
           ${field('Ref. Pembayaran', ref)}

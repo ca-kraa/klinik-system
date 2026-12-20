@@ -2278,7 +2278,22 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkS
     }
   });
 
-  router.use(authGate, mustChangePasswordGate);
+  router.use((req, res, next) => {
+    // Struk PDF publik (/bayar/<token>) diakses tanpa sesi staf; token opaque
+    // atau tautan HMAC lama menjadi bukti aksesnya. Tanpa pengecualian ini
+    // route publik di bawah guard selalu menjawab 401.
+    if (req.method === 'GET' && String(req.path ?? '').startsWith('/pdf/nota/public/')) {
+      next();
+      return;
+    }
+    return authGate(req, res, (error) => {
+      if (error) {
+        next(error);
+        return;
+      }
+      mustChangePasswordGate(req, res, next);
+    });
+  });
 
   // Foto profil staf (opsional) diunggah ke R2 prefix `avatars/` sebagai WebP.
   router.post(
@@ -2508,6 +2523,62 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkS
     }
   });
 
+  /** Sumber data tunggal nota: dipakai kasir/apoteker dan halaman publik /bayar. */
+  const buildNotaData = ({ invoice, payment, state, cashier }) => {
+    const invoiceItems = Array.isArray(invoice?.items) ? invoice.items : [];
+    const items = invoiceItems.map((item) => ({
+      label: String(item?.label ?? 'Layanan').trim() || 'Layanan',
+      qty: Number.isFinite(Number(item?.qty)) ? Number(item.qty) : 0,
+      unit: Number.isFinite(Number(item?.unit)) ? Number(item.unit) : 0,
+    }));
+    const paymentAmount = Number(payment?.amount);
+    if (items.length === 0 && payment && Number.isFinite(paymentAmount)) {
+      items.push({
+        label: `Pembayaran ${String(payment.invoiceNo ?? payment.id ?? '').trim() || payment.id}`,
+        qty: 1,
+        unit: paymentAmount,
+      });
+    }
+    const invoiceNo =
+      String(payment?.invoiceNo ?? invoice?.invoiceNo ?? payment?.id ?? invoice?.id ?? '').trim() ||
+      '—';
+    const invoiceSubtotal = invoice ? invoiceSubtotalOf(invoice) : NaN;
+    const subtotal =
+      Number.isFinite(invoiceSubtotal) && (invoiceItems.length > 0 || !payment)
+        ? invoiceSubtotal
+        : Number.isFinite(paymentAmount)
+          ? paymentAmount
+          : 0;
+    const invoiceTotal = invoice ? Number(invoice.total) : NaN;
+    const total = Number.isFinite(invoiceTotal) ? invoiceTotal : subtotal;
+    const discount = Math.max(0, subtotal - total);
+    const code = String(payment?.code ?? invoice?.code ?? '').trim();
+    const booking = code ? (state.bookings ?? []).find((row) => row.code === code) : undefined;
+    return {
+      invoiceNo,
+      ref:
+        String(
+          payment?.gatewayInvoiceNo?.trim() || invoice?.invoiceNo?.trim() || invoiceNo,
+        ).trim() || invoiceNo,
+      patient:
+        String(payment?.patient ?? invoice?.patient ?? '—').trim() || '—',
+      rm: booking?.rm,
+      doctor: DOCTOR.name,
+      code: code || '—',
+      method:
+        String(invoice?.method ?? '').trim() ||
+        (payment ? paymentMethodLabel(payment.method) : '') ||
+        '—',
+      paidAt: invoice?.paidAt ?? payment?.paidAt ?? null,
+      items,
+      subtotal,
+      discount,
+      total,
+      tendered: Number.isFinite(Number(invoice?.tendered)) ? Number(invoice.tendered) : total,
+      cashier: String(cashier ?? 'Kasir').trim() || 'Kasir',
+    };
+  };
+
   router.get('/pdf/nota/:invoiceId', allow('apoteker', 'superadmin'), async (req, res, next) => {
     try {
       if (!requirePdfService(res)) return;
@@ -2588,77 +2659,19 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkS
             (upper(invoice.invoiceNo) === upper(paidPayment.invoiceNo) &&
               upper(invoice.code) === upper(paidPayment.code))),
       );
-      const code = useInvoice ? invoice?.code : paidPayment?.code;
-      const booking = code ? state.bookings.find((row) => row.code === code) : undefined;
-      const paymentAmount = Number(paidPayment?.amount);
-      const invoiceItems = useInvoice && Array.isArray(invoice?.items) ? invoice.items : [];
-      const items = invoiceItems.map((item) => ({
-        label: String(item?.label ?? 'Layanan').trim() || 'Layanan',
-        qty: Number.isFinite(Number(item?.qty)) ? Number(item.qty) : 0,
-        unit: Number.isFinite(Number(item?.unit)) ? Number(item.unit) : 0,
-      }));
-      if (items.length === 0 && paidPayment && Number.isFinite(paymentAmount)) {
-        items.push({
-          label: `Pembayaran ${String(paidPayment.invoiceNo ?? id).trim() || id}`,
-          qty: 1,
-          unit: paymentAmount,
-        });
-      }
-      const invoiceNo =
-        String(
-          (useInvoice ? invoice?.invoiceNo : paidPayment?.invoiceNo) ??
-            invoice?.invoiceNo ??
-            paidPayment?.invoiceNo ??
-            id,
-        ).trim() || id;
-      const invoiceSubtotal = useInvoice && invoice ? invoiceSubtotalOf(invoice) : NaN;
-      const subtotal = Number.isFinite(invoiceSubtotal) && (items.length > 0 || !paidPayment)
-        ? invoiceSubtotal
-        : Number.isFinite(paymentAmount)
-          ? paymentAmount
-          : 0;
-      const invoiceTotal = useInvoice && invoice ? Number(invoice.total) : NaN;
-      const total = Number.isFinite(invoiceTotal) ? invoiceTotal : subtotal;
-      const discount = Math.max(0, subtotal - total);
-      const ref =
-        String(
-          paidPayment?.gatewayInvoiceNo?.trim() ||
-            invoice?.invoiceNo?.trim() ||
-            invoiceNo,
-        ).trim() || invoiceNo;
-      const data = {
-        invoiceNo,
-        ref,
-        patient: String(
-          (useInvoice ? invoice?.patient : paidPayment?.patient) ??
-            invoice?.patient ??
-            paidPayment?.patient ??
-            '—',
-        ).trim() || '—',
-        rm: booking?.rm,
-        code: code || '—',
-        method:
-          (useInvoice ? invoice?.method : '') ||
-          (paidPayment ? paymentMethodLabel(paidPayment.method) : '') ||
-          invoice?.method ||
-          '—',
-        paidAt: (useInvoice ? invoice?.paidAt : null) ?? paidPayment?.paidAt ?? null,
-        items,
-        subtotal,
-        discount,
-        total,
-        tendered: useInvoice ? invoice?.tendered : total,
+      const data = buildNotaData({
+        invoice: useInvoice ? invoice : null,
+        payment: paidPayment,
+        state,
         cashier:
-          String(
-            (useInvoice ? invoice?.cashier : '') ||
-              paidPayment?.cashier ||
-              req.staff?.name ||
-              'Kasir',
-          ).trim() || 'Kasir',
-      };
+          (useInvoice ? invoice?.cashier : '') ||
+          paidPayment?.cashier ||
+          req.staff?.name ||
+          'Kasir',
+      });
       const html = buildReceiptDocumentHtml(data);
-      const result = await pdf.renderPdf(html, { title: `Nota ${invoiceNo}` });
-      sendPdfResponse(res, result.bytes, `Nota-${invoiceNo}.pdf`);
+      const result = await pdf.renderPdf(html, { title: `Nota ${data.invoiceNo}` });
+      sendPdfResponse(res, result.bytes, `Nota-${data.invoiceNo}.pdf`);
     } catch (error) {
       if (error?.code === 'pdf_browser_unavailable') {
         res.status(503).json({ error: { code: 'pdf_unavailable', message: error.message } });
@@ -2694,49 +2707,12 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkS
           upper(row.code) === upper(payment.code),
       ) ??
       null;
-    const code = String(payment.code ?? invoice?.code ?? '').trim();
-    const booking = code ? (state.bookings ?? []).find((row) => row.code === code) : undefined;
-    const paymentAmount = Number(payment.amount);
-    const invoiceItems = Array.isArray(invoice?.items) ? invoice.items : [];
-    const items = invoiceItems.map((item) => ({
-      label: String(item?.label ?? 'Layanan').trim() || 'Layanan',
-      qty: Number.isFinite(Number(item?.qty)) ? Number(item.qty) : 0,
-      unit: Number.isFinite(Number(item?.unit)) ? Number(item.unit) : 0,
-    }));
-    if (items.length === 0 && Number.isFinite(paymentAmount)) {
-      items.push({
-        label: `Pembayaran ${String(payment.invoiceNo ?? payment.id ?? '').trim() || payment.id}`,
-        qty: 1,
-        unit: paymentAmount,
-      });
-    }
-    const invoiceNo =
-      String(payment.invoiceNo ?? invoice?.invoiceNo ?? payment.id ?? '').trim() || String(payment.id ?? '—');
-    const invoiceSubtotal = invoice ? invoiceSubtotalOf(invoice) : NaN;
-    const subtotal = Number.isFinite(invoiceSubtotal) && (items.length > 0 || !Number.isFinite(paymentAmount))
-      ? invoiceSubtotal
-      : Number.isFinite(paymentAmount)
-        ? paymentAmount
-        : 0;
-    const invoiceTotal = invoice ? Number(invoice.total) : NaN;
-    const total = Number.isFinite(invoiceTotal) ? invoiceTotal : subtotal;
-    const discount = Math.max(0, subtotal - total);
-    return {
-      invoiceNo,
-      ref: String(payment.gatewayInvoiceNo ?? payment.invoiceNo ?? invoiceNo).trim() || invoiceNo,
-      patient: String(payment.patient ?? invoice?.patient ?? '—').trim() || '—',
-      rm: booking?.rm,
-      code: code || '—',
-      method: paymentMethodLabel(payment.method) || invoice?.method || '—',
-      paidAt: payment.paidAt ?? invoice?.paidAt ?? null,
-      items,
-      subtotal,
-      discount,
-      total,
-      tendered: total,
-      cashier:
-        String(payment.cashier || invoice?.cashier || 'Kasir').trim() || 'Kasir',
-    };
+    return buildNotaData({
+      invoice,
+      payment,
+      state,
+      cashier: payment.cashier || invoice?.cashier || 'Kasir',
+    });
   };
 
   // Struk PDF publik untuk halaman /bayar/<token> saat status LUNAS. Token
@@ -2789,6 +2765,7 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkS
         selector: req.params?.selector,
         message: error?.message,
         code: error?.code,
+        stack: error?.stack,
       });
       if (!res.headersSent) {
         res.status(500).json({

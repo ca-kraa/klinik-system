@@ -35,7 +35,10 @@ import { CLINIC, DISCOUNT_RATE, DOCTOR, PAYMENT_METHODS, type Invoice, type Paym
 import { formatIDR } from '../../../lib/format';
 import { useI18n } from '../../../lib/i18n';
 import { printHtmlWindow } from '../../../lib/print';
-import { buildReceiptDocumentHtml, downloadReceiptPdf as downloadReceiptPdfFile } from '../../../lib/receiptPdf';
+import {
+  buildReceiptDocumentHtml,
+  downloadReceiptPdfDetailed,
+} from '../../../lib/receiptPdf';
 import { createDokuPayment } from '../../../lib/doku';
 
 const idr = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 });
@@ -144,6 +147,7 @@ export default function PharmacyPayment({
   const [emailError, setEmailError] = useState('');
   const [gatewayBusy, setGatewayBusy] = useState(false);
   const [gatewayError, setGatewayError] = useState('');
+  const [pdfBusy, setPdfBusy] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
   const [serviceId, setServiceId] = useState('');
   const [itemLabel, setItemLabel] = useState('');
@@ -315,15 +319,33 @@ export default function PharmacyPayment({
   };
 
   const downloadReceiptPdf = async () => {
-    if (!receipt) return;
-    const result = await downloadReceiptPdfFile(
-      receipt.id,
-      `Nota-${receipt.invoiceNo}.pdf`,
-    );
-    pushToast(
-      result === 'downloaded' ? 'Nota PDF diunduh.' : 'Nota PDF gagal dibuat.',
-      result === 'downloaded' ? 'success' : 'error',
-    );
+    if (!receipt || pdfBusy) return;
+    setPdfBusy(true);
+    try {
+      const result = await downloadReceiptPdfDetailed(
+        receipt.id,
+        `Nota-${receipt.invoiceNo}.pdf`,
+      );
+      if (result.ok) {
+        pushToast(t('payment.receiptPdfSuccess'), 'success');
+        return;
+      }
+      console.error('[nota-pdf] gagal mengunduh nota', {
+        invoiceId: receipt.id,
+        invoiceNo: receipt.invoiceNo,
+        ...result,
+      });
+      const detail = result.message || result.code;
+      pushToast(
+        detail ? `${t('payment.receiptPdfFailed')} (${detail})` : t('payment.receiptPdfFailed'),
+        'error',
+      );
+    } catch (error) {
+      console.error('[nota-pdf] error tak terduga', error);
+      pushToast(t('payment.receiptPdfFailed'), 'error');
+    } finally {
+      setPdfBusy(false);
+    }
   };
 
   const emailReceipt = () => {
@@ -822,10 +844,16 @@ export default function PharmacyPayment({
               <button
                 type="button"
                 onClick={() => void downloadReceiptPdf()}
-                className="inline-flex h-10 min-w-[120px] flex-1 items-center justify-center gap-2 rounded-sm border border-border bg-surface px-3 text-sm font-medium text-ink hover:bg-sand"
+                disabled={pdfBusy}
+                aria-busy={pdfBusy}
+                className="inline-flex h-10 min-w-[120px] flex-1 items-center justify-center gap-2 rounded-sm border border-border bg-surface px-3 text-sm font-medium text-ink hover:bg-sand disabled:cursor-not-allowed disabled:opacity-60"
               >
-                <FileDown size={14} strokeWidth={1.7} aria-hidden="true" />
-                Unduh PDF
+                {pdfBusy ? (
+                  <RefreshCw size={14} strokeWidth={1.7} className="animate-spin" aria-hidden="true" />
+                ) : (
+                  <FileDown size={14} strokeWidth={1.7} aria-hidden="true" />
+                )}
+                {pdfBusy ? t('payment.preparingPdf') : 'Unduh PDF'}
               </button>
               <button
                 type="button"

@@ -498,17 +498,20 @@ export default function PaymentView() {
       if (result.ok) {
         pushToast(t('payment.receiptPdfSuccess'), 'success');
       } else {
-        const code = result.code || (result.status ? `HTTP ${result.status}` : 'error');
         console.error('[nota-pdf] gagal mengunduh nota', {
           paymentId: payment.id,
           invoiceNo: payment.invoiceNo,
           ...result,
         });
-        pushToast(`${t('payment.receiptPdfFailed')} (${code})`, 'error');
+        const detail = result.message || result.code;
+        pushToast(
+          detail ? `${t('payment.receiptPdfFailed')} (${detail})` : t('payment.receiptPdfFailed'),
+          'error',
+        );
       }
     } catch (error) {
       console.error('[nota-pdf] error tak terduga', error);
-      pushToast(`${t('payment.receiptPdfFailed')} (unexpected)`, 'error');
+      pushToast(t('payment.receiptPdfFailed'), 'error');
     } finally {
       setReceiptBusy(null);
     }
