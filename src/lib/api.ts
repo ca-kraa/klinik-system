@@ -112,6 +112,63 @@ export interface RemoteLogin {
   avatarUrl?: string;
 }
 
+export interface RemoteSession {
+  id: string;
+  uuid?: string;
+  name: string;
+  role: StaffRole;
+  mustChangePassword?: boolean;
+  avatarUrl?: string;
+}
+
+export type ActiveSessionResult =
+  | { status: 'active'; staff: RemoteSession }
+  | { status: 'none' }
+  | { status: 'unreachable' };
+
+/**
+ * Cek sesi staf yang masih aktif di server. Bila cookie sesi pendek sudah
+ * habis, coba perbarui lewat cookie refresh sebelum menyatakan sesi berakhir.
+ */
+export const fetchActiveSession = async (): Promise<ActiveSessionResult> => {
+  try {
+    const me = await fetch(`${ENDPOINT}/auth/me`, {
+      credentials: 'same-origin',
+      cache: 'no-store',
+    });
+    if (me.ok) {
+      const data = (await me.json().catch(() => null)) as { staff?: RemoteSession } | null;
+      if (data?.staff?.id) return { status: 'active', staff: data.staff };
+      return { status: 'none' };
+    }
+    if (me.status === 404 || me.status === 405) return { status: 'unreachable' };
+    if (me.status !== 401) return { status: 'none' };
+    const refreshed = await fetch(`${ENDPOINT}/auth/refresh`, {
+      method: 'POST',
+      credentials: 'same-origin',
+      cache: 'no-store',
+    });
+    if (!refreshed.ok) return { status: 'none' };
+    const data = (await refreshed.json().catch(() => null)) as RemoteLogin | null;
+    if (data?.ok && data.id && data.role) {
+      return {
+        status: 'active',
+        staff: {
+          id: data.id,
+          uuid: data.uuid,
+          name: data.name ?? '',
+          role: data.role,
+          mustChangePassword: data.mustChangePassword,
+          avatarUrl: data.avatarUrl,
+        },
+      };
+    }
+    return { status: 'none' };
+  } catch {
+    return { status: 'unreachable' };
+  }
+};
+
 export const loginRemote = async (
   staffId: string,
   password: string,

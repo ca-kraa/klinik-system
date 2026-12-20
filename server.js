@@ -251,6 +251,41 @@ const htmlFileFor = (pathname) => {
 
 // Semua halaman HTML statis melewati sini agar origin OG/canonical mengikuti
 // host request. Aset statis tetap ditangani express.static di bawahnya.
+// Auto-redirect /staff-portal ketika cookie sesi staf masih sah, sesuai peran.
+// Staf yang masih wajib onboarding diarahkan ke halaman ganti password.
+const STAFF_ROLE_HOME = {
+  register: '/workspace/register',
+  dokter: '/workspace/dokter',
+  apoteker: '/workspace/apoteker',
+  superadmin: '/workspace/staf',
+};
+
+app.get('/staff-portal', async (req, res, next) => {
+  try {
+    const session = auth.get(req);
+    if (!session) {
+      next();
+      return;
+    }
+    const data = await store.get();
+    const member = (data?.state?.staff ?? []).find((row) => row.id === session.staffId);
+    if (!member || member.active === false) {
+      next();
+      return;
+    }
+    res.setHeader('Cache-Control', 'no-store');
+    const needsOnboarding =
+      member.mustChangePassword === true || !String(member.name ?? '').trim();
+    if (needsOnboarding) {
+      res.redirect(302, '/staff-portal/ganti-password');
+      return;
+    }
+    res.redirect(302, STAFF_ROLE_HOME[member.role] ?? '/workspace/register');
+  } catch (error) {
+    next(error);
+  }
+});
+
 const serveStaticHtml = (req, res, next) => {
   if (req.method !== 'GET' && req.method !== 'HEAD') {
     next();

@@ -1,11 +1,19 @@
 import { useEffect, useState } from 'react';
-import { ArrowRight, Eye, EyeOff, IdCard, Lock, ShieldCheck } from 'lucide-react';
-import { $staff, adoptSession, type LoginErrorCode } from '../../../stores/clinic';
+import { ArrowRight, IdCard, Lock, ShieldCheck } from 'lucide-react';
+import {
+  $sessionId,
+  $staff,
+  adoptSession,
+  clearSensitiveCache,
+  type LoginErrorCode,
+} from '../../../stores/clinic';
 import { ROLE_HOME, type StaffRole } from '../../../stores/seed';
-import { loginRemote } from '../../../lib/api';
+import { fetchActiveSession, loginRemote } from '../../../lib/api';
 import { useI18n, type TranslationKey } from '../../../lib/i18n';
 import { safeNextPath } from '../../../lib/safeRedirect';
 import { focusFirstInvalid } from '../../../lib/formFocus';
+import PasswordInput from '../../ui/react/PasswordInput';
+import Skeleton, { SkeletonScreen } from '../../ui/react/Skeleton';
 import Spinner from '../../ui/react/Spinner';
 
 const inputClass =
@@ -26,15 +34,86 @@ export default function LoginCard() {
   const { t } = useI18n();
   const [staffId, setStaffId] = useState('');
   const [password, setPassword] = useState('');
-  const [visible, setVisible] = useState(false);
   const [error, setError] = useState('');
   const [invalidField, setInvalidField] = useState<'id' | 'password' | null>(null);
   const [busy, setBusy] = useState(false);
   const [passwordUpdated, setPasswordUpdated] = useState(false);
+  const [expiredNotice, setExpiredNotice] = useState(false);
+  const [checkingSession, setCheckingSession] = useState(true);
 
   useEffect(() => {
     const notice = new URLSearchParams(window.location.search).get('notice');
     if (notice === 'password-updated') setPasswordUpdated(true);
+  }, []);
+
+  // Cegah form login berkedip saat sesi staf masih aktif: periksa sesi dulu,
+  // lalu arahkan ke halaman peran (atau onboarding) tanpa merender form.
+  useEffect(() => {
+    let active = true;
+    const go = (target: string) => {
+      window.location.replace(target);
+    };
+    const redirectFor = (staff: {
+      name?: string;
+      role?: StaffRole;
+      mustChangePassword?: boolean;
+    }) => {
+      const next = nextHref();
+      const needsOnboarding =
+        staff.mustChangePassword === true || !String(staff.name ?? '').trim();
+      if (needsOnboarding) {
+        return `/staff-portal/ganti-password${next ? `?next=${encodeURIComponent(next)}` : ''}`;
+      }
+      return ROLE_HOME[(staff.role ?? '') as StaffRole] ?? '/workspace/register';
+    };
+
+    void fetchActiveSession().then((result) => {
+      if (!active) return;
+      if (result.status === 'active') {
+        const session = result.staff;
+        adoptSession({
+          id: session.id,
+          uuid: session.uuid,
+          name: session.name ?? '',
+          role: session.role,
+          mustChangePassword:
+            session.mustChangePassword === true || !String(session.name ?? '').trim(),
+          avatarUrl: session.avatarUrl,
+        });
+        go(redirectFor(session));
+        return;
+      }
+      if (result.status === 'none') {
+        const hadLocal = Boolean($sessionId.get());
+        if (hadLocal) {
+          $sessionId.set(null);
+          clearSensitiveCache();
+          setExpiredNotice(true);
+        } else if (new URLSearchParams(window.location.search).get('expired') === '1') {
+          setExpiredNotice(true);
+        }
+        setCheckingSession(false);
+        return;
+      }
+      // Tanpa backend (mode localStorage): pakai sesi lokal yang masih sah.
+      const localId = $sessionId.get();
+      const member = localId
+        ? $staff.get().find((row) => row.id === localId && row.active !== false)
+        : undefined;
+      if (member) {
+        go(redirectFor(member));
+        return;
+      }
+      if (localId) {
+        $sessionId.set(null);
+        clearSensitiveCache();
+        setExpiredNotice(true);
+      }
+      setCheckingSession(false);
+    });
+    return () => {
+      active = false;
+    };
   }, []);
 
   const submit = async (event: { preventDefault: () => void }) => {
@@ -98,12 +177,35 @@ export default function LoginCard() {
     setError(code ? t(ERROR_KEYS[code]) : t('login.errPassword'));
   };
 
+  if (checkingSession) {
+    return (
+      <SkeletonScreen label={t('login.checkingSession')}>
+        <div className="w-full max-w-[420px] rounded-md border border-border bg-surface p-5 shadow-hairline sm:p-8">
+          <Skeleton className="h-9 w-9" />
+          <Skeleton className="mt-5 h-7 w-48" />
+          <Skeleton className="mt-6 h-10 w-full" />
+          <Skeleton className="mt-4 h-10 w-full" />
+          <Skeleton className="mt-5 h-10 w-full" />
+        </div>
+      </SkeletonScreen>
+    );
+  }
+
   return (
     <div className="anim-scale w-full max-w-[420px] rounded-md border border-border bg-surface p-5 shadow-hairline sm:p-8">
       <div className="flex h-9 w-9 items-center justify-center rounded-sm bg-sand text-sand-ink" aria-hidden="true">
         <ShieldCheck size={18} strokeWidth={1.6} />
       </div>
       <h1 className="mt-5 text-[22px] font-semibold leading-tight text-ink">{t('login.title')}</h1>
+
+      {expiredNotice && (
+        <p
+          role="status"
+          className="mt-4 rounded-sm border border-warn-ink/30 bg-warn-bg px-3 py-2 text-[12px] leading-relaxed text-warn-ink"
+        >
+          {t('login.expiredNotice')}
+        </p>
+      )}
 
       {passwordUpdated && (
         <p
@@ -139,38 +241,30 @@ export default function LoginCard() {
           </div>
         </label>
 
-        <label className="block">
+        <div className="block">
           <span className="mb-1.5 block text-[13px] font-medium text-ink">{t('login.password')}</span>
-          <div className="relative">
-            <Lock
-              size={15}
-              strokeWidth={1.6}
-              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted"
-              aria-hidden="true"
-            />
-            <input
-              value={password}
-              onChange={(event) => {
-                setPassword(event.target.value);
-                setError('');
-                setInvalidField(null);
-              }}
-              type={visible ? 'text' : 'password'}
-              placeholder="••••••••"
-              autoComplete="current-password"
-              aria-invalid={invalidField === 'password'}
-              className={`${inputClass} pr-10`}
-            />
-            <button
-              type="button"
-              onClick={() => setVisible((current) => !current)}
-              aria-label={visible ? t('login.hidePassword') : t('login.showPassword')}
-              className="absolute right-2 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-sm text-muted hover:bg-surface-alt hover:text-ink focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
-            >
-              {visible ? <EyeOff size={15} strokeWidth={1.6} /> : <Eye size={15} strokeWidth={1.6} />}
-            </button>
-          </div>
-        </label>
+          <PasswordInput
+            value={password}
+            onChange={(value) => {
+              setPassword(value);
+              setError('');
+              setInvalidField(null);
+            }}
+            placeholder="••••••••"
+            autoComplete="current-password"
+            ariaLabel={t('login.password')}
+            ariaInvalid={invalidField === 'password'}
+            className={inputClass}
+            leading={
+              <Lock
+                size={15}
+                strokeWidth={1.6}
+                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted"
+                aria-hidden="true"
+              />
+            }
+          />
+        </div>
 
         {error && (
           <p role="alert" className="rounded-sm bg-danger-bg px-3 py-2 text-[12px] text-danger-ink">

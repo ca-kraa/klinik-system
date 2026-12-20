@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useStore } from '@nanostores/react';
 import { ImagePlus, Lock, LogIn, UserRound, X } from 'lucide-react';
 import ToastHost, { pushToast } from '../../ui/react/Toast';
+import PasswordInput from '../../ui/react/PasswordInput';
 import Spinner from '../../ui/react/Spinner';
 import { SessionCheck, useWorkspaceAccess } from '../WorkspaceGate';
 import AccessDenied from '../AccessDenied';
@@ -141,13 +142,13 @@ export default function ProfileView() {
     event.preventDefault();
     setPasswordError('');
     if (password.length < 6) {
-      setPasswordError('Password baru minimal 6 karakter.');
+      setPasswordError(t('profile.passwordMin'));
       setInvalidField('password');
       focusFirstInvalid();
       return;
     }
     if (password !== confirm) {
-      setPasswordError('Ulangi password baru dengan tepat.');
+      setPasswordError(t('profile.passwordMismatch'));
       setInvalidField('confirm');
       focusFirstInvalid();
       return;
@@ -156,13 +157,13 @@ export default function ProfileView() {
     const result = await changePassword(password, { name: displayName });
     setPasswordBusy(false);
     if (!result.ok) {
-      setPasswordError(result.message ?? 'Password gagal disimpan.');
+      setPasswordError(result.message ?? t('profile.passwordSaveError'));
       return;
     }
     setPassword('');
     setConfirm('');
     setInvalidField(null);
-    pushToast('Password diperbarui.');
+    pushToast(t('profile.passwordUpdated'));
   };
 
   return (
@@ -285,22 +286,24 @@ export default function ProfileView() {
 
       <section className="anim-fade-up anim-delay-2 rounded-md border border-border bg-surface p-4 shadow-hairline">
         <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
-          Ganti password
+          {t('profile.changePassword')}
         </p>
         <form onSubmit={submitPassword} className="mt-3 space-y-3">
-          <label className="block">
-            <span className="mb-1.5 block text-[12px] font-medium text-ink">Password baru</span>
-            <input
-              type="password"
+          <div className="block">
+            <span className="mb-1.5 block text-[12px] font-medium text-ink">
+              {t('profile.newPassword')}
+            </span>
+            <PasswordInput
               value={password}
-              onChange={(event) => {
-                setPassword(event.target.value);
+              onChange={(value) => {
+                setPassword(value);
                 setPasswordError('');
                 setInvalidField(null);
               }}
-              placeholder="Minimal 6 karakter"
+              placeholder={t('profile.passwordPlaceholder')}
               autoComplete="new-password"
-              aria-invalid={invalidField === 'password'}
+              ariaLabel={t('profile.newPassword')}
+              ariaInvalid={invalidField === 'password'}
               className={inputClass}
             />
             {invalidField === 'password' && passwordError && (
@@ -308,22 +311,22 @@ export default function ProfileView() {
                 {passwordError}
               </span>
             )}
-          </label>
-          <label className="block">
+          </div>
+          <div className="block">
             <span className="mb-1.5 block text-[12px] font-medium text-ink">
-              Ulangi password baru
+              {t('profile.confirmPassword')}
             </span>
-            <input
-              type="password"
+            <PasswordInput
               value={confirm}
-              onChange={(event) => {
-                setConfirm(event.target.value);
+              onChange={(value) => {
+                setConfirm(value);
                 setPasswordError('');
                 setInvalidField(null);
               }}
-              placeholder="Ketik ulang password baru"
+              placeholder={t('profile.confirmPlaceholder')}
               autoComplete="new-password"
-              aria-invalid={invalidField === 'confirm'}
+              ariaLabel={t('profile.confirmPassword')}
+              ariaInvalid={invalidField === 'confirm'}
               className={inputClass}
             />
             {invalidField === 'confirm' && passwordError && (
@@ -331,7 +334,7 @@ export default function ProfileView() {
                 {passwordError}
               </span>
             )}
-          </label>
+          </div>
           {passwordError && !invalidField && (
             <p role="alert" className="rounded-sm bg-danger-bg px-3 py-2 text-[12px] text-danger-ink">
               {passwordError}
@@ -344,7 +347,7 @@ export default function ProfileView() {
             className="tap inline-flex h-10 items-center justify-center gap-2 rounded-sm border border-brand bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-50"
           >
             {passwordBusy && <Spinner />}
-            {passwordBusy ? 'Menyimpan…' : 'Simpan password'}
+            {passwordBusy ? t('onboarding.saving') : t('profile.savePassword')}
           </button>
         </form>
       </section>

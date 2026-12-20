@@ -11,6 +11,7 @@ import {
 import Skeleton, { SkeletonScreen } from '../../ui/react/Skeleton';
 import NetworkPing from '../../ui/react/NetworkPing';
 import ToastHost from '../../ui/react/Toast';
+import PasswordInput from '../../ui/react/PasswordInput';
 import { CALL_POINTS, announceCall, announceCallMany, canSpeak } from '../../../lib/announce';
 import { api } from '../../../lib/api';
 import { maskName } from '../../../lib/format';
@@ -149,23 +150,25 @@ export default function PanggilanView() {
             menu Pengaturan.
           </p>
 
-          <label htmlFor="display-code" className="mt-4 block text-[13px] font-medium text-ink">
+          <span className="mt-4 block text-[13px] font-medium text-ink">
             Kode akses
-          </label>
-          <input
-            id="display-code"
-            type="password"
-            inputMode="numeric"
-            autoComplete="off"
-            autoFocus
-            value={entry}
-            onChange={(event) => {
-              setEntry(event.target.value);
-              setCodeError('');
-            }}
-            placeholder="••••••"
-            className="mt-1.5 h-11 w-full rounded-sm border border-border bg-surface px-3 font-mono text-[16px] tabular-nums tracking-[0.3em] text-ink focus-visible:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
-          />
+          </span>
+          <div className="mt-1.5">
+            <PasswordInput
+              id="display-code"
+              inputMode="numeric"
+              autoComplete="off"
+              autoFocus
+              value={entry}
+              onChange={(value) => {
+                setEntry(value);
+                setCodeError('');
+              }}
+              placeholder="••••••"
+              ariaLabel="Kode akses"
+              className="h-11 w-full rounded-sm border border-border bg-surface px-3 font-mono text-[16px] tabular-nums tracking-[0.3em] text-ink focus-visible:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
+            />
+          </div>
 
           {codeError && (
             <p className="mt-2 rounded-sm bg-danger-bg px-3 py-2 text-[12px] text-danger-ink">

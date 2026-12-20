@@ -8,6 +8,7 @@ import { safeNextPath } from '../../../lib/safeRedirect';
 import { focusFirstInvalid } from '../../../lib/formFocus';
 import { api } from '../../../lib/api';
 import { useI18n } from '../../../lib/i18n';
+import PasswordInput from '../../ui/react/PasswordInput';
 import Skeleton from '../../ui/react/Skeleton';
 import Spinner from '../../ui/react/Spinner';
 import AvatarCropModal from '../../ui/react/AvatarCropModal';
@@ -295,22 +296,22 @@ export default function ChangePasswordCard() {
           )}
         </label>
 
-        <label className="block">
+        <div className="block">
           <span className="mb-1.5 block text-[13px] font-medium text-ink">
             {t('profile.newPassword')}
           </span>
-          <input
+          <PasswordInput
             value={password}
-            onChange={(event) => {
-              setPassword(event.target.value);
+            onChange={(value) => {
+              setPassword(value);
               setError('');
               setInvalidField(null);
             }}
             onBlur={() => setTouched((current) => ({ ...current, password: true }))}
-            type="password"
             placeholder={t('profile.passwordPlaceholder')}
             autoComplete="new-password"
-            aria-invalid={showError('password')}
+            ariaLabel={t('profile.newPassword')}
+            ariaInvalid={showError('password')}
             className={`${inputClass} ${showError('password') ? errorInputClass : ''}`}
           />
           {showError('password') && (
@@ -318,24 +319,24 @@ export default function ChangePasswordCard() {
               {fieldErrors.password}
             </span>
           )}
-        </label>
+        </div>
 
-        <label className="block">
+        <div className="block">
           <span className="mb-1.5 block text-[13px] font-medium text-ink">
             {t('profile.confirmPassword')}
           </span>
-          <input
+          <PasswordInput
             value={confirm}
-            onChange={(event) => {
-              setConfirm(event.target.value);
+            onChange={(value) => {
+              setConfirm(value);
               setError('');
               setInvalidField(null);
             }}
             onBlur={() => setTouched((current) => ({ ...current, confirm: true }))}
-            type="password"
             placeholder={t('profile.confirmPlaceholder')}
             autoComplete="new-password"
-            aria-invalid={showError('confirm')}
+            ariaLabel={t('profile.confirmPassword')}
+            ariaInvalid={showError('confirm')}
             className={`${inputClass} ${showError('confirm') ? errorInputClass : ''}`}
           />
           {showError('confirm') && (
@@ -343,7 +344,7 @@ export default function ChangePasswordCard() {
               {fieldErrors.confirm}
             </span>
           )}
-        </label>
+        </div>
 
         {error && !invalidField && (
           <p role="alert" className="rounded-sm bg-danger-bg px-3 py-2 text-[12px] text-danger-ink">
