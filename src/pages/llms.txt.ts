@@ -9,10 +9,10 @@ export const GET: APIRoute = () => {
   const origin = configured || '__SITE_ORIGIN__';
   const body = `# ${CLINIC.name}
 
-> Praktik spesialis kulit, kelamin, dan estetika medis di Payakumbuh, Sumatera Barat, Indonesia.
+> Praktik privat spesialis dermatologi, venereologi, dan estetika medis di Payakumbuh, Sumatera Barat, Indonesia.
 
 ## Ringkasan
-${CLINIC.name} adalah praktik spesialis kulit dan kelamin di Payakumbuh yang melayani konsultasi dermatologi, venereologi, dan tindakan estetika medis. Pelayanan dilakukan oleh dokter spesialis dengan protokol privasi pasien dan booking online.
+${CLINIC.name} adalah praktik privat dokter spesialis kulit, kelamin, dan estetika medis di Payakumbuh. Pelayanan mencakup konsultasi dermatologi, venereologi, dan tindakan estetika medis dengan protokol privasi pasien serta booking online.
 
 ## Layanan
 ${PUBLIC_SERVICE_GROUPS.map(
@@ -21,6 +21,7 @@ ${PUBLIC_SERVICE_GROUPS.map(
 
 ## Dokter
 - ${DOCTOR.name} — ${DOCTOR.title}
+- ${DOCTOR.bio}
 
 ## Lokasi dan Jam Operasional
 - Alamat: ${CLINIC.address}
@@ -34,9 +35,6 @@ ${PUBLIC_SERVICE_GROUPS.map(
 - [Ubah Jadwal](${origin}/booking/reschedule)
 - [Cek Status Booking](${origin}/cek-status)
 - [Kebijakan Privasi](${origin}/privasi)
-
-## Catatan
-Area workspace staf, portal staf, halaman pembayaran, dan tiket pasien tidak termasuk halaman publik.
 `;
   return new Response(body, {
     headers: { 'Content-Type': 'text/plain; charset=utf-8' },

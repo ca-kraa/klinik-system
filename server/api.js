@@ -1145,6 +1145,7 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkS
 
   const sendPdfResponse = (res, bytes, filename) => {
     const safe = safePdfFilename(filename);
+    res.setHeader('X-Robots-Tag', 'noindex, nofollow, noarchive');
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Content-Disposition', `attachment; filename="${safe}"`);
     res.setHeader('Content-Length', String(bytes.length));
@@ -2488,6 +2489,7 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkS
         res.status(object.code === 'not_found' ? 404 : 502).json({ error: detail });
         return;
       }
+      res.setHeader('X-Robots-Tag', 'noindex, nofollow, noarchive');
       res.setHeader('Content-Type', 'image/webp');
       res.setHeader('Cache-Control', 'private, max-age=3600');
       res.send(object.body);

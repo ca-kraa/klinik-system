@@ -1,6 +1,7 @@
 const ORIGIN_TEXT_PATHS = new Set(['/robots.txt', '/sitemap.xml', '/llms.txt']);
 const PLACEHOLDER = '__SITE_ORIGIN__';
 const PRIVATE_PREFIX = /^\/(workspace|staff-portal|bayar)(\/|$)/;
+const SENSITIVE_PREFIX = /^\/api\/(pdf|media|receipts|recipe-photos|upload)(\/|$)/;
 
 /**
  * Ganti placeholder origin dengan host request saat runtime di Cloudflare Pages,
@@ -16,8 +17,9 @@ export async function onRequest(context) {
   const contentType = response.headers.get('content-type') || '';
   const isHtml = /^text\/html/i.test(contentType);
   const isPrivate = PRIVATE_PREFIX.test(pathname);
+  const isSensitive = SENSITIVE_PREFIX.test(pathname);
   const needsOrigin = ORIGIN_TEXT_PATHS.has(pathname) || isHtml;
-  if (!needsOrigin && !isPrivate) return response;
+  if (!needsOrigin && !isPrivate && !isSensitive) return response;
 
   const body = await response.text();
   const headers = new Headers(response.headers);
@@ -31,9 +33,10 @@ export async function onRequest(context) {
     nextBody = body.split(PLACEHOLDER).join(origin);
   }
 
-  if (isPrivate) headers.set('X-Robots-Tag', 'noindex, nofollow');
+  if (isSensitive) headers.set('X-Robots-Tag', 'noindex, nofollow, noarchive');
+  else if (isPrivate) headers.set('X-Robots-Tag', 'noindex, nofollow');
 
-  if (nextBody === body && !isPrivate) {
+  if (nextBody === body && !isPrivate && !isSensitive) {
     return new Response(body, {
       status: response.status,
       statusText: response.statusText,

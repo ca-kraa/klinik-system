@@ -22,3 +22,14 @@
   X-Robots-Tag: noindex, nofollow
 /bayar/*
   X-Robots-Tag: noindex, nofollow
+
+/api/pdf/*
+  X-Robots-Tag: noindex, nofollow, noarchive
+/api/media/*
+  X-Robots-Tag: noindex, nofollow, noarchive
+/api/receipts/*
+  X-Robots-Tag: noindex, nofollow, noarchive
+/api/recipe-photos*
+  X-Robots-Tag: noindex, nofollow, noarchive
+/api/upload/*
+  X-Robots-Tag: noindex, nofollow, noarchive

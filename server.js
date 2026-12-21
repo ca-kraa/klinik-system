@@ -62,6 +62,16 @@ const audit = createAuditLog({ file: path.join(path.dirname(STATE_FILE), 'audit-
 const payments = createPaymentStore({ file: path.join(path.dirname(STATE_FILE), 'payments.json') });
 const pdf = createPdfService({ dataDir: path.dirname(STATE_FILE) });
 
+// Endpoint media & dokumen sensitif harus diberi X-Robots-Tag sebelum stream dimulai.
+// Middleware ini dipasang sebelum router API agar berlaku untuk semua respons.
+app.use((req, res, next) => {
+  const path = req.path || '';
+  if (/^\/api\/(pdf|media|receipts)\//.test(path) || /^\/api\/(recipe-photos|upload)(\/|$)/.test(path)) {
+    res.setHeader('X-Robots-Tag', 'noindex, nofollow, noarchive');
+  }
+  next();
+});
+
 app.use('/api', createApiRouter({ store, auth, keys, audit, payments, pdf, linkSecret }));
 
 // Kompresi response statis tanpa dependency tambahan. Tanpa ini CSS/HTML/JS
