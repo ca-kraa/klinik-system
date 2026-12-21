@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react';
-import { Clock3, ExternalLink, MapPin, MapPinOff } from 'lucide-react';
+import { Car, Clock3, ExternalLink, MapPin, MapPinOff, MessageCircle } from 'lucide-react';
 import { CLINIC } from '../../../stores/seed';
-import { $settings, openDaysLabel } from '../../../stores/settings';
-import { useI18n } from '../../../lib/i18n';
+import { $settings, WEEKDAYS } from '../../../stores/settings';
+import { useI18n, type TranslationKey } from '../../../lib/i18n';
 import { useHydratedStore } from '../../../lib/useHydrated';
 
 const MAP_LOAD_TIMEOUT_MS = 8000;
+
+const timeLabel = (value: string) => value.replace(':', '.');
 
 export default function ClinicLocation() {
   const { lang, t } = useI18n();
@@ -16,6 +18,29 @@ export default function ClinicLocation() {
   const embedSrc = `https://maps.google.com/maps?q=${query}&z=16&hl=${lang}&output=embed`;
   const mapsHref = `https://www.google.com/maps/search/?api=1&query=${query}`;
 
+  const whatsappDigits = CLINIC.whatsapp.replace(/\D/g, '');
+  const whatsappHref = whatsappDigits
+    ? `https://wa.me/${whatsappDigits}?text=${encodeURIComponent(
+        t('map.whatsappMessage', { clinic: CLINIC.name }),
+      )}`
+    : '';
+
+  // Group consecutive open days so the hours read compactly,
+  // e.g. "Senin – Sabtu · 09.00 – 21.00 WIB".
+  const dayName = (value: number) => t(`weekday.${value}` as TranslationKey);
+  const openDays = WEEKDAYS.map((day, position) => ({ ...day, position })).filter(
+    (day) => !settings.closedDays.includes(day.value),
+  );
+  const hourGroups: { start: (typeof openDays)[number]; end: (typeof openDays)[number] }[] = [];
+  openDays.forEach((day) => {
+    const last = hourGroups[hourGroups.length - 1];
+    if (last && day.position === last.end.position + 1) {
+      last.end = day;
+    } else {
+      hourGroups.push({ start: day, end: day });
+    }
+  });
+
   useEffect(() => {
     if (mapState !== 'loading') return;
     const timer = window.setTimeout(() => {
@@ -25,6 +50,8 @@ export default function ClinicLocation() {
   }, [mapState, lang]);
 
   const retry = () => setMapState('loading');
+
+  const rowClass = 'border-t border-border pt-4';
 
   return (
     <section data-reveal className="mx-auto w-full max-w-[1200px] px-5 pb-2 pt-10 sm:px-8">
@@ -48,9 +75,9 @@ export default function ClinicLocation() {
         </a>
       </div>
 
-      <div className="mt-4 grid gap-3 lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)]">
-        <div className="flex flex-col justify-between gap-4 rounded-md border border-border bg-surface p-4 shadow-hairline sm:p-5">
-          <div className="space-y-4">
+      <div className="mt-4 grid items-stretch gap-3 lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)]">
+        <div className="flex h-full flex-col justify-between gap-4 rounded-md border border-border bg-surface p-4 shadow-hairline sm:p-5">
+          <div>
             <div className="flex items-start gap-2.5">
               <span
                 className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-sm bg-sand text-sand-ink"
@@ -66,7 +93,7 @@ export default function ClinicLocation() {
               </div>
             </div>
 
-            <div className="flex items-start gap-2.5">
+            <div className={`${rowClass} mt-4 flex items-start gap-2.5`}>
               <span
                 className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-sm bg-sand text-sand-ink"
                 aria-hidden="true"
@@ -77,19 +104,74 @@ export default function ClinicLocation() {
                 <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">
                   {t('footer.hours')}
                 </p>
-                <p className="mt-1 font-mono text-[12px] tabular-nums text-ink">
-                  {t('footer.hoursValue', {
-                    days: openDaysLabel(settings, lang),
-                    open: settings.openTime,
-                    close: settings.closeTime,
-                  })}
-                </p>
+                {hourGroups.length > 0 ? (
+                  hourGroups.map((group) => (
+                    <p
+                      key={group.start.value}
+                      className="mt-1 font-mono text-[12px] tabular-nums leading-relaxed text-ink"
+                    >
+                      {group.start.value === group.end.value
+                        ? dayName(group.start.value)
+                        : `${dayName(group.start.value)} – ${dayName(group.end.value)}`}{' '}
+                      · {timeLabel(settings.openTime)} – {timeLabel(settings.closeTime)} WIB
+                    </p>
+                  ))
+                ) : (
+                  <p className="mt-1 text-[12px] text-muted">{t('consult.dayOff')}</p>
+                )}
               </div>
             </div>
 
+            {whatsappDigits ? (
+              <div className={`${rowClass} mt-4 flex items-start gap-2.5`}>
+                <span
+                  className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-sm bg-sand text-sand-ink"
+                  aria-hidden="true"
+                >
+                  <MessageCircle size={15} strokeWidth={1.7} />
+                </span>
+                <div className="min-w-0">
+                  <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">
+                    {t('footer.whatsapp')}
+                  </p>
+                  <p className="mt-1 break-words font-mono text-[12px] tabular-nums text-ink">
+                    {CLINIC.whatsapp}
+                  </p>
+                  <a
+                    href={whatsappHref}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="tap mt-2 inline-flex h-9 items-center gap-1.5 rounded-sm border border-border bg-surface px-3 text-[12px] font-medium text-ink hover:bg-sand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
+                  >
+                    <MessageCircle size={13} strokeWidth={1.8} aria-hidden="true" />
+                    {t('map.whatsappCta')}
+                  </a>
+                </div>
+              </div>
+            ) : null}
+
+            <div className={`${rowClass} mt-4 flex items-start gap-2.5`}>
+              <span
+                className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-sm bg-sand text-sand-ink"
+                aria-hidden="true"
+              >
+                <Car size={15} strokeWidth={1.7} />
+              </span>
+              <div>
+                <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">
+                  {t('map.parkingLabel')}
+                </p>
+                {/* Static localized default; can be moved to settings later. */}
+                <p className="mt-1 text-[12px] leading-relaxed text-muted">
+                  {t('map.parkingNote')}
+                </p>
+              </div>
+            </div>
           </div>
 
-          <p className="text-[11px] leading-relaxed text-muted">{t('map.note')}</p>
+          <p className="border-t border-border pt-3 text-[11px] leading-relaxed text-muted">
+            {t('map.note')}
+          </p>
         </div>
 
         <div
