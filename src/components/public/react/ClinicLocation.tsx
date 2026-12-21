@@ -159,11 +159,10 @@ export default function ClinicLocation() {
               </span>
               <div>
                 <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">
-                  {t('map.parkingLabel')}
+                  {t('map.visitNoteLabel')}
                 </p>
-                {/* Static localized default; can be moved to settings later. */}
                 <p className="mt-1 text-[12px] leading-relaxed text-muted">
-                  {t('map.parkingNote')}
+                  {t('map.visitNote')}
                 </p>
               </div>
             </div>
