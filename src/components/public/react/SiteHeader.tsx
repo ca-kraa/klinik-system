@@ -25,9 +25,12 @@ export default function SiteHeader() {
   return (
     <header className="sticky top-0 z-30 border-b border-border bg-bg">
       <div className="mx-auto flex h-16 w-full max-w-[1200px] items-center justify-between gap-3 px-5 sm:px-8">
-        <a href="/" className="flex min-w-0 items-center gap-2.5" aria-label={CLINIC.name}>
-          <span className="h-5 w-5 shrink-0 bg-brand" aria-hidden="true" />
-          <span className="truncate text-[13px] font-semibold uppercase tracking-[0.12em] text-ink sm:text-[14px] sm:tracking-[0.16em]">{CLINIC.name}</span>
+        <a href="/" className="flex min-w-0 items-center" aria-label={CLINIC.name}>
+          <img
+            src="/images/brand/derma-ve-logo-horizontal.svg"
+            alt={CLINIC.name}
+            className="h-8 w-auto max-w-[150px] object-contain sm:h-9 sm:max-w-[210px]"
+          />
         </a>
 
         <div className="flex shrink-0 items-center gap-2">

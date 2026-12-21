@@ -70,13 +70,14 @@ export default function DocsTopbar() {
         <div className="flex min-w-0 items-center gap-3">
           <a
             href="/workspace/dokumentasi"
-            className="flex min-w-0 items-center gap-2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+            className="flex min-w-0 items-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
             aria-label={CLINIC.name}
           >
-            <span className="h-5 w-5 shrink-0 bg-brand" aria-hidden="true" />
-            <span className="truncate text-[12px] font-semibold uppercase tracking-[0.14em] text-ink sm:text-[13px]">
-              {CLINIC.name}
-            </span>
+            <img
+              src="/images/brand/derma-ve-logo-horizontal.svg"
+              alt={CLINIC.name}
+              className="h-7 w-auto max-w-[135px] object-contain sm:h-8 sm:max-w-[180px]"
+            />
           </a>
           <span className="hidden h-4 w-px shrink-0 bg-border sm:block" aria-hidden="true" />
           <span className="hidden min-w-0 items-center gap-1.5 text-[12px] font-medium text-muted sm:inline-flex">

@@ -41,8 +41,15 @@ export default function SiteFooter() {
               type="button"
               onClick={emblemClick}
               aria-label={CLINIC.name}
-              className="flex h-6 w-6 items-center justify-center bg-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
-            />
+              className="inline-flex items-center rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
+            >
+              <img
+                src="/images/brand/derma-ve-logo-square.svg"
+                alt=""
+                aria-hidden="true"
+                className="h-11 w-auto object-contain"
+              />
+            </button>
             <p className="mt-4 flex items-start gap-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted">
               <MapPin size={11} strokeWidth={1.8} className="mt-0.5 text-brand" aria-hidden="true" />
               {t('footer.location')}

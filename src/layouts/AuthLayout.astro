@@ -19,7 +19,10 @@ const { title = `Internal Clinical Operations — ${CLINIC.name}` } = Astro.prop
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{title}</title>
     <meta name="robots" content="noindex, nofollow, noarchive" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="icon" href="/favicon.ico" sizes="any" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
+    <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -47,7 +50,7 @@ const { title = `Internal Clinical Operations — ${CLINIC.name}` } = Astro.prop
     />
     <main class="relative flex min-h-screen flex-col items-center justify-center px-4 py-10">
       <slot />
-      <p class="mt-8 font-mono text-[11px] uppercase tracking-[0.14em] text-muted">{CLINIC.name}</p>
+      <img src="/images/brand/derma-ve-logo-horizontal.svg" alt={CLINIC.name} class="mt-8 h-9 w-auto max-w-[220px] object-contain" />
     </main>
     <OfflineIndicator client:load />
 

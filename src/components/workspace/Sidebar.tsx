@@ -341,12 +341,13 @@ export default function Sidebar({ active }: { active: NavKey }) {
             href="/"
             title={CLINIC.name}
             onClick={() => $sidebarOpen.set(false)}
-            className="flex min-w-0 items-center gap-2.5"
+            className="flex min-w-0 items-center"
           >
-            <span className="h-5 w-5 shrink-0 bg-brand" aria-hidden="true" />
-            <span className="truncate text-[12px] font-semibold uppercase tracking-[0.14em] text-ink">
-              {CLINIC.name}
-            </span>
+            <img
+              src="/images/brand/derma-ve-logo-horizontal.svg"
+              alt={CLINIC.name}
+              className="h-7 w-auto max-w-[145px] object-contain"
+            />
           </a>
           <button
             type="button"
