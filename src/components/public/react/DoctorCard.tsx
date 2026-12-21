@@ -1,4 +1,5 @@
 import { ArrowRight, CalendarDays, Clock3, ScanFace, ShieldCheck, Sparkles } from 'lucide-react';
+
 import { DOCTOR } from '../../../stores/seed';
 import {
   $settings,
@@ -24,12 +25,16 @@ export default function DoctorCard() {
   const today = todayIso(settings.timezone);
   const todayDay = consultationDayForWeekday(settings, parseIso(today).getDay());
   const todayActive = hydrated && !isClosedOn(settings, today) && todayDay.active;
+  const activeDays = WEEKDAYS.map((day) => ({
+    ...day,
+    config: consultationDayForWeekday(settings, day.value),
+  })).filter((day) => day.config.active);
 
   return (
     <section
       id="dokter"
       data-reveal
-      className="mx-auto w-full max-w-[1200px] scroll-mt-24 px-5 pb-4 pt-10 sm:px-8"
+      className="mx-auto w-full max-w-[1200px] scroll-mt-24 px-5 pb-4 pt-8 sm:px-8"
     >
       <div className="anim-fade-up rounded-md border border-border bg-surface p-6 shadow-hairline sm:p-8">
         <div className="flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
@@ -93,30 +98,30 @@ export default function DoctorCard() {
             })}
           </div>
 
-          <details className="group mt-4 rounded-sm border border-border bg-surface-alt px-3 py-2">
-            <summary className="cursor-pointer list-none text-[11px] font-semibold uppercase tracking-[0.1em] text-muted focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface">
+          <div className="mt-5 border-t border-border pt-4">
+            <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">
               {t('consult.perDayTitle')}
-            </summary>
-            <ul className="mt-2.5 grid gap-1.5 sm:grid-cols-2 lg:grid-cols-4">
-              {WEEKDAYS.map((day) => {
-                const config = consultationDayForWeekday(settings, day.value);
-                const label = t(`weekday.${day.value}` as TranslationKey);
-                return (
+            </p>
+            <ul className="mt-2 flex flex-wrap gap-1.5">
+              {activeDays.length > 0 ? (
+                activeDays.map((day) => (
                   <li
                     key={day.value}
-                    className="flex items-baseline justify-between gap-2 rounded-sm border border-border bg-surface px-2 py-1 text-[11px]"
+                    className="inline-flex items-center gap-1.5 rounded-sm border border-border bg-bg px-2 py-1 text-[11px] text-ink"
                   >
-                    <span className="text-muted">{label}</span>
-                    <span className="font-mono tabular-nums text-ink">
-                      {config.active
-                        ? `${config.start} – ${config.end}`
-                        : t('consult.dayOff')}
+                    <span className="text-muted">
+                      {t(`weekday.${day.value}` as TranslationKey)}
+                    </span>
+                    <span className="font-mono tabular-nums">
+                      {day.config.start} – {day.config.end}
                     </span>
                   </li>
-                );
-              })}
+                ))
+              ) : (
+                <li className="text-[11px] text-muted">{t('consult.dayOff')}</li>
+              )}
             </ul>
-          </details>
+          </div>
         </div>
       </div>
     </section>

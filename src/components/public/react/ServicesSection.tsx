@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Droplets, ShieldCheck, Sparkles, Stethoscope, Syringe, Zap } from 'lucide-react';
+import { ChevronDown, Droplets, ShieldCheck, Sparkles, Stethoscope, Syringe, Zap } from 'lucide-react';
 import { useI18n } from '../../../lib/i18n';
 import { PUBLIC_SERVICE_GROUPS } from '../../../lib/publicServices';
 
@@ -116,11 +116,17 @@ export default function ServicesSection() {
             onClick={() => setShowAllCategories((current) => !current)}
             aria-expanded={showAllCategories}
             aria-controls="layanan-grid"
-            className="tap inline-flex h-10 items-center justify-center gap-1.5 rounded-sm border border-border bg-surface px-4 text-[12px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
+            className="tap inline-flex h-10 items-center justify-center gap-2 rounded-full border border-border bg-surface px-5 text-[12px] font-medium text-ink shadow-hairline transition-colors duration-200 hover:border-brand hover:bg-sand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
           >
             {showAllCategories
               ? t('services.showLess')
               : t('services.showAllCategories', { count: hiddenCategories })}
+            <ChevronDown
+              size={14}
+              strokeWidth={1.9}
+              aria-hidden="true"
+              className={`transition-transform duration-200 ${showAllCategories ? 'rotate-180' : ''}`}
+            />
           </button>
         </div>
       ) : null}

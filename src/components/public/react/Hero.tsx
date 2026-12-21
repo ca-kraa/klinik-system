@@ -58,7 +58,7 @@ export default function Hero() {
   const hydrated = useHydrated();
 
   return (
-    <section className="relative mx-auto w-full max-w-[1200px] overflow-hidden px-5 pb-8 pt-12 sm:px-8 sm:pt-20">
+    <section className="relative mx-auto w-full max-w-[1200px] overflow-hidden px-5 pb-4 pt-12 sm:px-8 sm:pt-20">
       <img
         src="/images/clinic-hallway.jpg"
         alt=""
