@@ -1,4 +1,4 @@
-import { Clock3, ScanFace, ShieldCheck, Sparkles } from 'lucide-react';
+import { ArrowRight, CalendarDays, Clock3, ScanFace, ShieldCheck, Sparkles } from 'lucide-react';
 import { DOCTOR } from '../../../stores/seed';
 import {
   $settings,
@@ -49,20 +49,31 @@ export default function DoctorCard() {
             </div>
           </div>
 
-          <div className="flex shrink-0 flex-wrap items-stretch gap-2 sm:flex-col sm:items-end">
+          <div className="flex shrink-0 flex-col items-stretch gap-2 sm:items-end">
             {!hydrated ? (
               <Skeleton className="h-4 w-44" />
-            ) : (
+            ) : todayActive ? (
               <span className="inline-flex items-center gap-1.5 rounded-sm border border-border bg-surface-alt px-2.5 py-1.5 font-mono text-[12px] tabular-nums text-ink">
                 <Clock3 size={11} strokeWidth={1.8} aria-hidden="true" />
-                {todayActive
-                  ? t('consult.landingToday', {
-                      start: todayDay.start,
-                      end: todayDay.end,
-                    })
-                  : t('consult.landingClosedToday')}
+                {t('consult.landingToday', {
+                  start: todayDay.start,
+                  end: todayDay.end,
+                })}
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-1.5 rounded-sm border border-border bg-sand px-2.5 py-1.5 text-[12px] font-medium text-sand-ink">
+                <Clock3 size={11} strokeWidth={1.8} aria-hidden="true" />
+                {t('doctor.dayOffBadge')}
               </span>
             )}
+            <a
+              href="/booking"
+              className="tap inline-flex h-9 items-center justify-center gap-1.5 rounded-sm border border-brand bg-brand px-3 text-[12px] font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
+            >
+              <CalendarDays size={13} strokeWidth={1.8} aria-hidden="true" />
+              {t('doctor.viewSchedule')}
+              <ArrowRight size={12} strokeWidth={1.9} aria-hidden="true" />
+            </a>
           </div>
         </div>
 
