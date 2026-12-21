@@ -626,3 +626,42 @@ export const docPageText = (page: DocPage, lang: 'id' | 'en'): string => {
 };
 
 export const DOC_PAGE_IDS = DOC_PAGES.map((page) => page.id);
+
+/** Susun seluruh panduan menjadi teks prompt siap tempel ke asisten AI. */
+export const buildDocsPrompt = (lang: 'id' | 'en'): string => {
+  const lines: string[] = [];
+  lines.push(
+    lang === 'en'
+      ? 'You are an assistant helping staff use the DERMA VE practice app. Use the guide below as the source of truth. Answer in simple language and do not invent features.'
+      : 'Anda adalah asisten yang membantu staf memakai aplikasi praktik DERMA VE. Gunakan panduan di bawah ini sebagai acuan. Jawab dengan bahasa sederhana dan jangan mengarang fitur.',
+  );
+  lines.push('', `# ${lang === 'en' ? 'DERMA VE internal guide' : 'Panduan internal DERMA VE'}`);
+  DOC_PAGES.forEach((page) => {
+    lines.push('', `## ${docText(page.title, lang)}`, docText(page.desc, lang));
+    page.sections.forEach((section) => {
+      lines.push('', `### ${docText(section.title, lang)}`);
+      section.blocks.forEach((block) => {
+        if (block.type === 'p') lines.push(docText(block.text, lang));
+        if (block.type === 'list') {
+          block.items.forEach((item) => lines.push(`- ${docText(item, lang)}`));
+        }
+        if (block.type === 'steps') {
+          block.items.forEach((item, index) => lines.push(`${index + 1}. ${docText(item, lang)}`));
+        }
+        if (block.type === 'callout') {
+          lines.push(
+            `> ${docText(block.title, lang)}: ${docText(block.text, lang)}`,
+          );
+        }
+        if (block.type === 'table') {
+          lines.push(`| ${block.head.map((cell) => docText(cell, lang)).join(' | ')} |`);
+          lines.push(`| ${block.head.map(() => '---').join(' | ')} |`);
+          block.rows.forEach((cells) => {
+            lines.push(`| ${cells.map((cell) => docText(cell, lang)).join(' | ')} |`);
+          });
+        }
+      });
+    });
+  });
+  return lines.join('\n');
+};

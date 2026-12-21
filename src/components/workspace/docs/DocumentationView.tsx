@@ -4,6 +4,8 @@ import {
   ArrowLeft,
   ArrowRight,
   BookOpen,
+  Check,
+  Copy,
   ChevronDown,
   Info,
   Lightbulb,
@@ -17,6 +19,7 @@ import { useI18n, type TranslationKey } from '../../../lib/i18n';
 import {
   DOC_GROUPS,
   DOC_PAGES,
+  buildDocsPrompt,
   docPageText,
   docText,
   type DocBlock,
@@ -147,6 +150,7 @@ export default function DocumentationView() {
   });
   const [navOpen, setNavOpen] = useState(false);
   const [activeHeading, setActiveHeading] = useState('');
+  const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle');
   const contentRef = useRef<HTMLDivElement>(null);
 
   const activeIndex = Math.max(
@@ -340,16 +344,42 @@ export default function DocumentationView() {
 
       <div className="min-w-0">
         <div className="min-w-0 rounded-md border border-border bg-surface p-4 shadow-hairline sm:p-6">
-          <p className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted">
-            <BookOpen size={12} strokeWidth={1.7} aria-hidden="true" />
-            <span>{t('docs.eyebrow')}</span>
-            {activeGroup ? (
-              <>
-                <span aria-hidden="true">/</span>
-                <span>{docText(activeGroup.label, lang)}</span>
-              </>
-            ) : null}
-          </p>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted">
+              <BookOpen size={12} strokeWidth={1.7} aria-hidden="true" />
+              <span>{t('docs.eyebrow')}</span>
+              {activeGroup ? (
+                <>
+                  <span aria-hidden="true">/</span>
+                  <span>{docText(activeGroup.label, lang)}</span>
+                </>
+              ) : null}
+            </p>
+            <button
+              type="button"
+              onClick={async () => {
+                try {
+                  await navigator.clipboard.writeText(buildDocsPrompt(lang));
+                  setCopyState('copied');
+                } catch {
+                  setCopyState('failed');
+                }
+                window.setTimeout(() => setCopyState('idle'), 2200);
+              }}
+              className="tap inline-flex h-8 shrink-0 items-center gap-1.5 rounded-sm border border-border bg-bg px-2.5 text-[11px] font-medium text-ink hover:bg-sand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
+            >
+              {copyState === 'copied' ? (
+                <Check size={12} strokeWidth={1.9} className="text-brand" aria-hidden="true" />
+              ) : (
+                <Copy size={12} strokeWidth={1.8} className="text-brand" aria-hidden="true" />
+              )}
+              {copyState === 'copied'
+                ? t('docs.copied')
+                : copyState === 'failed'
+                  ? t('docs.copyFailed')
+                  : t('docs.copyPrompt')}
+            </button>
+          </div>
           <div className="mt-3 flex flex-wrap gap-1.5">
             {activePage.roles.map((role) => (
               <span

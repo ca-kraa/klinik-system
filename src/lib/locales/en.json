@@ -832,5 +832,10 @@
   "docs.next": "Next",
   "docs.pager": "Documentation page navigation",
   "docs.callout": "Note",
-  "docs.eyebrow": "Internal Guide"
+  "docs.eyebrow": "Internal Guide",
+  "docs.backWorkspace": "Back to Workspace",
+  "docs.account": "Account menu",
+  "docs.copyPrompt": "Copy for AI",
+  "docs.copied": "Prompt copied",
+  "docs.copyFailed": "Copy failed"
 }

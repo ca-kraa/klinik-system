@@ -1,0 +1,62 @@
+---
+import '../styles/global.css';
+import { ClientRouter } from 'astro:transitions';
+import DocsTopbar from '../components/workspace/docs/DocsTopbar';
+import CredentialGate from '../components/workspace/CredentialGate';
+import SessionTimeout from '../components/workspace/SessionTimeout';
+import RouteProgress from '../components/ui/react/RouteProgress';
+import OfflineIndicator from '../components/ui/react/OfflineIndicator';
+import Analytics from '../components/ui/Analytics.astro';
+import { CLINIC } from '../stores/seed';
+
+interface Props {
+  title: string;
+}
+
+const { title } = Astro.props;
+---
+
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title} — {CLINIC.name}</title>
+    <meta name="robots" content="noindex, nofollow, noarchive" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap"
+      rel="stylesheet"
+      media="print"
+      onload="this.media='all'"
+    />
+    <noscript>
+      <link
+        href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap"
+        rel="stylesheet"
+      />
+    </noscript>
+    <ClientRouter />
+    <Analytics />
+  </head>
+  <body class="flex min-h-screen flex-col bg-bg" data-clarity-mask="true">
+    <RouteProgress client:load />
+    <DocsTopbar client:load />
+    <main class="mx-auto w-full min-w-0 max-w-[1400px] flex-1 px-4 py-5 sm:px-6 sm:py-6 lg:px-8">
+      <slot />
+    </main>
+    <CredentialGate client:load />
+    <SessionTimeout client:load />
+    <OfflineIndicator client:load />
+
+    <script>
+      import { startWorkspaceClock } from '../scripts/workspace-clock.js';
+      import { startSync } from '../lib/sync';
+
+      startWorkspaceClock();
+      if (typeof window !== 'undefined') startSync();
+    </script>
+  </body>
+</html>

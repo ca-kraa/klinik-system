@@ -927,5 +927,10 @@
   "docs.next": "Berikutnya",
   "docs.pager": "Navigasi halaman dokumentasi",
   "docs.callout": "Catatan",
-  "docs.eyebrow": "Panduan Internal"
+  "docs.eyebrow": "Panduan Internal",
+  "docs.backWorkspace": "Kembali ke Workspace",
+  "docs.account": "Menu akun",
+  "docs.copyPrompt": "Salin untuk AI",
+  "docs.copied": "Prompt tersalin",
+  "docs.copyFailed": "Gagal menyalin"
 }
