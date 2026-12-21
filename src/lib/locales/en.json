@@ -486,6 +486,7 @@
   "map.retry": "Try again",
   "services.showAll": "Show all (+{count})",
   "services.showLess": "Show less",
+  "services.showAllCategories": "Show all services (+{count} categories)",
   "login.title": "Sign in to workspace",
   "login.staffId": "Staff ID",
   "login.password": "Password",

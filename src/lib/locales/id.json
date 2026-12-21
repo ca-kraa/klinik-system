@@ -618,6 +618,7 @@
   "services.lead": "Daftar layanan yang tersedia di klinik, dikelompokkan per kategori.",
   "services.showAll": "Lihat semua (+{count})",
   "services.showLess": "Tampilkan lebih sedikit",
+  "services.showAllCategories": "Tampilkan semua layanan (+{count} kategori)",
   "services.popular": "Perawatan populer",
   "services.cta": "Booking Jadwal",
   "services.dermaTitle": "Dermatologi Medis / Kulit",

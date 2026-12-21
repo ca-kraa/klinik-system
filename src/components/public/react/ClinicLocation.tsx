@@ -93,11 +93,11 @@ export default function ClinicLocation() {
         </div>
 
         <div
-          className="map-warm relative min-h-[260px] overflow-hidden rounded-md border border-border bg-surface-alt shadow-hairline sm:min-h-[320px] lg:min-h-[300px]"
+          className="map-warm relative aspect-[16/10] w-full overflow-hidden rounded-md border border-border bg-surface-alt shadow-hairline"
           aria-label={t('map.frameTitle')}
         >
           {mapState === 'failed' ? (
-            <div className="flex h-full min-h-[260px] flex-col items-center justify-center gap-2 p-6 text-center sm:min-h-[320px]">
+            <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 p-6 text-center">
               <span
                 className="flex h-9 w-9 items-center justify-center rounded-sm bg-sand text-sand-ink"
                 aria-hidden="true"
@@ -137,7 +137,7 @@ export default function ClinicLocation() {
                 allowFullScreen
                 onLoad={() => setMapState('ready')}
                 onError={() => setMapState('failed')}
-                className="block h-[260px] w-full border-0 outline-none sm:h-[320px] lg:h-full lg:min-h-[300px]"
+                className="absolute inset-0 block h-full w-full border-0 outline-none"
               />
             </>
           )}
