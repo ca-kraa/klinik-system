@@ -398,7 +398,7 @@ app.use((error, req, res, _next) => {
 });
 
 app.listen(PORT, HOST, () => {
-  console.log(`Klinik lokal berjalan di http://localhost:${PORT}`);
+  console.log(`Praktik lokal berjalan di http://localhost:${PORT}`);
   console.log(`State tersimpan di ${STATE_FILE}`);
   // Validasi env R2 dan bucket saat mulai agar kesalahan token langsung terlihat
   // di log, bukan baru muncul saat pasien mengunggah foto resep.

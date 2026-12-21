@@ -325,7 +325,7 @@ export default function PatientDataView() {
       <section className="anim-fade-up rounded-md border border-border bg-surface shadow-hairline">
         <div className="flex flex-wrap items-end justify-between gap-3 border-b border-border px-4 py-3">
           <div>
-            <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">Basis data klinik</p>
+            <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">Basis data praktik</p>
             <p className="mt-0.5 flex items-center gap-1.5 text-[14px] font-semibold text-ink">
               <IdCard size={14} strokeWidth={1.8} aria-hidden="true" /> Data Pasien
             </p>

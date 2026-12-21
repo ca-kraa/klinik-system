@@ -1,4 +1,4 @@
-# Database Schema — Klinik Badag
+# Database Schema — DERMA VE
 
 Status: planning document. Nothing here has been executed yet.
 Companion document: [`BACKEND.md`](./BACKEND.md).
@@ -120,7 +120,7 @@ CREATE TABLE clinic (
 ```
 
 The clinic name is seeded from the deployment's `PUBLIC_CLINIC_NAME` (default
-`Klinik Badag`), never hardcoded in application code.
+`DERMA VE`), never hardcoded in application code.
 
 ### 4.2 Staff and sessions
 

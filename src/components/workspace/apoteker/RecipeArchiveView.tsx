@@ -77,7 +77,7 @@ export default function RecipeArchiveView() {
             <div>
               <h2 className="text-[15px] font-semibold text-ink">Arsip Foto Resep</h2>
               <p className="mt-0.5 text-[12px] text-muted">
-                Foto resep yang diunggah pasien dan tersimpan di penyimpanan klinik.
+                Foto resep yang diunggah pasien dan tersimpan di penyimpanan praktik.
               </p>
             </div>
           </div>

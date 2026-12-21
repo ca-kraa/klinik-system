@@ -649,7 +649,7 @@ const auditDetailFor = (key, req) => {
     if (Array.isArray(body.settings?.holidays)) {
       return `Tanggal libur: ${body.settings.holidays.length} hari`;
     }
-    return body.displayCode ? 'Kode display antrean' : 'Pengaturan klinik';
+    return body.displayCode ? 'Kode display antrean' : 'Pengaturan praktik';
   }
   if (key === 'POST /invoices') {
     const invoice = body.invoice ?? {};
@@ -1614,7 +1614,7 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkS
       const slot = availability.slots.find((row) => row.time === time);
       const holidays = Array.isArray(settings.holidays) ? settings.holidays : [];
       if (availability.closed || holidays.includes(date)) {
-        bad(res, 'Klinik tutup pada tanggal tersebut.');
+        bad(res, 'Praktik tutup pada tanggal tersebut.');
         return;
       }
       if (availability.consultationClosed && category !== 'Resep') {
@@ -3334,7 +3334,7 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkS
           if (isClinicClosedDate(settings, clock.date)) {
             throw reject(
               422,
-              'Klinik sedang tutup atau libur hari ini. Pendaftaran pasien baru dinonaktifkan.',
+              'Praktik sedang tutup atau libur hari ini. Pendaftaran pasien baru dinonaktifkan.',
               'clinic_closed',
             );
           }
@@ -3510,7 +3510,7 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkS
       throw reject(400, 'Tanggal di luar rentang booking yang tersedia.');
     }
     if (isClinicClosedDate(settings, nextDate)) {
-      throw reject(400, 'Klinik tutup pada tanggal tersebut.');
+      throw reject(400, 'Praktik tutup pada tanggal tersebut.');
     }
     const category = next.category ?? existing.category;
     if (category !== 'Resep') {
@@ -3615,7 +3615,7 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkS
             if (isClinicClosedDate(settings, bookingDate)) {
               throw reject(
                 req.body?.frontDesk === true ? 422 : 400,
-                'Klinik tutup pada tanggal tersebut.',
+                'Praktik tutup pada tanggal tersebut.',
                 'clinic_closed',
               );
             }
@@ -4354,7 +4354,7 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkS
       }
       const cleanSettings = settings === undefined ? undefined : normalizeClinicSettings(settings);
       if (settings !== undefined && !cleanSettings) {
-        bad(res, 'Pengaturan klinik tidak valid.');
+        bad(res, 'Pengaturan praktik tidak valid.');
         return;
       }
       const cleanCode = displayCode === undefined ? undefined : String(displayCode).trim();

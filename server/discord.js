@@ -52,7 +52,7 @@ const send = async (payload) => {
 const paymentPayload = (payment, event) => {
   const meta = EVENT[event];
   return {
-    username: 'Klinik Payment',
+    username: 'DERMA VE Payment',
     embeds: [
       {
         title: `${meta.icon} ${meta.title}`,
@@ -73,7 +73,7 @@ const paymentPayload = (payment, event) => {
             ? [{ name: 'Waktu bayar', value: new Date(payment.paidAt).toLocaleString('id-ID'), inline: true }]
             : []),
         ],
-        footer: { text: 'DOKU · notifikasi pembayaran klinik' },
+        footer: { text: 'DOKU · notifikasi pembayaran praktik' },
       },
     ],
   };
@@ -86,7 +86,7 @@ export const notifyPayment = (payment, event) => {
 
 export const notifyCashPayment = (invoice, actor = '') =>
   send({
-    username: 'Klinik Payment',
+    username: 'DERMA VE Payment',
     embeds: [
       {
         title: `${EVENT.cash.icon} ${EVENT.cash.title}`,

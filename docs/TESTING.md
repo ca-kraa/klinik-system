@@ -7,7 +7,7 @@ checklist = satu test case.
 
 - Aplikasi: Astro `output: static` + React islands + API lokal Express.
 - Bahasa: UI publik Indonesia (default) dan Inggris; workspace berbahasa Indonesia.
-- Nama klinik: env `PUBLIC_CLINIC_NAME` (default `Klinik Badag`).
+- Nama klinik: env `PUBLIC_CLINIC_NAME` (default `DERMA VE`).
 - Tanggal dan jam: zona WIB (GMT+7).
 - Tidak ada pendaftaran mandiri staf; akun dibuat Super Admin.
 

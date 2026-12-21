@@ -1,4 +1,4 @@
-# Backend Specification — Klinik Badag
+# Backend Specification — DERMA VE
 
 Status: planning document for the production backend. A local backend is already
 implemented for development (see §0). Companion document: [`DATABASE.md`](./DATABASE.md).

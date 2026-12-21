@@ -91,12 +91,12 @@ export default function PanggilanView() {
       return;
     }
     if (remote === 'invalid') {
-      setCodeError('Kode akses salah. Periksa kembali atau tanyakan ke admin klinik.');
+      setCodeError('Kode akses salah. Periksa kembali atau tanyakan ke admin praktik.');
       setEntry('');
       return;
     }
     if (remote === null && entry.trim() !== displayCode) {
-      setCodeError('Kode akses salah. Periksa kembali atau tanyakan ke admin klinik.');
+      setCodeError('Kode akses salah. Periksa kembali atau tanyakan ke admin praktik.');
       setEntry('');
       return;
     }

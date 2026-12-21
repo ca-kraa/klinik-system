@@ -319,7 +319,7 @@ export default function SettingsView() {
               <ShieldCheck size={13} strokeWidth={1.8} className="text-brand" aria-hidden="true" />
             </h2>
             <p className="mt-0.5 text-[12px] text-muted">
-              Perubahan langsung dipakai halaman publik, pemilihan jadwal, dan status buka klinik.
+              Perubahan langsung dipakai halaman publik, pemilihan jadwal, dan status buka praktik.
             </p>
           </div>
         </div>
@@ -365,7 +365,7 @@ export default function SettingsView() {
           </span>
           <Select
             value={draft.openTime}
-            ariaLabel="Jam buka klinik"
+            ariaLabel="Jam buka praktik"
             options={hourOptions}
             onChange={(value) => update({ openTime: value })}
           />
@@ -376,7 +376,7 @@ export default function SettingsView() {
           </span>
           <Select
             value={draft.closeTime}
-            ariaLabel="Jam tutup klinik"
+            ariaLabel="Jam tutup praktik"
             options={hourOptions}
             onChange={(value) => update({ closeTime: value })}
           />
@@ -462,7 +462,7 @@ export default function SettingsView() {
               onChange={(iso) => setHolidayDraft(iso ?? null)}
               min={todayIso()}
               placeholder="Pilih tanggal libur"
-              ariaLabel="Tanggal libur klinik"
+              ariaLabel="Tanggal libur praktik"
             />
           </div>
           <button

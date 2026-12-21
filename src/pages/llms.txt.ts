@@ -9,10 +9,10 @@ export const GET: APIRoute = () => {
   const origin = configured || '__SITE_ORIGIN__';
   const body = `# ${CLINIC.name}
 
-> Klinik kecantikan, kulit, dan estetika medis di Payakumbuh, Sumatera Barat, Indonesia.
+> Praktik spesialis kulit, kelamin, dan estetika medis di Payakumbuh, Sumatera Barat, Indonesia.
 
 ## Ringkasan
-${CLINIC.name} adalah klinik kecantikan dan kulit di Payakumbuh yang melayani konsultasi dermatologi, venereologi, dan tindakan estetika medis. Pelayanan dilakukan oleh dokter spesialis dengan protokol privasi pasien dan booking online.
+${CLINIC.name} adalah praktik spesialis kulit dan kelamin di Payakumbuh yang melayani konsultasi dermatologi, venereologi, dan tindakan estetika medis. Pelayanan dilakukan oleh dokter spesialis dengan protokol privasi pasien dan booking online.
 
 ## Layanan
 ${PUBLIC_SERVICE_GROUPS.map(

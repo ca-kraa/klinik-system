@@ -2,6 +2,8 @@ export const DOCTOR = {
   id: 'd1',
   name: 'dr. Nadine Kusuma, Sp.DVE',
   title: 'Spesialis Dermatologi, Venereologi & Estetika',
+  // Monogram memakai inisial dokter (bukan nama brand) agar konsisten
+  // di header, tiket, nota, dan rekam medis.
   initials: 'NK',
   room: 'Ruang konsultasi',
   bio: 'Praktik dermatologi medis, venereologi dengan protokol privasi, dan estetika berbasis bukti.',
@@ -18,7 +20,7 @@ const nodeClinicName =
 const envClinicName = (viteClinicName || nodeClinicName).trim();
 
 export const CLINIC = {
-  name: envClinicName || 'Klinik Badag',
+  name: envClinicName || 'DERMA VE',
   address: 'Kota Payakumbuh, Sumatera Barat',
   city: 'Payakumbuh',
   province: 'Sumatera Barat',

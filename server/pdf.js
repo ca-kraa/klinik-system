@@ -143,7 +143,7 @@ export function createPdfService({ dataDir = '.data', logger = console } = {}) {
       footerTemplate = '',
       displayHeaderFooter = Boolean(footerTemplate),
       margin = { top: '0mm', bottom: '0mm', left: '0mm', right: '0mm' },
-      title = 'Dokumen Klinik',
+      title = 'Dokumen Praktik',
     } = {},
   ) => {
     const browser = await getBrowser();

@@ -18,7 +18,7 @@ export interface WhatsAppTemplate {
 }
 
 /**
- * Template terpusat. Data klinik diisi dari variabel (settings/seed), bukan
+ * Template terpusat. Data praktik diisi dari variabel (settings/seed), bukan
  * ditulis langsung di template.
  */
 export const WHATSAPP_TEMPLATES: WhatsAppTemplate[] = [
@@ -62,7 +62,7 @@ export const WHATSAPP_TEMPLATES: WhatsAppTemplate[] = [
       'Halo *{{patientName}}*, obat Anda sudah siap diambil.\n\n' +
       'No. Antrean: *{{queueNumber}}*\n' +
       'Waktu pengambilan: *{{pickupTime}}*\n' +
-      'Silakan menuju apotek klinik dan tunjukkan tiket Anda.\n\n' +
+      'Silakan menuju apotek praktik dan tunjukkan tiket Anda.\n\n' +
       '{{clinicAddress}}',
   },
   {

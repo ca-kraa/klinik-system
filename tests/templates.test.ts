@@ -35,7 +35,7 @@ test('semua template dapat dirender dengan data klinik', () => {
     date: '9 Desember 2026',
     time: '10.00',
     doctor: 'dr. Nadine',
-    clinicName: 'Klinik Badag',
+    clinicName: 'DERMA VE',
     clinicAddress: 'Jakarta',
     pickupTime: '11.00',
   });

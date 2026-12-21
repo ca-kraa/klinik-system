@@ -20,10 +20,10 @@ interface Props {
 }
 
 const {
-  title = `${CLINIC.name} — Klinik Kecantikan, Kulit & Estetika di Payakumbuh`,
+  title = `${CLINIC.name} — Praktik Spesialis Kulit, Kelamin & Estetika di Payakumbuh`,
   noindex = false,
-  description = `${CLINIC.name} — klinik kecantikan, kulit, dan estetika medis di Payakumbuh, Sumatera Barat. Dokter spesialis, privasi terjaga, booking online.`,
-  keywords = `klinik kecantikan Payakumbuh, klinik kulit Payakumbuh, dermatologi Payakumbuh, venereologi Payakumbuh, estetika medis Payakumbuh, ${CLINIC.name}`,
+  description = `${CLINIC.name} — praktik spesialis kulit, kelamin, dan estetika medis di Payakumbuh, Sumatera Barat. Dokter spesialis, privasi terjaga, booking online.`,
+  keywords = `praktik spesialis kulit Payakumbuh, dermatologi Payakumbuh, venereologi Payakumbuh, estetika medis Payakumbuh, ${CLINIC.name}`,
   image = '/images/og-cover.jpg',
 } = Astro.props;
 
@@ -42,7 +42,7 @@ const structuredData = [
     '@type': ['MedicalClinic', 'HealthAndBeautyBusiness'],
     '@id': `${siteUrl}/#clinic`,
     name: CLINIC.name,
-    alternateName: `${CLINIC.name} — Klinik Kecantikan Payakumbuh`,
+    alternateName: `${CLINIC.name} — Praktik Spesialis Kulit & Estetika Payakumbuh`,
     description,
     url: siteUrl,
     image: socialImage,
@@ -113,7 +113,7 @@ const structuredData = [
     <meta property="og:image" content={socialImage} />
     <meta property="og:image:width" content="1392" />
     <meta property="og:image:height" content="752" />
-    <meta property="og:image:alt" content={`${CLINIC.name} — klinik kecantikan, kulit, dan estetika di Payakumbuh`} />
+    <meta property="og:image:alt" content={`${CLINIC.name} — praktik spesialis kulit, kelamin, dan estetika di Payakumbuh`} />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content={title} />
     <meta name="twitter:description" content={description} />

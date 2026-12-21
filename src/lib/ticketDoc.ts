@@ -98,7 +98,7 @@ export const buildTicketBody = (
       <div class="tk-qr">
         ${qrSvg}
         <div>
-          <strong>Bawa bukti tiket ini ke klinik untuk verifikasi data pasien di resepsionis.</strong>
+          <strong>Bawa bukti tiket ini ke praktik untuk verifikasi data pasien di resepsionis.</strong>
           <p>Pindai QR untuk membaca data tiket pasien.</p>
           <p>Datang 15 menit sebelum jadwal dan tunjukkan tiket ini di resepsionis. Bawa kartu identitas asli untuk verifikasi.</p>
         </div>
@@ -112,7 +112,7 @@ export const buildTicketBody = (
             )}</p>`
           : booking.profileIncomplete
             ? `<p class="tk-note">${escapeHtml(
-                'Data diri Anda belum lengkap. Silakan lanjutkan registrasi langsung di front desk atau layanan registrasi klinik sebelum konsultasi.',
+                'Data diri Anda belum lengkap. Silakan lanjutkan registrasi langsung di front desk atau layanan registrasi praktik sebelum konsultasi.',
               )}</p>`
             : ''
       }

@@ -53,10 +53,10 @@ export const DOC_PAGES: DocPage[] = [
     id: 'ringkasan',
     group: 'ringkasan',
     roles: ['public', 'register', 'dokter', 'apoteker', 'superadmin'],
-    title: l('Ikhtisar aplikasi & peta rute', 'Application overview & route map'),
+    title: l('Ikhtisar DERMA VE & peta rute', 'DERMA VE overview & route map'),
     desc: l(
-      'Ringkasan modul, peran, status, dan rute aktif di aplikasi klinik. Semua isi diambil langsung dari kode.',
-      'Summary of modules, roles, statuses, and active routes in the clinic app. All content comes from the code.',
+      'Ringkasan modul, peran, status, dan rute aktif di aplikasi praktik DERMA VE. Semua isi diambil langsung dari kode.',
+      'Summary of modules, roles, statuses, and active routes in the DERMA VE practice app. All content comes from the code.',
     ),
     sections: [
       {
@@ -195,8 +195,8 @@ export const DOC_PAGES: DocPage[] = [
           {
             type: 'p',
             text: l(
-              'Halaman `/` menampilkan hero dengan ringkasan jadwal terdekat, `PulseStrip` (estimasi tunggu dan sisa kursi), kartu dokter dengan tombol `Lihat Jadwal` dan jam konsultasi aktif, grid `Layanan klinik` (6 kategori pertama, tombol `Tampilkan semua layanan`), peta Google Maps di bagian `Lokasi & akses`, dan alur `Cara Booking`.',
-              'The `/` page shows a hero with the next schedule, `PulseStrip` (wait estimate and seats left), a doctor card with `Lihat Jadwal` and active consultation hours, the `Layanan klinik` grid (first 6 categories, `Show all services` toggle), a Google Maps embed in `Location & access`, and the `How to Book` steps.',
+              'Halaman `/` menampilkan hero dengan ringkasan jadwal terdekat, `PulseStrip` (estimasi tunggu dan sisa kursi), kartu dokter dengan tombol `Lihat Jadwal` dan jam konsultasi aktif, grid `Layanan praktik` (6 kategori pertama, tombol `Tampilkan semua layanan`), peta Google Maps di bagian `Lokasi & akses`, dan alur `Cara Booking`.',
+              'The `/` page shows a hero with the next schedule, `PulseStrip` (wait estimate and seats left), a doctor card with `Lihat Jadwal` and active consultation hours, the `Layanan praktik` grid (first 6 categories, `Show all services` toggle), a Google Maps embed in `Location & access`, and the `How to Book` steps.',
             ),
           },
           {
@@ -521,8 +521,8 @@ export const DOC_PAGES: DocPage[] = [
     roles: ['register', 'dokter', 'superadmin'],
     title: l('Pengaturan: jam operasional, konsultasi, libur, dan layanan', 'Settings: operating hours, consultation, holidays, and services'),
     desc: l(
-      'Mengatur jam buka klinik, jam praktik dokter per hari, hari libur khusus, dan katalog layanan & tarif.',
-      'Configure clinic opening hours, daily doctor practice hours, special holidays, and the service & rate catalog.',
+      'Mengatur jam buka praktik, jam praktik dokter per hari, hari libur khusus, dan katalog layanan & tarif.',
+      'Configure practice opening hours, daily doctor practice hours, special holidays, and the service & rate catalog.',
     ),
     sections: [
       {
@@ -534,7 +534,7 @@ export const DOC_PAGES: DocPage[] = [
             items: [
               l('Buka `/workspace/pengaturan` (tersedia untuk Register, Dokter, dan Super Admin).', 'Open `/workspace/pengaturan` (available to Register, Doctor, and Super Admin).'),
               l('Tab `Jam Operasional`: atur jam buka/tutup dan hari tutup rutin dengan menekan tombol hari.', 'The `Operating Hours` tab: set opening/closing times and regular closed days by toggling day buttons.'),
-              l('Tab `Jam Konsultasi`: atur per hari status `Aktif`/`Libur`, jam mulai, jam selesai, durasi slot, dan kuota pasien per slot. Nilai kosong mengikuti pengaturan klinik.', 'The `Consultation Hours` tab: set per-day `Active`/`Off`, start time, end time, slot duration, and patient quota per slot. Empty values follow clinic settings.'),
+              l('Tab `Jam Konsultasi`: atur per hari status `Aktif`/`Libur`, jam mulai, jam selesai, durasi slot, dan kuota pasien per slot. Nilai kosong mengikuti pengaturan praktik.', 'The `Consultation Hours` tab: set per-day `Active`/`Off`, start time, end time, slot duration, and patient quota per slot. Empty values follow practice settings.'),
               l('Klik simpan. Perubahan langsung dipakai kalender booking dan jam konsultasi di landing page.', 'Click save. Changes apply immediately to the booking calendar and consultation hours on the landing page.'),
             ],
           },

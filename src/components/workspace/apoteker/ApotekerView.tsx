@@ -303,7 +303,7 @@ export default function ApotekerView() {
       </p>
       <ol class="list">
         <li>Simpan obat sesuai etiket, jauh dari jangkauan anak.</li>
-        <li>Hubungi klinik bila timbul reaksi alergi atau keluhan.</li>
+        <li>Hubungi praktik bila timbul reaksi alergi atau keluhan.</li>
         <li>Obat tidak dipindahkan atau dipakai orang lain.</li>
       </ol>
       <div class="sign">
