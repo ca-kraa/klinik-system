@@ -167,6 +167,9 @@ const securityHeaders = (_req, res, next) => {
       "frame-ancestors 'none'",
     ].join('; '),
   );
+  if (/^\/(workspace|staff-portal|bayar)(\/|$)/.test(_req.path || '')) {
+    res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+  }
   if (TRUST_PROXY) res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
   next();
 };

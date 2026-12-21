@@ -914,5 +914,17 @@
   "weekday.3": "Rabu",
   "weekday.4": "Kamis",
   "weekday.5": "Jumat",
-  "weekday.6": "Sabtu"
+  "weekday.6": "Sabtu",
+  "nav.dokumentasi": "Panduan / Dokumentasi",
+  "docs.role.public": "Publik / Pasien",
+  "docs.nav": "Navigasi dokumentasi",
+  "docs.searchLabel": "Cari dokumentasi",
+  "docs.searchPlaceholder": "Cari halaman...",
+  "docs.empty": "Tidak ada halaman yang cocok untuk \"{query}\".",
+  "docs.menu": "Daftar halaman",
+  "docs.toc": "Di halaman ini",
+  "docs.prev": "Sebelumnya",
+  "docs.next": "Berikutnya",
+  "docs.pager": "Navigasi halaman dokumentasi",
+  "docs.callout": "Catatan"
 }

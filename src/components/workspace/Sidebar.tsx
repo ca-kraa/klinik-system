@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { useStore } from '@nanostores/react';
 import {
   Banknote,
+  BookOpen,
   Boxes,
   ClipboardList,
   ExternalLink,
@@ -38,6 +39,7 @@ type NavKey =
   | 'staf'
   | 'log'
   | 'pengaturan'
+  | 'dokumentasi'
   | 'profil'
   | 'sesi';
 
@@ -165,6 +167,13 @@ const GROUPS: NavGroup[] = [
         icon: Settings2,
       },
       {
+        key: 'dokumentasi',
+        label: 'Panduan / Dokumentasi',
+        href: '/workspace/dokumentasi',
+        roles: ['register', 'dokter', 'apoteker', 'superadmin'],
+        icon: BookOpen,
+      },
+      {
         key: 'sesi',
         label: 'Log Sesi Login',
         href: '/workspace/sesi',
@@ -196,6 +205,7 @@ const NAV_LABEL_KEYS: Record<NavKey, TranslationKey> = {
   staf: 'nav.staf',
   log: 'nav.log',
   pengaturan: 'nav.pengaturan',
+  dokumentasi: 'nav.dokumentasi',
   profil: 'nav.profil',
   sesi: 'nav.sesi',
 };
@@ -207,7 +217,7 @@ const ROLE_KEYS: Record<StaffRole, TranslationKey> = {
   superadmin: 'role.superadmin',
 };
 
-const DOKTER_KEYS: NavKey[] = ['dokter', 'pasien', 'layanan', 'pengaturan', 'sesi'];
+const DOKTER_KEYS: NavKey[] = ['dokter', 'pasien', 'layanan', 'pengaturan', 'dokumentasi', 'sesi'];
 
 const visibleToRole = (item: NavItem, role: StaffRole): boolean => {
   if (!item.roles.includes(role)) return false;

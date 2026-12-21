@@ -13,3 +13,12 @@
 
 /images/*
   Cache-Control: public, max-age=604800
+
+/staff-portal
+  X-Robots-Tag: noindex, nofollow
+/staff-portal/*
+  X-Robots-Tag: noindex, nofollow
+/workspace/*
+  X-Robots-Tag: noindex, nofollow
+/bayar/*
+  X-Robots-Tag: noindex, nofollow

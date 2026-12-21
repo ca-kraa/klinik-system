@@ -819,5 +819,17 @@
   "weekday.3": "Wednesday",
   "weekday.4": "Thursday",
   "weekday.5": "Friday",
-  "weekday.6": "Saturday"
+  "weekday.6": "Saturday",
+  "nav.dokumentasi": "Guide / Documentation",
+  "docs.role.public": "Public / Patient",
+  "docs.nav": "Documentation navigation",
+  "docs.searchLabel": "Search documentation",
+  "docs.searchPlaceholder": "Search pages...",
+  "docs.empty": "No pages match \"{query}\".",
+  "docs.menu": "Page list",
+  "docs.toc": "On this page",
+  "docs.prev": "Previous",
+  "docs.next": "Next",
+  "docs.pager": "Documentation page navigation",
+  "docs.callout": "Note"
 }

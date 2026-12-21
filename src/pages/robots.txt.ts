@@ -1,39 +1,11 @@
 import type { APIRoute } from 'astro';
 
-const AI_AGENTS = [
-  'GPTBot',
-  'OAI-SearchBot',
-  'ChatGPT-User',
-  'ClaudeBot',
-  'Claude-User',
-  'Claude-SearchBot',
-  'anthropic-ai',
-  'PerplexityBot',
-  'Perplexity-User',
-  'Google-Extended',
-  'Applebot',
-  'Applebot-Extended',
-  'CCBot',
-  'meta-externalagent',
-  'Bytespider',
-  'Amazonbot',
-  'cohere-ai',
-  'Diffbot',
-  'YouBot',
-  'DuckAssistBot',
-  'MistralAI-User',
-  'GrokBot',
-  'DeepSeekBot',
-];
-
 const RULES = [
   'Allow: /',
-  'Disallow: /api/',
   'Disallow: /workspace/',
   'Disallow: /staff-portal/',
+  'Disallow: /api/',
   'Disallow: /bayar/',
-  'Disallow: /booking/tiket',
-  'Disallow: /booking/data',
 ];
 
 export const GET: APIRoute = () => {
@@ -43,9 +15,6 @@ export const GET: APIRoute = () => {
   const origin = configured || '__SITE_ORIGIN__';
   const lines = [
     'User-agent: *',
-    ...RULES,
-    '',
-    ...AI_AGENTS.map((agent) => `User-agent: ${agent}`),
     ...RULES,
     '',
     `Sitemap: ${origin}/sitemap.xml`,

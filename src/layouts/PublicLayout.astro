@@ -13,6 +13,7 @@ import { PUBLIC_SERVICE_NAMES } from '../lib/publicServices';
 
 interface Props {
   title?: string;
+  noindex?: boolean;
   description?: string;
   keywords?: string;
   image?: string;
@@ -20,6 +21,7 @@ interface Props {
 
 const {
   title = `${CLINIC.name} — Klinik Kecantikan, Kulit & Estetika di Payakumbuh`,
+  noindex = false,
   description = `${CLINIC.name} — klinik kecantikan, kulit, dan estetika medis di Payakumbuh, Sumatera Barat. Dokter spesialis, privasi terjaga, booking online.`,
   keywords = `klinik kecantikan Payakumbuh, klinik kulit Payakumbuh, dermatologi Payakumbuh, venereologi Payakumbuh, estetika medis Payakumbuh, ${CLINIC.name}`,
   image = '/images/og-cover.jpg',
@@ -90,7 +92,11 @@ const structuredData = [
     <title>{title}</title>
     <meta name="description" content={description} />
     <meta name="keywords" content={keywords} />
-    <meta name="robots" content="index, follow, max-image-preview:large" />
+    {noindex ? (
+      <meta name="robots" content="noindex, nofollow, noarchive" />
+    ) : (
+      <meta name="robots" content="index, follow, max-image-preview:large" />
+    )}
     <meta name="author" content={CLINIC.name} />
     <meta name="geo.region" content="ID-SB" />
     <meta name="geo.placename" content={CLINIC.city} />

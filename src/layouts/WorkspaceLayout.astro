@@ -25,6 +25,7 @@ interface Props {
     | 'staf'
     | 'log'
     | 'pengaturan'
+    | 'dokumentasi'
     | 'profil'
     | 'sesi';
   subtitle?: string;
@@ -39,6 +40,7 @@ const { title, active, subtitle } = Astro.props;
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{title} — {CLINIC.name} Workspace</title>
+    <meta name="robots" content="noindex, nofollow, noarchive" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
