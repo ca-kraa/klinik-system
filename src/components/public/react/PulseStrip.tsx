@@ -14,9 +14,12 @@ export default function PulseStrip() {
   const hydrated = useHydrated();
 
   if (!hydrated) {
+    // No `data-reveal` on PulseStrip: it sits directly under the hero and must
+    // be visible at once. Gating it behind the reveal observer left an invisible
+    // 44px band that still reserved space above the doctor card.
     return (
       <SkeletonScreen label={t('common.loading')}>
-        <section data-reveal className="mx-auto w-full max-w-[1200px] px-5 sm:px-8">
+        <section className="mx-auto w-full max-w-[1200px] px-5 sm:px-8">
           <div className="flex flex-wrap gap-6 rounded-md border border-border bg-surface-alt px-4 py-3">
             <Skeleton className="h-4 w-48" />
             <Skeleton className="h-4 w-36" />
@@ -32,7 +35,7 @@ export default function PulseStrip() {
   ];
 
   return (
-    <section data-reveal className="mx-auto w-full max-w-[1200px] px-5 sm:px-8">
+    <section className="mx-auto w-full max-w-[1200px] px-5 sm:px-8">
       <div className="anim-fade-up flex flex-wrap items-center gap-x-6 gap-y-2 rounded-md border border-border bg-surface-alt px-4 py-3 font-mono text-[12px] tabular-nums text-muted">
         {pulses.map((pulse) => {
           const Icon = pulse.icon;
