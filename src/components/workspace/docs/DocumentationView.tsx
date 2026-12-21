@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -40,26 +40,6 @@ const CALLOUT_STYLE = {
   note: { icon: StickyNote, box: 'border-border bg-bg' },
 } as const;
 
-function Inline({ text }: { text: string }) {
-  const parts = text.split(/(`[^`]+`)/g);
-  return (
-    <>
-      {parts.map((part, index) =>
-        part.startsWith('`') && part.endsWith('`') ? (
-          <code
-            key={index}
-            className="rounded-sm border border-border bg-bg px-1 py-0.5 font-mono text-[11px] text-ink"
-          >
-            {part.slice(1, -1)}
-          </code>
-        ) : (
-          <Fragment key={index}>{part}</Fragment>
-        ),
-      )}
-    </>
-  );
-}
-
 function Block({
   block,
   lang,
@@ -71,8 +51,8 @@ function Block({
 }) {
   if (block.type === 'p') {
     return (
-      <p className="mt-3 text-[13px] leading-relaxed text-muted">
-        <Inline text={docText(block.text, lang)} />
+      <p className="mt-3 break-words text-[13px] leading-[1.75] text-muted">
+        {docText(block.text, lang)}
       </p>
     );
   }
@@ -81,7 +61,7 @@ function Block({
       <ul className="mt-3 list-disc space-y-1.5 pl-5 text-[13px] leading-relaxed text-muted">
         {block.items.map((item, index) => (
           <li key={index}>
-            <Inline text={docText(item, lang)} />
+            {docText(item, lang)}
           </li>
         ))}
       </ul>
@@ -99,7 +79,7 @@ function Block({
               {index + 1}
             </span>
             <span className="min-w-0">
-              <Inline text={docText(item, lang)} />
+              {docText(item, lang)}
             </span>
           </li>
         ))}
@@ -117,14 +97,14 @@ function Block({
             {docText(block.title, lang) || t('docs.callout')}
           </p>
           <p className="mt-1 text-[12px] leading-relaxed text-muted">
-            <Inline text={docText(block.text, lang)} />
+            {docText(block.text, lang)}
           </p>
         </div>
       </div>
     );
   }
   return (
-    <div className="scroll-slim mt-3 overflow-x-auto rounded-md border border-border">
+    <div className="scroll-slim mt-3 max-w-full overflow-x-auto rounded-md border border-border">
       <table className="w-full min-w-[520px] border-collapse text-left text-[12px]">
         <thead className="bg-surface-alt">
           <tr>
@@ -144,7 +124,7 @@ function Block({
             <tr key={rowIndex} className="border-b border-border last:border-0">
               {cells.map((cell, cellIndex) => (
                 <td key={cellIndex} className="px-3 py-2 align-top leading-relaxed text-muted">
-                  <Inline text={docText(cell, lang)} />
+                  {docText(cell, lang)}
                 </td>
               ))}
             </tr>
@@ -174,6 +154,7 @@ export default function DocumentationView() {
     DOC_PAGES.findIndex((page) => page.id === activeId),
   );
   const activePage = DOC_PAGES[activeIndex] ?? DOC_PAGES[0];
+  const activeGroup = DOC_GROUPS.find((group) => group.key === activePage.group);
   const prevPage = activeIndex > 0 ? DOC_PAGES[activeIndex - 1] : null;
   const nextPage = activeIndex < DOC_PAGES.length - 1 ? DOC_PAGES[activeIndex + 1] : null;
 
@@ -323,7 +304,7 @@ export default function DocumentationView() {
   );
 
   return (
-    <div className="grid min-w-0 gap-4 lg:grid-cols-[250px_minmax(0,1fr)] xl:grid-cols-[250px_minmax(0,1fr)_200px]">
+    <div className="grid w-full min-w-0 max-w-full gap-4 lg:grid-cols-[250px_minmax(0,1fr)] xl:grid-cols-[250px_minmax(0,1fr)_200px]">
       <div className="min-w-0 lg:hidden">
         <div className="flex items-center gap-2">
           <button
@@ -358,8 +339,18 @@ export default function DocumentationView() {
       </aside>
 
       <div className="min-w-0">
-        <div className="rounded-md border border-border bg-bg p-4 shadow-hairline sm:p-6">
-          <div className="flex flex-wrap gap-1.5">
+        <div className="min-w-0 rounded-md border border-border bg-surface p-4 shadow-hairline sm:p-6">
+          <p className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted">
+            <BookOpen size={12} strokeWidth={1.7} aria-hidden="true" />
+            <span>{t('docs.eyebrow')}</span>
+            {activeGroup ? (
+              <>
+                <span aria-hidden="true">/</span>
+                <span>{docText(activeGroup.label, lang)}</span>
+              </>
+            ) : null}
+          </p>
+          <div className="mt-3 flex flex-wrap gap-1.5">
             {activePage.roles.map((role) => (
               <span
                 key={role}
@@ -369,7 +360,7 @@ export default function DocumentationView() {
               </span>
             ))}
           </div>
-          <h1 className="mt-3 text-[22px] font-semibold leading-tight tracking-[-0.01em] text-ink sm:text-[26px]">
+          <h1 className="mt-3 break-words text-[22px] font-semibold leading-tight tracking-[-0.01em] text-ink sm:text-[26px]">
             {docText(activePage.title, lang)}
           </h1>
           <p className="mt-2 max-w-[680px] text-[13px] leading-relaxed text-muted">
@@ -398,7 +389,7 @@ export default function DocumentationView() {
             </ul>
           </details>
 
-          <div ref={contentRef} className="mt-2 max-w-[720px]">
+          <div ref={contentRef} className="mt-2 max-w-[720px] break-words">
             {activePage.sections.map((section) => (
               <section
                 key={section.id}

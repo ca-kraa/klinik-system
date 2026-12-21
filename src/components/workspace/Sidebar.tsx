@@ -172,6 +172,7 @@ const GROUPS: NavGroup[] = [
         href: '/workspace/dokumentasi',
         roles: ['register', 'dokter', 'apoteker', 'superadmin'],
         icon: BookOpen,
+        newTab: true,
       },
       {
         key: 'sesi',

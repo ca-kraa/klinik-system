@@ -831,5 +831,6 @@
   "docs.prev": "Previous",
   "docs.next": "Next",
   "docs.pager": "Documentation page navigation",
-  "docs.callout": "Note"
+  "docs.callout": "Note",
+  "docs.eyebrow": "Internal Guide"
 }

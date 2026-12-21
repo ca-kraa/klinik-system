@@ -926,5 +926,6 @@
   "docs.prev": "Sebelumnya",
   "docs.next": "Berikutnya",
   "docs.pager": "Navigasi halaman dokumentasi",
-  "docs.callout": "Catatan"
+  "docs.callout": "Catatan",
+  "docs.eyebrow": "Panduan Internal"
 }
