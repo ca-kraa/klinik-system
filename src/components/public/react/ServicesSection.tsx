@@ -56,14 +56,14 @@ export default function ServicesSection() {
           const list = isOpen ? group.services : group.services.slice(0, VISIBLE_CHIPS);
           const isExtra = index >= VISIBLE_CATEGORIES;
           return (
+            // No `data-reveal` here: ScrollReveal scans once on mount, so extra
+            // cards mounted on expand would stay at opacity 0 while still
+            // reserving grid space. The section itself reveals; extra cards
+            // use a self-contained keyframe with fill-mode `both`.
             <article
               key={group.category}
-              data-reveal
-              style={{ animationDelay: `${Math.min(index, 5) * 50}ms` }}
               className={`hover-lift flex h-full flex-col rounded-md border border-border bg-surface p-4 shadow-hairline${
-                isExtra
-                  ? ' anim-fade-up'
-                  : ''
+                isExtra ? ' card-fade-in' : ''
               }`}
             >
               <div className="flex items-start gap-3">

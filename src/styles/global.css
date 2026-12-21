@@ -310,6 +310,13 @@ html {
  * kartu berikutnya.
  */
 .anim-fade-up { animation: clinic-fade-up 0.42s cubic-bezier(0.22, 0.68, 0.24, 1) backwards; }
+/* Extra service cards: self-contained fade-in, ends fully visible (`both`). */
+@keyframes clinic-card-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+.card-fade-in { animation: clinic-card-in 220ms ease-out both; }
+
 .anim-fade { animation: clinic-fade 0.32s ease backwards; }
 .anim-scale { animation: clinic-scale 0.28s cubic-bezier(0.22, 0.68, 0.24, 1) backwards; }
 @keyframes clinic-menu-down {
@@ -486,6 +493,8 @@ html {
   }
 
   html { scroll-behavior: auto; }
+
+  .card-fade-in { animation: none; }
 }
 
 @media screen {
