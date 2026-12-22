@@ -89,8 +89,8 @@ model Patient {
   occupation     String   @default("")
   maritalStatus  String   @default("")
   memberNo       String?  @unique // No. Member, cth. MB-1764864000000-AB3K9
-  deletedAt      DateTime? // soft delete; null = aktif
-  deletedBy      String?
+  deletedAt      DateTime? @map("deleted_at") // soft delete; null = aktif
+  deletedBy      String?   @map("deleted_by")
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
@@ -172,8 +172,8 @@ model Drug {
   application String   @default("")
   price       Int      @default(0)
   active      Boolean  @default(true)
-  deletedAt   DateTime? // soft delete; null = aktif
-  deletedBy   String?
+  deletedAt   DateTime? @map("deleted_at") // soft delete; null = aktif
+  deletedBy   String?   @map("deleted_by")
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
@@ -376,7 +376,7 @@ model Invoice {
   discountPercent  Float     @default(0) // 0–100
   total            Int       @default(0)
   method           String? // Cash (Tunai) | QRIS | Debit / Credit Card | Bank Transfer
-  edcReference     String? // nomor referensi EDC untuk pembayaran non-tunai
+  edcReference     String? @map("edc_reference") // nomor referensi EDC untuk pembayaran non-tunai
   tendered         Int?
   paidAt           DateTime?
   paidByStaffId    String?
@@ -409,10 +409,10 @@ model Service {
   category     String   @default("")
   defaultPrice Int      @default(0)
   note         String?
-  handledBy    String   @default("doctor") // doctor | therapist
-  active       Boolean  @default(true)
-  deletedAt    DateTime? // soft delete; null = aktif
-  deletedBy    String?
+  handledBy    String    @default("doctor") @map("handled_by") // doctor | therapist
+  active       Boolean   @default(true)
+  deletedAt    DateTime? @map("deleted_at") // soft delete; null = aktif
+  deletedBy    String?   @map("deleted_by")
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
@@ -447,18 +447,18 @@ model VisitService {
 // Mutasi stok untuk Kartu Stok / riwayat pemakaian (bentuk mengikuti store klien).
 model StockCardMovement {
   id             String   @id
-  medicineId     String
-  medicineName   String
+  medicineId     String   @map("medicine_id")
+  medicineName   String   @map("medicine_name")
   date           DateTime @default(now())
-  referenceId    String?
-  patientId      String?
-  patientName    String?
-  inQty          Int      @default(0)
-  outQty         Int      @default(0)
-  remainingStock Int?
-  batchNo        String?
-  staffId        String?
-  staffName      String?
+  referenceId    String?  @map("reference_id")
+  patientId      String?  @map("patient_id")
+  patientName    String?  @map("patient_name")
+  inQty          Int      @default(0) @map("in_qty")
+  outQty         Int      @default(0) @map("out_qty")
+  remainingStock Int?     @map("remaining_stock")
+  batchNo        String?  @map("batch_no")
+  staffId        String?  @map("staff_id")
+  staffName      String?  @map("staff_name")
   note           String?
 
   @@map("stock_movements")
