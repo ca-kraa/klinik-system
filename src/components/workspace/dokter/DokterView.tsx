@@ -14,7 +14,6 @@ import {
 } from 'lucide-react';
 import Drawer from '../../ui/react/Drawer';
 import Modal from '../../ui/react/Modal';
-import Select from '../../ui/react/Select';
 import ToastHost, { pushToast } from '../../ui/react/Toast';
 import MedicalRecordDrawer from './MedicalRecordDrawer';
 import RecordDocumentModal from './RecordDocumentModal';
@@ -91,27 +90,6 @@ const soapLabels: { key: keyof Soap; label: string; hint: string; rows: number }
   { key: 'a', label: 'A — Assessment / Diagnosa (ICD-10)', hint: 'Diagnosa kerja & banding.', rows: 3 },
   { key: 'p', label: 'P — Plan & Tindakan Klinis', hint: 'Terapi, tindakan, edukasi, kontrol.', rows: 4 },
 ];
-
-const FREQ_OPTIONS = [
-  { value: '1', label: '1 × sehari' },
-  { value: '2', label: '2 × sehari' },
-  { value: '3', label: '3 × sehari' },
-  { value: '4', label: '4 × sehari' },
-  { value: 'malam', label: '1 × malam' },
-  { value: 'bila-perlu', label: 'Bila perlu' },
-];
-
-const freqOf = (dosage: string): string => {
-  const match = dosage.match(/^(\d+)\s*×/);
-  if (match) return match[1] ?? '2';
-  return dosage.toLowerCase().includes('malam') ? 'malam' : 'bila-perlu';
-};
-
-const dosageOf = (freq: string): string => {
-  if (freq === 'malam') return '1 × malam';
-  if (freq === 'bila-perlu') return 'Bila perlu';
-  return `${freq} × sehari`;
-};
 
 const RX_PRESETS = ['1x sehari', '2x sehari', '3x sehari', '1x malam', '2x pagi & malam', 'Oles tipis', 'Sesudah makan'];
 
@@ -474,7 +452,9 @@ export default function DokterView() {
           <p className="mt-0.5 flex items-center gap-1.5 text-[14px] font-semibold text-ink">
             <UserRoundCheck size={14} strokeWidth={1.8} aria-hidden="true" /> Daftar Tunggu Saya
           </p>
-          <p className="font-mono text-[11px] tabular-nums text-muted">{waiting.length} pasien menunggu</p>
+          <p className="font-mono text-[11px] tabular-nums text-muted">
+            {waiting.length} pasien menunggu · {t('queue.sortNewest')}
+          </p>
           {unverified.length > 0 && (
             <p className="mt-1.5 rounded-sm bg-warn-bg px-2 py-1 text-[10px] leading-relaxed text-warn-ink">
               {unverified.length} pasien daftar mandiri menunggu verifikasi data di Register.

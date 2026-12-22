@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { useStore } from '@nanostores/react';
 import {
-  Banknote,
   Check,
   ClipboardList,
   Eye,
@@ -33,6 +32,8 @@ import {
   updatePrescription,
 } from '../../../stores/clinic';
 import AccessDenied from '../AccessDenied';
+import { canCompleteVisit } from '../../../lib/permissions';
+import { useI18n } from '../../../lib/i18n';
 import { SessionCheck, useWorkspaceAccess } from '../WorkspaceGate';
 import RefreshButton from '../../ui/react/RefreshButton';
 import WhatsAppActions from '../../ui/react/WhatsAppActions';
@@ -72,6 +73,7 @@ body { font-family: "Segoe UI", system-ui, -apple-system, sans-serif; }
 `;
 
 export default function ApotekerView() {
+  const { t } = useI18n();
   const prescriptions = useStore($prescriptions);
   const bookings = useStore($bookings);
   const stock = useStore($stock);
@@ -175,7 +177,12 @@ export default function ApotekerView() {
 
   /** Serahkan obat = tandai resep dan kunjungan selesai setelah obat diserahkan. */
   const dispenseMedicine = () => {
-    if (!selected) return;
+    if (!selected || !canCompleteVisit(me.role)) {
+      if (selected && !canCompleteVisit(me.role)) {
+        pushToast('Hanya apoteker atau Super Admin yang dapat menyelesaikan kunjungan.', 'error');
+      }
+      return;
+    }
     updatePrescription(selected.id, { status: 'Completed' });
     updateBookingStatus(selected.code, 'Completed');
     setSelectedId(null);
@@ -328,7 +335,7 @@ export default function ApotekerView() {
           <p className="mt-0.5 text-[10.5px] text-muted">
             {readyPrescriptions.length > 0
               ? `${readyPrescriptions.length} resep · Ready for Pickup`
-              : 'Belum ada resep siap diambil'}
+              : 'Belum ada resep siap diambil'} · {t('queue.sortFifo')}
           </p>
         </div>
 
@@ -763,14 +770,16 @@ export default function ApotekerView() {
                       <Megaphone size={12} strokeWidth={1.8} aria-hidden="true" />
                       Panggil
                     </button>
-                    <button
-                      type="button"
-                      onClick={dispenseMedicine}
-                      className="btn btn-primary btn-sm"
-                    >
-                      <Check size={12} strokeWidth={2} aria-hidden="true" />
-                      Serahkan Obat &amp; Selesai
-                    </button>
+                    {canCompleteVisit(me.role) && (
+                      <button
+                        type="button"
+                        onClick={dispenseMedicine}
+                        className="btn btn-primary btn-sm"
+                      >
+                        <Check size={12} strokeWidth={2} aria-hidden="true" />
+                        Serahkan Obat &amp; Selesai
+                      </button>
+                    )}
                   </div>
                 </div>
               ) : (

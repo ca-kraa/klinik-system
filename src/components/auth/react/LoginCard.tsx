@@ -5,11 +5,10 @@ import {
   $staff,
   adoptSession,
   clearSensitiveCache,
-  type LoginErrorCode,
 } from '../../../stores/clinic';
 import { ROLE_HOME, type StaffRole } from '../../../stores/seed';
 import { fetchActiveSession, loginRemote } from '../../../lib/api';
-import { useI18n, type TranslationKey } from '../../../lib/i18n';
+import { useI18n } from '../../../lib/i18n';
 import { safeNextPath } from '../../../lib/safeRedirect';
 import { focusFirstInvalid } from '../../../lib/formFocus';
 import PasswordInput from '../../ui/react/PasswordInput';
@@ -19,12 +18,6 @@ import Spinner from '../../ui/react/Spinner';
 
 const inputClass =
   'h-10 w-full rounded-sm border border-border bg-surface pl-9 pr-3 text-sm text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg';
-
-const ERROR_KEYS: Record<LoginErrorCode, TranslationKey> = {
-  'invalid-id': 'login.errId',
-  inactive: 'login.errInactive',
-  password: 'login.errId',
-};
 
 const CHANGE_PASSWORD_HREF = '/staff-portal/ganti-password';
 

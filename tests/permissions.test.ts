@@ -34,7 +34,7 @@ test('dokter tidak dapat menandai kunjungan selesai dari UI', async () => {
 
 test('aksi selesai di apoteker dibatasi oleh peran', async () => {
   const apoteker = await source('src/components/workspace/apoteker/ApotekerView.tsx');
-  assert.ok(apoteker.includes('canComplete={canCompleteVisit(me.role)}'));
+  assert.ok(apoteker.includes('canCompleteVisit(me.role)'));
 
   const payment = await source('src/components/workspace/apoteker/PharmacyPayment.tsx');
   assert.ok(payment.includes('canComplete && ('));

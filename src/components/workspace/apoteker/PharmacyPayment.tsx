@@ -215,6 +215,10 @@ export default function PharmacyPayment({
 
   const confirm = () => {
     if (!invoice || !canPay) return;
+    if (!canComplete) {
+      setPayError(t('payment.payFailed'));
+      return;
+    }
     if (isNonCash && edcReference.trim().length < 4) {
       setEdcError(t('payment.edcRequired'));
       return;

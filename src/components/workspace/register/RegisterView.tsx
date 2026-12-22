@@ -32,7 +32,6 @@ import { $settings, isClosedOn } from '../../../stores/settings';
 import {
   $bookings,
   $invoices,
-  $prescriptions,
   $slots,
   addPatient,
   availableSlotsOn,
@@ -355,7 +354,6 @@ export default function RegisterView() {
   const maritalOptions = withLabels(MARITAL_OPTIONS);
   const bookings = useStore($bookings);
   const invoices = useStore($invoices);
-  const prescriptions = useStore($prescriptions);
   const slots = useStore($slots);
   const settings = useStore($settings);
   const todayDate = todayIso(settings.timezone);
@@ -568,7 +566,9 @@ export default function RegisterView() {
     return problems;
   };
 
-  const waiting = today.filter((booking) => booking.status === 'Checked-In').length;
+  const waiting = today.filter(
+    (booking) => booking.status === 'Checked-In' || booking.status === 'Waiting Medicine',
+  ).length;
   const inRoom = today.filter((booking) => booking.status === 'In Room').length;
   const completed = today.filter((booking) => booking.status === 'Completed').length;
   const availableTimes = availableSlotsOn(
@@ -1267,6 +1267,9 @@ export default function RegisterView() {
             {t('register.queueTitle')}
             <span className="rounded-sm border border-border bg-surface-alt px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-muted">
               {t('register.patientCount', { count: queue.length })}
+            </span>
+            <span className="rounded-sm border border-border bg-surface-alt px-1.5 py-0.5 text-[9.5px] font-medium uppercase tracking-[0.05em] text-muted">
+              {t('queue.sortNewest')}
             </span>
           </p>
           <div className="flex flex-wrap items-center gap-2">
