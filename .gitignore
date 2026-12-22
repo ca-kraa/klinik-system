@@ -27,7 +27,7 @@ Thumbs.db
 # state backend lokal
 .data/
 
-# kunci & token DOKU (private.pem, token otomatis)
+# kunci & token pembayaran sensitif (private.pem, token otomatis)
 keys/*
 !keys/.gitkeep
 *.key

@@ -142,7 +142,7 @@ const backfillPublicIds = (state) => {
   return changed ? { ...state, bookings } : state;
 };
 
-/** ID transaksi lama (mis. dari DOKU) dinormalkan ke huruf besar. */
+/** ID transaksi lama dinormalkan ke huruf besar. */
 const normalizeTransactionIds = (state) => {
   if (!Array.isArray(state.invoices)) return state;
   let changed = false;
