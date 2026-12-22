@@ -19,8 +19,8 @@ import {
   setStaffUsername,
   toggleStaffActive,
 } from '../../../stores/clinic';
-import { ROLE_LABEL, type StaffMember, type StaffRole } from '../../../stores/seed';
-import { useI18n } from '../../../lib/i18n';
+import type { StaffMember, StaffRole } from '../../../stores/seed';
+import { useI18n, type TranslationKey } from '../../../lib/i18n';
 import { focusFirstInvalid } from '../../../lib/formFocus';
 import {
   api,
@@ -32,11 +32,11 @@ import {
 
 const ROLES: StaffRole[] = ['register', 'dokter', 'apoteker', 'superadmin'];
 
-const ACCESS_MATRIX: { role: StaffRole; menus: string }[] = [
-  { role: 'register', menus: 'Register, Panggilan' },
-  { role: 'dokter', menus: 'Register, Dokter, Apoteker, Panggilan' },
-  { role: 'apoteker', menus: 'Farmasi, Panggilan' },
-  { role: 'superadmin', menus: 'Semua menu + Manajemen Staf' },
+const ACCESS_MATRIX: { role: StaffRole; menus: TranslationKey }[] = [
+  { role: 'register', menus: 'staff.menusRegister' },
+  { role: 'dokter', menus: 'staff.menusDokter' },
+  { role: 'apoteker', menus: 'staff.menusApoteker' },
+  { role: 'superadmin', menus: 'staff.menusSuperadmin' },
 ];
 
 const inputClass =
@@ -83,7 +83,18 @@ export default function StafView() {
 
   const { mounted, allowed } = useWorkspaceAccess(['superadmin']);
   const [detailUuid, setDetailUuid] = useState('');
-  const { t } = useI18n();
+  const { lang, t } = useI18n();
+  const localeTag = lang === 'en' ? 'en-GB' : 'id-ID';
+  const roleLabel = (value: StaffRole): string =>
+    t(
+      value === 'register'
+        ? 'role.register'
+        : value === 'dokter'
+          ? 'role.dokter'
+          : value === 'apoteker'
+            ? 'role.apoteker'
+            : 'role.superadmin',
+    );
 
   useEffect(() => {
     const segments = window.location.pathname.split('/').filter(Boolean);
@@ -174,10 +185,10 @@ export default function StafView() {
       return (
         <div className="mx-auto max-w-2xl space-y-3">
           <a href="/workspace/staf" className="text-[12px] font-medium text-brand hover:underline">
-            ← Kembali ke Manajemen Staf
+            ← {t('staff.backToManagement')}
           </a>
           <p className="rounded-md border border-border bg-surface p-5 text-[12px] text-muted">
-            Staf dengan UUID tersebut tidak ditemukan.
+            {t('staff.uuidNotFound')}
           </p>
         </div>
       );
@@ -186,7 +197,7 @@ export default function StafView() {
       <StaffProfileDetail
         member={target}
         backHref="/workspace/staf"
-        backLabel="Kembali ke Manajemen Staf"
+        backLabel={t('staff.backToManagement')}
       />
     );
   }
@@ -195,7 +206,7 @@ export default function StafView() {
 
   const submit = async () => {
     if (!role) {
-      setError('Pilih peran staf terlebih dahulu.');
+      setError(t('staff.errRole'));
       setInvalidField('role');
       focusFirstInvalid();
       return;
@@ -214,11 +225,11 @@ export default function StafView() {
     const result = await addStaff({ id: staffId || undefined, role, username: cleanUsername || undefined });
     setSubmitBusy(false);
     if (!result.ok || !result.id) {
-      setError(result.message ?? 'Gagal menambah staf.');
+      setError(result.message ?? t('staff.errAddFailed'));
       return;
     }
-    pushToast(`Staf ${result.id} ditambahkan.`);
-    setCredentials({ id: result.id, password: result.id, title: 'Akun staf dibuat' });
+    pushToast(t('staff.addedToast', { id: result.id }));
+    setCredentials({ id: result.id, password: result.id, title: t('staff.credentialsCreatedTitle') });
     setOpen(false);
     setStaffId('');
     setUsername('');
@@ -230,7 +241,7 @@ export default function StafView() {
 
   const submitKey = async () => {
     if (keyName.trim().length < 3) {
-      setKeyError('Nama integrasi minimal 3 karakter.');
+      setKeyError(t('staff.errIntegrationName'));
       focusFirstInvalid();
       return;
     }
@@ -239,52 +250,52 @@ export default function StafView() {
     const created = await createApiKey(keyName.trim());
     setKeyBusy(false);
     if (!created) {
-      setKeyError('Gagal membuat API key. Pastikan sesi Super Admin masih aktif.');
+      setKeyError(t('staff.errApiKeyFailed'));
       return;
     }
     setFreshKey(created.key);
     setKeyName('');
     setKeyOpen(false);
     setApiKeys(await listApiKeys());
-    pushToast('API key baru dibuat. Salin sekarang; key tidak ditampilkan lagi.');
+    pushToast(t('staff.apiKeyCreatedToast'));
   };
 
   const revokeKey = async (item: ApiKeyMeta) => {
     setRevokeTarget(null);
     const ok = await revokeApiKey(item.id);
     if (!ok) {
-      pushToast('Gagal mencabut API key.', 'error');
+      pushToast(t('staff.apiKeyRevokeFailed'), 'error');
       return;
     }
     setApiKeys(await listApiKeys());
-    pushToast(`API key “${item.name}” dicabut.`);
+    pushToast(t('staff.apiKeyRevokedToast', { name: item.name }));
   };
 
   const copyKey = async () => {
     try {
       await navigator.clipboard.writeText(freshKey);
-      pushToast('API key disalin.');
+      pushToast(t('staff.apiKeyCopied'));
     } catch {
-      pushToast('Clipboard diblokir. Salin key secara manual.', 'warning');
+      pushToast(t('staff.clipboardBlockedKey'), 'warning');
     }
   };
 
   const openReset = async (member: StaffMember) => {
     const result = await resetStaffPassword(member.id);
     if (!result.ok || !result.password) {
-      pushToast(result.message ?? 'Password gagal direset.', 'error');
+      pushToast(result.message ?? t('staff.resetFailed'), 'error');
       return;
     }
-    setCredentials({ id: member.id, password: result.password, title: 'Password berhasil direset' });
-    pushToast(`Password ${member.id} berhasil direset.`);
+    setCredentials({ id: member.id, password: result.password, title: t('staff.resetTitle') });
+    pushToast(t('staff.resetToast', { id: member.id }));
   };
 
   const copyText = async (value: string, label: string) => {
     try {
       await navigator.clipboard.writeText(value);
-      pushToast(`${label} disalin.`);
+      pushToast(t('staff.copiedToast', { label }));
     } catch {
-      pushToast('Clipboard diblokir. Salin secara manual.', 'warning');
+      pushToast(t('staff.clipboardBlocked'), 'warning');
     }
   };
 
@@ -357,7 +368,7 @@ export default function StafView() {
                 <div className="min-w-0">
                   <p className="truncate text-[13px] font-medium text-ink">
                     {member.name?.trim() || (
-                      <span className="font-normal italic text-muted">Nama belum diisi</span>
+                      <span className="font-normal italic text-muted">{t('staff.nameEmpty')}</span>
                     )}
                     {member.id === sessionId && (
                       <span className="ml-1.5 rounded-sm bg-sand px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-[0.06em] text-sand-ink">
@@ -366,7 +377,7 @@ export default function StafView() {
                     )}
                   </p>
                   <p className="font-mono text-[11px] tabular-nums text-muted">
-                    {member.id} · {ROLE_LABEL[member.role]}
+                    {member.id} · {roleLabel(member.role)}
                   </p>
                 </div>
               </div>
@@ -413,7 +424,7 @@ export default function StafView() {
                   disabled={member.id === sessionId}
                   onClick={() => {
                     toggleStaffActive(member.id);
-                    pushToast(`${member.id} ${member.active ? 'dinonaktifkan' : 'diaktifkan'}.`);
+                    pushToast(t(member.active ? 'staff.deactivatedToast' : 'staff.activatedToast', { id: member.id }));
                   }}
                   className="tap h-7 rounded-sm border border-border bg-surface px-2 text-[10px] font-medium text-ink hover:bg-sand disabled:cursor-not-allowed disabled:opacity-40"
                 >
@@ -432,10 +443,9 @@ export default function StafView() {
               <KeyRound size={15} strokeWidth={1.8} />
             </span>
             <div>
-              <p className="text-[13px] font-semibold text-ink">API Key Integrasi</p>
+              <p className="text-[13px] font-semibold text-ink">{t('staff.apiKeys')}</p>
               <p className="mt-0.5 text-[11px] leading-relaxed text-muted">
-                Untuk integrasi server-ke-server (mis. mesin antrean atau laporan). Key hanya
-                ditampilkan sekali, disimpan sebagai hash, dan hanya bisa membaca jadwal booking.
+                {t('staff.apiKeySectionBody')}
               </p>
             </div>
           </div>
@@ -448,14 +458,14 @@ export default function StafView() {
             }}
             className="tap inline-flex h-9 items-center gap-1.5 rounded-sm border border-brand bg-brand px-3 text-[12px] font-medium text-white hover:bg-brand-hover"
           >
-            <KeyRound size={13} strokeWidth={1.8} aria-hidden="true" /> Buat API Key
+            <KeyRound size={13} strokeWidth={1.8} aria-hidden="true" /> {t('staff.createApiKey')}
           </button>
         </div>
 
         {freshKey && (
           <div className="border-b border-border bg-warn-bg px-4 py-3">
             <p className="text-[11px] font-semibold text-warn-ink">
-              Salin key ini sekarang. Setelah ditutup, key tidak bisa dilihat lagi.
+              {t('staff.copyKeyNow')}
             </p>
             <div className="mt-2 flex items-center gap-2">
               <code className="min-w-0 flex-1 overflow-x-auto rounded-sm border border-border bg-surface px-2.5 py-2 font-mono text-[11px] text-ink">
@@ -466,14 +476,14 @@ export default function StafView() {
                 onClick={copyKey}
                 className="tap inline-flex h-8 shrink-0 items-center gap-1.5 rounded-sm border border-border bg-surface px-2.5 text-[11px] font-medium text-ink hover:bg-sand"
               >
-                <Copy size={12} strokeWidth={1.8} aria-hidden="true" /> Salin
+                <Copy size={12} strokeWidth={1.8} aria-hidden="true" /> {t('staff.copy')}
               </button>
               <button
                 type="button"
                 onClick={() => setFreshKey('')}
                 className="tap h-8 shrink-0 rounded-sm border border-border bg-surface px-2.5 text-[11px] font-medium text-ink hover:bg-sand"
               >
-                Tutup
+                {t('common.close')}
               </button>
             </div>
           </div>
@@ -494,10 +504,10 @@ export default function StafView() {
                     {item.prefix} · {item.scopes.join(', ')}
                   </p>
                   <p className="mt-0.5 text-[10px] text-muted">
-                    Dibuat {new Date(item.createdAt).toLocaleDateString('id-ID')}
+                    {t('staff.createdAt', { date: new Date(item.createdAt).toLocaleDateString(localeTag) })}
                     {item.lastUsedAt
-                      ? ` · terakhir dipakai ${new Date(item.lastUsedAt).toLocaleString('id-ID')}`
-                      : ' · belum pernah dipakai'}
+                      ? ` · ${t('staff.lastUsed', { date: new Date(item.lastUsedAt).toLocaleString(localeTag) })}`
+                      : ` · ${t('staff.neverUsed')}`}
                   </p>
                 </div>
                 <button
@@ -520,8 +530,8 @@ export default function StafView() {
         <ul className="mt-2 divide-y divide-border">
           {ACCESS_MATRIX.map((row) => (
             <li key={row.role} className="flex flex-wrap items-center justify-between gap-2 py-2">
-              <span className="text-[12px] font-medium text-ink">{ROLE_LABEL[row.role]}</span>
-              <span className="font-mono text-[10px] tabular-nums text-muted">{row.menus}</span>
+              <span className="text-[12px] font-medium text-ink">{roleLabel(row.role)}</span>
+              <span className="font-mono text-[10px] tabular-nums text-muted">{t(row.menus)}</span>
             </li>
           ))}
         </ul>
@@ -530,8 +540,8 @@ export default function StafView() {
       <Drawer
         open={open}
         onClose={() => setOpen(false)}
-        eyebrow="Super Admin"
-        title="Tambah Staf"
+        eyebrow={t('role.superadmin')}
+        title={t('staff.add')}
         footer={
           <button
             type="button"
@@ -541,7 +551,7 @@ export default function StafView() {
             className="tap inline-flex h-10 w-full items-center justify-center gap-2 rounded-sm border border-brand bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg disabled:cursor-not-allowed disabled:opacity-60"
           >
             {submitBusy && <Spinner />}
-            {submitBusy ? 'Menyimpan…' : 'Simpan Staf'}
+            {submitBusy ? t('staff.saving') : t('staff.saveStaff')}
           </button>
         }
       >
@@ -554,7 +564,7 @@ export default function StafView() {
                   staffId ? 'text-ink' : 'text-muted'
                 }`}
               >
-                {staffId || 'Pilih peran dulu'}
+                {staffId || t('staff.chooseRoleFirst')}
               </span>
               <button
                 type="button"
@@ -565,11 +575,11 @@ export default function StafView() {
                 className="tap inline-flex h-10 shrink-0 items-center gap-1.5 rounded-sm border border-border bg-surface px-3 text-[12px] font-medium text-ink hover:bg-sand disabled:cursor-not-allowed disabled:opacity-40"
               >
                 <RefreshCw size={13} strokeWidth={1.8} aria-hidden="true" />
-                Acak
+                {t('staff.randomize')}
               </button>
             </div>
             <span className="mt-1 block text-[11px] text-muted">
-              Dibuat otomatis dari kode peran (RG/DK/AP/SP) + 5 karakter acak. Bagikan ID ini ke staf untuk login.
+              {t('staff.staffIdHint')}
             </span>
           </div>
 
@@ -599,12 +609,12 @@ export default function StafView() {
           </label>
 
           <div data-invalid={invalidField === 'role' || undefined}>
-            <span className="mb-1.5 block text-[13px] font-medium text-ink">Peran</span>
+            <span className="mb-1.5 block text-[13px] font-medium text-ink">{t('staff.role')}</span>
             <Select
               value={role}
-              ariaLabel="Peran staf"
-              placeholder="Silahkan dipilih"
-              options={ROLES.map((option) => ({ value: option, label: ROLE_LABEL[option] }))}
+              ariaLabel={t('staff.roleAria')}
+              placeholder={t('staff.rolePlaceholder')}
+              options={ROLES.map((option) => ({ value: option, label: roleLabel(option) }))}
               onChange={(next) => {
                 const nextRole = next as StaffRole;
                 setRole(nextRole);
@@ -625,10 +635,7 @@ export default function StafView() {
           )}
 
           <p className="text-[11px] leading-relaxed text-muted">
-            Staf langsung aktif. Nama lengkap diisi sendiri oleh staf saat login pertama. Password
-            awal adalah Staff ID di atas (contoh: {staffId || 'RG-K7M2Q'}), dan staf wajib
-            menggantinya saat login pertama. Tidak ada email yang digunakan. Sesi staf otomatis
-            berakhir setelah 2 jam tanpa aktivitas.
+            {t('staff.afterCreateNote', { example: staffId || 'RG-K7M2Q' })}
           </p>
         </div>
       </Drawer>
@@ -636,8 +643,8 @@ export default function StafView() {
       <Drawer
         open={keyOpen}
         onClose={() => setKeyOpen(false)}
-        eyebrow="Super Admin"
-        title="Buat API Key"
+        eyebrow={t('role.superadmin')}
+        title={t('staff.createApiKey')}
         footer={
           <button
             type="button"
@@ -645,20 +652,20 @@ export default function StafView() {
             disabled={keyBusy}
             className="tap h-10 w-full rounded-sm border border-brand bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover disabled:opacity-60"
           >
-            {keyBusy ? 'Membuat…' : 'Buat API Key'}
+            {keyBusy ? t('staff.creating') : t('staff.createApiKey')}
           </button>
         }
       >
         <div className="space-y-3">
           <label className="block">
-            <span className="mb-1.5 block text-[13px] font-medium text-ink">Nama integrasi</span>
+            <span className="mb-1.5 block text-[13px] font-medium text-ink">{t('staff.integrationName')}</span>
             <input
               value={keyName}
               onChange={(event) => {
                 setKeyName(event.target.value);
                 setKeyError('');
               }}
-              placeholder="cth. Display Antrean Cabang"
+              placeholder={t('staff.integrationNamePh')}
               aria-invalid={Boolean(keyError)}
               className={inputClass}
             />
@@ -667,11 +674,10 @@ export default function StafView() {
             <p className="rounded-sm bg-danger-bg px-3 py-2 text-[12px] text-danger-ink">{keyError}</p>
           )}
           <div className="rounded-sm border border-border bg-surface-alt p-3 text-[11px] leading-relaxed text-muted">
-            <p className="font-medium text-ink">Izin key ini</p>
+            <p className="font-medium text-ink">{t('staff.keyPermissionsTitle')}</p>
             <p className="mt-1 font-mono text-[10.5px] tabular-nums">bookings:read · availability:read</p>
             <p className="mt-2">
-              Key tidak bisa membuka data pasien, rekam medis, atau mengubah booking. Jangan
-              menaruh key di kode frontend; simpan di server integrasi sebagai environment variable.
+              {t('staff.keyPermissionsBody')}
             </p>
           </div>
         </div>
@@ -680,8 +686,8 @@ export default function StafView() {
       <Drawer
         open={credentials !== null}
         onClose={() => setCredentials(null)}
-        eyebrow="Super Admin"
-        title={credentials?.title ?? 'Kredensial Staf'}
+        eyebrow={t('role.superadmin')}
+        title={credentials?.title ?? t('staff.credentialsTitle')}
         footer={
           <div className="flex flex-wrap gap-2">
             <button
@@ -689,25 +695,25 @@ export default function StafView() {
               onClick={copyCredentials}
               className="tap inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-sm border border-brand bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover"
             >
-              <Copy size={14} strokeWidth={1.8} aria-hidden="true" /> Salin ID & Password
+              <Copy size={14} strokeWidth={1.8} aria-hidden="true" /> {t('staff.copyIdPassword')}
             </button>
             <button
               type="button"
               onClick={() => setCredentials(null)}
               className="tap h-10 rounded-sm border border-border bg-surface px-4 text-sm font-medium text-ink hover:bg-sand"
             >
-              Tutup
+              {t('common.close')}
             </button>
           </div>
         }
       >
         <div className="space-y-4">
           <p className="text-[13px] leading-relaxed text-muted">
-            Bagikan kredensial berikut ke staf. Saat login pertama, staf wajib mengganti password.
+            {t('staff.credentialsShareNote')}
           </p>
           {[
             { label: 'Staff ID', value: credentials?.id ?? '' },
-            { label: 'Password', value: credentials?.password ?? '' },
+            { label: t('staff.passwordLabel'), value: credentials?.password ?? '' },
           ].map((row) => (
             <div key={row.label} className="rounded-sm border border-border bg-surface-alt px-4 py-3">
               <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">
@@ -720,16 +726,16 @@ export default function StafView() {
                 <button
                   type="button"
                   onClick={() => void copyText(row.value, row.label)}
-                  aria-label={`Salin ${row.label}`}
+                  aria-label={t('staff.copyAria', { label: row.label })}
                   className="tap inline-flex h-8 shrink-0 items-center gap-1.5 rounded-sm border border-border bg-surface px-2.5 text-[11px] font-medium text-ink hover:bg-sand"
                 >
-                  <Copy size={12} strokeWidth={1.8} aria-hidden="true" /> Salin
+                  <Copy size={12} strokeWidth={1.8} aria-hidden="true" /> {t('staff.copy')}
                 </button>
               </div>
             </div>
           ))}
           <p className="rounded-sm bg-warn-bg px-3 py-2 text-[11px] leading-relaxed text-warn-ink">
-            Kredensial hanya ditampilkan sekali. Setelah ditutup, lakukan reset ulang bila lupa.
+            {t('staff.credentialsOnceWarning')}
           </p>
         </div>
       </Drawer>

@@ -132,7 +132,8 @@ export default function PharmacyPayment({
       ]
     : openInvoices;
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const { t } = useI18n();
+  const { lang, t } = useI18n();
+  const localeTag = lang === 'en' ? 'en-GB' : 'id-ID';
   const invoice =
     open.find((item) => item.id === selectedId) ??
     (embedded && focusCode ? open.find((item) => item.code === focusCode) : undefined) ??
@@ -282,16 +283,16 @@ export default function PharmacyPayment({
       `*${CLINIC.name}*`,
       t('payment.waReceiptTitle'),
       '',
-      `Invoice: *${receipt.invoiceNo}*`,
-      `Pasien: ${receipt.patient}`,
-      `Kode: ${receipt.code}`,
+      `${t('payment.waInvoice')}: *${receipt.invoiceNo}*`,
+      `${t('payment.waPatient')}: ${receipt.patient}`,
+      `${t('payment.waCode')}: ${receipt.code}`,
       ...receipt.items.map(
         (item) => `${item.label} — ${item.qty} × ${formatIDR(item.unit)} = ${formatIDR(item.qty * item.unit)}`,
       ),
       '',
-      `Total: *${formatIDR(receiptTotal(receipt))}*`,
-      `Metode: ${receipt.method ?? '—'}`,
-      receipt.edcReference ? `Ref EDC: ${receipt.edcReference}` : '',
+      `${t('payment.waTotal')}: *${formatIDR(receiptTotal(receipt))}*`,
+      `${t('payment.waMethod')}: ${receipt.method ?? '—'}`,
+      receipt.edcReference ? `${t('payment.waEdc')}: ${receipt.edcReference}` : '',
       '',
       t('payment.waReceiptThanks'),
     ].filter(Boolean);
@@ -305,7 +306,7 @@ export default function PharmacyPayment({
   };
 
   const stamp = receipt?.paidAt
-    ? new Date(receipt.paidAt).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' })
+    ? new Date(receipt.paidAt).toLocaleString(localeTag, { dateStyle: 'medium', timeStyle: 'short' })
     : '';
 
   const closeReceipt = () => {
@@ -345,7 +346,7 @@ export default function PharmacyPayment({
       closeReceipt,
     );
     pushToast(
-      opened ? 'Nota dikirim ke dialog cetak.' : 'Izinkan pop-up di browser ini untuk mencetak nota.',
+      opened ? t('payment.printOpened') : t('payment.printBlocked'),
       opened ? 'success' : 'warning',
     );
   };
@@ -384,40 +385,40 @@ export default function PharmacyPayment({
     if (!receipt) return;
     const email = emailTo.trim();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      setEmailError('Masukkan alamat email yang valid.');
+      setEmailError(t('payment.emailInvalid'));
       return;
     }
     const lines = [
       CLINIC.name,
       CLINIC.address,
       '',
-      `Struk: ${receipt.invoiceNo}`,
-      `Pasien: ${receipt.patient} (${receipt.code})`,
-      `Tanggal: ${stamp}`,
+      `${t('payment.waReceipt')}: ${receipt.invoiceNo}`,
+      `${t('payment.waPatient')}: ${receipt.patient} (${receipt.code})`,
+      `${t('payment.waDate')}: ${stamp}`,
       '',
       ...receipt.items.map(
         (item) => `${item.label} — ${item.qty} × ${formatIDR(item.unit)} = ${formatIDR(item.qty * item.unit)}`,
       ),
       '',
-      `Subtotal: ${formatIDR(invoiceSubtotal(receipt))}`,
+      `${t('payment.subtotal')}: ${formatIDR(invoiceSubtotal(receipt))}`,
     ];
     if (receipt.discountApplied) {
       lines.push(
-        `Diskon (${receipt.discountPercent ?? 0}%): -${formatIDR(invoiceSubtotal(receipt) - receiptTotal(receipt))}`,
+        `${t('payment.discount')} (${receipt.discountPercent ?? 0}%): -${formatIDR(invoiceSubtotal(receipt) - receiptTotal(receipt))}`,
       );
     }
     lines.push(
-      `Total: ${formatIDR(receiptTotal(receipt))}`,
-      `Metode: ${receipt.method ?? '—'}`,
+      `${t('payment.waTotal')}: ${formatIDR(receiptTotal(receipt))}`,
+      `${t('payment.waMethod')}: ${receipt.method ?? '—'}`,
       '',
-      'Terima kasih. Simpan struk ini sebagai bukti pembayaran.',
+      t('payment.emailThanks'),
     );
-    const subject = `Struk ${receipt.invoiceNo} — ${CLINIC.name}`;
+    const subject = `${t('payment.waReceipt')} ${receipt.invoiceNo} — ${CLINIC.name}`;
     window.location.href = `mailto:${email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(
       lines.join('\n'),
     )}`;
     setEmailError('');
-    pushToast(`Aplikasi email dibuka untuk ${email}.`);
+    pushToast(t('payment.emailOpened', { email }));
   };
 
   return (
@@ -426,15 +427,15 @@ export default function PharmacyPayment({
       <section className="anim-fade-up rounded-md border border-border bg-surface shadow-hairline">
         <div className="border-b border-border px-4 py-3">
           <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">
-            {focusCode ? `Pembayaran ${focusCode}` : 'Pending checkout'}
+            {focusCode ? t('payment.pendingFor', { code: focusCode }) : t('payment.pendingCheckout')}
           </p>
           <p className="mt-0.5 flex items-center gap-1.5 text-[14px] font-semibold text-ink">
-            <ReceiptText size={14} strokeWidth={1.8} aria-hidden="true" /> Siap Dibayar
+            <ReceiptText size={14} strokeWidth={1.8} aria-hidden="true" /> {t('payment.readyTitle')}
           </p>
-          <p className="font-mono text-[11px] tabular-nums text-muted">{open.length} transaksi terbuka</p>
+          <p className="font-mono text-[11px] tabular-nums text-muted">{t('payment.openCount', { count: open.length })}</p>
         </div>
         {open.length === 0 ? (
-          <p className="px-4 py-10 text-center text-[12px] text-muted">Semua transaksi sudah lunas.</p>
+          <p className="px-4 py-10 text-center text-[12px] text-muted">{t('payment.allPaid')}</p>
         ) : (
           <ul>
             {open.map((item) => {
@@ -463,7 +464,7 @@ export default function PharmacyPayment({
                           item.stage === 'Ready' ? 'bg-ok-bg text-ok-ink' : 'bg-warn-bg text-warn-ink'
                         }`}
                       >
-                        {item.stage === 'Ready' ? 'Farmasi siap' : 'Menunggu farmasi'}
+                        {item.stage === 'Ready' ? t('payment.stageReady') : t('payment.stageWaiting')}
                       </span>
                       <span className="font-mono text-[11px] tabular-nums text-ink">
                         {formatIDR(invoiceSubtotal(item))}
@@ -529,7 +530,7 @@ export default function PharmacyPayment({
                     onClick={() => setAddOpen(true)}
                     className="btn btn-secondary btn-sm"
                   >
-                    <Plus size={13} strokeWidth={2} aria-hidden="true" /> Tambah layanan
+                    <Plus size={13} strokeWidth={2} aria-hidden="true" /> {t('services.add')}
                   </button>
                 ) : (
                   <div className="rounded-sm border border-border bg-surface-alt p-3">
@@ -674,7 +675,7 @@ export default function PharmacyPayment({
                 </span>
               </div>
               <div className="flex items-center justify-between text-[12px]">
-                <span className="text-muted">Subtotal</span>
+                <span className="text-muted">{t('payment.subtotal')}</span>
                 <span className="font-mono tabular-nums text-ink">{formatIDR(subtotal)}</span>
               </div>
               <div className="flex items-center justify-between text-[12px]">
@@ -701,7 +702,7 @@ export default function PharmacyPayment({
                   <Percent size={11} strokeWidth={1.9} aria-hidden="true" /> Diskon
                 </p>
                 <p className="mt-0.5 text-[12px] text-muted">
-                  Isi diskon dalam persen (0–100), nominal potongan dihitung otomatis.
+                  {t('payment.discountHelp')}
                 </p>
               </div>
               <div className="flex w-full items-end gap-2 sm:w-auto">
@@ -735,13 +736,13 @@ export default function PharmacyPayment({
                   onClick={() => setDiscountInput(String(Math.round(DISCOUNT_RATE * 100)))}
                   className="h-10 shrink-0 rounded-sm border border-border bg-surface px-3 text-[12px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
                 >
-                  Diskon 10%
+                  {t('payment.discountTen')}
                 </button>
               </div>
             </div>
 
             <p className="mt-5 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">
-              <CreditCard size={11} strokeWidth={1.9} aria-hidden="true" /> Metode Pembayaran
+              <CreditCard size={11} strokeWidth={1.9} aria-hidden="true" /> {t('payment.method')}
             </p>
             <div className="mt-2 grid grid-cols-2 gap-2">
               {PAYMENT_METHODS.map((option) => {
@@ -848,21 +849,21 @@ export default function PharmacyPayment({
             )}
             {!discountValid && (
               <p className="mt-2 text-[11px] text-danger-ink">
-                Diskon harus berupa angka 0 sampai 100 persen.
+                {t('payment.discountInvalid')}
               </p>
             )}
             {discountValid && !canPay && (
               <p className="mt-2 text-[11px] text-danger-ink">
-                Uang diterima kurang dari total tagihan ({formatIDR(total)}).
+                {t('payment.cashShort', { total: formatIDR(total) })}
               </p>
             )}
           </div>
         </section>
       ) : (
         <section className="rounded-md border border-dashed border-border bg-surface px-6 py-10 text-center">
-          <p className="text-sm font-medium text-ink">Tidak ada transaksi terbuka.</p>
+          <p className="text-sm font-medium text-ink">{t('payment.noOpen')}</p>
           <p className="mt-1 text-[12px] text-muted">
-            Tagihan diterbitkan front desk; minta mereka menyiapkan pembayaran pasien ini.
+            {t('payment.noOpenBody')}
           </p>
         </section>
       )}
@@ -870,8 +871,8 @@ export default function PharmacyPayment({
       <Drawer
         open={receipt !== null}
         onClose={closeReceipt}
-        eyebrow="Pembayaran diterima"
-        title="Struk Pembayaran"
+        eyebrow={t('payment.receivedEyebrow')}
+        title={t('payment.receiptTitle')}
         footer={
           <div className="space-y-2">
             {canComplete && (
@@ -916,14 +917,14 @@ export default function PharmacyPayment({
                 className="inline-flex h-10 min-w-[100px] flex-1 items-center justify-center gap-2 rounded-sm border border-border bg-surface px-3 text-sm font-medium text-ink hover:bg-sand"
               >
                 <Mail size={14} strokeWidth={1.7} aria-hidden="true" />
-                Email
+                {t('payment.email')}
               </button>
               <button
                 type="button"
                 onClick={closeReceipt}
                 className="h-10 shrink-0 rounded-sm border border-border bg-surface px-4 text-sm font-medium text-ink hover:bg-sand"
               >
-                Tutup
+                {t('common.close')}
               </button>
             </div>
           </div>
@@ -936,7 +937,7 @@ export default function PharmacyPayment({
               className="pointer-events-none absolute inset-0 z-0 flex select-none items-center justify-center text-[72px] font-bold uppercase tracking-[0.18em] text-ok-ink/15"
               style={{ transform: 'rotate(-18deg)' }}
             >
-              LUNAS
+              {t('payment.paidStamp')}
             </p>
             <div className="relative z-10">
             <div className="border-b border-border pb-3">
@@ -974,7 +975,7 @@ export default function PharmacyPayment({
               </div>
               {receipt.discountApplied && (
                 <div className="flex items-center justify-between text-[11px]">
-                  <span className="text-muted">Diskon ({receipt.discountPercent ?? 0}%)</span>
+                  <span className="text-muted">{t('payment.discount')} ({receipt.discountPercent ?? 0}%)</span>
                   <span className="font-mono tabular-nums text-ink">
                     − {formatIDR(invoiceSubtotal(receipt) - receiptTotal(receipt))}
                   </span>
@@ -990,24 +991,24 @@ export default function PharmacyPayment({
 
             <div className="mt-3 grid grid-cols-2 gap-2 border-t border-border pt-3 text-[10px]">
               <div>
-                <p className="uppercase tracking-[0.08em] text-muted">Metode</p>
+                <p className="uppercase tracking-[0.08em] text-muted">{t('payment.method')}</p>
                 <p className="mt-0.5 text-[11px] text-ink">{receipt.method}</p>
               </div>
               <div>
-                <p className="uppercase tracking-[0.08em] text-muted">Apoteker</p>
+                <p className="uppercase tracking-[0.08em] text-muted">{t('payment.pharmacist')}</p>
                 <p className="mt-0.5 text-[11px] text-ink">
                   {receipt.cashier ?? currentStaff()?.name ?? 'Apoteker'}
                 </p>
               </div>
               {receipt.tendered !== undefined && (
                 <div>
-                  <p className="uppercase tracking-[0.08em] text-muted">Diterima</p>
+                  <p className="uppercase tracking-[0.08em] text-muted">{t('payment.tendered')}</p>
                   <p className="mt-0.5 font-mono text-[11px] tabular-nums text-ink">{formatIDR(receipt.tendered)}</p>
                 </div>
               )}
               {receipt.tendered !== undefined && (
                 <div>
-                  <p className="uppercase tracking-[0.08em] text-muted">Kembalian</p>
+                  <p className="uppercase tracking-[0.08em] text-muted">{t('payment.change')}</p>
                   <p className="mt-0.5 font-mono text-[11px] tabular-nums text-ink">
                     {formatIDR(Math.max(0, receipt.tendered - receiptTotal(receipt)))}
                   </p>
@@ -1024,7 +1025,7 @@ export default function PharmacyPayment({
             </div>
 
             <p className="mt-3 border-t border-border pt-3 text-[10px] leading-relaxed text-muted">
-              Terima kasih. Simpan struk ini sebagai bukti pembayaran. Data kunjungan bersifat rahasia.
+              {t('payment.receiptFooter')}
             </p>
             </div>
           </div>
@@ -1034,7 +1035,7 @@ export default function PharmacyPayment({
           <div className="no-print mt-4 rounded-md border border-border bg-surface-alt p-3">
             <label className="block">
               <span className="text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
-                Kirim struk via email
+                {t('payment.emailReceiptTitle')}
               </span>
               <div className="mt-2 flex gap-2">
                 <input
@@ -1045,7 +1046,7 @@ export default function PharmacyPayment({
                     setEmailError('');
                   }}
                   placeholder="nama@email.com"
-                  aria-label="Email pasien"
+                  aria-label={t('payment.emailPatientAria')}
                   className="h-10 w-full rounded-sm border border-border bg-surface px-3 text-sm text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
                 />
                 <button
@@ -1053,13 +1054,13 @@ export default function PharmacyPayment({
                   onClick={emailReceipt}
                   className="h-10 shrink-0 rounded-sm border border-border bg-surface px-3 text-[12px] font-medium text-ink hover:bg-sand"
                 >
-                  Kirim
+                  {t('payment.send')}
                 </button>
               </div>
             </label>
             {emailError && <p className="mt-1.5 text-[11px] text-danger-ink">{emailError}</p>}
             <p className="mt-1.5 text-[11px] text-muted">
-              Membuka aplikasi email dengan struk sudah terisi otomatis.
+              {t('payment.emailReceiptHint')}
             </p>
           </div>
         )}

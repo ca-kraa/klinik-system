@@ -88,19 +88,19 @@ export default function ServicesView() {
     const category = editor.category.trim();
     const price = Number(moneyDigits(editor.price));
     if (!name) {
-      setError('Nama layanan wajib diisi.');
+      setError(t('services.errName'));
       setInvalidField('name');
       focusFirstInvalid();
       return;
     }
     if (!category) {
-      setError('Kategori layanan wajib diisi.');
+      setError(t('services.errCategory'));
       setInvalidField('category');
       focusFirstInvalid();
       return;
     }
     if (!Number.isFinite(price) || price < 0) {
-      setError('Harga layanan tidak valid.');
+      setError(t('services.errPrice'));
       setInvalidField('price');
       focusFirstInvalid();
       return;
@@ -113,10 +113,10 @@ export default function ServicesView() {
         note: editor.note.trim() || undefined,
         handledBy: editor.handledBy,
       });
-      pushToast(`Layanan ${name} diperbarui.`);
+      pushToast(t('services.updated', { name }));
     } else {
       addClinicService({ name, category, price, note: editor.note, handledBy: editor.handledBy });
-      pushToast(`Layanan ${name} ditambahkan.`);
+      pushToast(t('services.added', { name }));
     }
     setEditor(null);
     setError('');
@@ -129,12 +129,11 @@ export default function ServicesView() {
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <p className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">
-              <Layers3 size={12} strokeWidth={1.9} aria-hidden="true" /> Katalog layanan
+              <Layers3 size={12} strokeWidth={1.9} aria-hidden="true" /> {t('services.catalogEyebrow')}
             </p>
-            <h2 className="mt-1 text-[16px] font-semibold text-ink">Layanan &amp; Tarif</h2>
+            <h2 className="mt-1 text-[16px] font-semibold text-ink">{t('services.heading')}</h2>
             <p className="mt-1 text-[12px] text-muted">
-              {services.length} layanan · {categories.length} kategori. Layanan aktif bisa dipilih
-              dokter dan terapis.
+              {t('services.summary', { services: services.length, categories: categories.length })}
             </p>
           </div>
           <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
@@ -161,7 +160,7 @@ export default function ServicesView() {
               </div>
             )}
             <label className="relative min-w-0 flex-1 sm:w-[260px]">
-              <span className="sr-only">Cari layanan</span>
+              <span className="sr-only">{t('services.searchAria')}</span>
               <Search
                 size={14}
                 strokeWidth={1.8}
@@ -171,12 +170,12 @@ export default function ServicesView() {
               <input
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
-                placeholder="Cari layanan atau kategori"
+                placeholder={t('services.searchPlaceholder')}
                 className="h-9 w-full rounded-sm border border-border bg-surface pl-9 pr-3 text-[12px] text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
               />
             </label>
             <button type="button" onClick={openCreate} className="btn btn-primary btn-sm shrink-0">
-              <Plus size={13} strokeWidth={2} aria-hidden="true" /> Tambah layanan
+              <Plus size={13} strokeWidth={2} aria-hidden="true" /> {t('services.add')}
             </button>
           </div>
         </div>
@@ -219,7 +218,7 @@ export default function ServicesView() {
       <section className="anim-fade-up anim-delay-1 space-y-3">
         {filtered.length === 0 ? (
           <p className="rounded-md border border-dashed border-border bg-surface px-4 py-10 text-center text-[12px] text-muted">
-            Tidak ada layanan yang cocok.
+            {t('services.emptyFiltered')}
           </p>
         ) : (
           [...new Set(filtered.map((service) => service.category))].map((group) => (
@@ -261,14 +260,14 @@ export default function ServicesView() {
                           onClick={() => openEdit(service.id)}
                           className="inline-flex h-7 items-center gap-1 rounded-sm border border-border bg-surface px-2 text-[10px] font-medium text-ink hover:bg-sand"
                         >
-                          <Pencil size={10} strokeWidth={1.9} aria-hidden="true" /> Edit
+                          <Pencil size={10} strokeWidth={1.9} aria-hidden="true" /> {t('services.edit')}
                         </button>
                         <button
                           type="button"
                           onClick={() => setClinicServiceActive(service.id, !service.active)}
                           className="rounded-sm border border-border px-2 py-1 text-[10px] font-medium text-muted hover:bg-sand hover:text-ink"
                         >
-                          {service.active ? 'Nonaktifkan' : 'Aktifkan'}
+                          {service.active ? t('services.deactivate') : t('services.activate')}
                         </button>
                         <button
                           type="button"
@@ -276,7 +275,7 @@ export default function ServicesView() {
                             softDeleteService(service.id);
                             pushToast(t('services.deleted', { name: service.name }));
                           }}
-                          aria-label={`Hapus ${service.name}`}
+                          aria-label={t('services.deleteAria', { name: service.name })}
                           className="inline-flex h-7 items-center gap-1 rounded-sm border border-border bg-surface px-2 text-[10px] font-medium text-danger-ink hover:bg-danger-bg"
                         >
                           <Trash2 size={10} strokeWidth={1.9} aria-hidden="true" />
@@ -298,8 +297,8 @@ export default function ServicesView() {
           setError('');
           setInvalidField(null);
         }}
-        eyebrow="Katalog layanan"
-        title={editor?.id ? 'Edit layanan' : 'Tambah layanan'}
+        eyebrow={t('services.catalogEyebrow')}
+        title={editor?.id ? t('services.editTitle') : t('services.addTitle')}
         widthClass="sm:w-[440px]"
         footer={
           <div className="flex items-center justify-end gap-2">
@@ -312,14 +311,14 @@ export default function ServicesView() {
               }}
               className="inline-flex h-9 items-center rounded-sm border border-border bg-surface px-3 text-[12px] font-medium text-ink hover:bg-sand"
             >
-              Batal
+              {t('services.cancel')}
             </button>
             <button
               type="button"
               onClick={save}
               className="inline-flex h-9 items-center rounded-sm border border-brand bg-brand px-3 text-[12px] font-medium text-white hover:bg-brand-hover"
             >
-              Simpan
+              {t('services.save')}
             </button>
           </div>
         }
@@ -328,7 +327,7 @@ export default function ServicesView() {
           <div className="space-y-3">
             <label className="block" data-invalid={invalidField === 'name' || undefined}>
               <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
-                Nama layanan
+                {t('services.nameLabel')}
               </span>
               <input
                 value={editor.name}
@@ -337,14 +336,14 @@ export default function ServicesView() {
                   setError('');
                   setInvalidField(null);
                 }}
-                placeholder="Contoh: Facial Glow"
+                placeholder={t('services.namePlaceholder')}
                 aria-invalid={invalidField === 'name'}
                 className="h-10 w-full rounded-sm border border-border bg-surface px-3 text-[12px] text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand"
               />
             </label>
             <label className="block" data-invalid={invalidField === 'category' || undefined}>
               <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
-                Kategori
+                {t('services.categoryLabel')}
               </span>
               <input
                 list="service-categories"
@@ -354,7 +353,7 @@ export default function ServicesView() {
                   setError('');
                   setInvalidField(null);
                 }}
-                placeholder="Pilih atau ketik kategori"
+                placeholder={t('services.categoryPlaceholder')}
                 aria-invalid={invalidField === 'category'}
                 className="h-10 w-full rounded-sm border border-border bg-surface px-3 text-[12px] text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand"
               />
@@ -366,7 +365,7 @@ export default function ServicesView() {
             </label>
             <label className="block" data-invalid={invalidField === 'price' || undefined}>
               <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
-                Harga
+                {t('services.priceLabel')}
               </span>
               <div className="relative">
                 <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[12px] text-muted">
@@ -403,12 +402,12 @@ export default function ServicesView() {
             </label>
             <label className="block">
               <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
-                Keterangan <span className="font-normal normal-case">(opsional)</span>
+                {t('services.noteLabel')} <span className="font-normal normal-case">{t('services.noteOptional')}</span>
               </span>
               <input
                 value={editor.note}
                 onChange={(event) => setEditor({ ...editor, note: event.target.value })}
-                placeholder="Catatan singkat layanan"
+                placeholder={t('services.notePlaceholder')}
                 className="h-10 w-full rounded-sm border border-border bg-surface px-3 text-[12px] text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand"
               />
             </label>
