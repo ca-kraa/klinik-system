@@ -150,27 +150,27 @@ export default function PatientDataView() {
     const name = editForm.name.trim();
     const phone = editForm.phone.replace(/\D/g, '');
     if (name.length < 3) {
-      setEditError('Nama pasien minimal 3 karakter.');
+      setEditError(t('patients.errName'));
       return;
     }
     if (phone.length < 9 || phone.length > 15) {
-      setEditError('Nomor HP tidak valid.');
+      setEditError(t('patients.errPhone'));
       return;
     }
     const phoneOwner = findPatientByPhone(editForm.phone);
     const nik = editForm.nik.replace(/\D/g, '');
     if (nik && nik.length !== 16) {
-      setEditError('NIK harus 16 digit.');
+      setEditError(t('patients.errNik'));
       return;
     }
     const nikOwner = nik ? findPatientByNik(nik) : undefined;
     // Satu pasien = satu No. RM: NIK dan No. HP tidak boleh dipakai pasien lain.
     if (phoneOwner && phoneOwner.rm !== editTarget.rm) {
-      setEditError(`Nomor HP sudah dipakai ${phoneOwner.name} (${phoneOwner.rm}).`);
+      setEditError(t('patients.errPhoneTaken', { name: phoneOwner.name, rm: phoneOwner.rm }));
       return;
     }
     if (nikOwner && nikOwner.rm !== editTarget.rm) {
-      setEditError(`NIK sudah dipakai ${nikOwner.name} (${nikOwner.rm}).`);
+      setEditError(t('patients.errNikTaken', { name: nikOwner.name, rm: nikOwner.rm }));
       return;
     }
     const saved = updatePatient(editTarget.rm, {
@@ -185,12 +185,12 @@ export default function PatientDataView() {
       maritalStatus: editForm.maritalStatus.trim(),
     });
     if (!saved) {
-      setEditError('Data pasien gagal diperbarui.');
+      setEditError(t('patients.errUpdate'));
       return;
     }
     setSelected(saved);
     setEditTarget(null);
-    pushToast(`Data ${saved.name} diperbarui.`);
+    pushToast(t('patients.updatedToast', { name: saved.name }));
   };
 
   const resetAdd = () => {
@@ -299,8 +299,8 @@ export default function PatientDataView() {
     setViewer({
       booking: fallback,
       visit: {
-        date: date ? formatDateLong(date, 'id') : 'Belum ada kunjungan',
-        diagnosis: 'Belum ada rekam medis',
+        date: date ? formatDateLong(date, 'id') : t('patients.noVisit'),
+        diagnosis: t('patients.noRecord'),
         note: '',
       },
     });
@@ -318,12 +318,12 @@ export default function PatientDataView() {
   return (
     <div className="space-y-4">
       <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-3 lg:gap-3">
-        <Stat label="Total pasien" value={patients.length} icon={<Users size={14} strokeWidth={1.7} />} />
+        <Stat label={t('patients.kpiTotal')} value={patients.length} icon={<Users size={14} strokeWidth={1.7} />} />
         {canViewRecords && (
-          <Stat label="Rekam medis tersimpan" value={savedRecords} icon={<ClipboardList size={14} strokeWidth={1.7} />} />
+          <Stat label={t('patients.kpiRecords')} value={savedRecords} icon={<ClipboardList size={14} strokeWidth={1.7} />} />
         )}
         <Stat
-          label="Total kunjungan"
+          label={t('patients.kpiVisits')}
           value={bookings.length}
           icon={<CalendarDays size={14} strokeWidth={1.7} />}
         />
@@ -332,12 +332,12 @@ export default function PatientDataView() {
       <section className="anim-fade-up rounded-md border border-border bg-surface shadow-hairline">
         <div className="flex flex-wrap items-end justify-between gap-3 border-b border-border px-4 py-3">
           <div>
-            <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">Basis data praktik</p>
+            <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">{t('patients.dbEyebrow')}</p>
             <p className="mt-0.5 flex items-center gap-1.5 text-[14px] font-semibold text-ink">
-              <IdCard size={14} strokeWidth={1.8} aria-hidden="true" /> Data Pasien
+              <IdCard size={14} strokeWidth={1.8} aria-hidden="true" /> {t('patients.title')}
             </p>
             <p className="font-mono text-[11px] tabular-nums text-muted">
-              {results.length} dari {patients.length} pasien
+              {t('patients.countSummary', { results: results.length, total: patients.length })}
             </p>
           </div>
           <div className="flex w-full max-w-[560px] flex-wrap items-center gap-2 sm:justify-end">
@@ -376,8 +376,8 @@ export default function PatientDataView() {
                 setQuery(event.target.value);
                 patientPage.setPage(1);
               }}
-              placeholder="Cari nama, No. RM, NIK, HP, atau alamat"
-              aria-label="Cari pasien"
+              placeholder={t('patients.searchPh')}
+              aria-label={t('patients.searchAria')}
               className={inputClass}
             />
             </div>
@@ -391,7 +391,7 @@ export default function PatientDataView() {
               className="btn btn-primary btn-sm shrink-0"
             >
               <Plus size={13} strokeWidth={2} aria-hidden="true" />
-              Tambah Pasien
+              {t('patients.add')}
             </button>
           </div>
         </div>
@@ -425,7 +425,7 @@ export default function PatientDataView() {
           )
         ) : results.length === 0 ? (
           <p className="px-4 py-12 text-center text-[12px] text-muted">
-            Tidak ada pasien yang cocok dengan pencarian.
+            {t('patients.emptySearch')}
           </p>
         ) : (
           <>
@@ -433,12 +433,12 @@ export default function PatientDataView() {
               <table className="w-full min-w-[760px] border-collapse text-left text-sm">
                 <thead>
                   <tr className="border-b border-border text-[10px] font-semibold uppercase tracking-[0.1em] text-muted">
-                    <th className="px-4 py-2.5 font-semibold">No. RM</th>
-                    <th className="px-4 py-2.5 font-semibold">Nama</th>
-                    <th className="px-4 py-2.5 font-semibold">Umur / JK</th>
-                    <th className="px-4 py-2.5 font-semibold">No. HP</th>
+                    <th className="px-4 py-2.5 font-semibold">{t('patients.colRm')}</th>
+                    <th className="px-4 py-2.5 font-semibold">{t('patients.colName')}</th>
+                    <th className="px-4 py-2.5 font-semibold">{t('patients.colAgeSex')}</th>
+                    <th className="px-4 py-2.5 font-semibold">{t('patients.colPhone')}</th>
                     <th className="px-4 py-2.5 font-semibold">Alamat</th>
-                    <th className="px-4 py-2.5 text-right font-semibold">Aksi</th>
+                    <th className="px-4 py-2.5 text-right font-semibold">{t('patients.colAction')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -462,7 +462,7 @@ export default function PatientDataView() {
                                 : 'bg-warn-bg text-warn-ink'
                             }`}
                           >
-                            {profileComplete(patient) ? 'Terverifikasi' : 'Belum Lengkap'}
+                            {profileComplete(patient) ? t('patients.verified') : t('patients.incomplete')}
                           </span>
                         )}
                       </td>
@@ -481,7 +481,7 @@ export default function PatientDataView() {
                               onClick={() => setHistoryFor(patient)}
                               className="h-7 rounded-sm border border-border bg-surface px-2.5 text-[11px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
                             >
-                              Riwayat RM
+                              {t('patients.rmHistory')}
                             </button>
                           )}
                           <button
@@ -489,7 +489,7 @@ export default function PatientDataView() {
                             onClick={() => setSelected(patient)}
                             className="h-7 rounded-sm border border-border bg-surface px-2.5 text-[11px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
                           >
-                            Detail
+                            {t('patients.detail')}
                           </button>
                         </div>
                       </td>
@@ -510,7 +510,7 @@ export default function PatientDataView() {
                     {ageDetail(patient.birthDate)} · {sexLabel(patient.sex)} · {patient.phone}
                   </p>
                   <p className="mt-0.5 truncate font-mono text-[10px] text-muted">
-                    {patient.nik ? `NIK ${patient.nik}` : profileComplete(patient) ? 'Terverifikasi' : 'Belum Lengkap'}
+                    {patient.nik ? `NIK ${patient.nik}` : profileComplete(patient) ? t('patients.verified') : t('patients.incomplete')}
                   </p>
                   <p className="mt-0.5 truncate text-[11px] text-muted">{patient.address || '—'}</p>
                   <div className="mt-2 flex gap-1.5">
@@ -520,7 +520,7 @@ export default function PatientDataView() {
                         onClick={() => setHistoryFor(patient)}
                         className="h-7 rounded-sm border border-border bg-surface px-2.5 text-[11px] font-medium text-ink hover:bg-sand"
                       >
-                        Riwayat RM
+                        {t('patients.rmHistory')}
                       </button>
                     )}
                     <button
@@ -528,7 +528,7 @@ export default function PatientDataView() {
                       onClick={() => setSelected(patient)}
                       className="h-7 rounded-sm border border-border bg-surface px-2.5 text-[11px] font-medium text-ink hover:bg-sand"
                     >
-                      Detail
+                      {t('patients.detail')}
                     </button>
                   </div>
                 </li>
@@ -554,7 +554,7 @@ export default function PatientDataView() {
       <Drawer
         open={selected !== null}
         onClose={() => setSelected(null)}
-        eyebrow="Data pasien"
+        eyebrow={t('patients.title')}
         title={selected?.name ?? ''}
         widthClass="sm:w-[520px]"
         footer={
@@ -566,7 +566,7 @@ export default function PatientDataView() {
                 className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-sm border border-brand bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
               >
                 <Pencil size={14} strokeWidth={1.8} aria-hidden="true" />
-                Edit data
+                {t('patients.editData')}
               </button>
               <button
                 type="button"
@@ -590,7 +590,7 @@ export default function PatientDataView() {
                   className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-sm border border-border bg-surface px-4 text-sm font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
                 >
                   <ClipboardList size={15} strokeWidth={1.8} aria-hidden="true" />
-                  Riwayat Rekam Medis
+                  {t('patients.recordsHistory')}
                 </button>
               )}
             </div>
@@ -638,7 +638,7 @@ export default function PatientDataView() {
                   <dd className="mt-0.5 text-ink">{selected.maritalStatus || '—'}</dd>
                 </div>
                 <div className="sm:col-span-2">
-                  <dt className="text-[10px] uppercase tracking-[0.08em] text-muted">Alamat</dt>
+                  <dt className="text-[10px] uppercase tracking-[0.08em] text-muted">{t('patients.colAddress')}</dt>
                   <dd className="mt-0.5 text-ink">{selected.address || '—'}</dd>
                 </div>
               </dl>
@@ -661,7 +661,7 @@ export default function PatientDataView() {
                     onClick={() => linkMember(selected)}
                     className="h-7 shrink-0 rounded-sm border border-brand bg-surface px-2.5 text-[11px] font-medium text-brand hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
                   >
-                    Tautkan Member ID
+                    {t('patients.linkMember')}
                   </button>
                 )}
               </div>
@@ -673,7 +673,7 @@ export default function PatientDataView() {
                 <div>
                   <dt className="text-[10px] uppercase tracking-[0.08em] text-muted">Member ID</dt>
                   <dd className="mt-0.5 font-mono tabular-nums text-ink">
-                    {selected.memberNo || 'Belum ditautkan'}
+                    {selected.memberNo || t('patients.notLinked')}
                   </dd>
                 </div>
               </dl>
@@ -681,11 +681,10 @@ export default function PatientDataView() {
 
             <div>
               <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">
-                Ringkasan pasien
+                {t('patients.summary')}
               </p>
               <p className="mt-2 rounded-sm border border-dashed border-border px-4 py-4 text-[11px] leading-relaxed text-muted">
-                Profil pasien ditampilkan terpisah dari riwayat medis. Buka “Riwayat Rekam Medis” untuk
-                melihat daftar kunjungan dan dokumen rekam medis (read-only).
+                {t('patients.summaryBody')}
               </p>
             </div>
           </div>
@@ -698,8 +697,8 @@ export default function PatientDataView() {
           setEditTarget(null);
           setEditError('');
         }}
-        eyebrow="Data pasien"
-        title={editTarget ? `Edit ${editTarget.name}` : 'Edit data pasien'}
+        eyebrow={t('patients.title')}
+        title={editTarget ? `${t('patients.editTitle')} ${editTarget.name}` : t('patients.editTitle')}
         widthClass="sm:w-[500px]"
         footer={
           <div className="flex items-center justify-end gap-2">
@@ -711,14 +710,14 @@ export default function PatientDataView() {
               }}
               className="inline-flex h-9 items-center rounded-sm border border-border bg-surface px-3 text-[12px] font-medium text-ink hover:bg-sand"
             >
-              Batal
+              {t('common.cancel')}
             </button>
             <button
               type="button"
               onClick={saveEdit}
               className="inline-flex h-9 items-center rounded-sm border border-brand bg-brand px-3 text-[12px] font-medium text-white hover:bg-brand-hover"
             >
-              Simpan Perubahan
+              {t('patients.saveChanges')}
             </button>
           </div>
         }
@@ -738,7 +737,7 @@ export default function PatientDataView() {
               </label>
               <label className="col-span-2 block">
                 <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
-                  Nama lengkap
+                  {t('patients.fullName')}
                 </span>
                 <input
                   value={editForm.name}
@@ -751,7 +750,7 @@ export default function PatientDataView() {
               </label>
               <label className="block">
                 <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
-                  No. HP
+                  {t('patients.colPhone')}
                 </span>
                 <input
                   value={editForm.phone}
@@ -779,7 +778,7 @@ export default function PatientDataView() {
               </label>
               <label className="block">
                 <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
-                  Tempat lahir
+                  {t('patients.birthPlace')}
                 </span>
                 <input
                   value={editForm.birthPlace}
@@ -789,22 +788,22 @@ export default function PatientDataView() {
               </label>
               <label className="block">
                 <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
-                  Tanggal lahir
+                  {t('patients.birthDate')}
                 </span>
                 <DateField
                   value={editForm.birthDate || null}
                   onChange={(value) => setEditForm({ ...editForm, birthDate: value ?? '' })}
                   max={new Date().toISOString().slice(0, 10)}
-                  ariaLabel="Tanggal lahir pasien"
+                  ariaLabel={t('patients.birthDateAria')}
                 />
               </label>
               <div>
                 <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
-                  Jenis kelamin
+                  {t('patients.sex')}
                 </span>
                 <Select
                   value={editForm.sex}
-                  ariaLabel="Jenis kelamin"
+                  ariaLabel={t('patients.sex')}
                   size="xs"
                   options={SEX_OPTIONS}
                   onChange={(next) => setEditForm({ ...editForm, sex: next as Patient['sex'] })}
@@ -812,7 +811,7 @@ export default function PatientDataView() {
               </div>
               <label className="block">
                 <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
-                  Pekerjaan
+                  {t('patients.occupation')}
                 </span>
                 <input
                   value={editForm.occupation}
@@ -822,11 +821,11 @@ export default function PatientDataView() {
               </label>
               <div className="col-span-2">
                 <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
-                  Status perkawinan
+                  {t('patients.maritalStatus')}
                 </span>
                 <Select
                   value={editForm.maritalStatus}
-                  ariaLabel="Status perkawinan"
+                  ariaLabel={t('patients.maritalStatus')}
                   size="xs"
                   options={MARITAL_OPTIONS}
                   onChange={(next) => setEditForm({ ...editForm, maritalStatus: next })}
@@ -834,7 +833,7 @@ export default function PatientDataView() {
               </div>
               <label className="col-span-2 block">
                 <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
-                  Alamat
+                  {t('patients.colAddress')}
                 </span>
                 <textarea
                   value={editForm.address}
@@ -846,8 +845,7 @@ export default function PatientDataView() {
             </div>
             {editError && <p className="text-[11px] text-danger-ink">{editError}</p>}
             <p className="text-[10.5px] leading-relaxed text-muted">
-              Perubahan identitas dipakai untuk kunjungan berikutnya. Riwayat rekam medis tidak
-              diubah.
+              {t('patients.editNote')}
             </p>
           </div>
         )}
@@ -857,19 +855,19 @@ export default function PatientDataView() {
       <Drawer
         open={historyFor !== null}
         onClose={() => setHistoryFor(null)}
-        eyebrow="Riwayat pasien"
+        eyebrow={t('patients.historyEyebrow')}
         title={historyFor?.name ?? ''}
         widthClass="sm:w-[540px]"
       >
         {historyFor && (
           <div className="space-y-3">
             <p className="text-[11px] leading-relaxed text-muted">
-              Daftar rekam medis No. RM <span className="font-mono text-ink">{historyFor.rm}</span>.
+              {t('patients.recordsList')} No. RM <span className="font-mono text-ink">{historyFor.rm}</span>.
               Dokumen bersifat read-only dan dibuka dengan pratinjau yang sama seperti halaman dokter.
             </p>
             {visitsOf(bookings, historyFor.rm).length === 0 ? (
               <p className="rounded-sm border border-dashed border-border px-4 py-8 text-center text-[12px] text-muted">
-                Belum ada rekam medis untuk pasien ini.
+                {t('patients.noRecords')}
               </p>
             ) : (
               <ol className="space-y-2">
@@ -921,7 +919,7 @@ export default function PatientDataView() {
                         onClick={() => openRecord(historyFor, visit.code)}
                         className="mt-2 inline-flex h-7 items-center gap-1 rounded-sm border border-border bg-surface px-2 text-[10px] font-medium text-ink hover:bg-sand"
                       >
-                        <Eye size={11} strokeWidth={1.8} aria-hidden="true" /> Lihat Rekam Medis
+                        <Eye size={11} strokeWidth={1.8} aria-hidden="true" /> {t('patients.viewRecord')}
                       </button>
                     </li>
                   );
@@ -954,26 +952,26 @@ export default function PatientDataView() {
         open={addOpen}
         onClose={resetAdd}
         eyebrow="Data pasien"
-        title="Tambah pasien"
+        title={t('patients.add')}
         widthClass="sm:w-[500px]"
         footer={
           <div className="flex items-center justify-end gap-2">
             <button type="button" onClick={resetAdd} className="btn btn-ghost btn-sm">
-              Batal
+              {t('common.cancel')}
             </button>
             <button type="button" onClick={saveNewPatient} className="btn btn-primary btn-sm">
-              <Plus size={13} strokeWidth={2} aria-hidden="true" /> Simpan Pasien
+              <Plus size={13} strokeWidth={2} aria-hidden="true" /> {t('patients.savePatient')}
             </button>
           </div>
         }
       >
         <div className="space-y-3">
           <p className="rounded-sm border border-border bg-surface-alt px-3 py-2 text-[11px] leading-relaxed text-muted">
-            No. RM dibuat otomatis. No. HP dan NIK tidak boleh dipakai pasien lain.
+            {t('patients.addNote')}
           </p>
           <label className="block">
             <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
-              Nama lengkap
+              {t('patients.fullName')}
             </span>
             <input
               value={addForm.name}
@@ -987,7 +985,7 @@ export default function PatientDataView() {
           <div className="grid grid-cols-2 gap-2">
             <label className="block">
               <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
-                No. HP
+                {t('patients.colPhone')}
               </span>
               <input
                 value={addForm.phone}
@@ -1031,7 +1029,7 @@ export default function PatientDataView() {
                 value={addForm.birthDate || null}
                 onChange={(value) => setAddForm({ ...addForm, birthDate: value ?? '' })}
                 max={new Date().toISOString().slice(0, 10)}
-                ariaLabel="Tanggal lahir pasien baru"
+                ariaLabel={t('patients.birthDateNewAria')}
               />
             </label>
             <div>
@@ -1040,7 +1038,7 @@ export default function PatientDataView() {
               </span>
               <Select
                 value={addForm.sex}
-                ariaLabel="Jenis kelamin pasien baru"
+                ariaLabel={t('patients.sexNewAria')}
                 size="xs"
                 options={SEX_OPTIONS}
                 onChange={(next) => setAddForm({ ...addForm, sex: next as Patient['sex'] })}
@@ -1049,7 +1047,7 @@ export default function PatientDataView() {
           </div>
           <label className="block">
             <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
-              Alamat
+              {t('patients.colAddress')}
             </span>
             <textarea
               value={addForm.address}
@@ -1071,7 +1069,7 @@ export default function PatientDataView() {
                   }}
                   className="h-7 rounded-sm border border-brand bg-surface px-2 text-[11px] font-medium text-brand hover:bg-sand"
                 >
-                  Buka data pasien {addDuplicate.rm}
+                  {t('patients.openDuplicate', { rm: addDuplicate.rm })}
                 </button>
               )}
             </div>

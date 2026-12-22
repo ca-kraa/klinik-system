@@ -433,8 +433,8 @@ export default function DokterView() {
     return (
       <div className="space-y-3">
         <div className="rounded-md border border-dashed border-border bg-surface px-6 py-16 text-center">
-          <p className="text-sm font-medium text-ink">Tidak ada pasien dalam antrean dokter.</p>
-          <p className="mt-1 text-[13px] text-muted">Pasien akan muncul setelah check-in di halaman Register.</p>
+          <p className="text-sm font-medium text-ink">{t('doctor.emptyQueue')}</p>
+          <p className="mt-1 text-[13px] text-muted">{t('doctor.emptyQueueBody')}</p>
         </div>
 
         <ToastHost />
@@ -448,16 +448,16 @@ export default function DokterView() {
     <div className="grid gap-4 lg:grid-cols-[320px_minmax(0,1fr)]">
       <aside className="anim-fade-up flex flex-col rounded-md border border-border bg-surface shadow-hairline lg:sticky lg:top-4 lg:max-h-[calc(100vh-2rem)] lg:self-start">
         <div className="border-b border-border px-4 py-3">
-          <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">Antrean dokter</p>
+          <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">{t('doctor.queueEyebrow')}</p>
           <p className="mt-0.5 flex items-center gap-1.5 text-[14px] font-semibold text-ink">
-            <UserRoundCheck size={14} strokeWidth={1.8} aria-hidden="true" /> Daftar Tunggu Saya
+            <UserRoundCheck size={14} strokeWidth={1.8} aria-hidden="true" /> {t('doctor.waitList')}
           </p>
           <p className="font-mono text-[11px] tabular-nums text-muted">
-            {waiting.length} pasien menunggu · {t('queue.sortNewest')}
+            {t('doctor.waitingCount', { count: waiting.length })} · {t('queue.sortNewest')}
           </p>
           {unverified.length > 0 && (
             <p className="mt-1.5 rounded-sm bg-warn-bg px-2 py-1 text-[10px] leading-relaxed text-warn-ink">
-              {unverified.length} pasien daftar mandiri menunggu verifikasi data di Register.
+              {t('doctor.unverifiedNote', { count: unverified.length })}
             </p>
           )}
         </div>
@@ -500,7 +500,7 @@ export default function DokterView() {
           <section className="border-t border-border">
             <div className="flex items-center justify-between px-4 py-2.5">
               <p className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">
-                <Megaphone size={11} strokeWidth={1.9} aria-hidden="true" /> Riwayat panggilan
+                <Megaphone size={11} strokeWidth={1.9} aria-hidden="true" /> {t('doctor.callHistory')}
               </p>
               <span className="font-mono text-[10px] tabular-nums text-muted">{callHistory.length}</span>
             </div>
@@ -519,7 +519,7 @@ export default function DokterView() {
             </ul>
             {callHistory.length > 5 && (
               <p className="px-4 pb-2 text-[10px] text-muted">
-                Menampilkan 5 dari {callHistory.length} panggilan terbaru.
+                {t('doctor.showingCalls', { count: callHistory.length })}
               </p>
             )}
           </section>
@@ -528,8 +528,8 @@ export default function DokterView() {
 
       <div className="space-y-3">
         <Panel
-          eyebrow="Identitas pasien"
-          title="Data & alergi"
+          eyebrow={t('doctor.patientIdentity')}
+          title={t('doctor.dataAllergy')}
           icon={<UserRoundCheck size={14} strokeWidth={1.8} aria-hidden="true" />}
           open={panels.identitas ?? false}
           className="z-10 lg:sticky lg:top-4"
@@ -563,10 +563,10 @@ export default function DokterView() {
                     {(active.allergies ?? []).length > 0 && (
                       <AlertTriangle size={11} strokeWidth={2} className="text-danger-ink" aria-hidden="true" />
                     )}
-                    Alergi:
+                    {t('doctor.allergy')}
                   </span>
                   {!allergyOpen && (active.allergies ?? []).length === 0 && (
-                    <span className="text-xs text-muted">Tidak ada alergi tercatat</span>
+                    <span className="text-xs text-muted">{t('doctor.noAllergy')}</span>
                   )}
                   {!allergyOpen &&
                     (active.allergies ?? []).map((allergy) => (
@@ -584,7 +584,7 @@ export default function DokterView() {
                       className="inline-flex h-6 items-center gap-1 rounded-sm border border-border bg-surface px-2 text-[11px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
                     >
                       <Plus size={11} strokeWidth={2} aria-hidden="true" />
-                      Tambah
+                      {t('doctor.add')}
                     </button>
                   )}
                 </div>
@@ -597,14 +597,14 @@ export default function DokterView() {
                         onClick={closeAllergyEditor}
                         className="h-8 rounded-sm border border-border bg-surface px-2.5 text-[11px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
                       >
-                        Batal
+                        {t('common.cancel')}
                       </button>
                       <button
                         type="button"
                         onClick={saveAllergies}
                         className="h-8 rounded-sm border border-brand bg-brand px-2.5 text-[11px] font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
                       >
-                        Simpan
+                        {t('doctor.save')}
                       </button>
                     </div>
                   </div>
@@ -674,8 +674,8 @@ export default function DokterView() {
           )}
           <fieldset disabled={!consulting} className="m-0 min-w-0 space-y-3 border-0 p-0">
         <Panel
-          eyebrow="Catatan klinis"
-          title="Catatan SOAP"
+          eyebrow={t('doctor.clinicalNote')}
+          title={t('doctor.soapTitle')}
           icon={<ClipboardList size={14} strokeWidth={1.8} aria-hidden="true" />}
           open
           fixedOpen
@@ -727,8 +727,8 @@ export default function DokterView() {
         </Panel>
 
         <Panel
-          eyebrow="Farmasi"
-          title="Resep Elektronik"
+          eyebrow={t('doctor.pharmacy')}
+          title={t('doctor.rxElectronic')}
           icon={<Pill size={14} strokeWidth={1.8} aria-hidden="true" />}
           open
           fixedOpen
@@ -760,20 +760,20 @@ export default function DokterView() {
               />
               <span className="min-w-0">
                 <span className="block text-[12px] font-medium text-ink">
-                  Pasien memerlukan obat (resep elektronik)
+                  {t('doctor.rxNeeded')}
                 </span>
                 <span className="mt-0.5 block text-[11px] leading-relaxed text-muted">
-                  Hilangkan centang bila pasien tidak perlu obat; resep tidak dikirim ke apoteker.
+                  {t('doctor.rxNeededHint')}
                 </span>
               </span>
             </label>
             {!needsRx ? (
               <p className="rounded-sm border border-dashed border-border px-4 py-6 text-center text-[12px] text-muted">
-                Tidak ada resep untuk kunjungan ini.
+                {t('doctor.noRxVisit')}
               </p>
             ) : items.length === 0 ? (
               <p className="rounded-sm border border-dashed border-border px-4 py-6 text-center text-[12px] text-muted">
-                Belum ada obat diresepkan. Gunakan “Tambah Obat” untuk memilih dari katalog.
+                {t('doctor.noRxYet')}
               </p>
             ) : (
               <ul className="border-t border-border">
@@ -792,7 +792,7 @@ export default function DokterView() {
                           </span>
                         </div>
                         <p className="mt-0.5 text-[11px] text-muted">
-                          Isi dosis, aturan pakai, dan jumlah di bawah ini.
+                          {t('doctor.rxFieldsHint')}
                         </p>
                       </div>
                       <div className="flex shrink-0 items-center gap-1.5">
@@ -815,26 +815,26 @@ export default function DokterView() {
                         <input
                           value={item.dosage}
                           onChange={(event) => setItemDosage(index, event.target.value)}
-                          placeholder="Opsional"
+                          placeholder={t('doctor.optional')}
                           aria-label={`Catatan dosis ${item.name}`}
                           className="h-9 w-full rounded-sm border border-border bg-surface px-2.5 text-[11px] text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
                         />
                       </label>
                       <label className="block">
                         <span className="mb-0.5 block text-[10px] font-semibold uppercase tracking-[0.08em] text-muted">
-                          Aturan Pakai / Catatan
+                          {t('doctor.applicationNote')}
                         </span>
                         <input
                           value={item.application}
                           onChange={(event) => setItemApplication(index, event.target.value)}
-                          placeholder="mis. sesudah makan, oles malam"
+                          placeholder={t('doctor.applicationPh')}
                           aria-label={`Aturan pakai ${item.name}`}
                           className="h-9 w-full rounded-sm border border-border bg-surface px-2.5 text-[11px] text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
                         />
                       </label>
                       <label className="block">
                         <span className="mb-0.5 block text-[10px] font-semibold uppercase tracking-[0.08em] text-muted">
-                          Jumlah / Durasi
+                          {t('doctor.qtyDuration')}
                         </span>
                         <input
                           value={String(item.qty)}
@@ -860,7 +860,7 @@ export default function DokterView() {
                     <input
                       value={item.notes ?? ''}
                       onChange={(event) => setItemNote(index, event.target.value)}
-                      placeholder="Keterangan etiket (mis. habiskan, oles tipis)"
+                      placeholder={t('doctor.labelNotePh')}
                       aria-label={`Keterangan ${item.name}`}
                       className="mt-2 h-8 w-full rounded-sm border border-border bg-surface px-2.5 text-[11px] text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
                     />
@@ -890,14 +890,14 @@ export default function DokterView() {
                 : 'btn-primary'
             }`}
           >
-            Selesaikan Konsultasi
+            {t('doctor.finishConsult')}
           </button>
           <p className="text-[11px] text-muted">
             {!needsRx
-              ? 'Pasien ditandai tidak memerlukan resep. Konsultasi tetap bisa diselesaikan.'
+              ? t('doctor.noRxMarked')
               : items.length === 0
-                ? 'Tambahkan minimal satu obat atau tandai pasien tidak perlu resep.'
-                : `${items.length} item resep akan dikirim ke apoteker dan pasien ditandai selesai.`}
+                ? t('doctor.addRxNeeded')
+                : t('doctor.rxWillSend', { count: items.length })}
           </p>
         </div>
 
@@ -964,7 +964,7 @@ export default function DokterView() {
             syncRxFromTherapy(therapyItems);
             syncTherapyToInvoice(active.code, active.name, therapyItems);
             setRecordOpen(false);
-            pushToast(`Rekam medis ${active.code} · ${active.name} tersimpan.`);
+            pushToast(t('doctor.recordSaved', { code: active.code, name: active.name }));
           }}
         />
       )}
@@ -972,18 +972,17 @@ export default function DokterView() {
       <Drawer
         open={historyOpen}
         onClose={() => setHistoryOpen(false)}
-        eyebrow="Riwayat pasien"
+        eyebrow={t('doctor.patientHistory')}
         title={active.name}
         widthClass="sm:w-[500px]"
       >
         <p className="text-[11px] leading-relaxed text-muted">
-          Kunjungan sebelumnya untuk No. RM{' '}
-          <span className="font-mono text-ink">{active.rm ?? '—'}</span>. Rekam medis tiap kunjungan
-          disimpan dan bisa dilihat serta dicetak.
+          {t('doctor.historyIntro')}{' '}
+          <span className="font-mono text-ink">{active.rm ?? '—'}</span>. {t('doctor.historyIntroAfter')}
         </p>
         {visits.length === 0 ? (
           <p className="mt-4 rounded-sm border border-dashed border-border px-4 py-8 text-center text-[12px] text-muted">
-            Belum ada riwayat kunjungan untuk pasien ini.
+            {t('doctor.noVisitHistory')}
           </p>
         ) : (
           <ol className="scroll-slim mt-3 space-y-2">
@@ -1003,7 +1002,7 @@ export default function DokterView() {
                         archived ? 'bg-ok-bg text-ok-ink' : 'bg-surface-alt text-muted'
                       }`}
                     >
-                      {archived ? 'Rekam medis tersimpan' : 'Ringkasan'}
+                      {archived ? t('doctor.savedRecord') : t('doctor.summary')}
                     </span>
                   </div>
                   {visitPhotos.length > 0 && (
@@ -1027,7 +1026,7 @@ export default function DokterView() {
                     onClick={() => openRecordTab(visit)}
                     className="mt-2 inline-flex h-8 items-center gap-1.5 rounded-sm border border-brand bg-brand px-2.5 text-[11px] font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
                   >
-                    Lihat rekam medis
+                    {t('doctor.viewRecord')}
                   </button>
                 </li>
               );
@@ -1035,11 +1034,11 @@ export default function DokterView() {
           </ol>
         )}
         <p className="mt-4 border-t border-border pt-3 text-[10px] leading-relaxed text-muted">
-          {visits.length} kunjungan tercatat · {active.name} · {active.code}
+          {t('doctor.visitsCount', { count: visits.length })} · {active.name} · {active.code}
         </p>
       </Drawer>
 
-      <Drawer open={pickerOpen} onClose={() => setPickerOpen(false)} eyebrow="Katalog obat" title="Tambah Obat">
+      <Drawer open={pickerOpen} onClose={() => setPickerOpen(false)} eyebrow={t('doctor.drugCatalog')} title={t('doctor.addDrug')}>
         <div className="relative">
           <Search
             size={15}
@@ -1050,13 +1049,13 @@ export default function DokterView() {
           <input
             value={drugSearch}
             onChange={(event) => setDrugSearch(event.target.value)}
-            placeholder="Cari nama obat..."
-            aria-label="Cari obat"
+            placeholder={t('doctor.searchDrugPh')}
+            aria-label={t('doctor.searchDrugAria')}
             className="h-10 w-full rounded-sm border border-border bg-surface pl-9 pr-3 text-sm text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
           />
         </div>
         <p className="mt-1.5 text-[11px] text-muted">
-          {drugs.length} dari {catalog.length} obat di katalog.
+          {t('doctor.catalogCount', { drugs: drugs.length, total: catalog.length })}
         </p>
         <ul className="mt-2 divide-y divide-border">
           {drugs.map((drug) => {
@@ -1074,7 +1073,7 @@ export default function DokterView() {
                 </div>
                 {added ? (
                   <span className="h-7 shrink-0 rounded-sm bg-ok-bg px-2.5 text-[11px] font-medium leading-7 text-ok-ink">
-                    Ditambahkan
+                    {t('doctor.added')}
                   </span>
                 ) : (
                   <button
@@ -1082,7 +1081,7 @@ export default function DokterView() {
                     onClick={() => addDrug(drug)}
                     className="h-7 shrink-0 rounded-sm border border-border bg-surface px-2.5 text-[11px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
                   >
-                    + Tambah
+                    + {t('doctor.add')}
                   </button>
                 )}
               </li>
@@ -1122,7 +1121,7 @@ export default function DokterView() {
                     unit: 'unit',
                   });
                   if (!result.ok) {
-                    pushToast(result.error ?? 'Obat gagal ditambahkan.', 'error');
+                    pushToast(result.error ?? t('doctor.addDrugFailed'), 'error');
                     return;
                   }
                   setRxDraft(active.code, [
@@ -1162,10 +1161,10 @@ export default function DokterView() {
         {active && (
           <>
             <h2 id="call-title" className="text-[17px] font-semibold text-ink">
-              Panggil pasien ke ruang dokter?
+              {t('doctor.callTitle')}
             </h2>
             <p className="mt-1 text-[12px] leading-relaxed text-muted">
-              Panggilan akan langsung tampil dan terdengar di layar antrean.
+              {t('doctor.callBody')}
             </p>
             <div className="mt-3 rounded-sm border border-border bg-surface-alt px-3 py-2">
               <p className="text-[13px] font-medium text-ink">{active.name}</p>
@@ -1180,7 +1179,7 @@ export default function DokterView() {
                 onClick={() => setCallOpen(false)}
                 className="tap h-11 flex-1 rounded-sm border border-border bg-surface px-3 text-sm font-medium text-ink hover:bg-sand disabled:opacity-60"
               >
-                Batal
+                {t('common.cancel')}
               </button>
               <button
                 type="button"
@@ -1189,7 +1188,7 @@ export default function DokterView() {
                 className="tap inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-sm border border-brand bg-brand px-3 text-sm font-medium text-white hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-60"
               >
                 <Megaphone size={14} strokeWidth={1.9} aria-hidden="true" />
-                {callBusy ? 'Mengirim…' : 'Panggil sekarang'}
+                {callBusy ? t('doctor.sending') : t('doctor.callNow')}
               </button>
             </div>
           </>

@@ -50,13 +50,6 @@ import {
 import type { TranslationKey } from '../../../lib/i18n';
 
 const hourOptions = HOUR_OPTIONS.map((value) => ({ value, label: value }));
-const minuteOptions = SLOT_MINUTE_OPTIONS.map((value) => ({ value: String(value), label: `${value} menit` }));
-
-const rateOptions = [
-  { value: '0.8', label: 'Lambat (0.8×)' },
-  { value: '1', label: 'Normal (1×)' },
-  { value: '1.2', label: 'Cepat (1.2×)' },
-];
 
 const sameSettings = (a: ClinicSettings, b: ClinicSettings): boolean =>
   a.openTime === b.openTime &&
@@ -74,6 +67,7 @@ const sameSettings = (a: ClinicSettings, b: ClinicSettings): boolean =>
 export default function SettingsView() {
   const settings = useStore($settings);
   const { lang, t } = useI18n();
+  const minuteOptions = SLOT_MINUTE_OPTIONS.map((value) => ({ value: String(value), label: t('settings.minutes', { count: value }) }));
   const { mounted, me, allowed } = useWorkspaceAccess(['register', 'dokter', 'superadmin']);
 
   const [draft, setDraft] = useState<ClinicSettings>(settings);
@@ -116,8 +110,8 @@ export default function SettingsView() {
       {
         value: 'auto',
         label: autoCallVoice
-          ? `Otomatis (${autoCallVoice.name})`
-          : 'Otomatis (suara perempuan terbaik)',
+          ? `${t('settings.voiceAuto')} (${autoCallVoice.name})`
+          : t('settings.voiceAutoFallback'),
       },
       ...callLanguageVoices.map((voice) => ({ value: voice.voiceURI, label: voice.name })),
     ],
@@ -147,19 +141,19 @@ export default function SettingsView() {
       rate: callPrefs.rate,
     });
     pushToast(
-      spoken ? 'Memutar contoh panggilan.' : 'Browser ini tidak mendukung suara panggilan.',
+      spoken ? t('settings.callPlaying') : t('settings.callUnsupported'),
     );
   };
 
   const saveCode = () => {
     const next = codeDraft.trim();
     if (!isValidDisplayCode(next)) {
-      setCodeError('Kode harus 4–12 angka.');
+      setCodeError(t('settings.codeInvalid'));
       return;
     }
     saveDisplayCode(next);
     setCodeError('');
-    pushToast('Kode layar panggilan diperbarui.');
+    pushToast(t('settings.codeUpdated'));
   };
 
   const slots = useMemo(() => timeSlotsOf(draft), [draft]);
@@ -207,11 +201,11 @@ export default function SettingsView() {
   const addHoliday = () => {
     if (!holidayDraft) return;
     if (holidayDraft < todayIso()) {
-      setError('Tanggal libur tidak boleh di masa lalu.');
+      setError(t('settings.holidayPast'));
       return;
     }
     if (draft.holidays.includes(holidayDraft)) {
-      setError('Tanggal tersebut sudah terdaftar sebagai hari libur.');
+      setError(t('settings.holidayExists'));
       return;
     }
     update({ holidays: [...draft.holidays, holidayDraft].sort() });
@@ -249,7 +243,7 @@ export default function SettingsView() {
 
   const submit = () => {
     if (closeMinutes <= openMinutes) {
-      setError('Jam tutup harus lebih lambat dari jam buka.');
+      setError(t('settings.closeAfterOpen'));
       setInvalidField('closeTime');
       setTab('operational');
       focusFirstInvalid();
@@ -271,7 +265,7 @@ export default function SettingsView() {
       return;
     }
     if (draft.closedDays.length === 7) {
-      setError('Minimal satu hari harus buka agar pasien bisa memesan.');
+      setError(t('settings.minOneOpen'));
       setInvalidField('closedDays');
       setTab('operational');
       focusFirstInvalid();
@@ -299,7 +293,7 @@ export default function SettingsView() {
     setError('');
     setInvalidField(null);
     setConsultIssues([]);
-    pushToast('Form dikembalikan ke pengaturan awal.');
+    pushToast(t('settings.resetToast'));
   };
 
   return (
@@ -384,11 +378,11 @@ export default function SettingsView() {
                   setProfileError('');
                   const allowed = ['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif'];
                   if (!allowed.includes(file.type.toLowerCase())) {
-                    setProfileError('Format foto harus JPG, PNG, WEBP, atau HEIC.');
+                    setProfileError(t('settings.photoFormat'));
                     return;
                   }
                   if (file.size > 5 * 1024 * 1024) {
-                    setProfileError('Ukuran foto maksimal 5 MB.');
+                    setProfileError(t('settings.photoSize'));
                     return;
                   }
                   setCropFile(file);
@@ -440,22 +434,22 @@ export default function SettingsView() {
       <section className="anim-fade-up anim-delay-1 grid gap-4 rounded-md border border-border bg-surface p-4 shadow-hairline sm:grid-cols-3">
         <div>
           <span className="mb-1.5 flex items-center gap-1.5 text-[13px] font-medium text-ink">
-            <Clock3 size={12} strokeWidth={1.8} className="text-muted" aria-hidden="true" /> Jam buka
+            <Clock3 size={12} strokeWidth={1.8} className="text-muted" aria-hidden="true" /> {t('settings.open')}
           </span>
           <Select
             value={draft.openTime}
-            ariaLabel="Jam buka praktik"
+            ariaLabel={t('settings.openTime')}
             options={hourOptions}
             onChange={(value) => update({ openTime: value })}
           />
         </div>
         <div data-invalid={invalidField === 'closeTime' || undefined}>
           <span className="mb-1.5 flex items-center gap-1.5 text-[13px] font-medium text-ink">
-            <Clock3 size={12} strokeWidth={1.8} className="text-muted" aria-hidden="true" /> Jam tutup
+            <Clock3 size={12} strokeWidth={1.8} className="text-muted" aria-hidden="true" /> {t('settings.close')}
           </span>
           <Select
             value={draft.closeTime}
-            ariaLabel="Jam tutup praktik"
+            ariaLabel={t('settings.closeTime')}
             options={hourOptions}
             onChange={(value) => update({ closeTime: value })}
           />
@@ -466,10 +460,10 @@ export default function SettingsView() {
           )}
         </div>
         <div>
-          <span className="mb-1.5 block text-[13px] font-medium text-ink">Durasi per sesi</span>
+          <span className="mb-1.5 block text-[13px] font-medium text-ink">{t('settings.sessionDuration')}</span>
           <Select
             value={String(draft.slotMinutes)}
-            ariaLabel="Durasi per sesi"
+            ariaLabel={t('settings.sessionDuration')}
             options={minuteOptions}
             onChange={(value) => update({ slotMinutes: Number(value) })}
           />
@@ -480,9 +474,9 @@ export default function SettingsView() {
         data-invalid={invalidField === 'closedDays' || undefined}
         className="anim-fade-up anim-delay-2 rounded-md border border-border bg-surface p-4 shadow-hairline"
       >
-        <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">Hari buka</p>
+        <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">{t('settings.openDays')}</p>
         <p className="mt-1 text-[12px] text-muted">
-          Hari yang tidak dipilih dianggap tutup dan tidak muncul di kalender booking.
+          {t('settings.openDaysHint')}
         </p>
         <div className="mt-3 flex flex-wrap gap-2">
           {WEEKDAYS.map((day) => {
@@ -535,13 +529,13 @@ export default function SettingsView() {
 
         <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:items-end">
           <div className="w-full max-w-[240px]">
-            <span className="mb-1.5 block text-[13px] font-medium text-ink">Tambah tanggal</span>
+            <span className="mb-1.5 block text-[13px] font-medium text-ink">{t('settings.addDate')}</span>
             <DateField
               value={holidayDraft}
               onChange={(iso) => setHolidayDraft(iso ?? null)}
               min={todayIso()}
-              placeholder="Pilih tanggal libur"
-              ariaLabel="Tanggal libur praktik"
+              placeholder={t('settings.pickHoliday')}
+              ariaLabel={t('settings.holidayDateAria')}
             />
           </div>
           <button
@@ -818,22 +812,20 @@ export default function SettingsView() {
           </span>
           <div>
             <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
-              Suara Panggilan
+              {t('settings.callVoiceTitle')}
             </p>
             <p className="mt-1 text-[12px] text-muted">
-              Suara panggilan diputar oleh layar Panggilan. Pengaturan ini berlaku untuk tombol
-              Panggil dari dokter dan apoteker di browser yang sama. Hanya suara perempuan yang
-              ditawarkan.
+              {t('settings.callVoiceDesc')}
             </p>
           </div>
         </div>
 
         <div className="mt-4 grid gap-4 sm:grid-cols-3">
           <div>
-            <span className="mb-1.5 block text-[13px] font-medium text-ink">Bahasa</span>
+            <span className="mb-1.5 block text-[13px] font-medium text-ink">{t('settings.callLanguage')}</span>
             <Select
               value={callPrefs.lang}
-              ariaLabel="Bahasa panggilan"
+              ariaLabel={t('settings.callLanguageAria')}
               options={[
                 { value: 'id', label: CALL_LANGUAGES.id.label },
                 { value: 'en', label: CALL_LANGUAGES.en.label },
@@ -842,19 +834,23 @@ export default function SettingsView() {
             />
           </div>
           <div>
-            <span className="mb-1.5 block text-[13px] font-medium text-ink">Kecepatan bicara</span>
+            <span className="mb-1.5 block text-[13px] font-medium text-ink">{t('settings.callRate')}</span>
             <Select
               value={String(callPrefs.rate)}
-              ariaLabel="Kecepatan bicara panggilan"
-              options={rateOptions}
+              ariaLabel={t('settings.callRateAria')}
+              options={[
+                { value: '0.8', label: t('settings.rateSlow') },
+                { value: '1', label: t('settings.rateNormal') },
+                { value: '1.2', label: t('settings.rateFast') },
+              ]}
               onChange={(value) => changeCallRate(Number(value))}
             />
           </div>
           <div>
-            <span className="mb-1.5 block text-[13px] font-medium text-ink">Suara</span>
+            <span className="mb-1.5 block text-[13px] font-medium text-ink">{t('settings.callVoice')}</span>
             <Select
               value={callPrefs.voiceURI}
-              ariaLabel="Suara panggilan"
+              ariaLabel={t('settings.callVoiceAria')}
               options={callVoiceOptions}
               onChange={changeCallVoice}
             />
@@ -863,9 +859,7 @@ export default function SettingsView() {
 
         {canSpeak() && callLanguageVoices.length === 0 && (
           <p className="mt-3 rounded-sm bg-sand px-3 py-2 text-[11px] leading-relaxed text-sand-ink">
-            {callPrefs.lang === 'id'
-              ? 'Belum ada suara perempuan Indonesia di perangkat ini. Panggilan memakai suara perempuan lain yang tersedia; pasang voice id-ID perempuan (mis. “Microsoft Gadis”) di pengaturan bahasa Windows agar aksennya Indonesia.'
-              : 'Belum ada suara perempuan Inggris di perangkat ini. Panggilan memakai suara perempuan lain yang tersedia.'}
+            {callPrefs.lang === 'id' ? t('settings.voiceFallbackId') : t('settings.voiceFallbackEn')}
           </p>
         )}
 
@@ -876,12 +870,12 @@ export default function SettingsView() {
             className="tap inline-flex h-9 items-center gap-1.5 rounded-sm border border-border bg-surface px-3 text-[12px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
           >
             <Megaphone size={13} strokeWidth={1.8} aria-hidden="true" />
-            Tes suara
+            {t('settings.testVoice')}
           </button>
           <span className="text-[11px] text-muted">
-            {callLanguageVoices.length} suara perempuan {CALL_LANGUAGES[callPrefs.lang].label}
+            {t('settings.voiceCount', { count: callLanguageVoices.length, lang: CALL_LANGUAGES[callPrefs.lang].label })}
             {' · '}
-            {autoCallVoice ? autoCallVoice.name : 'tidak ada voice terdeteksi'}
+            {autoCallVoice ? autoCallVoice.name : t('settings.voiceNone')}
           </span>
         </div>
       </section>
@@ -896,11 +890,10 @@ export default function SettingsView() {
           </span>
           <div>
             <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
-              Kode Layar Panggilan
+              {t('settings.displayCodeTitle')}
             </p>
             <p className="mt-1 text-[12px] text-muted">
-              Layar Panggilan dibuka tanpa login staf, hanya dengan kode ini. Bagikan kode kepada
-              petugas yang mengawasi layar ruang tunggu.
+              {t('settings.displayCodeDesc')}
             </p>
           </div>
         </div>
@@ -908,7 +901,7 @@ export default function SettingsView() {
         <div className="mt-4 flex flex-wrap items-end gap-2">
           <div className="w-full max-w-[220px]">
             <label htmlFor="display-code-setting" className="mb-1.5 block text-[13px] font-medium text-ink">
-              Kode akses
+              {t('settings.accessCode')}
             </label>
             <input
               id="display-code-setting"
@@ -930,7 +923,7 @@ export default function SettingsView() {
             className="tap inline-flex h-10 items-center gap-1.5 rounded-sm border border-border bg-surface px-3 text-[12px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg disabled:cursor-not-allowed disabled:opacity-40"
           >
             <Save size={13} strokeWidth={1.8} aria-hidden="true" />
-            Simpan kode
+            {t('settings.saveCode')}
           </button>
           <button
             type="button"
@@ -941,7 +934,7 @@ export default function SettingsView() {
             className="tap inline-flex h-10 items-center gap-1.5 rounded-sm border border-border bg-surface px-3 text-[12px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
           >
             <RotateCcw size={13} strokeWidth={1.8} aria-hidden="true" />
-            Kode awal
+            {t('settings.defaultCode')}
           </button>
         </div>
         <p className="mt-2 text-[11px] text-muted">

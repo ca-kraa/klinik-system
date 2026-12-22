@@ -11,6 +11,7 @@ import { buildMedicalRecordDocumentHtml } from '../../../lib/medicalRecordDoc';
 import { printMedicalRecord } from '../../../lib/medicalRecordPrint';
 import { downloadMedicalRecordPdf, recordPdfFilename } from '../../../lib/medicalRecordPdf';
 import { useStore } from '@nanostores/react';
+import { useI18n } from '../../../lib/i18n';
 import RecordPreviewFrame from './RecordPreviewFrame';
 import { clinicalPhotoItems } from '../../../lib/clinicalPhotos';
 
@@ -27,10 +28,11 @@ interface Props {
  * dokter: dokumen HTML/CSS yang sama untuk pratinjau, cetak, dan Unduh PDF.
  */
 export default function RecordDocumentModal({ open, onClose, booking, visit, record }: Props) {
+  const { t } = useI18n();
   const medicalRecords = useStore($medicalRecords);
   const liveRecord = record ?? (visit.code ? medicalRecords[visit.code] : undefined);
   if (!open) return null;
-  const title = `${booking.name} - Rekam Medis`;
+  const title = `${booking.name} - ${t('record.docTitle')}`;
   const html = buildMedicalRecordDocumentHtml(booking, visit, liveRecord, {
     patient: booking.rm ? findPatientByRm(booking.rm) : undefined,
     title,
@@ -43,14 +45,14 @@ export default function RecordDocumentModal({ open, onClose, booking, visit, rec
     });
     pushToast(
       ok
-        ? 'Rekam medis dikirim ke dialog cetak.'
-        : 'Izinkan pop-up di browser ini untuk mencetak rekam medis.',
+        ? t('record.sentPrint')
+        : t('record.allowPopup'),
       ok ? 'success' : 'warning',
     );
   };
 
   const download = async () => {
-    pushToast('Menyiapkan PDF rekam medis…', 'info');
+    pushToast(t('record.preparingPdf'), 'info');
     const result = await downloadMedicalRecordPdf(
       booking,
       visit,
@@ -63,8 +65,8 @@ export default function RecordDocumentModal({ open, onClose, booking, visit, rec
     );
     pushToast(
       result === 'downloaded'
-        ? 'PDF rekam medis diunduh.'
-        : 'PDF rekam medis gagal dibuat. Coba lagi.',
+        ? t('record.pdfDownloaded')
+        : t('record.pdfFailed'),
       result === 'failed' ? 'error' : 'success',
     );
   };
@@ -80,28 +82,28 @@ export default function RecordDocumentModal({ open, onClose, booking, visit, rec
       <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border px-4 py-3">
         <div className="min-w-0">
           <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">
-            {visit.date || booking.date || 'Rekam medis'}
+            {visit.date || booking.date || t('record.fallback')}
           </p>
           <h2 id="record-viewer-title" className="mt-0.5 text-[14px] font-semibold text-ink">
-            Lihat Rekam Medis · {booking.name}
+            {t('record.viewTitle')} · {booking.name}
           </h2>
           <p className="mt-0.5 break-words text-[11px] text-muted">
-            {visit.diagnosis || 'Ringkasan kunjungan'} · {booking.rm ?? booking.code}
+            {visit.diagnosis || t('record.visitSummary')} · {booking.rm ?? booking.code}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <button type="button" onClick={() => void print()} className="btn btn-secondary btn-sm">
             <Printer size={13} strokeWidth={1.8} aria-hidden="true" />
-            Cetak
+            {t('record.print')}
           </button>
           <button type="button" onClick={() => void download()} className="btn btn-primary btn-sm">
             <Download size={13} strokeWidth={1.8} aria-hidden="true" />
-            Unduh PDF
+            {t('record.downloadPdf')}
           </button>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Tutup pratinjau rekam medis"
+            aria-label={t('record.closePreview')}
             className="flex h-8 w-8 items-center justify-center rounded-sm border border-border text-muted hover:bg-surface-alt hover:text-ink"
           >
             <X size={14} strokeWidth={1.7} aria-hidden="true" />
@@ -110,7 +112,7 @@ export default function RecordDocumentModal({ open, onClose, booking, visit, rec
       </div>
       <div className="scroll-slim flex-1 overflow-auto bg-bg p-3 sm:p-4">
         <RecordPreviewFrame
-          title="Pratinjau rekam medis"
+          title={t('record.previewTitle')}
           html={html}
           photos={clinicalPhotoItems(liveRecord)}
           className="mx-auto block w-full max-w-[794px] rounded-sm border border-border bg-white"
