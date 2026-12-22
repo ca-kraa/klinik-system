@@ -109,7 +109,7 @@ export default function StockView() {
   const [draft, setDraft] = useState<DrugDraft | null>(null);
   const [draftError, setDraftError] = useState('');
   const [draftInvalidField, setDraftInvalidField] = useState<'name' | 'code' | 'price' | null>(null);
-  const { t } = useI18n();
+  const { lang, t } = useI18n();
 
   const drugOf = (name: string) => catalog.find((drug) => drug.name === name);
 
@@ -326,7 +326,7 @@ export default function StockView() {
     if (pdfBusy) return;
     setPdfBusy(true);
     try {
-      const result = await downloadKartuStokPdf(name, kartuStokFilename(name, todayIso()));
+      const result = await downloadKartuStokPdf(name, kartuStokFilename(name, todayIso()), undefined, lang);
       pushToast(
         result === 'downloaded' ? t('stock.kartuStokDownloaded') : t('stock.kartuStokFailed'),
         result === 'failed' ? 'error' : 'success',

@@ -27,7 +27,6 @@ import {
   type PublicService,
 } from '../../../lib/api';
 import { buildWhatsAppTemplateUrl } from '../../../lib/whatsapp';
-import { WHATSAPP_TEMPLATES, renderTemplate, templateVars } from '../../../lib/whatsappTemplates';
 
 type PatientMode = 'new' | 'existing';
 
@@ -187,19 +186,15 @@ export default function PatientForm() {
     if (digits.startsWith('0')) digits = `62${digits.slice(1)}`;
     return digits ? `+${digits}` : '';
   })();
-  const waTemplate = WHATSAPP_TEMPLATES.find((item) => item.id === 'bookingConfirm');
   const origin = typeof window !== 'undefined' ? window.location.origin : '';
-  const waMessage = waTemplate
-    ? `${renderTemplate(
-        waTemplate.body,
-        templateVars({
-          clinicName: CLINIC.name,
-          serviceName: selectedService?.name ?? '',
-          patientName: mode === 'existing' && matched ? matched.name : form.name,
-          phone: mode === 'existing' && matched ? matched.phone : form.phone,
-        }),
-      )}${origin ? `\n\n${origin}/booking` : ''}`
-    : '';
+  const waMessage = `${t('booking.waConfirmMessage', {
+    clinic: CLINIC.name,
+    service: selectedService?.name ?? '',
+    name: mode === 'existing' && matched ? matched.name : form.name,
+    phone: mode === 'existing' && matched ? matched.phone : form.phone,
+  })}${origin ? `
+
+${origin}/booking` : ''}`;
   const waUrl = waPhone ? buildWhatsAppTemplateUrl(waPhone, waMessage) : null;
 
   const update = <K extends keyof FormState>(key: K, value: FormState[K]) => {

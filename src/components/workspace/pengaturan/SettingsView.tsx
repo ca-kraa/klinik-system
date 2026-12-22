@@ -262,7 +262,8 @@ export default function SettingsView() {
       setTab('operational');
       return;
     }
-    if (!/^\+?[0-9 ()-]{8,22}$/.test(draft.whatsapp.trim())) {
+    const waDigits = draft.whatsapp.trim().replace(/[\s()-]/g, '');
+    if (!/^(\+62|62|0)8[1-9][0-9]{6,11}$/.test(waDigits)) {
       setProfileError(t('settings.errWhatsapp'));
       setError('');
       setInvalidField(null);

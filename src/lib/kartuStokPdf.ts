@@ -14,10 +14,12 @@ export const downloadKartuStokPdf = async (
   name: string,
   filename: string,
   range?: { from?: string; to?: string },
+  lang: 'id' | 'en' = 'id',
 ): Promise<PdfResult> => {
   const params = new URLSearchParams();
   if (range?.from) params.set('from', range.from);
   if (range?.to) params.set('to', range.to);
+  if (lang === 'en') params.set('lang', 'en');
   const query = params.toString();
   const result = await downloadPdfDetailed(
     `/api/pdf/kartu-stok/${encodeURIComponent(name)}${query ? `?${query}` : ''}`,

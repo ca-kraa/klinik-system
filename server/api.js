@@ -2,7 +2,6 @@ import express from 'express';
 import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { hashPassword, sanitizeStaff, sanitizeState, verifyPassword } from './auth.js';
 import { nikTaken, normalizePhone, phoneTaken } from './phone.js';
-import { envValue } from './env.js';
 import multer from 'multer';
 import sharp from 'sharp';
 import { deleteR2Object, getR2Object, listR2Objects, r2Configured, uploadR2Object } from './r2.js';
@@ -2516,19 +2515,21 @@ export function createApiRouter({ store, auth, keys, audit, pdf }) {
         })
         .slice()
         .sort((a, b) => String(a.date).localeCompare(String(b.date)));
+      const lang = String(req.query.lang ?? '') === 'en' ? 'en' : 'id';
       const html = buildKartuStokDocumentHtml({
         medicineName: name,
         packaging: stockItem?.unit ? `${stockItem.unit} · ${stockItem.code ?? catalogItem?.code ?? ''}`.trim() : catalogItem?.code,
         code: stockItem?.code ?? catalogItem?.code,
         from,
         to,
+        lang,
         rows,
       });
       const result = await pdf.renderPdf(html, {
-        title: `Kartu Stok ${name}`,
+        title: `${lang === 'en' ? 'Stock Card' : 'Kartu Stok'} ${name}`,
         footerTemplate: recordFooterTemplate({
-          footer: `Kartu Stok ${name}`,
-          footerNote: `${CLINIC.name} · Apotek — dicetak ${new Date().toLocaleDateString('id-ID')}`,
+          footer: `${lang === 'en' ? 'Stock Card' : 'Kartu Stok'} ${name}`,
+          footerNote: `${CLINIC.name} · Apotek — ${lang === 'en' ? 'printed' : 'dicetak'} ${new Date().toLocaleDateString(lang === 'en' ? 'en-GB' : 'id-ID')}`,
         }),
         margin: { top: '15mm', bottom: '18mm', left: '12mm', right: '12mm' },
       });
