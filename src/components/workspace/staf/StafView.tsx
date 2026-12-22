@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useStore } from '@nanostores/react';
-import { Copy, KeyRound, RefreshCw, ShieldCheck, Trash2, UserPlus, Users } from 'lucide-react';
+import { Copy, KeyRound, Pencil, RefreshCw, ShieldCheck, Trash2, UserPlus, Users } from 'lucide-react';
 import Drawer from '../../ui/react/Drawer';
 import Select from '../../ui/react/Select';
 import ToastHost, { pushToast } from '../../ui/react/Toast';
@@ -16,6 +16,7 @@ import {
   addStaff,
   generateStaffId,
   resetStaffPassword,
+  setStaffUsername,
   toggleStaffActive,
 } from '../../../stores/clinic';
 import { ROLE_LABEL, type StaffMember, type StaffRole } from '../../../stores/seed';
@@ -63,6 +64,10 @@ export default function StafView() {
   const [error, setError] = useState('');
   const [invalidField, setInvalidField] = useState<'role' | null>(null);
   const [submitBusy, setSubmitBusy] = useState(false);
+  const [editTarget, setEditTarget] = useState<StaffMember | null>(null);
+  const [editUsername, setEditUsername] = useState('');
+  const [editUsernameState, setEditUsernameState] = useState<'idle' | 'checking' | 'available' | 'taken' | 'invalid'>('idle');
+  const [editError, setEditError] = useState('');
 
   const [credentials, setCredentials] = useState<{ id: string; password: string; title: string } | null>(
     null,
@@ -114,14 +119,50 @@ export default function StafView() {
     const timer = window.setTimeout(async () => {
       const result = await api.checkUsername(value);
       if (cancelled) return;
-      if (result.valid && !result.available) setUsernameState('taken');
-      else setUsernameState(result.valid ? 'available' : 'available');
+      if (!result.valid) setUsernameState('invalid');
+      else setUsernameState(result.available ? 'available' : 'taken');
     }, 400);
     return () => {
       cancelled = true;
       window.clearTimeout(timer);
     };
   }, [username, open, staff]);
+
+  useEffect(() => {
+    if (!editTarget) return;
+    const value = editUsername.trim().toLowerCase();
+    if (!value) {
+      setEditUsernameState('idle');
+      return;
+    }
+    if (!/^[a-z0-9._-]{3,32}$/.test(value)) {
+      setEditUsernameState('invalid');
+      return;
+    }
+    const localTaken = $staff
+      .get()
+      .some(
+        (member) =>
+          member.id !== editTarget.id &&
+          String(member.username ?? '').trim().toLowerCase() === value,
+      );
+    if (localTaken) {
+      setEditUsernameState('taken');
+      return;
+    }
+    setEditUsernameState('checking');
+    let cancelled = false;
+    const timer = window.setTimeout(async () => {
+      const result = await api.checkUsername(value, editTarget.id);
+      if (cancelled) return;
+      if (!result.valid) setEditUsernameState('invalid');
+      else setEditUsernameState(result.available ? 'available' : 'taken');
+    }, 400);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [editUsername, editTarget, staff]);
 
   if (!mounted) return <SessionCheck />;
   if (!me) return <AccessDenied signedIn={false} />;
@@ -347,6 +388,18 @@ export default function StafView() {
                     {t('staff.detail')}
                   </a>
                 )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditTarget(member);
+                    setEditUsername(member.username ?? '');
+                    setEditUsernameState('idle');
+                    setEditError('');
+                  }}
+                  className="tap inline-flex h-7 items-center gap-1 rounded-sm border border-border bg-surface px-2 text-[10px] font-medium text-ink hover:bg-sand"
+                >
+                  <Pencil size={10} strokeWidth={1.8} aria-hidden="true" /> {t('staff.editUsername')}
+                </button>
                 <button
                   type="button"
                   disabled={member.id === sessionId}
@@ -679,6 +732,77 @@ export default function StafView() {
             Kredensial hanya ditampilkan sekali. Setelah ditutup, lakukan reset ulang bila lupa.
           </p>
         </div>
+      </Drawer>
+
+      <Drawer
+        open={editTarget !== null}
+        onClose={() => {
+          if (editTarget) setEditTarget(null);
+          setEditError('');
+        }}
+        eyebrow={t('staff.editUsername')}
+        title={editTarget?.id ?? ''}
+        footer={
+          <button
+            type="button"
+            disabled={editUsernameState === 'checking' || editUsernameState === 'invalid' || editUsernameState === 'taken'}
+            onClick={() => {
+              if (!editTarget) return;
+              const clean = editUsername.trim().toLowerCase();
+              if (clean && !/^[a-z0-9._-]{3,32}$/.test(clean)) {
+                setEditError(t('staff.usernameInvalid'));
+                return;
+              }
+              if (editUsernameState === 'taken') {
+                setEditError(t('staff.usernameTaken'));
+                return;
+              }
+              setStaffUsername(editTarget.id, clean);
+              setEditTarget(null);
+              pushToast(t('staff.usernameSaved'));
+            }}
+            className="tap inline-flex h-10 w-full items-center justify-center gap-2 rounded-sm border border-brand bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {t('staff.saveUsername')}
+          </button>
+        }
+      >
+        {editTarget && (
+          <div className="space-y-3">
+            <label className="block">
+              <span className="mb-1.5 block text-[13px] font-medium text-ink">{t('staff.username')}</span>
+              <input
+                value={editUsername}
+                onChange={(event) => {
+                  setEditUsername(event.target.value.toLowerCase());
+                  setEditError('');
+                }}
+                placeholder={t('staff.usernamePlaceholder')}
+                maxLength={32}
+                className={inputClass}
+              />
+              <span className="mt-1 block text-[11px] text-muted">
+                {editUsernameState === 'checking'
+                  ? t('staff.usernameChecking')
+                  : editUsernameState === 'available'
+                    ? t('staff.usernameAvailable')
+                    : editUsernameState === 'taken'
+                      ? t('staff.usernameTaken')
+                      : editUsernameState === 'invalid'
+                        ? t('staff.usernameInvalid')
+                        : t('staff.usernameHint')}
+              </span>
+            </label>
+            <p className="rounded-sm border border-border bg-surface-alt p-3 text-[11px] leading-relaxed text-muted">
+              {t('staff.editUsernameHint')}
+            </p>
+            {editError && (
+              <p role="alert" className="rounded-sm bg-danger-bg px-3 py-2 text-[12px] text-danger-ink">
+                {editError}
+              </p>
+            )}
+          </div>
+        )}
       </Drawer>
 
       <ConfirmDialog

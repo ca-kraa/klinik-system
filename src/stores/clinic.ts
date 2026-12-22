@@ -2062,6 +2062,16 @@ export const resetStaffPassword = async (id: string): Promise<ResetPasswordResul
   return { ok: true, password };
 };
 
+export const setStaffUsername = (id: string, username: string): void => {
+  const clean = username.trim().toLowerCase();
+  $staff.set(
+    $staff
+      .get()
+      .map((member) => (member.id === id ? { ...member, username: clean || undefined } : member)),
+  );
+  void api.updateStaff(id, { username: clean });
+};
+
 export const toggleStaffActive = (id: string): void => {
   if ($sessionId.get() === id) return;
   $staff.set(

@@ -322,9 +322,11 @@ export const api = {
   restoreService: (id: string) => void send('POST', `/services/${segment(id)}/restore`, {}),
   checkUsername: async (
     username: string,
+    ignoreId?: string,
   ): Promise<{ available: boolean; valid: boolean; message?: string }> => {
     try {
-      const response = await apiFetch(`${ENDPOINT}/staff/username-check?username=${encodeURIComponent(username)}`);
+      const query = `username=${encodeURIComponent(username)}${ignoreId ? `&ignore=${encodeURIComponent(ignoreId)}` : ''}`;
+      const response = await apiFetch(`${ENDPOINT}/staff/username-check?${query}`);
       if (!response.ok) return { available: false, valid: false };
       const data = (await response.json()) as { available?: boolean; valid?: boolean; message?: string };
       return { available: data.available === true, valid: data.valid === true, message: data.message };
