@@ -106,7 +106,7 @@ export default function TicketCard() {
     `RM|${booking.rm ?? '-'}`,
     `NAMA|${booking.name}`,
     `HP|${booking.phone}`,
-    `JADWAL|${date} ${booking.time}`,
+    booking.handledBy === 'doctor' ? `ANTREAN|${booking.code}` : `JADWAL|${date} ${booking.time}`,
     `DOKTER|${DOCTOR.name}`,
   ].join('\n');
 
@@ -230,10 +230,17 @@ export default function TicketCard() {
               <dt className="text-[11px] uppercase tracking-[0.08em] text-muted">{t('booking.date')}</dt>
               <dd className="text-right font-mono text-[12px] tabular-nums text-ink">{formatDateLong(date, lang)}</dd>
             </div>
-            <div className="flex items-baseline justify-between gap-3">
-              <dt className="text-[11px] uppercase tracking-[0.08em] text-muted">{t('booking.time')}</dt>
-              <dd className="font-mono text-[12px] tabular-nums text-ink">{formatTime(booking.time, lang)} WIB</dd>
-            </div>
+            {booking.handledBy === 'doctor' ? (
+              <div className="flex items-baseline justify-between gap-3">
+                <dt className="text-[11px] uppercase tracking-[0.08em] text-muted">{t('booking.queueNumber')}</dt>
+                <dd className="text-right font-mono text-[12px] tabular-nums text-ink">{booking.code}</dd>
+              </div>
+            ) : (
+              <div className="flex items-baseline justify-between gap-3">
+                <dt className="text-[11px] uppercase tracking-[0.08em] text-muted">{t('booking.time')}</dt>
+                <dd className="font-mono text-[12px] tabular-nums text-ink">{formatTime(booking.time, lang)} WIB</dd>
+              </div>
+            )}
             <div className="flex items-baseline justify-between gap-3">
               <dt className="text-[11px] uppercase tracking-[0.08em] text-muted">{t('booking.doctor')}</dt>
               <dd className="text-right text-[12px] text-ink">{DOCTOR.name}</dd>

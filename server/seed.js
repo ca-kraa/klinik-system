@@ -74,7 +74,7 @@ export const createSeedState = () => ({
   calledCodes: [],
   settings: {
     openTime: '09:00',
-    closeTime: '21:00',
+    closeTime: '17:00',
     slotMinutes: 30,
     closedDays: [0],
     holidays: [],

@@ -37,5 +37,8 @@ public.pem
 .wrangler/
 .dev.vars*
 
+# audio sumber lokal
+Notification Sounds/
+
 # artefak tooling agent
 .freebuff/

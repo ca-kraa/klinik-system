@@ -17,6 +17,11 @@ const ensureAudio = (): HTMLAudioElement | null => {
     audio.addEventListener('error', () => {
       broken = true;
       audio = null;
+      try {
+        window.dispatchEvent(new Event('dv:notif-audio-unavailable'));
+      } catch {
+        // abaikan
+      }
     });
   } catch {
     broken = true;

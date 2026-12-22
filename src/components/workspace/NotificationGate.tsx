@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useStore } from '@nanostores/react';
-import { Bell, BellOff, LogOut, RefreshCw } from 'lucide-react';
+import { Bell, BellOff, LogOut, RefreshCw, VolumeX } from 'lucide-react';
 import { $sessionId, logout } from '../../stores/clinic';
 import { useI18n } from '../../lib/i18n';
 import { preloadNotifAudio, unlockNotifAudio } from '../../lib/notifAudio';
@@ -24,23 +24,37 @@ export default function NotificationGate() {
   const [permission, setPermission] = useState<PermissionState>('default');
   const [busy, setBusy] = useState(false);
   const [unsupportedDismissed, setUnsupportedDismissed] = useState(false);
+  const [audioUnavailable, setAudioUnavailable] = useState(false);
 
   useEffect(() => {
     if (!sessionId) return;
     preloadNotifAudio();
     setPermission(readPermission());
     const onChange = () => setPermission(readPermission());
+    const onAudioUnavailable = () => setAudioUnavailable(true);
     window.addEventListener('focus', onChange);
     document.addEventListener('visibilitychange', onChange);
+    window.addEventListener('dv:notif-audio-unavailable', onAudioUnavailable);
     return () => {
       window.removeEventListener('focus', onChange);
       document.removeEventListener('visibilitychange', onChange);
+      window.removeEventListener('dv:notif-audio-unavailable', onAudioUnavailable);
     };
   }, [sessionId]);
 
   if (!sessionId) return null;
 
-  if (permission === 'granted') return null;
+  const audioBanner = audioUnavailable ? (
+    <div
+      role="status"
+      className="no-print fixed bottom-4 left-1/2 z-[80] flex w-[min(420px,calc(100vw-2rem))] -translate-x-1/2 items-start gap-2 rounded-md border border-border bg-surface p-3 shadow-hairline"
+    >
+      <VolumeX size={14} strokeWidth={1.8} className="mt-0.5 shrink-0 text-warn-ink" aria-hidden="true" />
+      <p className="text-[11.5px] leading-relaxed text-muted">{t('notif.audioMissing')}</p>
+    </div>
+  ) : null;
+
+  if (permission === 'granted') return audioBanner;
 
   if (permission === 'unsupported') {
     if (unsupportedDismissed) return null;

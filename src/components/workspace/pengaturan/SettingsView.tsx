@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useStore } from '@nanostores/react';
 import { CalendarDays, Clock3, ImageUp, KeyRound, Lock, Megaphone, RotateCcw, Save, Settings2, ShieldCheck, Trash2 } from 'lucide-react';
 import { api } from '../../../lib/api';
+import AvatarCropModal from '../../ui/react/AvatarCropModal';
 import DateField from '../../ui/react/DateField';
 import Select from '../../ui/react/Select';
 import ToastHost, { pushToast } from '../../ui/react/Toast';
@@ -88,6 +89,7 @@ export default function SettingsView() {
   const [codeError, setCodeError] = useState('');
   const [profileError, setProfileError] = useState('');
   const [photoUploading, setPhotoUploading] = useState(false);
+  const [cropFile, setCropFile] = useState<File | null>(null);
 
   useEffect(() => {
     setCodeDraft(displayCode);
@@ -374,19 +376,21 @@ export default function SettingsView() {
                 accept="image/jpeg,image/png,image/webp,image/heic,image/heif"
                 className="hidden"
                 disabled={photoUploading}
-                onChange={async (event) => {
+                onChange={(event) => {
                   const file = event.target.files?.[0];
                   event.target.value = '';
                   if (!file) return;
-                  setPhotoUploading(true);
                   setProfileError('');
-                  const uploaded = await api.uploadAvatar(file);
-                  setPhotoUploading(false);
-                  if (!uploaded.ok) {
-                    setProfileError(uploaded.message);
+                  const allowed = ['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif'];
+                  if (!allowed.includes(file.type.toLowerCase())) {
+                    setProfileError('Format foto harus JPG, PNG, WEBP, atau HEIC.');
                     return;
                   }
-                  update({ doctorPhoto: uploaded.url });
+                  if (file.size > 5 * 1024 * 1024) {
+                    setProfileError('Ukuran foto maksimal 5 MB.');
+                    return;
+                  }
+                  setCropFile(file);
                 }}
               />
             </label>
@@ -990,6 +994,25 @@ export default function SettingsView() {
       </div>
 
       <ToastHost />
+      <AvatarCropModal
+        file={cropFile}
+        busy={photoUploading}
+        onCancel={() => {
+          if (!photoUploading) setCropFile(null);
+        }}
+        onConfirm={async (cropped) => {
+          setPhotoUploading(true);
+          setProfileError('');
+          const uploaded = await api.uploadAvatar(cropped);
+          setPhotoUploading(false);
+          setCropFile(null);
+          if (!uploaded.ok) {
+            setProfileError(uploaded.message);
+            return;
+          }
+          update({ doctorPhoto: uploaded.url });
+        }}
+      />
     </div>
   );
 }

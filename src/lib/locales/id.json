@@ -939,11 +939,11 @@
   "payment.called": "Pasien dipanggil.",
   "payment.callFailed": "Gagal memanggil pasien.",
   "payment.confirm": "Konfirmasi pembayaran",
-  "payment.edcHint": "Nomor referensi EDC wajib untuk pembayaran non-tunai.",
-  "payment.edcLabel": "No. Referensi EDC",
-  "payment.edcPlaceholder": "Contoh: 123456",
-  "payment.edcRequired": "No. referensi EDC wajib diisi untuk pembayaran non-tunai.",
-  "payment.edcShort": "No. referensi EDC minimal 4 karakter.",
+  "payment.edcHint": "Kode transaksi / approval code EDC wajib untuk pembayaran non-tunai.",
+  "payment.edcLabel": "Kode Transaksi / Approval Code EDC",
+  "payment.edcPlaceholder": "Contoh: 123456 / 00",
+  "payment.edcRequired": "Kode transaksi / approval code EDC wajib diisi untuk pembayaran non-tunai.",
+  "payment.edcShort": "Kode transaksi / approval code EDC minimal 4 karakter.",
   "payment.paidCompleted": "Pembayaran berhasil. Kunjungan selesai.",
   "payment.paidGeneric": "Pembayaran berhasil dicatat.",
   "payment.paidWaitingMedicine": "Pembayaran berhasil. Pasien menunggu penyerahan obat di apotek.",
@@ -1007,5 +1007,7 @@
   "notif.readyPayTitle": "Tagihan siap bayar · {clinic}",
   "notif.readyPayBody": "Tagihan {code} untuk {name} siap dibayar.",
   "notif.newRxTitle": "Resep baru · {clinic}",
-  "notif.newRxBody": "Resep {code} untuk {name} menunggu diproses."
+  "notif.newRxBody": "Resep {code} untuk {name} menunggu diproses.",
+  "status.waitingMedicine": "Menunggu Obat",
+  "notif.audioMissing": "Suara notifikasi tidak tersedia di server ini. Notifikasi teks tetap berjalan."
 }

@@ -58,7 +58,9 @@ export const buildTicketBody = (
 ): string => {
   const rows: Array<[string, string]> = [
     ['Tanggal', formatDate(booking.date ?? '')],
-    ['Waktu', `${formatClock(booking.time)} WIB`],
+    ...(booking.handledBy === 'doctor'
+      ? ([['Nomor Antrean', booking.code]] as Array<[string, string]>)
+      : ([['Waktu', `${formatClock(booking.time)} WIB`]] as Array<[string, string]>)),
     ['Dokter', DOCTOR.name],
     ['Kunjungan', CATEGORY_LABEL[booking.category] ?? booking.category],
     ['Pasien', booking.name],

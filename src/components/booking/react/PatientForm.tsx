@@ -188,8 +188,9 @@ export default function PatientForm() {
     return digits ? `+${digits}` : '';
   })();
   const waTemplate = WHATSAPP_TEMPLATES.find((item) => item.id === 'bookingConfirm');
+  const origin = typeof window !== 'undefined' ? window.location.origin : '';
   const waMessage = waTemplate
-    ? renderTemplate(
+    ? `${renderTemplate(
         waTemplate.body,
         templateVars({
           clinicName: CLINIC.name,
@@ -197,7 +198,7 @@ export default function PatientForm() {
           patientName: mode === 'existing' && matched ? matched.name : form.name,
           phone: mode === 'existing' && matched ? matched.phone : form.phone,
         }),
-      )
+      )}${origin ? `\n\n${origin}/booking` : ''}`
     : '';
   const waUrl = waPhone ? buildWhatsAppTemplateUrl(waPhone, waMessage) : null;
 
@@ -750,44 +751,10 @@ export default function PatientForm() {
             </div>
           )}
 
-          {showBookingFields && (
-            <>
-              <div>
-                <span className="mb-1.5 block text-[13px] font-medium text-ink">{t('booking.visitType')}</span>
-                <Segmented
-                  ariaLabel={t('booking.visitType')}
-                  value={form.category}
-                  onChange={(value) => update('category', value as VisitCategory)}
-                  options={[
-                    { value: 'Kulit', label: t('visit.skin') },
-                    { value: 'Kelamin', label: t('visit.private') },
-                    { value: 'Estetika', label: t('visit.aesthetic') },
-                  ]}
-                  className="w-full"
-                />
-              </div>
-
-              <label className="block" data-invalid={Boolean(errors.concern) || undefined}>
-                <span className="mb-1.5 block text-[13px] font-medium text-ink">
-                  {t('booking.concern')} <RequiredMark />
-                </span>
-                <textarea
-                  rows={3}
-                  value={form.concern}
-                  onChange={(event) => update('concern', event.target.value)}
-                  placeholder={t('booking.concernPh')}
-                  aria-invalid={Boolean(errors.concern)}
-                  className="w-full rounded-sm border border-border bg-surface p-3 text-sm leading-relaxed text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
-                />
-                {errors.concern && <span className="mt-1 block text-[11px] text-danger-ink">{errors.concern}</span>}
-              </label>
-
-              {errors.form && (
-                <p role="alert" className="rounded-sm bg-danger-bg px-3 py-2 text-[12px] text-danger-ink">
-                  {errors.form}
-                </p>
-              )}
-            </>
+          {showBookingFields && errors.form && (
+            <p role="alert" className="rounded-sm bg-danger-bg px-3 py-2 text-[12px] text-danger-ink">
+              {errors.form}
+            </p>
           )}
 
           <div className="flex flex-col gap-2 border-t border-border pt-4 sm:flex-row sm:items-center">

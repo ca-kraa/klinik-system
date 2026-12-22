@@ -273,7 +273,7 @@ const normalizeConsultationSettings = (input, fallback) => {
 const normalizeClinicSettings = (input) => {
   if (!input || typeof input !== 'object' || Array.isArray(input)) return null;
   const openTime = input.openTime ?? '09:00';
-  const closeTime = input.closeTime ?? '21:00';
+  const closeTime = input.closeTime ?? '17:00';
   if (!isClock(openTime) || !isClock(closeTime)) return null;
   if (minutesOf(openTime) >= minutesOf(closeTime)) return null;
   const slotMinutes = Number(input.slotMinutes ?? 30);
@@ -1106,7 +1106,7 @@ export function createApiRouter({ store, auth, keys, audit, pdf }) {
         : {};
     const base = {
       openTime: '09:00',
-      closeTime: '21:00',
+      closeTime: '17:00',
       slotMinutes: 30,
       closedDays: [0],
       holidays: [],

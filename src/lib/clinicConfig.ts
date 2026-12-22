@@ -7,7 +7,7 @@ export const DOCTOR = {
   initials: 'NK',
   room: 'Ruang konsultasi',
   bio: 'Praktik dermatologi medis, venereologi dengan protokol privasi, dan estetika berbasis bukti.',
-  hours: '09:00 – 21:00',
+  hours: '09:00 – 17:00',
   sip: 'SIP. 503/DINKES/2026/0142',
   services: ['Konsultasi Kulit', 'Konsultasi Kelamin', 'Tindakan Estetika'],
 };
@@ -26,5 +26,5 @@ export const CLINIC = {
   province: 'Sumatera Barat',
   country: 'ID',
   whatsapp: '+62 823-7883-1977',
-  hours: '09:00 – 21:00',
+  hours: '09:00 – 17:00',
 };
