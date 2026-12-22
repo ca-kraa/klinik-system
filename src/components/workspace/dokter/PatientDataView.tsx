@@ -1,6 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { useStore } from '@nanostores/react';
-import { CalendarDays, ClipboardList, Eye, IdCard, Pencil, Plus, Search, Users } from 'lucide-react';
+import { Archive, CalendarDays, ClipboardList, Eye, IdCard, Pencil, Plus, RotateCcw, Search, Trash2, Users } from 'lucide-react';
 import DateField from '../../ui/react/DateField';
 import Select from '../../ui/react/Select';
 import Drawer from '../../ui/react/Drawer';
@@ -20,8 +20,11 @@ import {
   addPatient,
   findPatientByNik,
   findPatientByPhone,
+  restorePatient,
+  softDeletePatient,
   updatePatient,
 } from '../../../stores/clinic';
+import { useI18n } from '../../../lib/i18n';
 import AccessDenied from '../AccessDenied';
 import { SessionCheck, useWorkspaceAccess } from '../WorkspaceGate';
 import { dateOfBooking, type Booking, type Patient } from '../../../stores/seed';
@@ -81,9 +84,13 @@ function Stat({ label, value, icon }: StatProps) {
 }
 
 export default function PatientDataView() {
-  const patients = useStore($patients);
+  const allPatients = useStore($patients);
+  const patients = allPatients.filter((patient) => !patient.deletedAt);
+  const archivedPatients = allPatients.filter((patient) => Boolean(patient.deletedAt));
   const bookings = useStore($bookings);
   const medicalRecords = useStore($medicalRecords);
+  const { t } = useI18n();
+  const [tab, setTab] = useState<'active' | 'archive'>('active');
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState<Patient | null>(null);
   const [historyFor, setHistoryFor] = useState<Patient | null>(null);
@@ -333,7 +340,29 @@ export default function PatientDataView() {
               {results.length} dari {patients.length} pasien
             </p>
           </div>
-          <div className="flex w-full max-w-[560px] items-center gap-2">
+          <div className="flex w-full max-w-[560px] flex-wrap items-center gap-2 sm:justify-end">
+            {me.role === 'superadmin' && (
+              <div className="inline-flex items-center gap-1 rounded-sm border border-border bg-surface p-0.5" role="tablist">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={tab === 'active'}
+                  onClick={() => setTab('active')}
+                  className={`h-8 rounded-sm px-2.5 text-[11px] font-medium ${tab === 'active' ? 'bg-sand text-sand-ink' : 'text-muted hover:text-ink'}`}
+                >
+                  {t('common.activeTab')}
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={tab === 'archive'}
+                  onClick={() => setTab('archive')}
+                  className={`inline-flex h-8 items-center gap-1 rounded-sm px-2.5 text-[11px] font-medium ${tab === 'archive' ? 'bg-sand text-sand-ink' : 'text-muted hover:text-ink'}`}
+                >
+                  <Archive size={11} strokeWidth={1.8} aria-hidden="true" /> {t('common.archiveTab')}
+                </button>
+              </div>
+            )}
             <div className="relative flex-1">
             <Search
               size={15}
@@ -367,7 +396,34 @@ export default function PatientDataView() {
           </div>
         </div>
 
-        {results.length === 0 ? (
+        {tab === 'archive' ? (
+          archivedPatients.length === 0 ? (
+            <p className="px-4 py-12 text-center text-[12px] text-muted">{t('common.archiveEmpty')}</p>
+          ) : (
+            <ul className="divide-y divide-border">
+              {archivedPatients.map((patient) => (
+                <li key={patient.rm} className="flex items-center justify-between gap-3 px-4 py-3">
+                  <div className="min-w-0">
+                    <p className="text-[13px] font-medium text-ink">{patient.name}</p>
+                    <p className="mt-0.5 font-mono text-[10.5px] tabular-nums text-muted">
+                      {patient.rm} · {patient.phone}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      restorePatient(patient.rm);
+                      pushToast(t('patients.restored', { name: patient.name }));
+                    }}
+                    className="inline-flex h-8 shrink-0 items-center gap-1 rounded-sm border border-border bg-surface px-2.5 text-[11px] font-medium text-ink hover:bg-sand"
+                  >
+                    <RotateCcw size={11} strokeWidth={1.9} aria-hidden="true" /> {t('common.restore')}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )
+        ) : results.length === 0 ? (
           <p className="px-4 py-12 text-center text-[12px] text-muted">
             Tidak ada pasien yang cocok dengan pencarian.
           </p>
@@ -511,6 +567,18 @@ export default function PatientDataView() {
               >
                 <Pencil size={14} strokeWidth={1.8} aria-hidden="true" />
                 Edit data
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  softDeletePatient(selected.rm);
+                  pushToast(t('patients.deleted', { name: selected.name }));
+                  setSelected(null);
+                }}
+                className="inline-flex h-10 items-center justify-center gap-2 rounded-sm border border-border bg-surface px-4 text-sm font-medium text-danger-ink hover:bg-danger-bg"
+              >
+                <Trash2 size={14} strokeWidth={1.8} aria-hidden="true" />
+                {t('common.delete')}
               </button>
               {canViewRecords && (
                 <button

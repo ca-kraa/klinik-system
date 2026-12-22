@@ -425,5 +425,29 @@
     "name": "Vaksinasi HPV — 9 Strain (Per Dosis)",
     "price": 3200000,
     "note": "Perlindungan lebih luas terhadap 9 tipe HPV (pre-order H-1)"
+  },
+  {
+    "id": "svc-062",
+    "category": "Bedah Kulit Minor, Injeksi Medis & Vaksinasi",
+    "name": "Infus Vitamin C",
+    "price": 350000,
+    "note": "Terapi infus antioksidan untuk mencerahkan dan menyegarkan kulit",
+    "handledBy": "doctor"
+  },
+  {
+    "id": "svc-063",
+    "category": "Bedah Kulit Minor, Injeksi Medis & Vaksinasi",
+    "name": "Injeksi Vitamin C",
+    "price": 200000,
+    "note": "Injeksi vitamin C untuk membantu meratakan warna kulit",
+    "handledBy": "doctor"
+  },
+  {
+    "id": "svc-064",
+    "category": "Bedah Kulit Minor, Injeksi Medis & Vaksinasi",
+    "name": "Electrocauter",
+    "price": 250000,
+    "note": "Pengangkatan kutil dan lesi kulit jinak dengan arus listrik presisi",
+    "handledBy": "doctor"
   }
 ]

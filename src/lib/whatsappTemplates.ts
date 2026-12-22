@@ -1,5 +1,7 @@
 export interface TemplateVars {
   patientName: string;
+  phone: string;
+  serviceName: string;
   ticketId: string;
   queueNumber: string;
   date: string;
@@ -66,6 +68,12 @@ export const WHATSAPP_TEMPLATES: WhatsAppTemplate[] = [
       '{{clinicAddress}}',
   },
   {
+    id: 'bookingConfirm',
+    label: 'Konfirmasi jadwal booking',
+    body:
+      'Halo {{clinicName}}, saya ingin konfirmasi jadwal booking untuk layanan {{serviceName}}. Nama: {{patientName}}, No. HP: {{phone}}. Mohon informasi ketersediaannya. Terima kasih.',
+  },
+  {
     id: 'reminder',
     label: 'Pengingat jadwal',
     body:
@@ -89,6 +97,8 @@ export const renderTemplate = (template: string, vars: Partial<TemplateVars>): s
 
 export const templateVars = (vars: Partial<TemplateVars>): TemplateVars => ({
   patientName: '',
+  phone: '',
+  serviceName: '',
   ticketId: '',
   queueNumber: '',
   date: '',

@@ -239,6 +239,12 @@ export const api = {
       patch,
       ...(options?.frontDesk ? { frontDesk: true } : {}),
     }),
+  deletePatient: (rm: string, reason?: string) =>
+    void send('DELETE', `/patients/${segment(rm)}`, { reason }),
+  restorePatient: (rm: string) => void send('POST', `/patients/${segment(rm)}/restore`, {}),
+  deleteMedicine: (name: string, reason?: string) =>
+    void send('DELETE', `/stock/${segment(name)}`, { reason }),
+  restoreMedicine: (name: string) => void send('POST', `/stock/${segment(name)}/restore`, {}),
 
   addBooking: (booking: Booking, options?: { frontDesk?: boolean }) =>
     void send('POST', '/bookings', { booking, ...(options?.frontDesk ? { frontDesk: true } : {}) }),
@@ -311,6 +317,21 @@ export const api = {
   addService: (service: ClinicService) => void send('POST', '/services', { service }),
   updateService: (id: string, patch: Partial<ClinicService>) =>
     void send('PATCH', `/services/${segment(id)}`, { patch }),
+  deleteService: (id: string, reason?: string) =>
+    void send('DELETE', `/services/${segment(id)}`, { reason }),
+  restoreService: (id: string) => void send('POST', `/services/${segment(id)}/restore`, {}),
+  checkUsername: async (
+    username: string,
+  ): Promise<{ available: boolean; valid: boolean; message?: string }> => {
+    try {
+      const response = await apiFetch(`${ENDPOINT}/staff/username-check?username=${encodeURIComponent(username)}`);
+      if (!response.ok) return { available: false, valid: false };
+      const data = (await response.json()) as { available?: boolean; valid?: boolean; message?: string };
+      return { available: data.available === true, valid: data.valid === true, message: data.message };
+    } catch {
+      return { available: false, valid: false };
+    }
+  },
 
   logout: () => send('POST', '/auth/logout'),
 
@@ -559,11 +580,12 @@ export interface PublicAvailability {
 
 export const fetchPublicAvailability = async (
   date: string,
-  options: { signal?: AbortSignal; category?: string } = {},
+  options: { signal?: AbortSignal; category?: string; handledBy?: string } = {},
 ): Promise<PublicAvailability | null> => {
   try {
     const query = new URLSearchParams({ date });
     if (options.category) query.set('category', options.category);
+    if (options.handledBy) query.set('handledBy', options.handledBy);
     const response = await fetchWithTimeout(`${ENDPOINT}/public/availability?${query.toString()}`, {
       cache: 'no-store',
       signal: options.signal,
@@ -630,6 +652,26 @@ export const lookupBookingPatient = async (
   }
 };
 
+export interface PublicService {
+  id: string;
+  name: string;
+  category: string;
+  price: number;
+  note?: string;
+  handledBy: 'doctor' | 'therapist';
+}
+
+export const fetchPublicServices = async (): Promise<PublicService[]> => {
+  try {
+    const response = await fetchWithTimeout(`${ENDPOINT}/public/services`, { cache: 'no-store' });
+    if (!response.ok) return [];
+    const data = (await response.json()) as { items?: PublicService[] };
+    return Array.isArray(data.items) ? data.items : [];
+  } catch {
+    return [];
+  }
+};
+
 export interface PublicBookingInput {
   name: string;
   phone: string;
@@ -638,6 +680,9 @@ export interface PublicBookingInput {
   dob?: string;
   category: string;
   concern?: string;
+  serviceId?: string;
+  serviceName?: string;
+  handledBy?: 'doctor' | 'therapist';
   date: string;
   time: string;
   prescription?: { doctorName?: string; note?: string; photoName?: string; photo?: string };

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useStore } from '@nanostores/react';
-import { CalendarDays, Clock3, Copy, KeyRound, Lock, Megaphone, RotateCcw, Save, Settings2, ShieldCheck, Trash2, Webhook } from 'lucide-react';
+import { CalendarDays, Clock3, ImageUp, KeyRound, Lock, Megaphone, RotateCcw, Save, Settings2, ShieldCheck, Trash2 } from 'lucide-react';
+import { api } from '../../../lib/api';
 import DateField from '../../ui/react/DateField';
 import Select from '../../ui/react/Select';
 import ToastHost, { pushToast } from '../../ui/react/Toast';
@@ -64,17 +65,10 @@ const sameSettings = (a: ClinicSettings, b: ClinicSettings): boolean =>
   [...a.closedDays].sort().every((day, index) => day === [...b.closedDays].sort()[index]) &&
   a.holidays.length === b.holidays.length &&
   [...a.holidays].sort().every((iso, index) => iso === [...b.holidays].sort()[index]) &&
+  a.doctorName === b.doctorName &&
+  a.doctorPhoto === b.doctorPhoto &&
+  a.whatsapp === b.whatsapp &&
   JSON.stringify(a.consultation) === JSON.stringify(b.consultation);
-
-type PaymentConfig = {
-  mode: string;
-  callbackUrl: string;
-  returnUrl: string;
-  checkoutConfigured: boolean;
-  qrisConfigured: boolean;
-  discordConfigured: boolean;
-  notifyTokenConfigured: boolean;
-};
 
 export default function SettingsView() {
   const settings = useStore($settings);
@@ -92,25 +86,12 @@ export default function SettingsView() {
   const displayCode = useStore($displayCode);
   const [codeDraft, setCodeDraft] = useState(displayCode);
   const [codeError, setCodeError] = useState('');
-  const [paymentConfig, setPaymentConfig] = useState<PaymentConfig | null>(null);
+  const [profileError, setProfileError] = useState('');
+  const [photoUploading, setPhotoUploading] = useState(false);
 
   useEffect(() => {
     setCodeDraft(displayCode);
   }, [displayCode]);
-
-  useEffect(() => {
-    if (!mounted || me?.role !== 'superadmin') return;
-    let active = true;
-    fetch('/api/payments/config')
-      .then((response) => (response.ok ? response.json() : null))
-      .then((data: PaymentConfig | null) => {
-        if (active && data) setPaymentConfig(data);
-      })
-      .catch(() => undefined);
-    return () => {
-      active = false;
-    };
-  }, [mounted, me?.role]);
 
   useEffect(() => {
     if (!canSpeak()) return;
@@ -272,6 +253,20 @@ export default function SettingsView() {
       focusFirstInvalid();
       return;
     }
+    if (draft.doctorName.trim().length < 3) {
+      setProfileError(t('settings.errDoctorName'));
+      setError('');
+      setInvalidField(null);
+      setTab('operational');
+      return;
+    }
+    if (!/^\+?[0-9 ()-]{8,22}$/.test(draft.whatsapp.trim())) {
+      setProfileError(t('settings.errWhatsapp'));
+      setError('');
+      setInvalidField(null);
+      setTab('operational');
+      return;
+    }
     if (draft.closedDays.length === 7) {
       setError('Minimal satu hari harus buka agar pasien bisa memesan.');
       setInvalidField('closedDays');
@@ -289,9 +284,10 @@ export default function SettingsView() {
       return;
     }
     setError('');
+    setProfileError('');
     setInvalidField(null);
     setConsultIssues([]);
-    saveSettings(draft);
+    saveSettings({ ...draft, doctorName: draft.doctorName.trim(), whatsapp: draft.whatsapp.trim() });
     pushToast(t('consult.saved'));
   };
 
@@ -358,6 +354,84 @@ export default function SettingsView() {
 
       {tab === 'operational' && (
         <>
+      <section className="anim-fade-up anim-delay-1 rounded-md border border-border bg-surface p-4 shadow-hairline">
+        <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
+          {t('settings.profileTitle')}
+        </p>
+        <div className="mt-3 grid gap-4 sm:grid-cols-[96px_minmax(0,1fr)_minmax(0,1fr)] sm:items-start">
+          <div className="space-y-2">
+            <div className="flex h-24 w-24 items-center justify-center overflow-hidden rounded-sm border border-border bg-surface-alt">
+              {draft.doctorPhoto ? (
+                <img src={draft.doctorPhoto} alt={draft.doctorName} className="h-full w-full object-cover" />
+              ) : (
+                <ImageUp size={22} strokeWidth={1.7} className="text-muted" aria-hidden="true" />
+              )}
+            </div>
+            <label className="btn btn-secondary btn-sm inline-flex cursor-pointer items-center justify-center">
+              {photoUploading ? t('common.loading') : t('settings.changePhoto')}
+              <input
+                type="file"
+                accept="image/jpeg,image/png,image/webp,image/heic,image/heif"
+                className="hidden"
+                disabled={photoUploading}
+                onChange={async (event) => {
+                  const file = event.target.files?.[0];
+                  event.target.value = '';
+                  if (!file) return;
+                  setPhotoUploading(true);
+                  setProfileError('');
+                  const uploaded = await api.uploadAvatar(file);
+                  setPhotoUploading(false);
+                  if (!uploaded.ok) {
+                    setProfileError(uploaded.message);
+                    return;
+                  }
+                  update({ doctorPhoto: uploaded.url });
+                }}
+              />
+            </label>
+          </div>
+          <label className="block">
+            <span className="mb-1.5 block text-[13px] font-medium text-ink">
+              {t('settings.doctorName')} <span className="text-danger-ink">*</span>
+            </span>
+            <input
+              value={draft.doctorName}
+              onChange={(event) => {
+                update({ doctorName: event.target.value });
+                setProfileError('');
+              }}
+              placeholder={t('settings.doctorNamePh')}
+              maxLength={120}
+              className="h-10 w-full rounded-sm border border-border bg-surface px-3 text-sm text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
+            />
+            <span className="mt-1 block text-[11px] text-muted">{t('settings.doctorNameHint')}</span>
+          </label>
+          <label className="block">
+            <span className="mb-1.5 block text-[13px] font-medium text-ink">
+              {t('settings.whatsapp')} <span className="text-danger-ink">*</span>
+            </span>
+            <input
+              value={draft.whatsapp}
+              onChange={(event) => {
+                update({ whatsapp: event.target.value });
+                setProfileError('');
+              }}
+              placeholder="+62 823-7883-1977"
+              inputMode="tel"
+              maxLength={22}
+              className="h-10 w-full rounded-sm border border-border bg-surface px-3 font-mono text-sm text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
+            />
+            <span className="mt-1 block text-[11px] text-muted">{t('settings.whatsappHint')}</span>
+          </label>
+        </div>
+        {profileError && (
+          <p role="alert" className="mt-3 rounded-sm bg-danger-bg px-3 py-2 text-[12px] text-danger-ink">
+            {profileError}
+          </p>
+        )}
+      </section>
+
       <section className="anim-fade-up anim-delay-1 grid gap-4 rounded-md border border-border bg-surface p-4 shadow-hairline sm:grid-cols-3">
         <div>
           <span className="mb-1.5 flex items-center gap-1.5 text-[13px] font-medium text-ink">
@@ -871,96 +945,6 @@ export default function SettingsView() {
         </p>
         {codeError && <p className="mt-2 text-[11px] text-danger-ink">{codeError}</p>}
       </section>
-
-      {me.role === 'superadmin' && (
-        <section className="anim-fade-up anim-delay-2 rounded-md border border-border bg-surface p-4 shadow-hairline">
-          <div className="flex items-start gap-3">
-            <span
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-sm bg-sand text-sand-ink"
-              aria-hidden="true"
-            >
-              <Webhook size={16} strokeWidth={1.7} />
-            </span>
-            <div>
-              <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
-                Integrasi Pembayaran
-              </p>
-              <p className="mt-1 text-[12px] leading-relaxed text-muted">
-                Salin URL callback ke dashboard DOKU (Notification URL). Notifikasi pembayaran juga
-                dikirim ke Discord lewat <code className="font-mono">DISCORD_WEBHOOK_URL</code>.
-              </p>
-            </div>
-          </div>
-
-          {!paymentConfig ? (
-            <p className="mt-4 rounded-sm border border-dashed border-border px-3 py-2 text-[11px] text-muted">
-              Memuat konfigurasi pembayaran…
-            </p>
-          ) : (
-            <>
-              <div className="mt-4">
-                <label className="mb-1.5 block text-[13px] font-medium text-ink">
-                  URL callback DOKU
-                </label>
-                <div className="flex flex-col gap-2 sm:flex-row">
-                  <input
-                    readOnly
-                    value={paymentConfig.callbackUrl}
-                    onFocus={(event) => event.currentTarget.select()}
-                    aria-label="URL callback DOKU"
-                    className="h-10 min-w-0 flex-1 rounded-sm border border-border bg-bg px-3 font-mono text-[11px] text-ink"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const value = paymentConfig.callbackUrl;
-                      const done = navigator.clipboard?.writeText(value);
-                      if (done) {
-                        done
-                          .then(() => pushToast('URL callback disalin.'))
-                          .catch(() => pushToast('Gagal menyalin URL.'));
-                      } else {
-                        const area = document.createElement('textarea');
-                        area.value = value;
-                        document.body.appendChild(area);
-                        area.select();
-                        document.execCommand('copy');
-                        area.remove();
-                        pushToast('URL callback disalin.');
-                      }
-                    }}
-                    className="tap inline-flex h-10 items-center justify-center gap-1.5 rounded-sm border border-border bg-surface px-3 text-[12px] font-medium text-ink hover:bg-sand"
-                  >
-                    <Copy size={13} strokeWidth={1.8} aria-hidden="true" />
-                    Salin
-                  </button>
-                </div>
-                <p className="mt-1 text-[11px] text-muted">
-                  Pastikan <code className="font-mono">APP_URL</code> sudah berisi domain deploy.
-                </p>
-              </div>
-
-              <div className="mt-3 flex flex-wrap gap-2 text-[11px]">
-                {[
-                  ['QRIS', paymentConfig.qrisConfigured],
-                  ['Kartu', paymentConfig.checkoutConfigured],
-                  ['Discord', paymentConfig.discordConfigured],
-                  ['Notify token', paymentConfig.notifyTokenConfigured],
-                ].map(([label, ok]) => (
-                  <span
-                    key={String(label)}
-                    className={`rounded-sm px-2 py-1 font-medium ${
-                      ok ? 'bg-ok-bg text-ok-ink' : 'bg-warn-bg text-warn-ink'
-                    }`}
-                  >
-                    {String(label)}: {ok ? 'aktif' : 'belum diisi'}
-                  </span>
-                ))}
-              </div>
-            </>
-          )}
-        </section>
-      )}
 
       <section className="anim-fade-up anim-delay-2 rounded-md border border-border bg-surface p-4 shadow-hairline">
         <div className="flex items-start gap-3">

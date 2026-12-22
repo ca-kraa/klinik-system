@@ -18,19 +18,15 @@ import DateField from '../../ui/react/DateField';
 import Select from '../../ui/react/Select';
 import Drawer from '../../ui/react/Drawer';
 import ToastHost, { pushToast } from '../../ui/react/Toast';
-import PharmacyPayment from './PharmacyPayment';
 import VisitServices from '../VisitServices';
 import { RxStatusPill } from '../../ui/react/StatusPill';
 import {
   $bookings,
   $catalog,
-  $invoices,
+  $medicalRecords,
   $prescriptions,
   $stock,
   createPrescriptionFromBooking,
-  ensureInvoiceForCode,
-  invoiceSubtotal,
-  payInvoice,
   requestCall,
   toggleRxCheck,
   updateBookingStatus,
@@ -48,9 +44,9 @@ import {
   type RxItem,
 } from '../../../stores/seed';
 import { formatDmy, todayIso } from '../../../lib/date';
+import RecordDocumentModal from '../dokter/RecordDocumentModal';
 import { formatClock, formatIDR } from '../../../lib/format';
 import { escapeHtml, printReceipt } from '../../../lib/print';
-import { canCompleteVisit } from '../../../lib/permissions';
 
 const stickerStyles = `
 @page { size: 60mm 40mm; margin: 0; }
@@ -78,13 +74,12 @@ body { font-family: "Segoe UI", system-ui, -apple-system, sans-serif; }
 export default function ApotekerView() {
   const prescriptions = useStore($prescriptions);
   const bookings = useStore($bookings);
-  const invoices = useStore($invoices);
   const stock = useStore($stock);
   const catalog = useStore($catalog);
+  const medicalRecords = useStore($medicalRecords);
   const priceOf = (name: string) => catalog.find((drug) => drug.name === name)?.price ?? 0;
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [payOpen, setPayOpen] = useState(false);
-  const [serviceCode, setServiceCode] = useState<string | null>(null);
+  const [recordOpen, setRecordOpen] = useState(false);
   const [onlineCode, setOnlineCode] = useState<string | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [drugSearch, setDrugSearch] = useState('');
@@ -106,7 +101,10 @@ export default function ApotekerView() {
 
   const stockOf = (name: string) => stock.find((item) => item.name === name);
   // Resep selesai tidak lagi tampil di antrean Resep Masuk.
-  const activePrescriptions = prescriptions.filter((rx) => rx.status !== 'Completed');
+  // Antrean obat FIFO: resep yang lebih dulu masuk dilayani lebih dulu.
+  const activePrescriptions = prescriptions
+    .filter((rx) => rx.status !== 'Completed')
+    .sort((a, b) => String(a.arrival).localeCompare(String(b.arrival)) || a.id.localeCompare(b.id, undefined, { numeric: true }));
 
   const selected = activePrescriptions.find((item) => item.id === selectedId) ?? activePrescriptions[0] ?? null;
   const selectedBooking = selected
@@ -116,20 +114,6 @@ export default function ApotekerView() {
     ? selected.items.filter((item) => (selected.checked ?? []).includes(item.name)).length
     : 0;
   const readyPrescriptions = activePrescriptions.filter((rx) => rx.status === 'Ready for Pickup');
-  // Kunjungan tanpa resep tetapi punya biaya layanan tetap harus dibayar
-  // di meja apotek. Daftar ini menjadi antrean "Siap bayar".
-  const openInvoices = invoices.filter((invoice) => invoice.status === 'Open');
-  const prescriptionCodes = new Set(activePrescriptions.map((rx) => rx.code));
-  const serviceOnly = bookings.filter(
-    (booking) =>
-      booking.consultationDone &&
-      booking.status !== 'Completed' &&
-      dateOfBooking(booking) === todayIso() &&
-      !prescriptionCodes.has(booking.code) &&
-      openInvoices.some(
-        (invoice) => invoice.code === booking.code && invoiceSubtotal(invoice) > 0,
-      ),
-  );
   const onlineRx = bookings.filter(
     (booking) =>
       booking.category === 'Resep' &&
@@ -189,28 +173,13 @@ export default function ApotekerView() {
     pushToast('Sticker obat dikirim ke dialog cetak.');
   };
 
-  /** Bayar = selesaikan transaksi. Nominal 0 langsung lunas tanpa dialog. */
-  const startPayment = () => {
+  /** Serahkan obat = tandai resep dan kunjungan selesai setelah obat diserahkan. */
+  const dispenseMedicine = () => {
     if (!selected) return;
-    const items = selected.items.map((item) => ({
-      label: item.name,
-      qty: item.qty,
-      unit: item.price ?? priceOf(item.name),
-    }));
-    const invoice = ensureInvoiceForCode(selected.code, selected.patient, items);
-    const subtotal = invoice.items.reduce((sum, item) => sum + item.qty * item.unit, 0);
-    if (subtotal <= 0) {
-      payInvoice(invoice.id, 'Cash (Tunai)', 0, 0, 0);
-      if (canCompleteVisit(me.role)) {
-        updatePrescription(selected.id, { status: 'Completed' });
-        updateBookingStatus(selected.code, 'Completed');
-      }
-      setPayOpen(false);
-      setSelectedId(null);
-      pushToast('Transaksi selesai.');
-      return;
-    }
-    setPayOpen(true);
+    updatePrescription(selected.id, { status: 'Completed' });
+    updateBookingStatus(selected.code, 'Completed');
+    setSelectedId(null);
+    pushToast(`${selected.code} selesai · obat sudah diserahkan.`);
   };
 
   const toggleItem = (itemName: string) => {
@@ -222,7 +191,7 @@ export default function ApotekerView() {
       return;
     }
     if (!wasChecked && checkedCount + 1 >= selected.items.length) {
-      pushToast(`${selected.code} siap · lanjut pembayaran di kasir apotek.`);
+      pushToast(`${selected.code} siap · lanjut pembayaran di front desk.`);
     }
   };
 
@@ -384,7 +353,7 @@ export default function ApotekerView() {
                       {rx.patient}
                     </span>
                     <span className="mt-0.5 block truncate text-[10px] text-muted">
-                      {rx.doctor} · {rx.items.length} item · {rx.arrival}
+                      {rx.arrival} · {rx.items.length} item
                     </span>
                     {rx.calledAt && (
                       <span className="mt-0.5 block truncate font-mono text-[10px] tabular-nums text-ok-ink">
@@ -397,49 +366,6 @@ export default function ApotekerView() {
             );
           })}
         </ul>
-
-        {serviceOnly.length > 0 && (
-          <div className="border-t border-border">
-            <div className="flex items-center justify-between gap-2 bg-surface-alt px-3 py-2">
-              <p className="flex items-center gap-1.5 text-[11.5px] font-semibold text-ink">
-                <Banknote size={12} strokeWidth={1.9} aria-hidden="true" /> Siap Bayar
-              </p>
-              <span className="rounded-sm border border-border bg-surface px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-muted">
-                {serviceOnly.length}
-              </span>
-            </div>
-            <ul className="scroll-slim max-h-[180px] divide-y divide-border overflow-y-auto">
-              {serviceOnly.map((booking) => {
-                const invoice = openInvoices.find((row) => row.code === booking.code);
-                return (
-                  <li key={booking.code} className="px-3 py-2">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-mono text-[11px] font-semibold tabular-nums text-ink">
-                        {booking.code}
-                      </span>
-                      <span className="rounded-sm bg-warn-bg px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-[0.06em] text-warn-ink">
-                        Siap Bayar
-                      </span>
-                    </div>
-                    <p className="mt-0.5 truncate text-[12px] font-medium text-ink">{booking.name}</p>
-                    <div className="mt-1 flex items-center justify-between gap-2">
-                      <span className="font-mono text-[11px] tabular-nums text-muted">
-                        {invoice ? formatIDR(invoiceSubtotal(invoice)) : '—'} · tanpa obat
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => setServiceCode(booking.code)}
-                        className="inline-flex h-7 shrink-0 items-center gap-1 rounded-sm border border-brand bg-brand px-2 text-[10px] font-medium text-white hover:bg-brand-hover"
-                      >
-                        <Banknote size={10} strokeWidth={1.9} aria-hidden="true" /> Bayar
-                      </button>
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
-        )}
 
         <div className="border-t border-border">
           <div className="flex items-center justify-between gap-2 bg-surface-alt px-3 py-2">
@@ -551,6 +477,16 @@ export default function ApotekerView() {
                 <p className="mt-0.5 truncate text-[10.5px] text-muted">
                   {selected.doctor} · {selected.type} · <span className="font-mono">Ref: {selected.id}</span>
                 </p>
+                <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setRecordOpen(true)}
+                    className="inline-flex h-8 items-center gap-1.5 rounded-sm border border-border bg-surface px-2 text-[11px] font-medium text-ink hover:bg-sand"
+                  >
+                    <FileSignature size={12} strokeWidth={1.8} aria-hidden="true" />
+                    Rekam Medis (read-only)
+                  </button>
+                </div>
                 <WhatsAppActions
                   className="mt-1.5 w-fit"
                   compact
@@ -790,11 +726,11 @@ export default function ApotekerView() {
                     </button>
                     <button
                       type="button"
-                      onClick={startPayment}
+                      onClick={dispenseMedicine}
                       className="btn btn-primary btn-sm"
                     >
-                      <Banknote size={12} strokeWidth={1.8} aria-hidden="true" />
-                      Bayar
+                      <Check size={12} strokeWidth={2} aria-hidden="true" />
+                      Serahkan Obat &amp; Selesai
                     </button>
                   </div>
                 </div>
@@ -847,38 +783,6 @@ export default function ApotekerView() {
         )}
       </section>
     </div>
-
-      <Drawer
-        open={payOpen && selected !== null}
-        onClose={() => setPayOpen(false)}
-        eyebrow={selected ? `${selected.code} · ${selected.patient}` : undefined}
-        title="Serah obat & pembayaran"
-        widthClass="sm:w-[520px]"
-      >
-        {selected && (
-          <PharmacyPayment
-            focusCode={selected.code}
-            embedded
-            canComplete={canCompleteVisit(me.role)}
-          />
-        )}
-      </Drawer>
-
-      <Drawer
-        open={serviceCode !== null}
-        onClose={() => setServiceCode(null)}
-        eyebrow={serviceCode ? `${serviceCode} · tanpa resep` : undefined}
-        title="Pembayaran layanan"
-        widthClass="sm:w-[520px]"
-      >
-        {serviceCode && (
-          <PharmacyPayment
-            focusCode={serviceCode}
-            embedded
-            canComplete={canCompleteVisit(me.role)}
-          />
-        )}
-      </Drawer>
 
       <Drawer
         open={onlineBooking !== null}
@@ -1168,6 +1072,27 @@ export default function ApotekerView() {
           </div>
         )}
       </Drawer>
+
+      {selectedBooking && (
+        <RecordDocumentModal
+          open={recordOpen}
+          onClose={() => setRecordOpen(false)}
+          booking={selectedBooking}
+          visit={{
+            date: selected ? formatDmy(todayIso()) : '',
+            diagnosis:
+              (selected && medicalRecords[selected.code]?.primaryDiagnosis?.trim()) ||
+              selected?.notes ||
+              'Konsultasi umum',
+            note:
+              (selected && medicalRecords[selected.code]?.therapy?.trim()) ||
+              (selected && medicalRecords[selected.code]?.followUpPlan?.trim()) ||
+              'Tidak ada catatan tindakan.',
+            code: selected?.code,
+          }}
+          record={selected ? medicalRecords[selected.code] : undefined}
+        />
+      )}
 
       <ToastHost />
     </div>

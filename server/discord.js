@@ -19,14 +19,6 @@ const maskName = (value) =>
 
 const rupiah = (value) => `Rp${Number(value ?? 0).toLocaleString('id-ID')}`;
 
-const EVENT = {
-  created: { title: 'Pembayaran baru dibuat', color: 0xd9a441, icon: '🕒' },
-  paid: { title: 'Pembayaran lunas', color: 0x3f624d, icon: '✅' },
-  cancelled: { title: 'Pembayaran dibatalkan', color: 0xb4483a, icon: '⛔' },
-  expired: { title: 'Pembayaran kedaluwarsa', color: 0x6e6a63, icon: '⌛' },
-  cash: { title: 'Pembayaran tunai diterima', color: 0x3f624d, icon: '💵' },
-};
-
 const send = async (payload) => {
   const url = configured();
   if (!url) return false;
@@ -49,48 +41,13 @@ const send = async (payload) => {
   }
 };
 
-const paymentPayload = (payment, event) => {
-  const meta = EVENT[event];
-  return {
-    username: 'DERMA VE Payment',
-    embeds: [
-      {
-        title: `${meta.icon} ${meta.title}`,
-        color: meta.color,
-        timestamp: new Date().toISOString(),
-        fields: [
-          { name: 'Invoice', value: payment.invoiceNo ?? '—', inline: true },
-          { name: 'ID transaksi', value: payment.id ?? '—', inline: true },
-          { name: 'Metode', value: payment.method === 'qris' ? 'QRIS' : payment.method === 'card' ? 'Kartu' : (payment.method ?? '—'), inline: true },
-          { name: 'Nominal', value: rupiah(payment.amount), inline: true },
-          { name: 'Pasien', value: `${maskName(payment.patient)} · ${payment.code ?? '—'}`, inline: true },
-          { name: 'Kasir', value: payment.cashier || '—', inline: true },
-          { name: 'Mode', value: payment.mode === 'production' ? 'Production' : 'Sandbox', inline: true },
-          ...(payment.referenceNo
-            ? [{ name: 'Reference DOKU', value: String(payment.referenceNo), inline: true }]
-            : []),
-          ...(payment.paidAt
-            ? [{ name: 'Waktu bayar', value: new Date(payment.paidAt).toLocaleString('id-ID'), inline: true }]
-            : []),
-        ],
-        footer: { text: 'DOKU · notifikasi pembayaran praktik' },
-      },
-    ],
-  };
-};
-
-export const notifyPayment = (payment, event) => {
-  if (!payment || !EVENT[event]) return Promise.resolve(false);
-  return send(paymentPayload(payment, event));
-};
-
 export const notifyCashPayment = (invoice, actor = '') =>
   send({
     username: 'DERMA VE Payment',
     embeds: [
       {
-        title: `${EVENT.cash.icon} ${EVENT.cash.title}`,
-        color: EVENT.cash.color,
+        title: '💵 Pembayaran tunai diterima',
+        color: 0x3f624d,
         timestamp: new Date().toISOString(),
         fields: [
           { name: 'Invoice', value: invoice.invoiceNo ?? '—', inline: true },
@@ -100,7 +57,7 @@ export const notifyCashPayment = (invoice, actor = '') =>
           { name: 'Pasien', value: `${maskName(invoice.patient)} · ${invoice.code ?? '—'}`, inline: true },
           { name: 'Kasir', value: actor || invoice.cashier || '—', inline: true },
         ],
-        footer: { text: 'Pembayaran manual meja apotek' },
+        footer: { text: 'Pembayaran manual front desk' },
       },
     ],
   });

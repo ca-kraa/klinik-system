@@ -4,6 +4,8 @@ import { ClientRouter } from 'astro:transitions';
 import Sidebar from '../components/workspace/Sidebar';
 import CredentialGate from '../components/workspace/CredentialGate';
 import SessionTimeout from '../components/workspace/SessionTimeout';
+import NotificationGate from '../components/workspace/NotificationGate';
+import NotificationWatcher from '../components/workspace/NotificationWatcher';
 import Topbar from '../components/workspace/Topbar';
 import RouteProgress from '../components/ui/react/RouteProgress';
 import OfflineIndicator from '../components/ui/react/OfflineIndicator';
@@ -19,7 +21,6 @@ interface Props {
     | 'pasien'
     | 'apoteker'
     | 'arsip-resep'
-    | 'kasir'
     | 'layanan'
     | 'stok'
     | 'staf'
@@ -66,6 +67,8 @@ const { title, active, subtitle } = Astro.props;
 
     <CredentialGate client:load />
     <SessionTimeout client:load />
+    <NotificationGate client:load />
+    <NotificationWatcher client:load />
     <OfflineIndicator client:load />
 
     <script>

@@ -58,7 +58,7 @@ const structuredData = [
       { '@type': 'State', name: CLINIC.province },
     ],
     openingHours: `Mo-Su ${CLINIC.hours.replace(/\s*–\s*/, '-')}`,
-    medicalSpecialty: ['Dermatology', 'Venereology', 'AestheticMedicine'],
+    medicalSpecialty: ['Dermatology'],
     availableService: PUBLIC_SERVICE_NAMES.map((name) => ({ '@type': 'MedicalProcedure', name })),
     contactPoint: [
       {
@@ -70,7 +70,6 @@ const structuredData = [
       },
     ],
     currenciesAccepted: 'IDR',
-    inLanguage: 'id-ID',
   },
   {
     '@context': 'https://schema.org',

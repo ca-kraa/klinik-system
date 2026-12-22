@@ -22,6 +22,7 @@ import { ROLE_LABEL, type StaffMember, type StaffRole } from '../../../stores/se
 import { useI18n } from '../../../lib/i18n';
 import { focusFirstInvalid } from '../../../lib/formFocus';
 import {
+  api,
   createApiKey,
   listApiKeys,
   revokeApiKey,
@@ -33,7 +34,7 @@ const ROLES: StaffRole[] = ['register', 'dokter', 'apoteker', 'superadmin'];
 const ACCESS_MATRIX: { role: StaffRole; menus: string }[] = [
   { role: 'register', menus: 'Register, Panggilan' },
   { role: 'dokter', menus: 'Register, Dokter, Apoteker, Panggilan' },
-  { role: 'apoteker', menus: 'Apoteker + Kasir Apotek, Panggilan' },
+  { role: 'apoteker', menus: 'Farmasi, Panggilan' },
   { role: 'superadmin', menus: 'Semua menu + Manajemen Staf' },
 ];
 
@@ -56,6 +57,8 @@ export default function StafView() {
 
   const [open, setOpen] = useState(false);
   const [staffId, setStaffId] = useState('');
+  const [username, setUsername] = useState('');
+  const [usernameState, setUsernameState] = useState<'idle' | 'checking' | 'available' | 'taken' | 'invalid'>('idle');
   const [role, setRole] = useState<StaffRole | null>(null);
   const [error, setError] = useState('');
   const [invalidField, setInvalidField] = useState<'role' | null>(null);
@@ -88,6 +91,37 @@ export default function StafView() {
     if (!mounted || !allowed) return;
     void listApiKeys().then(setApiKeys);
   }, [mounted, allowed]);
+
+  useEffect(() => {
+    const value = username.trim().toLowerCase();
+    if (!value) {
+      setUsernameState('idle');
+      return;
+    }
+    if (!/^[a-z0-9._-]{3,32}$/.test(value)) {
+      setUsernameState('invalid');
+      return;
+    }
+    const localTaken = $staff
+      .get()
+      .some((member) => String(member.username ?? '').trim().toLowerCase() === value);
+    if (localTaken) {
+      setUsernameState('taken');
+      return;
+    }
+    setUsernameState('checking');
+    let cancelled = false;
+    const timer = window.setTimeout(async () => {
+      const result = await api.checkUsername(value);
+      if (cancelled) return;
+      if (result.valid && !result.available) setUsernameState('taken');
+      else setUsernameState(result.valid ? 'available' : 'available');
+    }, 400);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [username, open, staff]);
 
   if (!mounted) return <SessionCheck />;
   if (!me) return <AccessDenied signedIn={false} />;
@@ -125,9 +159,18 @@ export default function StafView() {
       focusFirstInvalid();
       return;
     }
+    const cleanUsername = username.trim().toLowerCase();
+    if (cleanUsername && !/^[a-z0-9._-]{3,32}$/.test(cleanUsername)) {
+      setError(t('staff.usernameInvalid'));
+      return;
+    }
+    if (usernameState === 'taken' || usernameState === 'invalid') {
+      setError(t('staff.usernameTaken'));
+      return;
+    }
     if (submitBusy) return;
     setSubmitBusy(true);
-    const result = await addStaff({ id: staffId || undefined, role });
+    const result = await addStaff({ id: staffId || undefined, role, username: cleanUsername || undefined });
     setSubmitBusy(false);
     if (!result.ok || !result.id) {
       setError(result.message ?? 'Gagal menambah staf.');
@@ -137,6 +180,8 @@ export default function StafView() {
     setCredentials({ id: result.id, password: result.id, title: 'Akun staf dibuat' });
     setOpen(false);
     setStaffId('');
+    setUsername('');
+    setUsernameState('idle');
     setRole(null);
     setError('');
     setInvalidField(null);
@@ -474,6 +519,31 @@ export default function StafView() {
               Dibuat otomatis dari kode peran (RG/DK/AP/SP) + 5 karakter acak. Bagikan ID ini ke staf untuk login.
             </span>
           </div>
+
+          <label className="block">
+            <span className="mb-1.5 block text-[13px] font-medium text-ink">{t('staff.username')}</span>
+            <input
+              value={username}
+              onChange={(event) => {
+                setUsername(event.target.value.toLowerCase());
+                setError('');
+              }}
+              placeholder={t('staff.usernamePlaceholder')}
+              autoComplete="off"
+              className={inputClass}
+            />
+            <span className="mt-1 block text-[11px] text-muted">
+              {usernameState === 'checking'
+                ? t('staff.usernameChecking')
+                : usernameState === 'available'
+                  ? t('staff.usernameAvailable')
+                  : usernameState === 'taken'
+                    ? t('staff.usernameTaken')
+                    : usernameState === 'invalid'
+                      ? t('staff.usernameInvalid')
+                      : t('staff.usernameHint')}
+            </span>
+          </label>
 
           <div data-invalid={invalidField === 'role' || undefined}>
             <span className="mb-1.5 block text-[13px] font-medium text-ink">Peran</span>

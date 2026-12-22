@@ -1,6 +1,18 @@
 import { useState } from 'react';
 import { useStore } from '@nanostores/react';
-import { Boxes, PackagePlus, Pencil, Plus, Search, TriangleAlert } from 'lucide-react';
+import {
+  Archive,
+  Boxes,
+  Download,
+  History,
+  PackagePlus,
+  Pencil,
+  Plus,
+  RotateCcw,
+  Search,
+  Trash2,
+  TriangleAlert,
+} from 'lucide-react';
 import Select from '../../ui/react/Select';
 import Drawer from '../../ui/react/Drawer';
 import ToastHost, { pushToast } from '../../ui/react/Toast';
@@ -10,11 +22,14 @@ import { usePagination } from '../../../lib/usePagination';
 import {
   $catalog,
   $stock,
+  $stockMovements,
   addDrugEntry,
   addStock,
   medicineCodeExists,
   nextMedicineCode,
+  restoreMedicine,
   saveStockEntry,
+  softDeleteMedicine,
 } from '../../../stores/clinic';
 import { useI18n } from '../../../lib/i18n';
 import AccessDenied from '../AccessDenied';
@@ -29,6 +44,8 @@ import {
   type DrugRoute,
 } from '../../../stores/seed';
 import { formatIDR } from '../../../lib/format';
+import { formatDmy, todayIso } from '../../../lib/date';
+import { downloadKartuStokPdf, kartuStokFilename } from '../../../lib/kartuStokPdf';
 import { focusFirstInvalid } from '../../../lib/formFocus';
 
 interface StockEdit {
@@ -72,8 +89,14 @@ const stockDisplay = (count: number | null, unit: string) => {
 };
 
 export default function StockView() {
-  const stock = useStore($stock);
+  const stockAll = useStore($stock);
   const catalog = useStore($catalog);
+  const movements = useStore($stockMovements);
+  const [tab, setTab] = useState<'active' | 'archive'>('active');
+  const [historyName, setHistoryName] = useState<string | null>(null);
+  const [pdfBusy, setPdfBusy] = useState(false);
+  const stock = stockAll.filter((item) => !item.deletedAt);
+  const archived = stockAll.filter((item) => Boolean(item.deletedAt));
   const [query, setQuery] = useState('');
   const [pick, setPick] = useState('');
   const [amount, setAmount] = useState('');
@@ -292,6 +315,37 @@ export default function StockView() {
     setDraftInvalidField(null);
   };
 
+  const historyRows = historyName
+    ? movements
+        .filter((row) => row.medicineName === historyName)
+        .slice()
+        .sort((a, b) => String(b.date).localeCompare(String(a.date)))
+    : [];
+
+  const exportKartuStok = async (name: string) => {
+    if (pdfBusy) return;
+    setPdfBusy(true);
+    try {
+      const result = await downloadKartuStokPdf(name, kartuStokFilename(name, todayIso()));
+      pushToast(
+        result === 'downloaded' ? t('stock.kartuStokDownloaded') : t('stock.kartuStokFailed'),
+        result === 'failed' ? 'error' : 'success',
+      );
+    } finally {
+      setPdfBusy(false);
+    }
+  };
+
+  const deleteMedicine = (name: string) => {
+    softDeleteMedicine(name);
+    pushToast(t('stock.deletedToast', { name }), 'success');
+  };
+
+  const restore = (name: string) => {
+    restoreMedicine(name);
+    pushToast(t('stock.restoredToast', { name }), 'success');
+  };
+
   return (
     <div className="space-y-4">
       <section className="anim-fade-up grid gap-2.5 sm:grid-cols-3">
@@ -330,6 +384,28 @@ export default function StockView() {
             <p className="mt-0.5 text-[13px] font-semibold text-ink">Daftar stok obat</p>
           </div>
           <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+          {me.role === 'superadmin' && (
+            <div className="inline-flex items-center gap-1 rounded-sm border border-border bg-surface p-0.5" role="tablist">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={tab === 'active'}
+                onClick={() => setTab('active')}
+                className={`h-8 rounded-sm px-2.5 text-[11px] font-medium ${tab === 'active' ? 'bg-sand text-sand-ink' : 'text-muted hover:text-ink'}`}
+              >
+                {t('common.activeTab')}
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={tab === 'archive'}
+                onClick={() => setTab('archive')}
+                className={`inline-flex h-8 items-center gap-1 rounded-sm px-2.5 text-[11px] font-medium ${tab === 'archive' ? 'bg-sand text-sand-ink' : 'text-muted hover:text-ink'}`}
+              >
+                <Archive size={11} strokeWidth={1.8} aria-hidden="true" /> {t('common.archiveTab')}
+              </button>
+            </div>
+          )}
           <RefreshButton />
           <button
             type="button"
@@ -372,7 +448,31 @@ export default function StockView() {
           </div>
         </div>
 
-        {visible.length === 0 ? (
+        {tab === 'archive' ? (
+          archived.length === 0 ? (
+            <p className="px-4 py-10 text-center text-[12px] text-muted">{t('common.archiveEmpty')}</p>
+          ) : (
+            <ul className="divide-y divide-border">
+              {archived.map((item) => (
+                <li key={item.name} className="flex items-center justify-between gap-3 px-4 py-3">
+                  <div className="min-w-0">
+                    <p className="text-[12px] text-ink">{item.name}</p>
+                    <p className="mt-0.5 font-mono text-[10px] tabular-nums text-muted">
+                      {item.code ?? drugOf(item.name)?.code ?? '—'} · {t('common.deletedAt')} {item.deletedAt ? formatDmy(item.deletedAt.slice(0, 10)) : '—'}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => restore(item.name)}
+                    className="inline-flex h-8 shrink-0 items-center gap-1 rounded-sm border border-border bg-surface px-2.5 text-[11px] font-medium text-ink hover:bg-sand"
+                  >
+                    <RotateCcw size={11} strokeWidth={1.9} aria-hidden="true" /> {t('common.restore')}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )
+        ) : visible.length === 0 ? (
           <p className="px-4 py-10 text-center text-[12px] text-muted">
             Obat tidak ditemukan. Coba kata kunci lain.
           </p>
@@ -447,6 +547,29 @@ export default function StockView() {
                               <Plus size={11} strokeWidth={2} aria-hidden="true" />
                               Tambah
                             </button>
+                            <button
+                              type="button"
+                              onClick={() => setHistoryName(item.name)}
+                              className="inline-flex h-7 items-center gap-1 rounded-sm border border-border bg-surface px-2 text-[11px] font-medium text-ink hover:bg-sand"
+                            >
+                              <History size={11} strokeWidth={2} aria-hidden="true" /> {t('stock.history')}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => void exportKartuStok(item.name)}
+                              disabled={pdfBusy}
+                              className="inline-flex h-7 items-center gap-1 rounded-sm border border-border bg-surface px-2 text-[11px] font-medium text-ink hover:bg-sand disabled:opacity-60"
+                            >
+                              <Download size={11} strokeWidth={2} aria-hidden="true" /> PDF
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => deleteMedicine(item.name)}
+                              aria-label={`Hapus ${item.name}`}
+                              className="inline-flex h-7 items-center gap-1 rounded-sm border border-border bg-surface px-2 text-[11px] font-medium text-danger-ink hover:bg-danger-bg"
+                            >
+                              <Trash2 size={11} strokeWidth={2} aria-hidden="true" />
+                            </button>
                           </div>
                         </td>
                       </tr>
@@ -497,6 +620,22 @@ export default function StockView() {
                       >
                         <Plus size={11} strokeWidth={2} aria-hidden="true" />
                         Tambah
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setHistoryName(item.name)}
+                        aria-label={`Riwayat ${item.name}`}
+                        className="flex h-8 items-center gap-1 rounded-sm border border-border bg-surface px-2 text-[11px] font-medium text-ink hover:bg-sand"
+                      >
+                        <History size={11} strokeWidth={2} aria-hidden="true" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => deleteMedicine(item.name)}
+                        aria-label={`Hapus ${item.name}`}
+                        className="flex h-8 items-center gap-1 rounded-sm border border-border bg-surface px-2 text-[11px] font-medium text-danger-ink hover:bg-danger-bg"
+                      >
+                        <Trash2 size={11} strokeWidth={2} aria-hidden="true" />
                       </button>
                     </div>
                   </li>
@@ -723,7 +862,7 @@ export default function StockView() {
                   Harga per unit
                 </span>
                 <input
-                  value={draft.price}
+                  value={draft.price ? new Intl.NumberFormat('id-ID').format(Number(draft.price)) : ''}
                   onChange={(event) => {
                     setDraft({ ...draft, price: event.target.value.replace(/\D/g, '') });
                     setDraftError('');
@@ -734,9 +873,6 @@ export default function StockView() {
                   aria-label="Harga obat baru"
                   className="h-9 w-full rounded-sm border border-border bg-surface px-3 font-mono text-[12px] tabular-nums text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
                 />
-                <span className="mt-1 block text-[10.5px] text-muted">
-                  {formatIDR(Number(draft.price) || 0)}
-                </span>
               </label>
               <label className="block">
                 <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
@@ -849,7 +985,8 @@ export default function StockView() {
                 Harga per unit
               </span>
               <input
-                value={editing.price}
+                value={editing.price ? new Intl.NumberFormat('id-ID').format(Number(editing.price)) : ''}
+                inputMode="numeric"
                 onChange={(event) => {
                   setEditing({ ...editing, price: event.target.value.replace(/\D/g, '') });
                   setEditError('');
@@ -860,9 +997,6 @@ export default function StockView() {
                 aria-invalid={editInvalidField === 'price'}
                 className="h-9 w-full rounded-sm border border-border bg-surface px-3 font-mono text-[12px] tabular-nums text-ink focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
               />
-              <span className="mt-1 block text-[10.5px] text-muted">
-                {formatIDR(Number(editing.price) || 0)} · dipakai di checklist apoteker.
-              </span>
             </label>
             <div className="grid grid-cols-[minmax(0,1fr)_110px] gap-2">
               <label className="block">
@@ -913,6 +1047,85 @@ export default function StockView() {
               Perubahan nama ikut dipakai resep yang sudah masuk. Ambang stok rendah tetap{' '}
               <span className="font-mono tabular-nums">{STOCK_THRESHOLD}</span> unit.
             </p>
+          </div>
+        )}
+      </Drawer>
+
+      <Drawer
+        open={historyName !== null}
+        onClose={() => setHistoryName(null)}
+        eyebrow={t('stock.history')}
+        title={historyName ?? ''}
+        widthClass="sm:w-[680px]"
+        footer={
+          historyName ? (
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => void exportKartuStok(historyName)}
+                disabled={pdfBusy}
+                className="inline-flex h-9 items-center gap-1.5 rounded-sm border border-border bg-surface px-3 text-[12px] font-medium text-ink hover:bg-sand disabled:opacity-60"
+              >
+                <Download size={13} strokeWidth={1.8} aria-hidden="true" />
+                {t('stock.exportKartuStok')}
+              </button>
+              <button
+                type="button"
+                onClick={() => setHistoryName(null)}
+                className="inline-flex h-9 items-center rounded-sm border border-brand bg-brand px-3 text-[12px] font-medium text-white hover:bg-brand-hover"
+              >
+                {t('common.close')}
+              </button>
+            </div>
+          ) : undefined
+        }
+      >
+        {historyName && (
+          <div className="space-y-3">
+            <p className="text-[12px] text-muted">
+              {t('stock.historyDesc', { name: historyName })}
+            </p>
+            <div className="scroll-slim overflow-x-auto rounded-sm border border-border">
+              <table className="w-full min-w-[620px] border-collapse text-left text-[11.5px]">
+                <thead>
+                  <tr className="border-b border-border bg-surface-alt text-[10px] font-semibold uppercase tracking-[0.08em] text-muted">
+                    <th className="px-2.5 py-2">{t('stock.colDate')}</th>
+                    <th className="px-2.5 py-2">{t('stock.colSource')}</th>
+                    <th className="px-2.5 py-2">{t('stock.colPatient')}</th>
+                    <th className="px-2.5 py-2 text-right">{t('stock.colIn')}</th>
+                    <th className="px-2.5 py-2 text-right">{t('stock.colOut')}</th>
+                    <th className="px-2.5 py-2 text-right">{t('stock.colRemaining')}</th>
+                    <th className="px-2.5 py-2">{t('stock.colBatch')}</th>
+                    <th className="px-2.5 py-2">{t('stock.colStaff')}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {historyRows.length === 0 ? (
+                    <tr>
+                      <td colSpan={8} className="px-3 py-6 text-center text-[11.5px] text-muted">
+                        {t('stock.historyEmpty')}
+                      </td>
+                    </tr>
+                  ) : (
+                    historyRows.map((row) => (
+                      <tr key={row.id} className="border-b border-border last:border-b-0">
+                        <td className="px-2.5 py-2 font-mono text-[10.5px] tabular-nums text-muted">{formatDmy(row.date.slice(0, 10))}</td>
+                        <td className="px-2.5 py-2 font-mono text-[10.5px] tabular-nums text-muted">{row.referenceId ?? row.note ?? '—'}</td>
+                        <td className="px-2.5 py-2 text-ink">
+                          {row.patientName ?? '—'}
+                          {row.patientId ? <span className="block font-mono text-[10px] text-muted">{row.patientId}</span> : null}
+                        </td>
+                        <td className="px-2.5 py-2 text-right font-mono tabular-nums text-ok-ink">{row.inQty ? row.inQty : '—'}</td>
+                        <td className="px-2.5 py-2 text-right font-mono tabular-nums text-danger-ink">{row.outQty ? row.outQty : '—'}</td>
+                        <td className="px-2.5 py-2 text-right font-mono tabular-nums text-ink">{row.remainingStock === null ? '∞' : row.remainingStock}</td>
+                        <td className="px-2.5 py-2 text-muted">{row.batchNo ?? '—'}</td>
+                        <td className="px-2.5 py-2 text-muted">{row.staffName ?? row.staffId ?? '—'}</td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
           </div>
         )}
       </Drawer>

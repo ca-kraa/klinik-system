@@ -69,7 +69,9 @@ export default function SiteFooter() {
               <MessageCircle size={11} strokeWidth={1.8} className="text-brand" aria-hidden="true" />
               {t('footer.whatsapp')}
             </p>
-            <p className="mt-2 break-words font-mono text-[13px] tabular-nums text-ink">{CLINIC.whatsapp}</p>
+            <p className="mt-2 break-words font-mono text-[13px] tabular-nums text-ink">
+              {settings.whatsapp || CLINIC.whatsapp}
+            </p>
           </div>
 
           <div>

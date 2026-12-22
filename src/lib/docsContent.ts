@@ -42,7 +42,7 @@ export const DOC_GROUPS: { key: string; label: Localized }[] = [
   { key: 'publik', label: l('Untuk Pasien', 'For Patients') },
   { key: 'frontdesk', label: l('Register / Front Desk', 'Front Desk') },
   { key: 'dokter', label: l('Dokter', 'Doctor') },
-  { key: 'farmasi', label: l('Apoteker & Kasir', 'Pharmacist & Cashier') },
+  { key: 'farmasi', label: l('Apoteker', 'Pharmacist') },
   { key: 'admin', label: l('Pengaturan & Admin', 'Settings & Admin') },
 ];
 
@@ -64,7 +64,7 @@ export const DOC_PAGES: DocPage[] = [
           {
             type: 'p',
             text: l(
-              'Pasien bisa booking dari website, lalu datang ke praktik. Petugas mendaftarkan pasien, dokter memeriksa dan memberi resep, lalu pasien menyelesaikan pembayaran dan mengambil obat di apotek.',
+              'Pasien bisa booking dari website, lalu datang ke praktik. Petugas mendaftarkan pasien, dokter memeriksa dan memberi resep, lalu pasien menyelesaikan pembayaran di front desk dan mengambil obat di apotek.',
               'Patients can book from the website, then come to the practice. Staff register the patient, the doctor examines and gives a prescription, then the patient pays and picks up medicine at the pharmacy.',
             ),
           },
@@ -74,7 +74,7 @@ export const DOC_PAGES: DocPage[] = [
               l('Pasien booking jadwal lewat website atau datang langsung.', 'The patient books a schedule on the website or walks in.'),
               l('Register memverifikasi tiket, melengkapi data, lalu membuat nomor antrean.', 'Front desk verifies the ticket, completes the data, and creates a queue number.'),
               l('Dokter memanggil pasien, memulai konsultasi, mengisi catatan pemeriksaan, dan menyelesaikan konsultasi.', 'The doctor calls the patient, starts the consultation, fills the examination notes, and finishes the consultation.'),
-              l('Apoteker menyiapkan obat. Kasir memproses pembayaran, lalu obat diserahkan.', 'The pharmacist prepares medicine. The cashier processes payment, then medicine is handed over.'),
+              l('Apoteker menyiapkan obat, memproses pembayaran, lalu obat diserahkan.', 'The pharmacist prepares medicine, processes payment, then hands over medicine.'),
             ],
           },
         ],
@@ -96,7 +96,7 @@ export const DOC_PAGES: DocPage[] = [
                 l('Memeriksa pasien, mengisi catatan medis dan resep, serta mencetak dokumen medis.', 'Examine patients, fill medical notes and prescriptions, and print medical documents.'),
               ),
               row(
-                l('Apoteker & Kasir', 'Pharmacist & Cashier'),
+                l('Apoteker', 'Pharmacist'),
                 l('Menyiapkan resep, mengelola stok obat, memproses pembayaran, dan menyerahkan obat.', 'Prepare prescriptions, manage medicine stock, process payments, and hand over medicine.'),
               ),
               row(
@@ -404,7 +404,7 @@ export const DOC_PAGES: DocPage[] = [
     id: 'apoteker',
     group: 'farmasi',
     roles: ['apoteker', 'superadmin'],
-    title: l('Panduan apoteker & kasir', 'Pharmacist & cashier guide'),
+    title: l('Panduan apoteker', 'Pharmacist guide'),
     desc: l(
       'Memproses resep, menyimpan foto resep, mengelola stok obat, menerima pembayaran, dan menyerahkan obat.',
       'Processing prescriptions, storing prescription photos, managing medicine stock, taking payments, and handing over medicine.',
@@ -454,8 +454,8 @@ export const DOC_PAGES: DocPage[] = [
           {
             type: 'steps',
             items: [
-              l('Buka menu Kasir Apotek atau Pembayaran, lalu pilih kunjungan yang siap dibayar.', 'Open the Pharmacy Cashier or Payment menu, then pick a visit ready for payment.'),
-              l('Pada panel Serah obat & pembayaran, pilih metode QRIS, kartu debit/kredit, atau tunai.', 'In the Handover & payment panel, choose QRIS, debit/credit card, or cash.'),
+              l('Buka menu Farmasi, lalu pilih kunjungan atau resep yang siap dibayar.', 'Open the Pharmacy menu, then pick a visit or prescription ready for payment.'),
+              l('Pada panel Serah obat & pembayaran, pilih metode QRIS, kartu debit/kredit, atau tunai; isi No. Referensi EDC untuk pembayaran non-tunai.', 'In the Handover & payment panel, choose QRIS, debit/credit card, or cash; fill in the EDC Reference No. for non-cash payments.'),
               l('Untuk QRIS, kode berlaku 15 menit. Untuk kartu, lanjutkan di halaman checkout kartu. Status lunas diperbarui otomatis.', 'For QRIS, the code is valid for 15 minutes. For card, continue on the card checkout page. Paid status updates automatically.'),
               l('Klik Ganti Metode selama status masih menunggu pembayaran. Pembayaran lama dibatalkan dan metode baru dibuat.', 'Click Change Method while the status is still waiting for payment. The old payment is cancelled and a new method is created.'),
               l('Gunakan tombol WhatsApp untuk mengirim tagihan atau struk. Nomor tujuan bisa nomor pasien atau nomor lain, dan akan diperiksa sebelum WhatsApp dibuka.', 'Use the WhatsApp button to send the bill or receipt. The destination can be the patient number or another number, and is checked before WhatsApp opens.'),

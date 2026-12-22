@@ -40,6 +40,7 @@ model ClinicSettings {
 // ---------------------------------------------------------------------------
 model Staff {
   id           String   @id // Staff ID, cth. NK-0142 (prefix peran + 4–6 karakter)
+  username     String?  @unique // login username (huruf kecil), boleh kosong untuk akun lama
   name         String
   role         String // register | dokter | apoteker | superadmin
   passwordHash String
@@ -88,6 +89,8 @@ model Patient {
   occupation     String   @default("")
   maritalStatus  String   @default("")
   memberNo       String?  @unique // No. Member, cth. MB-1764864000000-AB3K9
+  deletedAt      DateTime? // soft delete; null = aktif
+  deletedBy      String?
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
@@ -169,6 +172,8 @@ model Drug {
   application String   @default("")
   price       Int      @default(0)
   active      Boolean  @default(true)
+  deletedAt   DateTime? // soft delete; null = aktif
+  deletedBy   String?
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
@@ -371,6 +376,7 @@ model Invoice {
   discountPercent  Float     @default(0) // 0–100
   total            Int       @default(0)
   method           String? // Cash (Tunai) | QRIS | Debit / Credit Card | Bank Transfer
+  edcReference     String? // nomor referensi EDC untuk pembayaran non-tunai
   tendered         Int?
   paidAt           DateTime?
   paidByStaffId    String?
@@ -403,7 +409,10 @@ model Service {
   category     String   @default("")
   defaultPrice Int      @default(0)
   note         String?
+  handledBy    String   @default("doctor") // doctor | therapist
   active       Boolean  @default(true)
+  deletedAt    DateTime? // soft delete; null = aktif
+  deletedBy    String?
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
@@ -430,6 +439,30 @@ model VisitService {
 
   @@index([invoiceId])
   @@index([serviceId])
+}
+
+// ---------------------------------------------------------------------------
+// Panggilan pasien (langsung dari dokter/apoteker, tanpa validasi)
+// ---------------------------------------------------------------------------
+// Mutasi stok untuk Kartu Stok / riwayat pemakaian (bentuk mengikuti store klien).
+model StockCardMovement {
+  id             String   @id
+  medicineId     String
+  medicineName   String
+  date           DateTime @default(now())
+  referenceId    String?
+  patientId      String?
+  patientName    String?
+  inQty          Int      @default(0)
+  outQty         Int      @default(0)
+  remainingStock Int?
+  batchNo        String?
+  staffId        String?
+  staffName      String?
+  note           String?
+
+  @@map("stock_movements")
+  @@index([medicineName, date])
 }
 
 // ---------------------------------------------------------------------------

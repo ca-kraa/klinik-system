@@ -25,6 +25,6 @@ export const CLINIC = {
   city: 'Payakumbuh',
   province: 'Sumatera Barat',
   country: 'ID',
-  whatsapp: '+62 811 9000 214',
+  whatsapp: '+62 823-7883-1977',
   hours: '09:00 – 21:00',
 };

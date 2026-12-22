@@ -5,6 +5,7 @@ import {
   Check,
   ChevronDown,
   ClipboardList,
+  Lock,
   Megaphone,
   Pill,
   Plus,
@@ -31,6 +32,7 @@ import {
   $prescriptions,
   $rxDrafts,
   $soap,
+  addDrugEntry,
   completeConsultation,
   emptyMedicalRecord,
   findPatientByRm,
@@ -211,11 +213,19 @@ export default function DokterView() {
   const [allergyOpen, setAllergyOpen] = useState(false);
   const [allergyList, setAllergyList] = useState<string[]>([]);
   const [drugSearch, setDrugSearch] = useState('');
+  const [newDrugPrice, setNewDrugPrice] = useState('');
   const callHistory = useStore($callHistory);
   const [callOpen, setCallOpen] = useState(false);
   const [callBusy, setCallBusy] = useState(false);
 
-  const todayQueue = queueOf(bookings, 'today');
+  // Antrean dokter terbaru di atas (DESC), sama dengan Register.
+  const todayQueue = queueOf(bookings, 'today')
+    .slice()
+    .sort(
+      (a, b) =>
+        String(b.code).localeCompare(String(a.code), undefined, { numeric: true }) ||
+        b.time.localeCompare(a.time),
+    );
   const waiting = todayQueue.filter(
     (booking) =>
       booking.category !== 'Resep' &&
@@ -324,13 +334,11 @@ export default function DokterView() {
     );
   };
 
-  const setItemFrequency = (index: number, freq: string) => {
+  const setItemDosage = (index: number, dosage: string) => {
     if (!active) return;
     setRxDraft(
       active.code,
-      items.map((item, itemIndex) =>
-        itemIndex === index ? { ...item, dosage: dosageOf(freq) } : item,
-      ),
+      items.map((item, itemIndex) => (itemIndex === index ? { ...item, dosage } : item)),
     );
   };
 
@@ -370,6 +378,10 @@ export default function DokterView() {
 
   const complete = () => {
     if (!active) return;
+    if (active.status !== 'In Room') {
+      pushToast(t('doctor.mustStart'), 'warning');
+      return;
+    }
     if (needsRx && items.length === 0) {
       pushToast('Tambahkan minimal satu obat atau tandai pasien tidak perlu resep.', 'warning');
       return;
@@ -446,10 +458,13 @@ export default function DokterView() {
           <p className="text-sm font-medium text-ink">Tidak ada pasien dalam antrean dokter.</p>
           <p className="mt-1 text-[13px] text-muted">Pasien akan muncul setelah check-in di halaman Register.</p>
         </div>
+
         <ToastHost />
       </div>
     );
   }
+
+  const consulting = active.status === 'In Room';
 
   return (
     <div className="grid gap-4 lg:grid-cols-[320px_minmax(0,1fr)]">
@@ -658,6 +673,26 @@ export default function DokterView() {
           </div>
         </Panel>
 
+        <div className="relative">
+          {!consulting && (
+            <div className="absolute inset-0 z-30 flex items-start justify-center rounded-md bg-surface/85 p-4">
+              <div className="mt-10 w-full max-w-md rounded-md border border-border bg-surface p-5 text-center shadow-hairline">
+                <span className="mx-auto flex h-10 w-10 items-center justify-center rounded-sm bg-sand text-sand-ink" aria-hidden="true">
+                  <Lock size={18} strokeWidth={1.8} />
+                </span>
+                <h2 className="mt-3 text-[15px] font-semibold text-ink">{t('doctor.gateTitle')}</h2>
+                <p className="mt-1 text-[12px] leading-relaxed text-muted">{t('doctor.gateBody')}</p>
+                <button
+                  type="button"
+                  onClick={startConsultation}
+                  className="btn btn-primary mt-4 w-full"
+                >
+                  {t('doctor.startConsult')}
+                </button>
+              </div>
+            </div>
+          )}
+          <fieldset disabled={!consulting} className="m-0 min-w-0 space-y-3 border-0 p-0">
         <Panel
           eyebrow="Catatan klinis"
           title="Catatan SOAP"
@@ -795,13 +830,14 @@ export default function DokterView() {
                     <div className="mt-2 grid gap-1.5 sm:grid-cols-[130px_minmax(0,1fr)_100px]">
                       <label className="block">
                         <span className="mb-0.5 block text-[10px] font-semibold uppercase tracking-[0.08em] text-muted">
-                          Dosis / Frekuensi
+                          {t('doctor.dosageOptional')}
                         </span>
-                        <Select
-                          value={freqOf(item.dosage)}
-                          ariaLabel={`Dosis / frekuensi ${item.name}`}
-                          options={FREQ_OPTIONS}
-                          onChange={(value) => setItemFrequency(index, value)}
+                        <input
+                          value={item.dosage}
+                          onChange={(event) => setItemDosage(index, event.target.value)}
+                          placeholder="Opsional"
+                          aria-label={`Catatan dosis ${item.name}`}
+                          className="h-9 w-full rounded-sm border border-border bg-surface px-2.5 text-[11px] text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
                         />
                       </label>
                       <label className="block">
@@ -883,6 +919,9 @@ export default function DokterView() {
                 ? 'Tambahkan minimal satu obat atau tandai pasien tidak perlu resep.'
                 : `${items.length} item resep akan dikirim ke apoteker dan pasien ditandai selesai.`}
           </p>
+        </div>
+
+          </fieldset>
         </div>
 
         <ToastHost />
@@ -1075,27 +1114,60 @@ export default function DokterView() {
             <p className="text-[12px] text-muted">
               “{drugSearch.trim()}” belum ada di katalog.
             </p>
-            <button
-              type="button"
-              onClick={() => {
-                setRxDraft(active.code, [
-                  ...items,
-                  {
-                    name: drugSearch.trim(),
+            <p className="mt-2 text-[11px] text-muted">{t('doctor.newDrugPriceLabel')}</p>
+            <div className="mt-1.5 flex items-center gap-2">
+              <div className="relative min-w-0 flex-1">
+                <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[12px] text-muted">Rp</span>
+                <input
+                  value={newDrugPrice ? new Intl.NumberFormat('id-ID').format(Number(newDrugPrice)) : ''}
+                  onChange={(event) => setNewDrugPrice(event.target.value.replace(/\D/g, ''))}
+                  inputMode="numeric"
+                  placeholder="0"
+                  aria-label={t('doctor.newDrugPriceLabel')}
+                  className="h-9 w-full rounded-sm border border-border bg-surface pl-9 pr-2.5 font-mono text-[12px] tabular-nums text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand"
+                />
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  const name = drugSearch.trim();
+                  const price = Number(newDrugPrice || 0);
+                  const result = addDrugEntry({
+                    name,
                     route: 'oral',
-                    dosage: '1 × sehari',
+                    dosage: '',
                     application: '',
-                    qty: 1,
-                    source: 'manual',
-                  },
-                ]);
-                setDrugSearch('');
-              }}
-              className="mt-2 inline-flex h-9 items-center gap-1.5 rounded-sm border border-brand bg-brand px-3 text-[12px] font-medium text-white hover:bg-brand-hover"
-            >
-              <Plus size={13} strokeWidth={2} aria-hidden="true" />
-              Tambah sebagai obat manual
-            </button>
+                    price,
+                    count: null,
+                    unit: 'unit',
+                  });
+                  if (!result.ok) {
+                    pushToast(result.error ?? 'Obat gagal ditambahkan.', 'error');
+                    return;
+                  }
+                  setRxDraft(active.code, [
+                    ...items,
+                    {
+                      name,
+                      route: 'oral',
+                      dosage: '',
+                      application: '',
+                      qty: 1,
+                      price,
+                      source: 'manual',
+                    },
+                  ]);
+                  setDrugSearch('');
+                  setNewDrugPrice('');
+                  pushToast(t('doctor.newDrugAdded', { name }));
+                }}
+                className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-sm border border-brand bg-brand px-3 text-[12px] font-medium text-white hover:bg-brand-hover"
+              >
+                <Plus size={13} strokeWidth={2} aria-hidden="true" />
+                {t('doctor.newDrugAdd')}
+              </button>
+            </div>
+            <p className="mt-1 text-[10px] leading-relaxed text-muted">{t('doctor.newDrugUnlimitedHint')}</p>
           </div>
         )}
       </Drawer>

@@ -11,7 +11,6 @@ import { createAuth } from './server/auth.js';
 import { createKeyStore } from './server/keys.js';
 import { createSeedState, migrateState } from './server/seed.js';
 import { createAuditLog } from './server/audit.js';
-import { createPaymentStore } from './server/payments.js';
 
 const stateFile =
   process.env.CLINIC_STATE_FILE || path.resolve(process.cwd(), '.data', 'clinic-state.json');
@@ -20,11 +19,10 @@ const store = createStore({ file: stateFile, seed: createSeedState, migrate: mig
 const auth = createAuth({ trustProxy });
 const keys = createKeyStore({ file: path.join(path.dirname(stateFile), 'api-keys.json') });
 const audit = createAuditLog({ file: path.join(path.dirname(stateFile), 'audit-log.json') });
-const payments = createPaymentStore({ file: path.join(path.dirname(stateFile), 'payments.json') });
 
 const apiApp = express();
 apiApp.set('trust proxy', trustProxy ? 1 : false);
-apiApp.use('/api', createApiRouter({ store, auth, keys, audit, payments }));
+apiApp.use('/api', createApiRouter({ store, auth, keys, audit }));
 apiApp.use((_req, res) => res.status(404).json({ error: { code: 'not_found' } }));
 
 const handleApi = (req, res, next) => {
@@ -39,10 +37,8 @@ const handleTicketPath = (req, _res, next) => {
   if (req.url) {
     const match = req.url.match(/^\/booking\/tiket\/[^/?#]+/);
     if (match) req.url = match[0].replace(/\/[^/?#]+$/, '');
-    if (/^\/workspace\/pembayaran\/[^/?#]+/.test(req.url)) req.url = '/workspace/pembayaran';
-    if (/^\/bayar\/[^/?#]+\/selesai(?:[?#]|$)/.test(req.url)) req.url = '/bayar/selesai';
-    else if (/^\/bayar\/[^/?#]+/.test(req.url)) req.url = '/bayar';
     if (/^\/workspace\/staf\/[^/?#]+/.test(req.url)) req.url = '/workspace/staf';
+    if (/^\/workspace\/pembayaran\/[^/?#]+/.test(req.url)) req.url = '/workspace/register';
     if (/^\/workspace\/profil\/[^/?#]+/.test(req.url)) req.url = '/workspace/profil';
   }
   next();
@@ -189,7 +185,7 @@ export default defineConfig({
   integrations: [react(), cleanBuildOutput],
   compressHTML: true,
   prefetch: { prefetchAll: true, defaultStrategy: 'hover' },
-  build: { assets: 'assets', inlineStylesheets: 'always' },
+  build: { assets: 'assets', inlineStylesheets: 'never' },
   vite: {
     plugins: [tailwindcss(), localApiPlugin],
     build: {

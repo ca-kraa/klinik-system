@@ -17,6 +17,7 @@ import {
   $soap,
   $staff,
   $stock,
+  $stockMovements,
   migratePhoneState,
 } from '../stores/clinic';
 import { $displayCode, $settings, normalizeClinicSettings } from '../stores/settings';
@@ -39,6 +40,7 @@ const ATOMS: Record<string, SyncAtom> = {
   rxDrafts: $rxDrafts as unknown as SyncAtom,
   staff: $staff as unknown as SyncAtom,
   stock: $stock as unknown as SyncAtom,
+  stockMovements: $stockMovements as unknown as SyncAtom,
   catalog: $catalog as unknown as SyncAtom,
   services: $services as unknown as SyncAtom,
   activeCall: $activeCall as unknown as SyncAtom,

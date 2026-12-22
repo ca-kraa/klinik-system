@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import { navigate } from 'astro:transitions/client';
 import { useStore } from '@nanostores/react';
 import {
   Banknote,
@@ -10,6 +9,7 @@ import {
   Mail,
   Percent,
   Plus,
+  MessageCircle,
   Printer,
   QrCode,
   ReceiptText,
@@ -39,7 +39,7 @@ import {
   buildReceiptDocumentHtml,
   downloadReceiptPdfDetailed,
 } from '../../../lib/receiptPdf';
-import { createDokuPayment } from '../../../lib/doku';
+import { buildWhatsAppTemplateUrl } from '../../../lib/whatsapp';
 
 const idr = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 });
 
@@ -124,7 +124,6 @@ export default function PharmacyPayment({
   const prescriptions = useStore($prescriptions);
   const bookings = useStore($bookings);
   const services = useStore($services);
-  const { t } = useI18n();
   const openInvoices = invoices.filter((invoice) => invoice.status === 'Open');
   const open = focusCode
     ? [
@@ -133,6 +132,7 @@ export default function PharmacyPayment({
       ]
     : openInvoices;
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const { t } = useI18n();
   const invoice =
     open.find((item) => item.id === selectedId) ??
     (embedded && focusCode ? open.find((item) => item.code === focusCode) : undefined) ??
@@ -145,8 +145,10 @@ export default function PharmacyPayment({
   const [receipt, setReceipt] = useState<Invoice | null>(null);
   const [emailTo, setEmailTo] = useState('');
   const [emailError, setEmailError] = useState('');
-  const [gatewayBusy, setGatewayBusy] = useState(false);
-  const [gatewayError, setGatewayError] = useState('');
+  const [payBusy, setPayBusy] = useState(false);
+  const [payError, setPayError] = useState('');
+  const [edcReference, setEdcReference] = useState('');
+  const [edcError, setEdcError] = useState('');
   const [pdfBusy, setPdfBusy] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
   const [serviceId, setServiceId] = useState('');
@@ -172,9 +174,13 @@ export default function PharmacyPayment({
   const total = Math.max(0, subtotal - discountValue);
   const tenderedValue = Number(moneyDigits(tendered)) || 0;
   const change = tenderedValue - total;
+  const isNonCash = method !== 'Cash (Tunai)';
+  const edcValid = !isNonCash || edcReference.trim().length >= 4;
   const canPay =
     invoice !== null &&
     discountValid &&
+    edcValid &&
+    !payBusy &&
     (method !== 'Cash (Tunai)' || tenderedValue >= total);
 
   useEffect(() => {
@@ -207,69 +213,90 @@ export default function PharmacyPayment({
     resetItemForm();
   };
 
-  const completeVisitAfterPayment = (paid: Invoice) => {
-    if (!canComplete) {
-      return;
-    }
-    updateBookingStatus(paid.code, 'Completed');
-    prescriptions
-      .filter((rx) => rx.code === paid.code && rx.status !== 'Completed')
-      .forEach((rx) => updatePrescription(rx.id, { status: 'Completed' }));
-  };
-
-  const isGateway = method === 'QRIS' || method === 'Debit / Credit Card';
-
-  const startGateway = async () => {
-    if (!invoice || gatewayBusy) return;
-    setGatewayBusy(true);
-    setGatewayError('');
-    const booking = bookings.find((row) => row.code === invoice.code);
-    const result = await createDokuPayment({
-      invoiceId: invoice.id,
-      method: method === 'QRIS' ? 'qris' : 'card',
-      amount: total,
-      customer: {
-        name: invoice.patient,
-        phone: booking?.phone ?? '',
-        email: 'customer@customer.com',
-      },
-    });
-    setGatewayBusy(false);
-    if (!result || !result.ok) {
-      setGatewayError(result?.message ?? 'Pembayaran gagal dibuat.');
-      return;
-    }
-    // Jangan buka/redirect checkout DOKU otomatis; pengguna membukanya manual
-    // dari halaman detail pembayaran.
-    void navigate(`/workspace/pembayaran/${encodeURIComponent(result.payment.id)}`);
-  };
-
   const confirm = () => {
     if (!invoice || !canPay) return;
-    if (isGateway) {
-      void startGateway();
+    if (isNonCash && edcReference.trim().length < 4) {
+      setEdcError(t('payment.edcRequired'));
       return;
     }
+    setEdcError('');
+    setPayError('');
+    setPayBusy(true);
+    const booking = bookings.find((row) => row.code === invoice.code);
+    const hasMedicine =
+      booking?.needsPrescription === true ||
+      prescriptions.some((rx) => rx.code === invoice.code && rx.items.length > 0);
     const paid = payInvoice(
       invoice.id,
       method,
       method === 'Cash (Tunai)' ? tenderedValue : total,
       total,
       discountPercent,
+      isNonCash ? edcReference.trim() : undefined,
     );
-    if (!paid) return;
-    // Bayar sekaligus menyelesaikan kunjungan dan resep; tidak ada langkah
-    // "Selesai" terpisah yang bisa terlewat.
-    completeVisitAfterPayment(paid);
+    setPayBusy(false);
+    if (!paid) {
+      setPayError(t('payment.payFailed'));
+      return;
+    }
+    if (canComplete) {
+      if (hasMedicine) {
+        pushToast(t('payment.paidWaitingMedicine', { invoice: invoice.invoiceNo }));
+      } else {
+        updateBookingStatus(paid.code, 'Completed');
+        prescriptions
+          .filter((rx) => rx.code === paid.code && rx.status !== 'Completed')
+          .forEach((rx) => updatePrescription(rx.id, { status: 'Completed' }));
+        pushToast(t('payment.paidCompleted', { invoice: invoice.invoiceNo }));
+      }
+    } else {
+      pushToast(t('payment.paidGeneric', { invoice: invoice.invoiceNo }));
+    }
     setReceipt(paid);
     setSelectedId(null);
     setTendered('');
     setDiscountInput('');
-    pushToast(
-      canComplete
-        ? `Pembayaran ${invoice.invoiceNo} berhasil · kunjungan selesai.`
-        : `Pembayaran ${invoice.invoiceNo} berhasil.`,
-    );
+    setEdcReference('');
+  };
+
+  const normalizedPhone = (raw?: string) => {
+    const value = String(raw ?? '').trim();
+    if (!value) return '';
+    const digits = value.replace(/\D/g, '');
+    if (value.startsWith('+')) return `+${digits}`;
+    if (digits.startsWith('0')) return `+62${digits.slice(1)}`;
+    if (digits.startsWith('62')) return `+${digits}`;
+    return `+${digits}`;
+  };
+
+  const sendReceiptWhatsApp = () => {
+    if (!receipt) return;
+    const booking = bookings.find((row) => row.code === receipt.code);
+    const phone = normalizedPhone(booking?.phone);
+    const lines = [
+      `*${CLINIC.name}*`,
+      t('payment.waReceiptTitle'),
+      '',
+      `Invoice: *${receipt.invoiceNo}*`,
+      `Pasien: ${receipt.patient}`,
+      `Kode: ${receipt.code}`,
+      ...receipt.items.map(
+        (item) => `${item.label} — ${item.qty} × ${formatIDR(item.unit)} = ${formatIDR(item.qty * item.unit)}`,
+      ),
+      '',
+      `Total: *${formatIDR(receiptTotal(receipt))}*`,
+      `Metode: ${receipt.method ?? '—'}`,
+      receipt.edcReference ? `Ref EDC: ${receipt.edcReference}` : '',
+      '',
+      t('payment.waReceiptThanks'),
+    ].filter(Boolean);
+    const url = buildWhatsAppTemplateUrl(phone, lines.join('\n'));
+    if (!url) {
+      pushToast(t('whatsapp.invalid'), 'warning');
+      return;
+    }
+    window.open(url, '_blank', 'noopener,noreferrer');
+    pushToast(t('whatsapp.opening'), 'success');
   };
 
   const stamp = receipt?.paidAt
@@ -764,25 +791,43 @@ export default function PharmacyPayment({
               </div>
             )}
 
-            {isGateway && (
-              <p className="mt-3 rounded-sm border border-border bg-surface-alt px-3 py-2 text-[11px] leading-relaxed text-muted">
-                {method === 'QRIS'
-                  ? 'QRIS dinamis berlaku 15 menit dan bisa dibuka ulang dari halaman pembayaran.'
-                  : 'Kartu diproses di halaman checkout. Status lunas diperbarui otomatis.'}
-              </p>
+            {isNonCash && (
+              <label className="mt-4 block">
+                <span className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
+                  {t('payment.edcLabel')}
+                </span>
+                <input
+                  value={edcReference}
+                  onChange={(event) => {
+                    setEdcReference(event.target.value);
+                    setEdcError('');
+                  }}
+                  placeholder={t('payment.edcPlaceholder')}
+                  aria-invalid={Boolean(edcError)}
+                  required
+                  minLength={4}
+                  className="h-10 w-full rounded-sm border border-border bg-surface px-3 font-mono text-sm tabular-nums text-ink uppercase placeholder:normal-case placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
+                />
+                <span className="mt-1 block text-[11px] text-muted">{t('payment.edcHint')}</span>
+                {edcError && (
+                  <span role="alert" className="mt-1 block text-[11px] text-danger-ink">
+                    {edcError}
+                  </span>
+                )}
+              </label>
             )}
-            {gatewayError && (
+            {payError && (
               <p role="alert" className="mt-2 rounded-sm bg-danger-bg px-3 py-2 text-[11px] text-danger-ink">
-                {gatewayError}
+                {payError}
               </p>
             )}
             <button
               type="button"
               onClick={confirm}
-              disabled={!canPay || gatewayBusy}
+              disabled={!canPay}
               className="btn btn-primary mt-4 w-full"
             >
-              {gatewayBusy ? (
+              {payBusy ? (
                 <RefreshCw size={14} strokeWidth={1.8} className="animate-spin" aria-hidden="true" />
               ) : method === 'QRIS' ? (
                 <QrCode size={14} strokeWidth={1.8} aria-hidden="true" />
@@ -791,14 +836,11 @@ export default function PharmacyPayment({
               ) : (
                 <Banknote size={14} strokeWidth={1.8} aria-hidden="true" />
               )}
-              {gatewayBusy
-                ? 'Menyiapkan pembayaran…'
-                : method === 'QRIS'
-                  ? 'Buat QRIS & Buka Halaman'
-                  : method === 'Debit / Credit Card'
-                    ? 'Buka Checkout Kartu'
-                    : 'Konfirmasi Pembayaran & Terbitkan Struk'}
+              {payBusy ? t('payment.processing') : t('payment.confirm')}
             </button>
+            {isNonCash && !edcValid && (
+              <p className="mt-2 text-[11px] text-danger-ink">{t('payment.edcRequired')}</p>
+            )}
             {!discountValid && (
               <p className="mt-2 text-[11px] text-danger-ink">
                 Diskon harus berupa angka 0 sampai 100 persen.
@@ -839,7 +881,15 @@ export default function PharmacyPayment({
                 className="inline-flex h-10 min-w-[120px] flex-1 items-center justify-center gap-2 rounded-sm border border-border bg-surface px-3 text-sm font-medium text-ink hover:bg-sand"
               >
                 <Printer size={14} strokeWidth={1.7} aria-hidden="true" />
-                Cetak Struk
+                {t('payment.printNota')}
+              </button>
+              <button
+                type="button"
+                onClick={sendReceiptWhatsApp}
+                className="inline-flex h-10 min-w-[120px] flex-1 items-center justify-center gap-2 rounded-sm border border-border bg-surface px-3 text-sm font-medium text-ink hover:bg-sand"
+              >
+                <MessageCircle size={14} strokeWidth={1.7} aria-hidden="true" />
+                {t('payment.sendWhatsApp')}
               </button>
               <button
                 type="button"
@@ -955,6 +1005,14 @@ export default function PharmacyPayment({
                   <p className="uppercase tracking-[0.08em] text-muted">Kembalian</p>
                   <p className="mt-0.5 font-mono text-[11px] tabular-nums text-ink">
                     {formatIDR(Math.max(0, receipt.tendered - receiptTotal(receipt)))}
+                  </p>
+                </div>
+              )}
+              {receipt.edcReference && (
+                <div>
+                  <p className="uppercase tracking-[0.08em] text-muted">{t('payment.edcShort')}</p>
+                  <p className="mt-0.5 font-mono text-[11px] tabular-nums text-ink">
+                    {receipt.edcReference}
                   </p>
                 </div>
               )}

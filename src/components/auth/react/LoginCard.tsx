@@ -13,6 +13,7 @@ import { useI18n, type TranslationKey } from '../../../lib/i18n';
 import { safeNextPath } from '../../../lib/safeRedirect';
 import { focusFirstInvalid } from '../../../lib/formFocus';
 import PasswordInput from '../../ui/react/PasswordInput';
+import { unlockNotifAudio } from '../../../lib/notifAudio';
 import Skeleton, { SkeletonScreen } from '../../ui/react/Skeleton';
 import Spinner from '../../ui/react/Spinner';
 
@@ -22,7 +23,7 @@ const inputClass =
 const ERROR_KEYS: Record<LoginErrorCode, TranslationKey> = {
   'invalid-id': 'login.errId',
   inactive: 'login.errInactive',
-  password: 'login.errPassword',
+  password: 'login.errId',
 };
 
 const CHANGE_PASSWORD_HREF = '/staff-portal/ganti-password';
@@ -144,6 +145,7 @@ export default function LoginCard() {
       return;
     }
     setBusy(true);
+    unlockNotifAudio();
     let navigating = false;
     try {
       const remote = await loginRemote(staffId, password);
@@ -169,7 +171,14 @@ export default function LoginCard() {
       if (remote === null) {
         // Mode tanpa backend: verifikasi terhadap data staf di localStorage.
         const id = staffId.trim().toUpperCase();
-        const member = $staff.get().find((row) => row.id.toUpperCase() === id);
+        const lower = staffId.trim().toLowerCase();
+        const member = $staff
+          .get()
+          .find(
+            (row) =>
+              row.id.toUpperCase() === id ||
+              String(row.username ?? '').trim().toLowerCase() === lower,
+          );
         const expected = member?.password ?? member?.id;
         if (member && member.active && password === expected) {
           adoptSession(member);
@@ -182,13 +191,11 @@ export default function LoginCard() {
             : (next ?? ROLE_HOME[member.role]);
           return;
         }
-        setError(
-          member && member.active ? t('login.errPassword') : t('login.errId'),
-        );
+        setError(t('login.errId'));
         return;
       }
       const code = remote.ok === false ? remote.code : undefined;
-      setError(code ? t(ERROR_KEYS[code]) : t('login.errPassword'));
+      setError(code === 'inactive' ? t('login.errInactive') : t('login.errId'));
     } catch {
       setError(t('login.errServer'));
     } finally {
@@ -248,14 +255,14 @@ export default function LoginCard() {
             <input
               value={staffId}
               onChange={(event) => {
-                setStaffId(event.target.value.toUpperCase());
+                setStaffId(event.target.value);
                 setError('');
                 setInvalidField(null);
               }}
-              placeholder="RG-K7M2Q"
+              placeholder={t('login.identifierPlaceholder')}
               autoComplete="username"
               aria-invalid={invalidField === 'id'}
-              className={`${inputClass} font-mono uppercase tabular-nums`}
+              className={inputClass}
             />
           </div>
         </label>

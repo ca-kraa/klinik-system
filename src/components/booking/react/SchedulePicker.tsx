@@ -36,7 +36,13 @@ import { translateNow, useI18n } from '../../../lib/i18n';
 import ToastHost, { pushToast } from '../../ui/react/Toast';
 import { useHydrated, useHydratedStore } from '../../../lib/useHydrated';
 import { formatTime } from '../../../lib/format';
-import { fetchPublicAvailability, type PublicAvailability } from '../../../lib/api';
+import {
+  fetchPublicAvailability,
+  fetchPublicServices,
+  type PublicAvailability,
+  type PublicService,
+} from '../../../lib/api';
+import { formatIDR } from '../../../lib/format';
 
 const primary =
   'flex h-11 w-full items-center justify-center gap-2 rounded-sm border border-brand bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg';
@@ -95,13 +101,44 @@ export default function SchedulePicker() {
   const [availabilityLoading, setAvailabilityLoading] = useState(false);
   const [availabilityError, setAvailabilityError] = useState(false);
   const [availabilityAttempt, setAvailabilityAttempt] = useState(0);
+  const [services, setServices] = useState<PublicService[]>([]);
+  const [servicesLoading, setServicesLoading] = useState(true);
+  const [serviceId, setServiceId] = useState('');
+  const selectedService = services.find((service) => service.id === serviceId) ?? null;
+  const handledBy = selectedService?.handledBy ?? null;
+
+  useEffect(() => {
+    let cancelled = false;
+    setServicesLoading(true);
+    void fetchPublicServices()
+      .then((list) => {
+        if (cancelled) return;
+        setServices(list);
+        const param = new URLSearchParams(window.location.search).get('service');
+        if (param && list.some((service) => service.id === param)) setServiceId(param);
+      })
+      .finally(() => {
+        if (!cancelled) setServicesLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [settingsAttempt]);
+
   const slotTimes = useMemo(() => {
     if (!date) return [];
-    // Bila availability server sudah ada untuk tanggal ini, pakai daftar jam
-    // server apa adanya agar tidak ada slot hantu dari pengaturan lokal basi.
     if (availability?.date === date) return availability.slots.map((slot) => slot.time);
+    if (handledBy === 'therapist') {
+      const [oh] = settings.openTime.split(':').map(Number);
+      const [ch] = settings.closeTime.split(':').map(Number);
+      const times: string[] = [];
+      for (let hour = oh; hour < ch; hour += 1) {
+        times.push(`${String(hour).padStart(2, '0')}:00`);
+      }
+      return times;
+    }
     return consultationSlotsOn(settings, date);
-  }, [availability, settings, date]);
+  }, [availability, settings, date, handledBy]);
 
   // Sinkronisasi pengaturan publik dibatasi waktu di api.ts. Status loading
   // selalu ditutup di finally; kegagalan/timeout menampilkan error + Coba Lagi.
@@ -173,13 +210,14 @@ export default function SchedulePicker() {
   // masih memuat selamanya. Sekarang loading/error dikelola state eksplisit
   // dan selalu ditutup di finally; retry hanya terjadi saat tombol diklik.
   useEffect(() => {
-    if (!date) {
+    if (!date || !handledBy) {
       setAvailability(null);
       setAvailabilityLoading(false);
       setAvailabilityError(false);
       return;
     }
-    const cached = availabilityCache.current.get(date);
+    const cacheKey = `${date}:${handledBy}`;
+    const cached = availabilityCache.current.get(cacheKey);
     if (cached) {
       setAvailability(cached);
       setAvailabilityLoading(false);
@@ -196,12 +234,15 @@ export default function SchedulePicker() {
       setAvailabilityError(false);
       try {
         const startedAt = performance.now();
-        const data = await fetchPublicAvailability(date, { signal: controller.signal });
+        const data = await fetchPublicAvailability(date, {
+          signal: controller.signal,
+          handledBy: handledBy === 'therapist' ? 'therapist' : undefined,
+        });
         const wait = Math.max(0, 280 - (performance.now() - startedAt));
         if (wait > 0) await new Promise((resolve) => window.setTimeout(resolve, wait));
         if (!active) return;
         if (data) {
-          availabilityCache.current.set(date, data);
+          availabilityCache.current.set(cacheKey, data);
           setAvailability(data);
         } else {
           setAvailabilityError(true);
@@ -217,7 +258,7 @@ export default function SchedulePicker() {
       active = false;
       controller.abort();
     };
-  }, [date, availabilityAttempt]);
+  }, [date, availabilityAttempt, handledBy]);
 
   const today = todayIso(settings.timezone);
   const maxDate = bookingWindowMax(today);
@@ -337,7 +378,7 @@ export default function SchedulePicker() {
       </header>
   );
 
-  if (!hydrated || (!settingsError && (date === null || month === null))) {
+  if (!hydrated || servicesLoading || (!settingsError && (date === null || month === null))) {
     return (
       <div className="space-y-6">
         {header}
@@ -368,15 +409,120 @@ export default function SchedulePicker() {
 
   const bookHref =
     time && date <= maxDate && !isSlotPast(date, time, settings.timezone)
-      ? `/booking/data?date=${date}&time=${time}`
+      ? `/booking/data?date=${date}&time=${time}&service=${encodeURIComponent(selectedService?.id ?? '')}&handledBy=${handledBy ?? 'doctor'}`
       : undefined;
+  const pickService = (id: string) => {
+    setServiceId(id);
+    setTime(null);
+    setAvailability(null);
+  };
 
   return (
     <div className="space-y-6 pb-24 lg:pb-0">
       <ToastHost />
       {header}
 
-      <div className="grid items-start gap-4 lg:grid-cols-[272px_minmax(0,1fr)_288px]">
+      <section className="anim-fade-up rounded-md border border-border bg-surface p-4 shadow-hairline">
+        <div className="flex flex-wrap items-end justify-between gap-2">
+          <div>
+            <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">
+              {t('booking.chooseService')}
+            </p>
+            <p className="mt-1 text-[12px] text-muted">{t('booking.serviceHint')}</p>
+          </div>
+          {selectedService && (
+            <button
+              type="button"
+              onClick={() => pickService('')}
+              className="text-[11px] font-medium text-brand underline-offset-2 hover:underline"
+            >
+              {t('booking.changeService')}
+            </button>
+          )}
+        </div>
+        {services.length === 0 ? (
+          <p className="mt-3 rounded-sm border border-border bg-surface-alt px-3 py-2 text-[12px] text-muted">
+            {t('booking.serviceEmpty')}
+          </p>
+        ) : !selectedService ? (
+          <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            {services.map((service) => (
+              <button
+                key={service.id}
+                type="button"
+                onClick={() => pickService(service.id)}
+                className="flex h-full flex-col items-start gap-1 rounded-sm border border-border bg-surface p-3 text-left transition-colors hover:border-brand hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand"
+              >
+                <span className="text-[9px] font-semibold uppercase tracking-[0.1em] text-muted">
+                  {service.category}
+                </span>
+                <span className="text-[13px] font-medium leading-snug text-ink">{service.name}</span>
+                {service.note && <span className="text-[11px] leading-relaxed text-muted">{service.note}</span>}
+                <span className="mt-auto flex w-full items-center justify-between gap-2 pt-2">
+                  <span className="font-mono text-[11px] font-semibold tabular-nums text-ink">
+                    {formatIDR(service.price)}
+                  </span>
+                  <span className="rounded-sm border border-border bg-surface-alt px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-[0.06em] text-muted">
+                    {service.handledBy === 'therapist'
+                      ? t('booking.serviceTherapistBadge')
+                      : t('booking.serviceDoctorBadge')}
+                  </span>
+                </span>
+              </button>
+            ))}
+          </div>
+        ) : (
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-sm border border-border bg-surface-alt px-3 py-2.5">
+            <div className="min-w-0">
+              <p className="text-[9px] font-semibold uppercase tracking-[0.1em] text-muted">
+                {selectedService.category}
+              </p>
+              <p className="text-[13px] font-medium text-ink">{selectedService.name}</p>
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="font-mono text-[12px] font-semibold tabular-nums text-ink">
+                {formatIDR(selectedService.price)}
+              </span>
+              <span className="rounded-sm border border-border bg-surface px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-[0.06em] text-muted">
+                {selectedService.handledBy === 'therapist'
+                  ? t('booking.serviceTherapistBadge')
+                  : t('booking.serviceDoctorBadge')}
+              </span>
+            </div>
+          </div>
+        )}
+        {!selectedService && services.length > 0 && (
+          <p className="mt-3 text-[11px] text-muted">{t('booking.servicePickHint')}</p>
+        )}
+      </section>
+
+      {selectedService?.handledBy === 'doctor' && (
+        <section className="anim-fade-up rounded-md border border-border bg-surface p-4 shadow-hairline">
+          <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">
+            {t('booking.doctorTitle')}
+          </p>
+          <p className="mt-1 max-w-[560px] text-[12px] leading-relaxed text-muted">
+            {t('booking.doctorBody')}
+          </p>
+          <div className="mt-3 grid gap-2 sm:grid-cols-2">
+            <a
+              href={`/booking/data?service=${encodeURIComponent(selectedService.id)}&handledBy=doctor&mode=queue`}
+              className="flex h-11 items-center justify-center gap-2 rounded-sm border border-brand bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
+            >
+              {t('booking.takeQueue')}
+              <ArrowRight size={15} strokeWidth={1.9} aria-hidden="true" />
+            </a>
+            <a
+              href={`/booking/data?service=${encodeURIComponent(selectedService.id)}&handledBy=doctor&mode=new`}
+              className="flex h-11 items-center justify-center gap-2 rounded-sm border border-brand bg-surface px-4 text-sm font-medium text-brand hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
+            >
+              {t('booking.newPatient')}
+            </a>
+          </div>
+        </section>
+      )}
+
+      <div className={selectedService?.handledBy === 'therapist' ? 'grid items-start gap-4 lg:grid-cols-[272px_minmax(0,1fr)_288px]' : 'hidden'}>
         <div className="anim-fade-up anim-delay-1 lg:sticky lg:top-6">
           <Calendar
             month={month}
@@ -455,7 +601,13 @@ export default function SchedulePicker() {
                             aria-pressed={selected}
                             onClick={() => {
                               setTime(slot);
-                              $slotDraft.set({ date, time: slot });
+                              $slotDraft.set({
+                                date,
+                                time: slot,
+                                serviceId: selectedService?.id,
+                                serviceName: selectedService?.name,
+                                handledBy: handledBy ?? undefined,
+                              });
                             }}
                             className={`tap relative flex h-12 flex-col items-center justify-center gap-0.5 overflow-hidden rounded-sm border px-1.5 py-2 text-center focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface ${
                               disabled
@@ -524,8 +676,10 @@ export default function SchedulePicker() {
           <div className="flex items-start justify-between gap-3">
             <div>
               <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">{t('booking.summary')}</p>
-              <p className="mt-1 text-[14px] font-medium text-ink">{DOCTOR.name}</p>
-              <p className="text-[12px] text-muted">{DOCTOR.title}</p>
+              <p className="mt-1 text-[14px] font-medium text-ink">
+                {settings.doctorName || DOCTOR.name}
+              </p>
+              <p className="text-[12px] text-muted">{selectedService?.name ?? DOCTOR.title}</p>
             </div>
             <span className="rounded-sm border border-border bg-surface px-2 py-0.5 font-mono text-[10px] uppercase tracking-[0.08em] text-muted">
               {t('time.wib')}

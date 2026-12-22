@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useStore } from '@nanostores/react';
-import { Layers3, Pencil, Plus, Search } from 'lucide-react';
+import { Archive, Layers3, Pencil, Plus, RotateCcw, Search, Trash2 } from 'lucide-react';
 import Drawer from '../../ui/react/Drawer';
 import ToastHost, { pushToast } from '../../ui/react/Toast';
 import AccessDenied from '../AccessDenied';
@@ -8,11 +8,15 @@ import { SessionCheck, useWorkspaceAccess } from '../WorkspaceGate';
 import {
   $services,
   addClinicService,
+  restoreService,
   setClinicServiceActive,
+  softDeleteService,
   updateClinicService,
 } from '../../../stores/clinic';
+import { useI18n } from '../../../lib/i18n';
 import { formatIDR } from '../../../lib/format';
 import { focusFirstInvalid } from '../../../lib/formFocus';
+import type { ServiceHandler } from '../../../stores/seed';
 
 const moneyDigits = (value: string): string => value.replace(/\D/g, '');
 const moneyOf = (digits: string): string =>
@@ -24,11 +28,16 @@ interface ServiceEditor {
   category: string;
   price: string;
   note: string;
+  handledBy: ServiceHandler;
 }
 
 export default function ServicesView() {
-  const services = useStore($services);
+  const allServices = useStore($services);
+  const { t } = useI18n();
   const { mounted, me, allowed } = useWorkspaceAccess(['dokter', 'superadmin']);
+  const [tab, setTab] = useState<'active' | 'archive'>('active');
+  const services = allServices.filter((service) => !service.deletedAt);
+  const archived = allServices.filter((service) => Boolean(service.deletedAt));
   const [query, setQuery] = useState('');
   const [editor, setEditor] = useState<ServiceEditor | null>(null);
   const [error, setError] = useState('');
@@ -53,7 +62,7 @@ export default function ServicesView() {
   if (!allowed) return <AccessDenied signedIn role={me.role} />;
 
   const openCreate = () => {
-    setEditor({ id: null, name: '', category: '', price: '', note: '' });
+    setEditor({ id: null, name: '', category: '', price: '', note: '', handledBy: 'doctor' });
     setError('');
     setInvalidField(null);
   };
@@ -67,6 +76,7 @@ export default function ServicesView() {
       category: service.category,
       price: String(service.price),
       note: service.note ?? '',
+      handledBy: service.handledBy ?? 'doctor',
     });
     setError('');
     setInvalidField(null);
@@ -101,10 +111,11 @@ export default function ServicesView() {
         category,
         price,
         note: editor.note.trim() || undefined,
+        handledBy: editor.handledBy,
       });
       pushToast(`Layanan ${name} diperbarui.`);
     } else {
-      addClinicService({ name, category, price, note: editor.note });
+      addClinicService({ name, category, price, note: editor.note, handledBy: editor.handledBy });
       pushToast(`Layanan ${name} ditambahkan.`);
     }
     setEditor(null);
@@ -123,10 +134,32 @@ export default function ServicesView() {
             <h2 className="mt-1 text-[16px] font-semibold text-ink">Layanan &amp; Tarif</h2>
             <p className="mt-1 text-[12px] text-muted">
               {services.length} layanan · {categories.length} kategori. Layanan aktif bisa dipilih
-              dokter dan kasir.
+              dokter dan terapis.
             </p>
           </div>
           <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+            {me.role === 'superadmin' && (
+              <div className="inline-flex items-center gap-1 rounded-sm border border-border bg-surface p-0.5" role="tablist">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={tab === 'active'}
+                  onClick={() => setTab('active')}
+                  className={`h-8 rounded-sm px-2.5 text-[11px] font-medium ${tab === 'active' ? 'bg-sand text-sand-ink' : 'text-muted hover:text-ink'}`}
+                >
+                  {t('common.activeTab')}
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={tab === 'archive'}
+                  onClick={() => setTab('archive')}
+                  className={`inline-flex h-8 items-center gap-1 rounded-sm px-2.5 text-[11px] font-medium ${tab === 'archive' ? 'bg-sand text-sand-ink' : 'text-muted hover:text-ink'}`}
+                >
+                  <Archive size={11} strokeWidth={1.8} aria-hidden="true" /> {t('common.archiveTab')}
+                </button>
+              </div>
+            )}
             <label className="relative min-w-0 flex-1 sm:w-[260px]">
               <span className="sr-only">Cari layanan</span>
               <Search
@@ -149,6 +182,40 @@ export default function ServicesView() {
         </div>
       </section>
 
+      {tab === 'archive' ? (
+        <section className="anim-fade-up anim-delay-1 space-y-3">
+          {archived.length === 0 ? (
+            <p className="rounded-md border border-dashed border-border bg-surface px-4 py-10 text-center text-[12px] text-muted">
+              {t('common.archiveEmpty')}
+            </p>
+          ) : (
+            <div className="rounded-md border border-border bg-surface shadow-hairline">
+              <ul className="divide-y divide-border">
+                {archived.map((service) => (
+                  <li key={service.id} className="flex items-center justify-between gap-3 px-4 py-2.5">
+                    <div className="min-w-0">
+                      <p className="text-[12px] text-ink">{service.name}</p>
+                      <p className="mt-0.5 text-[10.5px] text-muted">
+                        {service.category} · {formatIDR(service.price)}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        restoreService(service.id);
+                        pushToast(t('services.restored', { name: service.name }));
+                      }}
+                      className="inline-flex h-8 shrink-0 items-center gap-1 rounded-sm border border-border bg-surface px-2.5 text-[11px] font-medium text-ink hover:bg-sand"
+                    >
+                      <RotateCcw size={11} strokeWidth={1.9} aria-hidden="true" /> {t('common.restore')}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </section>
+      ) : (
       <section className="anim-fade-up anim-delay-1 space-y-3">
         {filtered.length === 0 ? (
           <p className="rounded-md border border-dashed border-border bg-surface px-4 py-10 text-center text-[12px] text-muted">
@@ -181,6 +248,9 @@ export default function ServicesView() {
                             {service.note}
                           </p>
                         )}
+                        <p className="mt-0.5 text-[10px] font-medium uppercase tracking-[0.06em] text-muted">
+                          {t('services.handledBy')}: {t(service.handledBy === 'therapist' ? 'services.handlerTherapist' : 'services.handlerDoctor')}
+                        </p>
                       </div>
                       <div className="flex flex-wrap items-center justify-end gap-2">
                         <span className="font-mono text-[12px] tabular-nums text-ink">
@@ -200,6 +270,17 @@ export default function ServicesView() {
                         >
                           {service.active ? 'Nonaktifkan' : 'Aktifkan'}
                         </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            softDeleteService(service.id);
+                            pushToast(t('services.deleted', { name: service.name }));
+                          }}
+                          aria-label={`Hapus ${service.name}`}
+                          className="inline-flex h-7 items-center gap-1 rounded-sm border border-border bg-surface px-2 text-[10px] font-medium text-danger-ink hover:bg-danger-bg"
+                        >
+                          <Trash2 size={10} strokeWidth={1.9} aria-hidden="true" />
+                        </button>
                       </div>
                     </li>
                   ))}
@@ -208,6 +289,7 @@ export default function ServicesView() {
           ))
         )}
       </section>
+      )}
 
       <Drawer
         open={editor !== null}
@@ -303,6 +385,21 @@ export default function ServicesView() {
                   className="h-10 w-full rounded-sm border border-border bg-surface pl-9 pr-3 font-mono text-[12px] tabular-nums text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand"
                 />
               </div>
+            </label>
+            <label className="block">
+              <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
+                {t('services.handledBy')}
+              </span>
+              <select
+                value={editor.handledBy}
+                onChange={(event) =>
+                  setEditor({ ...editor, handledBy: event.target.value as ServiceHandler })
+                }
+                className="h-10 w-full rounded-sm border border-border bg-surface px-3 text-[12px] text-ink focus:border-brand focus-visible:ring-2 focus-visible:ring-brand"
+              >
+                <option value="doctor">{t('services.handlerDoctor')}</option>
+                <option value="therapist">{t('services.handlerTherapist')}</option>
+              </select>
             </label>
             <label className="block">
               <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">

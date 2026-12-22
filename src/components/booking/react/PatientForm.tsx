@@ -6,8 +6,8 @@ import DateField from '../../ui/react/DateField';
 import PhoneInput from '../../forms/PhoneInput';
 import Skeleton, { SkeletonScreen } from '../../ui/react/Skeleton';
 import BookingSteps from './BookingSteps';
-import { $bookings, $slotDraft, createBooking } from '../../../stores/clinic';
-import { DOCTOR, dayKeyOfIso, type Booking, type VisitCategory } from '../../../stores/seed';
+import { $bookings, $slotDraft, $slots, availableSlotsOn, createBooking, nextOpenDate } from '../../../stores/clinic';
+import { CLINIC, DOCTOR, dayKeyOfIso, type Booking, type VisitCategory } from '../../../stores/seed';
 import { $settings, consultationSlotsOn } from '../../../stores/settings';
 import {
   formatDateLong,
@@ -21,9 +21,13 @@ import { focusFirstInvalid } from '../../../lib/formFocus';
 import Spinner from '../../ui/react/Spinner';
 import {
   createPublicBooking,
+  fetchPublicServices,
   lookupBookingPatient,
   type PatientLookupType,
+  type PublicService,
 } from '../../../lib/api';
+import { buildWhatsAppTemplateUrl } from '../../../lib/whatsapp';
+import { WHATSAPP_TEMPLATES, renderTemplate, templateVars } from '../../../lib/whatsappTemplates';
 
 type PatientMode = 'new' | 'existing';
 
@@ -104,6 +108,9 @@ export default function PatientForm() {
   const [phoneValidNew, setPhoneValidNew] = useState(false);
   const [errors, setErrors] = useState<Errors>({});
   const [submitting, setSubmitting] = useState(false);
+  const [services, setServices] = useState<PublicService[]>([]);
+  const [serviceId, setServiceId] = useState('');
+  const [servicesReady, setServicesReady] = useState(false);
   const lookupSeq = useRef(0);
   const formRef = useRef<HTMLFormElement>(null);
 
@@ -114,25 +121,85 @@ export default function PatientForm() {
     const draft = $slotDraft.get();
     const settings = $settings.get();
     const today = todayIso(settings.timezone);
+    const therapistUrl = params.get('handledBy') === 'therapist';
     const fromUrl =
       date &&
       time &&
-      consultationSlotsOn(settings, date).includes(time) &&
+      (therapistUrl || consultationSlotsOn(settings, date).includes(time)) &&
       isBookable(date, settings.closedDays, settings.holidays, settings.timezone) &&
       isWithinBookingWindow(date, today)
         ? { date, time }
         : null;
+    const paramService = params.get('service') ?? draft?.serviceId ?? '';
+    const paramMode = params.get('mode');
+    if (paramMode === 'new' || paramMode === 'queue') {
+      setMode(paramMode === 'new' ? 'new' : 'existing');
+    }
+    setServiceId(paramService);
     setSlot(
       fromUrl ??
         (draft &&
         isBookable(draft.date, settings.closedDays, settings.holidays, settings.timezone) &&
-        consultationSlotsOn(settings, draft.date).includes(draft.time) &&
-        isWithinBookingWindow(draft.date, today)
+        isWithinBookingWindow(draft.date, today) &&
+        (draft.handledBy === 'therapist'
+          ? true
+          : consultationSlotsOn(settings, draft.date).includes(draft.time))
           ? draft
           : null),
     );
     setReady(true);
+    let cancelled = false;
+    void fetchPublicServices()
+      .then((list) => {
+        if (cancelled) return;
+        setServices(list);
+        const found = list.find((service) => service.id === paramService) ?? null;
+        if (found?.handledBy === 'doctor' && !fromUrl && !draft) {
+          const currentSettings = $settings.get();
+          const currentSlots = $slots.get();
+          const currentBookings = $bookings.get();
+          const todayIsoValue = todayIso(currentSettings.timezone);
+          const nextDate =
+            nextOpenDate(currentSlots, currentBookings, 7, currentSettings, 'Kulit') ??
+            todayIsoValue;
+          const times = availableSlotsOn(
+            currentSlots,
+            currentBookings,
+            nextDate,
+            currentSettings,
+            'Kulit',
+          );
+          if (times.length > 0) setSlot({ date: nextDate, time: times[0] });
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setServicesReady(true);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, []);
+
+  const selectedService = services.find((service) => service.id === serviceId) ?? null;
+  const handledBy = selectedService?.handledBy ?? null;
+  const waPhone = (() => {
+    let digits = String($settings.get().whatsapp ?? '').replace(/\D/g, '');
+    if (digits.startsWith('0')) digits = `62${digits.slice(1)}`;
+    return digits ? `+${digits}` : '';
+  })();
+  const waTemplate = WHATSAPP_TEMPLATES.find((item) => item.id === 'bookingConfirm');
+  const waMessage = waTemplate
+    ? renderTemplate(
+        waTemplate.body,
+        templateVars({
+          clinicName: CLINIC.name,
+          serviceName: selectedService?.name ?? '',
+          patientName: mode === 'existing' && matched ? matched.name : form.name,
+          phone: mode === 'existing' && matched ? matched.phone : form.phone,
+        }),
+      )
+    : '';
+  const waUrl = waPhone ? buildWhatsAppTemplateUrl(waPhone, waMessage) : null;
 
   const update = <K extends keyof FormState>(key: K, value: FormState[K]) => {
     setForm((current) => ({ ...current, [key]: value }));
@@ -262,7 +329,6 @@ export default function PatientForm() {
     } else if (!matched) {
       next.lookup = t('booking.lookupFailed');
     }
-    if (!form.concern.trim()) next.concern = t('booking.errConcern');
     setErrors(next);
     return Object.keys(next).length === 0;
   };
@@ -283,6 +349,9 @@ export default function PatientForm() {
           patientToken: matched.token,
           category: form.category,
           concern: form.concern,
+          serviceId: selectedService?.id,
+          serviceName: selectedService?.name,
+          handledBy: handledBy ?? undefined,
           date: slot.date,
           time: slot.time,
           website,
@@ -311,6 +380,9 @@ export default function PatientForm() {
         phone: form.phone,
         category: form.category,
         concern: form.concern,
+        serviceId: selectedService?.id,
+        serviceName: selectedService?.name,
+        handledBy: handledBy ?? undefined,
         date: slot.date,
         time: slot.time,
         website,
@@ -343,7 +415,7 @@ export default function PatientForm() {
     }
   };
 
-  if (!ready) {
+  if (!ready || !servicesReady) {
     return (
       <SkeletonScreen label={t('common.loading')}>
         <div className="space-y-6">
@@ -391,6 +463,7 @@ export default function PatientForm() {
   }
 
   const isLocked = Boolean(matched);
+  const isQueue = handledBy === 'doctor';
   const showDobField = step === 'dob' || isLocked;
   const showBookingFields = mode === 'new' || Boolean(matched);
   const dobLabel = t('booking.dob');
@@ -742,8 +815,16 @@ export default function PatientForm() {
 
         <aside className="anim-fade-up anim-delay-2 h-fit rounded-md border border-border bg-surface-alt p-4 lg:sticky lg:top-20">
           <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">{t('booking.summary')}</p>
-          <p className="mt-1 text-[14px] font-medium text-ink">{DOCTOR.name}</p>
-          <p className="text-[12px] text-muted">{DOCTOR.title}</p>
+          <p className="mt-1 text-[14px] font-medium text-ink">
+            {selectedService?.name ?? '—'}
+          </p>
+          <p className="text-[12px] text-muted">
+            {handledBy === 'therapist'
+              ? t('booking.serviceTherapistBadge')
+              : handledBy === 'doctor'
+                ? t('booking.serviceDoctorBadge')
+                : $settings.get().doctorName || DOCTOR.name}
+          </p>
 
           <dl className="mt-3 space-y-2 border-t border-border pt-3 text-[12px]">
             <div className="flex items-baseline justify-between gap-3">
@@ -769,9 +850,19 @@ export default function PatientForm() {
               <dd className="text-right font-mono tabular-nums text-ink">{formatDateLong(slot.date, lang)}</dd>
             </div>
             <div className="flex items-baseline justify-between gap-3">
-              <dt className="text-muted">{t('booking.time')}</dt>
-              <dd className="font-mono tabular-nums text-ink">{formatTime(slot.time, lang)} WIB</dd>
+              <dt className="text-muted">{isQueue ? t('booking.queueNumber') : t('booking.time')}</dt>
+              <dd className="font-mono tabular-nums text-ink">
+                {isQueue
+                  ? t('booking.queueAuto')
+                  : `${formatTime(slot.time, lang)} WIB`}
+              </dd>
             </div>
+            {selectedService && (
+              <div className="flex items-baseline justify-between gap-3">
+                <dt className="text-muted">{t('booking.service')}</dt>
+                <dd className="text-right text-ink">{selectedService.name}</dd>
+              </div>
+            )}
             <div className="flex items-baseline justify-between gap-3">
               <dt className="text-muted">{t('booking.visitType')}</dt>
               <dd className="text-right text-ink">{t(categoryKey(form.category) as TranslationKey)}</dd>
@@ -782,6 +873,17 @@ export default function PatientForm() {
             <ShieldCheck size={13} strokeWidth={1.8} className="mt-0.5 shrink-0 text-ok-ink" aria-hidden="true" />
             {t('booking.privacyBody')}
           </p>
+
+          {waUrl && (
+            <a
+              href={waUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="btn btn-secondary mt-3 w-full justify-center"
+            >
+              {t('booking.waConfirm')}
+            </a>
+          )}
         </aside>
       </div>
     </div>

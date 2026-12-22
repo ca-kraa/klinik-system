@@ -40,7 +40,7 @@ export default function DoctorCard() {
         <div className="flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
           <div className="flex items-start gap-4">
             <img
-              src="/images/doctor.jpg"
+              src={settings.doctorPhoto || '/images/doctor.jpg'}
               alt={t('doctor.photoAlt')}
               width={880}
               height={1184}
@@ -48,7 +48,7 @@ export default function DoctorCard() {
               className="h-20 w-20 shrink-0 rounded-sm border border-border object-cover object-top sm:h-24 sm:w-24"
             />
             <div>
-              <h2 className="text-[20px] font-semibold text-ink">{DOCTOR.name}</h2>
+              <h2 className="text-[20px] font-semibold text-ink">{settings.doctorName || DOCTOR.name}</h2>
               <p className="mt-0.5 text-[13px] text-muted">{t('doctor.title')}</p>
               <p className="mt-2 max-w-[440px] text-[13px] leading-relaxed text-muted">{t('doctor.bio')}</p>
             </div>

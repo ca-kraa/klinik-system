@@ -33,7 +33,6 @@ const RULES = [
   'Disallow: /workspace/',
   'Disallow: /staff-portal/',
   'Disallow: /api/',
-  'Disallow: /bayar/',
   'Disallow: /booking/tiket',
   'Disallow: /booking/data',
   'Disallow: /uploads/',

@@ -6,25 +6,16 @@ import { envValue } from './env.js';
 import multer from 'multer';
 import sharp from 'sharp';
 import { deleteR2Object, getR2Object, listR2Objects, r2Configured, uploadR2Object } from './r2.js';
-import { discordConfigured, notifyCashPayment, notifyPayment } from './discord.js';
+import { notifyCashPayment } from './discord.js';
 import QRCode from 'qrcode';
 import { buildReceiptDocumentHtml } from '../src/lib/receiptDoc.ts';
 import { buildMedicalRecordDocumentHtml } from '../src/lib/medicalRecordDoc.ts';
 import { buildTicketDocumentHtml } from '../src/lib/ticketDoc.ts';
+import { buildKartuStokDocumentHtml } from '../src/lib/kartuStokDoc.ts';
 import { escapeHtml } from '../src/lib/escapeHtml.ts';
 import { uniqueTicketId } from './ticket.js';
 import { recordPdfFilename, safePdfFilename } from '../src/lib/pdfFilename.ts';
 import { CLINIC, DOCTOR } from '../src/lib/clinicConfig.ts';
-import {
-  createCheckoutPayment,
-  createQrisPayment,
-  dokuCheckoutConfigured,
-  dokuMode,
-  dokuQrisConfigured,
-  queryCheckoutStatus,
-  queryQrisPayment,
-  verifyDokuNotification,
-} from './doku.js';
 
 const PAYMENT_METHODS = ['Cash (Tunai)', 'QRIS', 'Debit / Credit Card'];
 const invoiceSubtotalOf = (invoice) =>
@@ -307,6 +298,17 @@ const normalizeClinicSettings = (input) => {
   if (!timezone || timezone.length > 64 || !validTimeZone(timezone)) return null;
   const confidentialPrint = input.confidentialPrint ?? true;
   if (typeof confidentialPrint !== 'boolean') return null;
+  const doctorName = String(input.doctorName ?? 'dr. Nadine Kusuma, Sp.DVE').trim().slice(0, 120);
+  const doctorPhotoRaw = String(input.doctorPhoto ?? '/images/doctor.jpg').trim();
+  const doctorPhoto =
+    doctorPhotoRaw.startsWith('/') || /^https:\/\//.test(doctorPhotoRaw) || /^data:image\//.test(doctorPhotoRaw)
+      ? doctorPhotoRaw.slice(0, 2000)
+      : '/images/doctor.jpg';
+  const whatsappDigits = digitsOf(input.whatsapp ?? '+6282378831977');
+  const whatsapp =
+    whatsappDigits.length >= 10 && whatsappDigits.length <= 15
+      ? String(input.whatsapp ?? '+62 823-7883-1977').trim()
+      : '+62 823-7883-1977';
   const fallbackConsultation = defaultConsultationDays(openTime, closeTime, closedDays);
   const consultation = normalizeConsultationSettings(input.consultation, fallbackConsultation);
   if (!consultation) return null;
@@ -318,6 +320,9 @@ const normalizeClinicSettings = (input) => {
     holidays: [...new Set(holidays)].sort(),
     timezone,
     confidentialPrint,
+    doctorName,
+    doctorPhoto,
+    whatsapp,
     consultation,
   };
 };
@@ -454,6 +459,7 @@ const emptyState = () => ({
   rxDrafts: {},
   staff: [],
   stock: [],
+  stockMovements: [],
   catalog: [],
   services: [],
   activeCall: null,
@@ -574,6 +580,12 @@ const AUDIT_ACTIONS = {
   'PATCH /staff/:id': 'Ubah data staf',
   'POST /patients': 'Tambah pasien',
   'PATCH /patients/:rm': 'Ubah data pasien',
+  'DELETE /patients/:rm': 'Hapus pasien',
+  'POST /patients/:rm/restore': 'Pulihkan pasien',
+  'DELETE /stock/:name': 'Hapus obat',
+  'POST /stock/:name/restore': 'Pulihkan obat',
+  'DELETE /services/:id': 'Hapus layanan',
+  'POST /services/:id/restore': 'Pulihkan layanan',
   'POST /bookings': 'Tambah/ubah antrean',
   'PATCH /bookings/:code': 'Ubah antrean',
   'DELETE /bookings/:code': 'Hapus antrean',
@@ -592,9 +604,12 @@ const AUDIT_ACTIONS = {
   'POST /stock': 'Ubah stok obat',
   'POST /stock-entry': 'Ubah data obat',
   'POST /drugs': 'Tambah obat',
+  'GET /staff/username-check': 'Cek ketersediaan username',
   'GET /services': 'Buka katalog layanan',
   'POST /services': 'Tambah layanan',
   'PATCH /services/:id': 'Ubah layanan',
+  'DELETE /services/:id': 'Hapus layanan',
+  'POST /services/:id/restore': 'Pulihkan layanan',
   'POST /keys': 'Buat API key',
   'DELETE /keys/:id': 'Cabut API key',
 };
@@ -759,68 +774,11 @@ const nextTransactionId = (invoices) => {
   return candidate;
 };
 
-export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkSecret }) {
+export function createApiRouter({ store, auth, keys, audit, pdf }) {
   if (!store) throw new Error('createApiRouter: store wajib diisi');
   if (!auth) throw new Error('createApiRouter: auth wajib diisi');
 
   const router = express.Router();
-
-  // Tautan pembayaran publik memakai token opaque pendek yang disimpan di
-  // record pembayaran, bukan ID transaksi maupun query token panjang.
-  const PAYMENT_LINK_TTL_MS = 24 * 60 * 60 * 1000;
-  const requestOrigin = (req) => {
-    const forwardedHost = String(req.headers['x-forwarded-host'] ?? '')
-      .split(',')[0]
-      .trim();
-    const forwardedProto = String(req.headers['x-forwarded-proto'] ?? '')
-      .split(',')[0]
-      .trim()
-      .toLowerCase();
-    const host = forwardedHost || String(req.headers.host ?? '').split(',')[0].trim();
-    const proto =
-      forwardedProto === 'https' || forwardedProto === 'http'
-        ? forwardedProto
-        : req.protocol || 'http';
-    if (/^[A-Za-z0-9.\-:\[\]]{1,255}$/.test(host)) return `${proto}://${host}`;
-    return envValue('APP_URL', `${req.protocol}://${req.get('host')}`).replace(/\/$/, '');
-  };
-  const newPublicToken = () => randomBytes(12).toString('base64url');
-  const publicPaymentUrlOf = (base, token) => `${base}/bayar/${encodeURIComponent(token)}`;
-  const publicPaymentReturnUrlOf = (base, token) => `${base}/bayar/${encodeURIComponent(token)}/selesai`;
-  const issuePublicLink = async (payment, base) => {
-    let token = payment.publicToken;
-    let exp = Date.parse(payment.publicTokenExp ?? '');
-    if (!token || !Number.isFinite(exp) || exp <= Date.now() + 60_000) {
-      token = newPublicToken();
-      exp = Date.now() + PAYMENT_LINK_TTL_MS;
-      await payments.update(payment.id, {
-        publicToken: token,
-        publicTokenExp: new Date(exp).toISOString(),
-      });
-    }
-    return {
-      url: publicPaymentUrlOf(base, token),
-      expiresAt: new Date(exp).toISOString(),
-    };
-  };
-  const paymentLinkKey = linkSecret || randomBytes(32);
-  const verifyPaymentLink = (id, token) => {
-    if (!token) return false;
-    const [payload, mac] = String(token).split('.');
-    if (!payload || !mac) return false;
-    const expected = createHmac('sha256', paymentLinkKey)
-      .update(`payment-link.${payload}`)
-      .digest('base64url');
-    if (expected.length !== mac.length) return false;
-    if (!timingSafeEqual(Buffer.from(expected), Buffer.from(mac))) return false;
-    try {
-      const data = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
-      if (!data?.id || String(data.id) !== String(id) || !Number.isFinite(data?.exp)) return false;
-      return data.exp > Date.now();
-    } catch {
-      return false;
-    }
-  };
 
   router.use((req, res, next) => {
     const origin = req.headers.origin;
@@ -848,10 +806,6 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkS
   router.use(
     express.json({
       limit: '25mb',
-      // Simpan body mentah untuk verifikasi signature notifikasi DOKU.
-      verify: (req, _res, buffer) => {
-        req.rawBody = Buffer.from(buffer);
-      },
     }),
   );
 
@@ -888,6 +842,11 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkS
       'slots',
       'patients',
       'prescriptions',
+      'invoices',
+      'services',
+      'catalog',
+      'stock',
+      'stockMovements',
       'staff',
       'activeCall',
       'callHistory',
@@ -905,6 +864,8 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkS
       'medicalRecords',
       'rxDrafts',
       'catalog',
+      'stock',
+      'stockMovements',
       'services',
       'staff',
       'activeCall',
@@ -919,8 +880,11 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkS
       'prescriptions',
       'invoices',
       'stock',
+      'stockMovements',
       'catalog',
       'services',
+      'soap',
+      'medicalRecords',
       'staff',
       'activeCall',
       'callHistory',
@@ -1096,53 +1060,6 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkS
     return run;
   };
 
-  /** Tandai invoice lunas saat pembayaran DOKU sukses (webhook/sync/simulasi). */
-  const markPaymentPaid = async (payment, paidAt = new Date().toISOString()) => {
-    const state = await apply((draft) => {
-      const invoice = draft.invoices.find(
-        (row) =>
-          row.id === payment.invoiceId ||
-          (row.invoiceNo === payment.invoiceNo && row.code === payment.code),
-      );
-      if (!invoice || invoice.status === 'Paid') return;
-      const subtotal = invoiceSubtotalOf(invoice);
-      const amount = Number(payment.amount ?? 0);
-      invoice.status = 'Paid';
-      invoice.method =
-        payment.method === 'qris'
-          ? 'QRIS'
-          : payment.method === 'card'
-            ? 'Debit / Credit Card'
-            : 'Cash (Tunai)';
-      invoice.total = amount;
-      invoice.tendered = amount;
-      invoice.discountApplied = subtotal > 0 && amount < subtotal;
-      invoice.discountPercent =
-        subtotal > 0 && amount < subtotal ? Math.round(((subtotal - amount) / subtotal) * 100) : 0;
-      invoice.paidAt = paidAt;
-      invoice.transactionId = String(payment.id).trim().toUpperCase();
-      if (payment.cashier) invoice.cashier = payment.cashier;
-      // Pembayaran lunas = kunjungan selesai; lakukan di server agar tetap
-      // terjadi walau halaman kasir sudah ditutup saat webhook DOKU masuk.
-      const booking = draft.bookings?.find((row) => row.code === invoice.code);
-      if (booking && booking.status !== 'Completed') booking.status = 'Completed';
-      (draft.prescriptions ?? [])
-        .filter((rx) => rx.code === invoice.code && rx.status !== 'Completed')
-        .forEach((rx) => {
-          rx.status = 'Completed';
-        });
-    });
-    const invoice = state.invoices?.find((row) => row.id === payment.invoiceId) ?? null;
-    // Hanya kirim sekali saat transisi ke lunas (webhook + sync bisa balapan).
-    if (invoice && invoice.paidAt === paidAt) {
-      void notifyPayment(
-        { ...payment, status: 'paid', paidAt, cashier: invoice.cashier ?? payment.cashier },
-        'paid',
-      );
-    }
-    return invoice;
-  };
-
   const sendPdfResponse = (res, bytes, filename) => {
     const safe = safePdfFilename(filename);
     res.setHeader('X-Robots-Tag', 'noindex, nofollow, noarchive');
@@ -1195,6 +1112,9 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkS
       holidays: [],
       timezone: 'Asia/Jakarta',
       confidentialPrint: true,
+      doctorName: 'dr. Nadine Kusuma, Sp.DVE',
+      doctorPhoto: '/images/doctor.jpg',
+      whatsapp: '+62 823-7883-1977',
       ...saved,
     };
     base.consultation =
@@ -1248,9 +1168,10 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkS
     return day?.quota ?? SLOT_CAPACITY;
   };
 
-  const availabilityOf = (state, date, category = 'Kulit') => {
+  const availabilityOf = (state, date, category = 'Kulit', handledBy = '') => {
     const settings = settingsOf(state);
-    const isConsultation = category !== 'Resep';
+    const isTherapist = handledBy === 'therapist';
+    const isConsultation = category !== 'Resep' && !isTherapist;
     if (isClinicClosedDate(settings, date)) {
       return {
         date,
@@ -1275,8 +1196,11 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkS
     const clock = clinicClockOf(settings);
     const todayIso = clock.date;
     const nowMinutes = minutesOf(clock.time) + SLOT_PAST_BUFFER_MINUTES;
-    const capacity = quotaForDate(settings, date, category);
-    const slots = slotTimesForDate(settings, date, category).map((time) => {
+    const capacity = isTherapist ? SLOT_CAPACITY : quotaForDate(settings, date, category);
+    const slotTimes = isTherapist
+      ? timesBetween(settings.openTime, settings.closeTime, 60)
+      : slotTimesForDate(settings, date, category);
+    const slots = slotTimes.map((time) => {
       const taken = (state.bookings ?? []).filter(
         (booking) => booking.date === date && booking.time === time && booking.status !== 'Completed',
       ).length;
@@ -1377,6 +1301,9 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkS
     closedDays: settings.closedDays,
     holidays: settings.holidays,
     timezone: settings.timezone,
+    doctorName: settings.doctorName,
+    doctorPhoto: settings.doctorPhoto,
+    whatsapp: settings.whatsapp,
     consultation: settings.consultation,
   });
 
@@ -1385,6 +1312,26 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkS
       if (limited(req, res, 'public-settings', 120, 60 * 1000)) return;
       res.setHeader('Cache-Control', 'no-store');
       res.json(publicSettingsOf(settingsOf(await readState())));
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  router.get('/public/services', async (req, res, next) => {
+    try {
+      if (limited(req, res, 'public-services', 120, 60 * 1000)) return;
+      const state = await readState();
+      const items = (state.services ?? [])
+        .filter((service) => service.active !== false && !service.deletedAt)
+        .map((service) => ({
+          id: service.id,
+          name: service.name,
+          category: service.category,
+          price: Number(service.price) || 0,
+          note: service.note ?? '',
+          handledBy: service.handledBy === 'therapist' ? 'therapist' : 'doctor',
+        }));
+      res.json({ items });
     } catch (error) {
       next(error);
     }
@@ -1400,7 +1347,8 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkS
       }
       const requested = String(req.query.category ?? '');
       const category = VISIT_CATEGORIES.has(requested) ? requested : 'Kulit';
-      res.json(availabilityOf(await readState(), date, category));
+      const handledBy = String(req.query.handledBy ?? '') === 'therapist' ? 'therapist' : 'doctor';
+      res.json(availabilityOf(await readState(), date, category, handledBy));
     } catch (error) {
       next(error);
     }
@@ -1611,7 +1559,8 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkS
         bad(res, 'Tanggal di luar rentang booking yang tersedia.');
         return;
       }
-      const availability = availabilityOf(state, date, category);
+      const handledByInput = String(body.handledBy ?? '') === 'therapist' ? 'therapist' : 'doctor';
+      const availability = availabilityOf(state, date, category, handledByInput);
       const slot = availability.slots.find((row) => row.time === time);
       const holidays = Array.isArray(settings.holidays) ? settings.holidays : [];
       if (availability.closed || holidays.includes(date)) {
@@ -1716,6 +1665,9 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkS
         date,
         online: true,
         concern: concern || undefined,
+        serviceId: String(body.serviceId ?? '').trim().slice(0, 80) || undefined,
+        serviceName: String(body.serviceName ?? '').trim().slice(0, 160) || undefined,
+        handledBy: handledByInput,
         allergies: [],
         profileIncomplete: skipPatient ? false : !patient?.birthDate,
         prescription: prescription
@@ -1911,24 +1863,34 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkS
 
   router.post('/auth/login', async (req, res, next) => {
     try {
-      const { staffId = '', password = '' } = req.body ?? {};
-      const id = String(staffId).trim().toUpperCase();
+      const { staffId = '', username = '', password = '' } = req.body ?? {};
+      const identifier = String(staffId || username).trim();
+      const id = identifier.toUpperCase();
       if (loginBlocked(req, res, id)) return;
       const state = await readState();
-      const member = state.staff.find((row) => String(row.id).toUpperCase() === id);
+      const lower = identifier.toLowerCase();
+      // Login menerima Username atau Staff ID dalam satu kolom.
+      const member =
+        (lower
+          ? state.staff.find(
+              (row) => String(row.username ?? '').trim().toLowerCase() === lower,
+            )
+          : undefined) ?? state.staff.find((row) => String(row.id).toUpperCase() === id);
       if (!member) {
         noteLoginFailure(req, id);
         res.status(401).json({ ok: false, code: 'invalid-id' });
         return;
       }
+      const resolvedKey = String(member.id).toUpperCase();
       if (!member.active) {
         res.status(403).json({ ok: false, code: 'inactive' });
         return;
       }
+      void resolvedKey;
       const check = verifyPassword(password, member);
       if (!check.ok) {
-        noteLoginFailure(req, id);
-        res.status(401).json({ ok: false, code: 'password' });
+        noteLoginFailure(req, resolvedKey);
+        res.status(401).json({ ok: false, code: 'invalid-id' });
         return;
       }
       if (check.legacy) {
@@ -2106,144 +2068,6 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkS
     },
   );
 
-  // Notifikasi DOKU (tanpa sesi staf). Body checkout non-SNAP maupun QRIS SNAP
-  // diterima, signature diverifikasi, lalu invoice ditandai lunas bila sukses.
-  const handleDokuNotification = async (req, res) => {
-    try {
-      if (!payments) {
-        res.status(503).json({ error: { code: 'payments_disabled' } });
-        return;
-      }
-      const originalPath = String(req.originalUrl ?? '').split('?')[0];
-      const routerPath = `${req.baseUrl ?? ''}${req.path ?? ''}`;
-      const headerToken = String(req.headers['x-notify-token'] ?? '');
-      const notifyToken = envValue('DOKU_NOTIFY_TOKEN');
-      const queryToken = String(req.query.token ?? '');
-      const tokenValid = Boolean(notifyToken) && (queryToken === notifyToken || headerToken === notifyToken);
-      const signature = verifyDokuNotification({
-        headers: req.headers,
-        rawBody: req.rawBody ?? Buffer.from(JSON.stringify(req.body ?? {})),
-        paths: [originalPath, routerPath, req.path],
-      });
-      // Notifikasi tanpa signature valid (atau token bersama) tidak boleh
-      // mengubah status pembayaran.
-      if (!signature.valid && !tokenValid) {
-        res.status(401).json({ error: { code: 'invalid_notification_signature' } });
-        return;
-      }
-      const body = req.body ?? {};
-      const query = req.query ?? {};
-      const invoiceNo = String(
-        body.order?.invoice_number ?? body.invoice_number ?? body.INVOICE ?? query.INVOICE ?? '',
-      ).trim();
-      const partnerRef = String(
-        body.originalPartnerReferenceNo ??
-          body.partnerReferenceNo ??
-          body.invoice_number ??
-          query.PARTNERREFERENCENO ??
-          query.REFERENCEID ??
-          '',
-      ).trim();
-      const statusRaw = String(
-        body.transaction?.status ??
-          body.transaction_status ??
-          body.order?.status ??
-          body.latestTransactionStatus ??
-          body.TXNSTATUS ??
-          query.TXNSTATUS ??
-          '',
-      ).toUpperCase();
-      const success = ['SUCCESS', 'PAID', 'SETTLEMENT', 'S', '00'].includes(statusRaw);
-      const notifiedAmount = Number(
-        body.order?.amount ??
-          body.amount?.value ??
-          body.amount ??
-          body.total_amount ??
-          body.gross_amount ??
-          query.AMOUNT ??
-          NaN,
-      );
-      const list = await payments.list({ limit: 200 });
-      const refs = new Set([partnerRef, invoiceNo].filter(Boolean));
-      const matches = list.filter((row) =>
-        [row.id, row.partnerReferenceNo, row.referenceNo, row.invoiceNo, row.gatewayInvoiceNo]
-          .filter(Boolean)
-          .some((value) => refs.has(String(value))),
-      );
-      const payment = matches.find((row) => row.status === 'pending') ?? matches[0];
-      const amountMatches =
-        !payment ||
-        !Number.isFinite(notifiedAmount) ||
-        Math.round(notifiedAmount) === Math.round(Number(payment.amount ?? 0));
-      if (payment && success && amountMatches) {
-        const paidAt = payment.paidAt ?? new Date().toISOString();
-        const settled =
-          payment.status === 'paid'
-            ? payment
-            : ((await payments.update(payment.id, {
-                status: 'paid',
-                paidAt,
-                source: 'webhook',
-              })) ?? { ...payment, status: 'paid', paidAt });
-        await markPaymentPaid(settled, paidAt);
-      }
-      res.json({ ok: true, responseCode: '2000700', responseMessage: 'Success' });
-    } catch {
-      res.status(200).json({ ok: false });
-    }
-  };
-
-  router.post('/doku/notification', handleDokuNotification);
-  // Alias yang dipakai beberapa panduan integrasi DOKU.
-  router.post('/payments/doku/webhook', handleDokuNotification);
-
-  // Halaman pembayaran publik (/bayar/<token>) tanpa sesi staf. Token opaque
-  // pendek tersimpan di server. Format lama /bayar/<id>?token=<hmac> tetap
-  // diterima agar tautan yang sudah terkirim masih bisa dibuka.
-  router.get('/payments/public/:id', async (req, res, next) => {
-    try {
-      if (limited(req, res, 'public-payment', 120, 15 * 60 * 1000)) return;
-      if (!requirePayments(req, res)) return;
-      const selector = String(req.params.id ?? '').trim();
-      const legacyToken = String(req.query.token ?? '');
-      let payment = null;
-      if (legacyToken) {
-        if (!verifyPaymentLink(selector, legacyToken)) {
-          res.status(404).json({ error: { code: 'not_found', message: 'Tagihan tidak ditemukan.' } });
-          return;
-        }
-        payment = await expireIfNeeded(await payments.get(selector));
-      } else {
-        const found = await payments.findByToken(selector);
-        payment = found ? await expireIfNeeded(found) : null;
-      }
-      if (!payment) {
-        res.status(404).json({ error: { code: 'not_found', message: 'Tagihan tidak ditemukan.' } });
-        return;
-      }
-      res.json({
-        payment: {
-          id: payment.id,
-          invoiceNo: payment.invoiceNo,
-          ref: payment.gatewayInvoiceNo ?? payment.invoiceNo,
-          code: payment.code,
-          patient: payment.patient,
-          method: payment.method,
-          amount: payment.amount,
-          status: payment.status,
-          createdAt: payment.createdAt,
-          expiresAt: payment.expiresAt,
-          paidAt: payment.paidAt,
-          paymentUrl: payment.paymentUrl ?? null,
-          qrContent: payment.qrContent ?? null,
-          mode: payment.mode,
-        },
-      });
-    } catch (error) {
-      next(error);
-    }
-  });
-
   // Tiket publik: ID tiket (publicId) adalah token akses yang dibawa pasien.
   router.get('/pdf/ticket/:ticketId', async (req, res, next) => {
     try {
@@ -2302,13 +2126,6 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkS
   });
 
   router.use((req, res, next) => {
-    // Struk PDF publik (/bayar/<token>) diakses tanpa sesi staf; token opaque
-    // atau tautan HMAC lama menjadi bukti aksesnya. Tanpa pengecualian ini
-    // route publik di bawah guard selalu menjawab 401.
-    if (req.method === 'GET' && String(req.path ?? '').startsWith('/pdf/nota/public/')) {
-      next();
-      return;
-    }
     // /auth/me menangani tamu tanpa sesi sendiri (200 { staff: null }) agar
     // halaman login tidak menghasilkan 401 di konsol.
     if (req.method === 'GET' && String(req.path ?? '') === '/auth/me') {
@@ -2553,7 +2370,7 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkS
     }
   });
 
-  /** Sumber data tunggal nota: dipakai kasir/apoteker dan halaman publik /bayar. */
+  /** Sumber data tunggal nota: dipakai front desk dan apoteker. */
   const buildNotaData = ({ invoice, payment, state, cashier }) => {
     const invoiceItems = Array.isArray(invoice?.items) ? invoice.items : [];
     const items = invoiceItems.map((item) => ({
@@ -2622,82 +2439,24 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkS
       const wanted = id.toUpperCase();
       const upper = (value) => String(value ?? '').trim().toUpperCase();
       const invoices = Array.isArray(state.invoices) ? state.invoices : [];
-      const allPayments = payments ? await payments.list({ limit: 500 }) : [];
-      const directInvoice =
+      const invoice =
         invoices.find((row) => upper(row.id) === wanted) ??
         invoices.find((row) => upper(row.invoiceNo) === wanted) ??
         null;
-      const exactPayment =
-        allPayments.find(
-          (row) =>
-            upper(row.id) === wanted ||
-            upper(row.gatewayInvoiceNo) === wanted ||
-            upper(row.invoiceId) === wanted,
-        ) ?? null;
-
-      // Invoice bisa sudah dibuat ulang/diganti, sedangkan record pembayaran
-      // tetap menyimpan invoiceId lama. Utamakan invoice yang benar-benar
-      // terhubung dengan pembayaran; jangan campur item kunjungan lain yang
-      // kebetulan memakai nomor invoice sama.
-      let invoice = directInvoice;
-      if (exactPayment) {
-        const linkedInvoice =
-          invoices.find((row) => row.id === exactPayment.invoiceId) ??
-          invoices.find(
-            (row) =>
-              upper(row.invoiceNo) === upper(exactPayment.invoiceNo) &&
-              upper(row.code) === upper(exactPayment.code),
-          ) ??
-          null;
-        if (linkedInvoice) {
-          invoice = linkedInvoice;
-        } else if (
-          directInvoice &&
-          directInvoice.id !== exactPayment.invoiceId &&
-          upper(directInvoice.code) !== upper(exactPayment.code)
-        ) {
-          invoice = null;
-        }
-      }
-      const paidPayment =
-        (exactPayment?.status === 'paid' ? exactPayment : null) ??
-        allPayments.find(
-          (row) =>
-            row.status === 'paid' &&
-            (row.invoiceId === invoice?.id ||
-              (invoice &&
-                upper(row.invoiceNo) === upper(invoice.invoiceNo) &&
-                upper(row.code) === upper(invoice.code))),
-        ) ??
-        null;
-
-      if (!invoice && !paidPayment) {
+      if (!invoice) {
         res.status(404).json({ error: { code: 'not_found', message: 'Invoice tidak ditemukan.' } });
         return;
       }
-      if (invoice && invoice.status !== 'Paid' && !paidPayment) {
+      if (invoice.status !== 'Paid') {
         res.status(409).json({
           error: { code: 'not_paid', message: 'Nota hanya tersedia untuk invoice yang sudah lunas.' },
         });
         return;
       }
-
-      const useInvoice = Boolean(
-        invoice &&
-          (!paidPayment ||
-            invoice.id === paidPayment.invoiceId ||
-            (upper(invoice.invoiceNo) === upper(paidPayment.invoiceNo) &&
-              upper(invoice.code) === upper(paidPayment.code))),
-      );
       const data = buildNotaData({
-        invoice: useInvoice ? invoice : null,
-        payment: paidPayment,
+        invoice,
         state,
-        cashier:
-          (useInvoice ? invoice?.cashier : '') ||
-          paidPayment?.cashier ||
-          req.staff?.name ||
-          'Kasir',
+        cashier: invoice.cashier || req.staff?.name || 'Kasir',
       });
       const html = buildReceiptDocumentHtml(data);
       const result = await pdf.renderPdf(html, { title: `Nota ${data.invoiceNo}` });
@@ -2726,88 +2485,75 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkS
     }
   });
 
-  const buildNotaDataForPayment = (payment, state) => {
-    const upper = (value) => String(value ?? '').trim().toUpperCase();
-    const invoices = Array.isArray(state.invoices) ? state.invoices : [];
-    const invoice =
-      invoices.find((row) => row.id === payment.invoiceId) ??
-      invoices.find(
-        (row) =>
-          upper(row.invoiceNo) === upper(payment.invoiceNo) &&
-          upper(row.code) === upper(payment.code),
-      ) ??
-      null;
-    return buildNotaData({
-      invoice,
-      payment,
-      state,
-      cashier: payment.cashier || invoice?.cashier || 'Kasir',
-    });
-  };
-
-  // Struk PDF publik untuk halaman /bayar/<token> saat status LUNAS. Token
-  // opaque atau tautan lama bertanda tangan HMAC menjadi bukti akses; tanpa sesi staf.
-  router.get('/pdf/nota/public/:selector', async (req, res, next) => {
+  router.get('/pdf/kartu-stok/:name', allow('apoteker', 'superadmin'), async (req, res, next) => {
     try {
       if (!requirePdfService(res)) return;
-      if (limited(req, res, 'pdf-nota-public', 60, 15 * 60 * 1000)) return;
-      if (!requirePayments(req, res)) return;
-      let selector = String(req.params.selector ?? '').trim();
+      let name = String(req.params.name ?? '').trim();
       try {
-        selector = decodeURIComponent(selector);
+        name = decodeURIComponent(name);
       } catch {
-        // Nilai mentah akan ditolak saat pencarian.
-      }
-      const legacyToken = String(req.query.token ?? '');
-      let payment = null;
-      if (legacyToken) {
-        if (!verifyPaymentLink(selector, legacyToken)) {
-          res.status(404).json({ error: { code: 'not_found', message: 'Tagihan tidak ditemukan.' } });
-          return;
-        }
-        payment = await payments.get(selector);
-      } else {
-        const rows = await payments.list({ limit: 500 });
-        payment = rows.find((row) => row.publicToken === selector) ?? null;
-      }
-      payment = await expireIfNeeded(payment);
-      if (!payment) {
-        res.status(404).json({ error: { code: 'not_found', message: 'Tagihan tidak ditemukan.' } });
-        return;
-      }
-      if (payment.status !== 'paid') {
-        res.status(409).json({
-          error: { code: 'not_paid', message: 'Struk hanya tersedia untuk pembayaran yang sudah lunas.' },
-        });
-        return;
+        // Nilai mentah dipakai apa adanya.
       }
       const state = await readState();
-      const data = buildNotaDataForPayment(payment, state);
-      const html = buildReceiptDocumentHtml(data);
-      const result = await pdf.renderPdf(html, { title: `Nota ${data.invoiceNo}` });
-      sendPdfResponse(res, result.bytes, `Nota-${data.invoiceNo}.pdf`);
+      const stockItem = (state.stock ?? []).find((row) => row.name === name);
+      const catalogItem = (state.catalog ?? []).find((row) => row.name === name);
+      if (!stockItem && !catalogItem) {
+        res.status(404).json({ error: { code: 'not_found', message: 'Obat tidak ditemukan.' } });
+        return;
+      }
+      const from = String(req.query.from ?? '').trim();
+      const to = String(req.query.to ?? '').trim();
+      const fromTime = from ? Date.parse(`${from}T00:00:00+07:00`) : NaN;
+      const toTime = to ? Date.parse(`${to}T23:59:59+07:00`) : NaN;
+      const rows = (state.stockMovements ?? [])
+        .filter((row) => row.medicineName === name || (row.code && row.code === (stockItem?.code ?? catalogItem?.code)))
+        .filter((row) => {
+          const time = Date.parse(row.date);
+          if (!Number.isFinite(time)) return true;
+          if (Number.isFinite(fromTime) && time < fromTime) return false;
+          if (Number.isFinite(toTime) && time > toTime) return false;
+          return true;
+        })
+        .slice()
+        .sort((a, b) => String(a.date).localeCompare(String(b.date)));
+      const html = buildKartuStokDocumentHtml({
+        medicineName: name,
+        packaging: stockItem?.unit ? `${stockItem.unit} · ${stockItem.code ?? catalogItem?.code ?? ''}`.trim() : catalogItem?.code,
+        code: stockItem?.code ?? catalogItem?.code,
+        from,
+        to,
+        rows,
+      });
+      const result = await pdf.renderPdf(html, {
+        title: `Kartu Stok ${name}`,
+        footerTemplate: recordFooterTemplate({
+          footer: `Kartu Stok ${name}`,
+          footerNote: `${CLINIC.name} · Apotek — dicetak ${new Date().toLocaleDateString('id-ID')}`,
+        }),
+        margin: { top: '15mm', bottom: '18mm', left: '12mm', right: '12mm' },
+      });
+      const safeName = safePdfFilename(name);
+      const stamp = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' }).replace(/-/g, '');
+      sendPdfResponse(res, result.bytes, `Kartu-Stok-${safeName}-${stamp}.pdf`);
     } catch (error) {
       if (error?.code === 'pdf_browser_unavailable') {
         res.status(503).json({ error: { code: 'pdf_unavailable', message: error.message } });
         return;
       }
-      console.error('[pdf/nota/public] gagal membuat nota', {
-        selector: req.params?.selector,
+      console.error('[pdf/kartu-stok] gagal membuat kartu stok', {
+        name: req.params?.name,
         message: error?.message,
         code: error?.code,
-        stack: error?.stack,
       });
       if (!res.headersSent) {
-        res.status(500).json({
-          error: { code: 'pdf_render_failed', message: 'Struk PDF gagal dibuat di server.' },
-        });
+        res.status(500).json({ error: { code: 'pdf_render_failed', message: 'Kartu stok PDF gagal dibuat di server.' } });
         return;
       }
       next(error);
     }
   });
 
-  router.get('/pdf/medical-record/:id', allow('dokter', 'superadmin'), async (req, res, next) => {
+  router.get('/pdf/medical-record/:id', allow('dokter', 'apoteker', 'superadmin'), async (req, res, next) => {
     try {
       if (!requirePdfService(res)) return;
       let id = String(req.params.id ?? '').trim();
@@ -3152,9 +2898,38 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkS
     }
   });
 
+  const USERNAME_PATTERN = /^[a-z0-9._-]{3,32}$/;
+  const normalizeUsername = (value) => String(value ?? '').trim().toLowerCase();
+
   router.get('/staff', allow('superadmin'), async (_req, res, next) => {
     try {
       res.json({ items: (await readState()).staff.map(sanitizeStaff) });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  router.get('/staff/username-check', allow('superadmin'), async (req, res, next) => {
+    try {
+      const username = normalizeUsername(req.query?.username);
+      const ignore = String(req.query?.ignore ?? '').trim();
+      if (!username) {
+        res.json({ valid: false, available: false, message: 'Username wajib diisi.' });
+        return;
+      }
+      if (!USERNAME_PATTERN.test(username)) {
+        res.json({
+          valid: false,
+          available: false,
+          message: 'Username 3–32 karakter: huruf kecil, angka, titik, garis bawah, atau tanda hubung.',
+        });
+        return;
+      }
+      const state = await readState();
+      const taken = state.staff.some(
+        (row) => row.id !== ignore && normalizeUsername(row.username) === username,
+      );
+      res.json({ valid: true, available: !taken, message: taken ? 'Username sudah dipakai.' : 'Username tersedia.' });
     } catch (error) {
       next(error);
     }
@@ -3192,8 +2967,22 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkS
         bad(res, 'Status aktif staf tidak valid.');
         return;
       }
+      const username = normalizeUsername(incoming.username);
+      if (username && !USERNAME_PATTERN.test(username)) {
+        bad(res, 'Username 3–32 karakter: huruf kecil, angka, titik, garis bawah, atau tanda hubung.');
+        return;
+      }
+      incoming.username = username || undefined;
       let revoke = false;
       const state = await apply((draft) => {
+        if (
+          username &&
+          draft.staff.some(
+            (row) => row.id !== incoming.id && normalizeUsername(row.username) === username,
+          )
+        ) {
+          throw reject(409, 'Username sudah dipakai staf lain.', 'username_taken');
+        }
         const previous = draft.staff.find((row) => row.id === incoming.id);
         if (previous) {
           const passwordChanged = Boolean(incoming.password);
@@ -3224,6 +3013,10 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkS
         bad(res, error.message);
         return;
       }
+      if (error.status) {
+        res.status(error.status).json({ error: { code: error.code ?? 'rejected', message: error.message } });
+        return;
+      }
       next(error);
     }
   });
@@ -3251,11 +3044,27 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkS
         bad(res, 'Status aktif staf tidak valid.');
         return;
       }
+      if (patch.username !== undefined) {
+        const clean = normalizeUsername(patch.username);
+        if (clean && !USERNAME_PATTERN.test(clean)) {
+          bad(res, 'Username 3–32 karakter: huruf kecil, angka, titik, garis bawah, atau tanda hubung.');
+          return;
+        }
+        patch.username = clean || undefined;
+      }
       let revoke = patch.active === false || Boolean(patch.password);
       const state = await apply((draft) => {
         const index = draft.staff.findIndex((row) => row.id === req.params.id);
         if (index < 0) throw new Error('not_found');
         const before = draft.staff[index];
+        if (
+          patch.username &&
+          draft.staff.some(
+            (row) => row.id !== before.id && normalizeUsername(row.username) === patch.username,
+          )
+        ) {
+          throw reject(409, 'Username sudah dipakai staf lain.', 'username_taken');
+        }
         if (patch.role !== undefined && patch.role !== before.role) revoke = true;
         const member = { ...before, ...patch, id: before.id };
         if (patch.password) {
@@ -3267,6 +3076,10 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkS
       if (revoke) auth.revokeStaff(req.params.id);
       res.json({ staff: sanitizeStaff(state.staff.find((row) => row.id === req.params.id)) });
     } catch (error) {
+      if (error.status) {
+        res.status(error.status).json({ error: { code: error.code ?? 'rejected', message: error.message } });
+        return;
+      }
       if (error.message === 'not_found') {
         res.status(404).json({ error: { code: 'not_found' } });
         return;
@@ -3278,7 +3091,9 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkS
   router.get('/patients', allow('register', 'dokter', 'apoteker', 'superadmin'), async (req, res, next) => {
     try {
       const query = String(req.query.q ?? '').trim().toLowerCase();
+      const includeDeleted = req.query.includeDeleted === '1' && req.staff?.role === 'superadmin';
       const items = (await readState()).patients.filter((patient) => {
+        if (patient.deletedAt && !includeDeleted) return false;
         if (!query) return true;
         const digits = query.replace(/\D/g, '');
         return (
@@ -3443,6 +3258,50 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkS
             message: 'NIK atau Nomor HP sudah dipakai pasien lain.',
           },
         });
+        return;
+      }
+      next(error);
+    }
+  });
+
+  router.delete('/patients/:rm', allow('register', 'dokter', 'apoteker', 'superadmin'), async (req, res, next) => {
+    try {
+      const reason = String(req.body?.reason ?? '').trim().slice(0, 300);
+      const actorId = req.staff?.staffId ?? req.staff?.id ?? '-';
+      await apply((draft) => {
+        const target = draft.patients.find((row) => row.rm === req.params.rm);
+        if (!target) throw reject(404, 'Pasien tidak ditemukan.', 'not_found');
+        target.deletedAt = new Date().toISOString();
+        target.deletedBy = actorId;
+        if (reason) target.deletedReason = reason; else delete target.deletedReason;
+      });
+      res.locals.auditAction = 'Hapus pasien';
+      res.locals.auditDetail = `${req.params.rm}${reason ? ` · ${reason}` : ''}`;
+      res.json({ ok: true });
+    } catch (error) {
+      if (error.status) {
+        res.status(error.status).json({ error: { code: error.code ?? 'rejected', message: error.message } });
+        return;
+      }
+      next(error);
+    }
+  });
+
+  router.post('/patients/:rm/restore', allow('superadmin'), async (req, res, next) => {
+    try {
+      await apply((draft) => {
+        const target = draft.patients.find((row) => row.rm === req.params.rm);
+        if (!target) throw reject(404, 'Pasien tidak ditemukan.', 'not_found');
+        delete target.deletedAt;
+        delete target.deletedBy;
+        delete target.deletedReason;
+      });
+      res.locals.auditAction = 'Pulihkan pasien';
+      res.locals.auditDetail = req.params.rm;
+      res.json({ ok: true });
+    } catch (error) {
+      if (error.status) {
+        res.status(error.status).json({ error: { code: error.code ?? 'rejected', message: error.message } });
         return;
       }
       next(error);
@@ -3849,7 +3708,7 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkS
     }
   });
 
-  router.get('/medical-records/:code', allow('dokter', 'superadmin'), async (req, res, next) => {
+  router.get('/medical-records/:code', allow('dokter', 'apoteker', 'superadmin'), async (req, res, next) => {
     try {
       const record = (await readState()).medicalRecords[req.params.code] ?? null;
       res.json({ record });
@@ -4026,7 +3885,7 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkS
     }
   });
 
-  router.get('/invoices', allow('dokter', 'apoteker', 'superadmin'), async (req, res, next) => {
+  router.get('/invoices', allow('register', 'dokter', 'apoteker', 'superadmin'), async (req, res, next) => {
     try {
       const { status, stage } = req.query;
       const items = (await readState()).invoices.filter(
@@ -4041,7 +3900,7 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkS
   // Tagihan dan pembayaran hanya dibuat/diubah di meja apotek. Dokter tetap
   // boleh melihat invoice, tetapi tidak boleh membuat atau mengubah status
   // pembayaran lewat API.
-  router.post('/invoices', allow('dokter', 'apoteker', 'superadmin'), async (req, res, next) => {
+  router.post('/invoices', allow('register', 'dokter', 'apoteker', 'superadmin'), async (req, res, next) => {
     try {
       const invoice = req.body?.invoice;
       if (!invoice?.id) {
@@ -4098,7 +3957,7 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkS
     }
   });
 
-  router.patch('/invoices/:id', allow('dokter', 'apoteker', 'superadmin'), async (req, res, next) => {
+  router.patch('/invoices/:id', allow('register', 'dokter', 'apoteker', 'superadmin'), async (req, res, next) => {
     try {
       let patch = req.body?.patch ?? {};
       if (req.staff?.role === 'dokter') {
@@ -4139,6 +3998,7 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkS
           'paidAt',
           'transactionId',
           'cashier',
+          'edcReference',
         ];
         if (
           current.status === 'Paid' &&
@@ -4167,7 +4027,7 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkS
     }
   });
 
-  router.post('/invoices/:id/pay', allow('apoteker', 'superadmin'), async (req, res, next) => {
+  router.post('/invoices/:id/pay', allow('register', 'apoteker', 'superadmin'), async (req, res, next) => {
     try {
       const payment = req.body?.payment;
       if (!payment || typeof payment !== 'object') {
@@ -4189,6 +4049,7 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkS
           'discountPercent',
           'paidAt',
           'transactionId',
+          'edcReference',
         ];
         const patch = Object.fromEntries(
           Object.entries(payment).filter(([key]) => allowed.includes(key)),
@@ -4199,6 +4060,17 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkS
         if (patch.method !== undefined && !PAYMENT_METHODS.includes(patch.method)) {
           throw reject(400, 'Metode pembayaran tidak dikenal.');
         }
+        const paidMethod = patch.method ?? existing.method ?? 'Cash (Tunai)';
+        const edcReference = String(patch.edcReference ?? '').trim();
+        if (paidMethod !== 'Cash (Tunai)' && edcReference.length < 4) {
+          throw reject(
+            400,
+            'Kode transaksi / approval code EDC wajib diisi untuk pembayaran QRIS atau kartu.',
+            'edc_reference_required',
+          );
+        }
+        if (edcReference) patch.edcReference = edcReference.slice(0, 80);
+        else delete patch.edcReference;
         const subtotal = invoiceSubtotalOf(existing);
         const total = Number(patch.total ?? existing.total ?? subtotal);
         if (!Number.isFinite(total) || total < 0 || total > subtotal) {
@@ -4369,381 +4241,6 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkS
         if (cleanCode !== undefined) state.displayCode = cleanCode;
       });
       res.json({ ok: true });
-    } catch (error) {
-      next(error);
-    }
-  });
-
-  // ── Pembayaran DOKU ───────────────────────────────────────────────────────
-  const requirePayments = (_req, res) => {
-    if (payments) return true;
-    res.status(503).json({ error: { code: 'payments_disabled', message: 'Penyimpanan pembayaran tidak aktif.' } });
-    return false;
-  };
-
-  const expireIfNeeded = async (payment) => {
-    if (!payment || payment.status !== 'pending') return payment;
-    if (!payment.expiresAt || Date.parse(payment.expiresAt) > Date.now()) return payment;
-    const expired = (await payments.update(payment.id, { status: 'expired', source: 'expiry' })) ?? payment;
-    void notifyPayment(expired, 'expired');
-    return expired;
-  };
-
-  const serializePayment = (payment) => {
-    if (!payment) return null;
-    const { publicTokenExp: _tokenExp, ...safe } = payment;
-    return { ...safe, configured: true };
-  };
-
-  // URL callback untuk dashboard DOKU + status integrasi (tanpa membocorkan secret).
-  router.get('/payments/config', allow('superadmin'), (req, res) => {
-    const base = requestOrigin(req);
-    const notifyBase = envValue('DOKU_NOTIFY_URL', `${base}/api/doku/notification`);
-    const notifyToken = envValue('DOKU_NOTIFY_TOKEN');
-    res.json({
-      mode: dokuMode(),
-      callbackUrl: notifyToken
-        ? `${notifyBase}${notifyBase.includes('?') ? '&' : '?'}token=${encodeURIComponent(notifyToken)}`
-        : notifyBase,
-      returnUrl: `${base}/workspace/pembayaran`,
-      checkoutConfigured: dokuCheckoutConfigured(),
-      qrisConfigured: dokuQrisConfigured(),
-      discordConfigured: discordConfigured(),
-      notifyTokenConfigured: Boolean(envValue('DOKU_NOTIFY_TOKEN')),
-    });
-  });
-
-  router.get('/payments', allow('apoteker', 'superadmin'), async (req, res, next) => {
-    try {
-      if (!requirePayments(req, res)) return;
-      const items = await payments.list({
-        invoiceId: req.query.invoiceId ? String(req.query.invoiceId) : undefined,
-        status: req.query.status ? String(req.query.status) : undefined,
-        limit: Math.min(100, Number(req.query.limit) || 30),
-      });
-      const expired = [];
-      for (const item of items) {
-        const next = await expireIfNeeded(item);
-        if (next) expired.push(next);
-      }
-      res.json({ items: expired.map(serializePayment) });
-    } catch (error) {
-      next(error);
-    }
-  });
-
-  router.get('/payments/:id', allow('apoteker', 'superadmin'), async (req, res, next) => {
-    try {
-      if (!requirePayments(req, res)) return;
-      const payment = await expireIfNeeded(await payments.get(String(req.params.id)));
-      if (!payment) {
-        res.status(404).json({ error: { code: 'not_found' } });
-        return;
-      }
-      res.json({ payment: serializePayment(payment) });
-    } catch (error) {
-      next(error);
-    }
-  });
-
-  router.post('/payments', allow('apoteker', 'superadmin'), async (req, res, next) => {
-    try {
-      if (!requirePayments(req, res)) return;
-      const method = String(req.body?.method ?? '').toLowerCase();
-      if (!['qris', 'card'].includes(method)) {
-        bad(res, 'method harus qris atau card');
-        return;
-      }
-      const amount = Math.round(Number(req.body?.amount));
-      if (!Number.isFinite(amount) || amount <= 0) {
-        bad(res, 'Nominal pembayaran tidak valid.');
-        return;
-      }
-      const state = await readState();
-      const invoice = state.invoices.find((row) => row.id === String(req.body?.invoiceId ?? ''));
-      if (!invoice) {
-        res.status(404).json({ error: { code: 'invoice_not_found', message: 'Tagihan tidak ditemukan.' } });
-        return;
-      }
-      if (invoice.status === 'Paid') {
-        res.status(409).json({ error: { code: 'invoice_paid', message: 'Tagihan sudah lunas.' } });
-        return;
-      }
-      const subtotal = invoiceSubtotalOf(invoice);
-      if (amount > subtotal) {
-        bad(res, 'Nominal pembayaran melebihi subtotal tagihan.');
-        return;
-      }
-      // DOKU menolak nomor kosong; pakai nomor booking bila klien tidak
-      // mengirimkannya, lalu fallback angka netral agar checkout tetap jalan.
-      const booking = state.bookings.find((row) => row.code === invoice.code);
-      const customer = {
-        name: String(req.body?.customer?.name ?? invoice.patient ?? 'Pasien').trim(),
-        phone:
-          normalizePhone(req.body?.customer?.phone ?? booking?.phone ?? '') ||
-          '080000000000',
-        email: String(req.body?.customer?.email ?? 'customer@customer.com').trim(),
-      };
-      const reference = `DV-TRX-${Date.now()}-${randomBytes(3).toString('hex').toUpperCase()}`;
-      // Nomor order DOKU harus unik untuk setiap percobaan bayar. Invoice yang
-      // sama bisa dibayar ulang setelah checkout batal/kedaluwarsa.
-      const gatewayInvoiceNo = `${invoice.invoiceNo}-${reference.slice(-6)}`.slice(0, 30);
-      const base = requestOrigin(req);
-      const notifyBase = envValue('DOKU_NOTIFY_URL', `${base}/api/doku/notification`);
-      const notifyToken = envValue('DOKU_NOTIFY_TOKEN');
-      const notifyUrl = notifyToken
-        ? `${notifyBase}${notifyBase.includes('?') ? '&' : '?'}token=${encodeURIComponent(notifyToken)}`
-        : notifyBase;
-      // Ganti metode memakai ulang token tautan publik pembayaran lama agar
-      // /bayar/<token> yang sudah dikirim ke pasien tetap membuka metode terbaru.
-      const previousPending = await payments.list({ invoiceId: invoice.id, status: 'pending', limit: 20 });
-      const inherited = previousPending.find((row) => {
-        const exp = Date.parse(row.publicTokenExp ?? '');
-        return Boolean(row.publicToken) && Number.isFinite(exp) && exp > Date.now() + 60_000;
-      });
-      const publicToken = inherited?.publicToken ?? newPublicToken();
-      const publicTokenExp =
-        inherited?.publicTokenExp ?? new Date(Date.now() + PAYMENT_LINK_TTL_MS).toISOString();
-      const returnUrl = publicPaymentReturnUrlOf(base, publicToken);
-
-      if (method === 'qris' && !dokuQrisConfigured()) {
-        res.status(503).json({
-          error: {
-            code: 'doku_qris_not_configured',
-            message:
-              'QRIS DOKU belum dikonfigurasi. Isi DOKU_CLIENT_ID, DOKU_SECRET_KEY, DOKU_QRIS_MERCHANT_ID, dan taruh private.pem di keys/.',
-          },
-        });
-        return;
-      }
-      if (method === 'card' && !dokuCheckoutConfigured()) {
-        res.status(503).json({
-          error: {
-            code: 'doku_not_configured',
-            message: 'Kartu DOKU belum dikonfigurasi. Isi DOKU_CLIENT_ID dan DOKU_SECRET_KEY di .env.',
-          },
-        });
-        return;
-      }
-
-      const gateway =
-        method === 'qris'
-          ? await createQrisPayment({ referenceNo: reference, amount })
-          : await createCheckoutPayment({
-              invoiceNo: gatewayInvoiceNo,
-              amount,
-              customer,
-              notifyUrl,
-              returnUrl,
-            });
-
-      if (!gateway.ok) {
-        res.status(502).json({
-          error: { code: gateway.code ?? 'doku_failed', message: gateway.message },
-        });
-        return;
-      }
-
-      const record = {
-        id: reference,
-        invoiceId: invoice.id,
-        invoiceNo: invoice.invoiceNo,
-        gatewayInvoiceNo,
-        code: invoice.code,
-        patient: invoice.patient,
-        method,
-        amount,
-        status: 'pending',
-        provider: 'doku',
-        mode: gateway.mode ?? dokuMode(),
-        customer,
-        createdAt: new Date().toISOString(),
-        expiresAt: gateway.expiresAt,
-        paidAt: null,
-        paymentUrl: gateway.paymentUrl ?? null,
-        tokenId: gateway.tokenId ?? null,
-        qrContent: gateway.qrContent ?? null,
-        referenceNo: gateway.referenceNo ?? null,
-        partnerReferenceNo: gateway.partnerReferenceNo ?? reference,
-        cashier: req.staff?.name ?? null,
-        publicToken,
-        publicTokenExp,
-      };
-      // Nonaktifkan pembayaran lama pada invoice yang sama; token publiknya
-      // sudah dipindahkan ke record baru sehingga tautan lama tidak menunjuk
-      // ke transaksi yang sudah diganti.
-      for (const old of previousPending) {
-        if (old.id === record.id) continue;
-        const updatedOld = await payments.update(old.id, {
-          status: 'cancelled',
-          source: 'replace',
-          publicToken: null,
-          publicTokenExp: null,
-        });
-        void notifyPayment(updatedOld ?? { ...old, status: 'cancelled' }, 'cancelled');
-      }
-      record.events = [{ status: 'pending', at: record.createdAt, source: 'create' }];
-      await payments.create(record);
-      void notifyPayment(record, 'created');
-      res.locals.auditDetail = `${invoice.invoiceNo} · ${method.toUpperCase()} · Rp${amount.toLocaleString('id-ID')}`;
-      res.status(201).json({ payment: serializePayment(record) });
-    } catch (error) {
-      next(error);
-    }
-  });
-
-  // Tautan pembayaran publik bertanda tangan; dibuat ulang setiap kali pesan
-  // tagihan dikirim ke pasien.
-  router.post('/payments/:id/link', allow('apoteker', 'superadmin'), async (req, res, next) => {
-    try {
-      if (!requirePayments(req, res)) return;
-      const payment = await expireIfNeeded(await payments.get(String(req.params.id)));
-      if (!payment) {
-        res.status(404).json({ error: { code: 'not_found' } });
-        return;
-      }
-      const base = requestOrigin(req);
-      res.json(await issuePublicLink(payment, base));
-    } catch (error) {
-      next(error);
-    }
-  });
-
-  router.post('/payments/:id/sync', allow('apoteker', 'superadmin'), async (req, res, next) => {
-    try {
-      if (!requirePayments(req, res)) return;
-      const payment = await expireIfNeeded(await payments.get(String(req.params.id)));
-      if (!payment) {
-        res.status(404).json({ error: { code: 'not_found' } });
-        return;
-      }
-      if (payment.status !== 'pending') {
-        res.json({ payment: serializePayment(payment) });
-        return;
-      }
-      const check =
-        payment.method === 'qris'
-          ? await queryQrisPayment({
-              referenceNo: payment.referenceNo,
-              partnerReferenceNo: payment.partnerReferenceNo,
-            })
-          : await queryCheckoutStatus(payment.gatewayInvoiceNo ?? payment.invoiceNo);
-      if (!check.ok) {
-        res.json({ payment: serializePayment(payment), warning: check.message });
-        return;
-      }
-      if (check.status === 'paid') {
-        const paidAt = check.paidAt ?? new Date().toISOString();
-        const updated = await payments.update(payment.id, { status: 'paid', paidAt, source: 'sync' });
-        await markPaymentPaid(updated ?? payment, paidAt);
-        res.json({ payment: serializePayment(updated ?? { ...payment, status: 'paid', paidAt }) });
-        return;
-      }
-      if (check.status === 'cancelled' || check.status === 'failed') {
-        // Satu percobaan gagal sebelum expiresAt bukan pembatalan transaksi:
-        // DOKU masih mengizinkan pasien mengulang pada checkout yang sama.
-        // Status tetap pending (MENUNGGU) dan polling terus berjalan.
-        if (!payment.expiresAt || Date.parse(payment.expiresAt) > Date.now()) {
-          const events = [
-            ...(payment.events ?? []),
-            {
-              status: 'pending',
-              at: new Date().toISOString(),
-              source: 'sync',
-              note: 'Percobaan sebelumnya gagal — dapat diulangi',
-            },
-          ].slice(-40);
-          const updated = await payments.update(payment.id, { events, lastAttempt: 'failed' });
-          res.json({ payment: serializePayment(updated ?? payment) });
-          return;
-        }
-        const updated = await payments.update(payment.id, { status: 'expired', source: 'sync' });
-        void notifyPayment(updated ?? { ...payment, status: 'expired' }, 'expired');
-        res.json({ payment: serializePayment(updated) });
-        return;
-      }
-      res.json({ payment: serializePayment(payment) });
-    } catch (error) {
-      next(error);
-    }
-  });
-
-  // Simulasi hanya untuk sandbox; berguna mengetes alur tanpa aplikasi bank.
-  router.post('/payments/:id/simulate', allow('apoteker', 'superadmin'), async (req, res, next) => {
-    try {
-      if (!requirePayments(req, res)) return;
-      if (dokuMode() === 'production') {
-        res.status(403).json({ error: { code: 'simulation_disabled', message: 'Simulasi hanya tersedia di sandbox.' } });
-        return;
-      }
-      const payment = await payments.get(String(req.params.id));
-      if (!payment) {
-        res.status(404).json({ error: { code: 'not_found' } });
-        return;
-      }
-      if (payment.status === 'paid') {
-        res.json({ payment: serializePayment(payment) });
-        return;
-      }
-      if (payment.status === 'expired' || payment.status === 'cancelled') {
-        res.status(409).json({ error: { code: 'payment_closed', message: 'Pembayaran sudah ditutup.' } });
-        return;
-      }
-      const paidAt = new Date().toISOString();
-      const updated = await payments.update(payment.id, { status: 'paid', paidAt, source: 'simulate' });
-      await markPaymentPaid(updated ?? payment, paidAt);
-      res.locals.auditDetail = `${payment.invoiceNo} · simulasi sandbox`;
-      res.json({ payment: serializePayment(updated ?? { ...payment, status: 'paid', paidAt }) });
-    } catch (error) {
-      next(error);
-    }
-  });
-
-  // Ganti metode pending ke tunai tanpa membatalkan invoice. Pembayaran lama
-  // ditandai tunai dan invoice langsung lunas, sehingga kasir tidak perlu
-  // membuat tagihan baru.
-  router.post('/payments/:id/switch-cash', allow('apoteker', 'superadmin'), async (req, res, next) => {
-    try {
-      if (!requirePayments(req, res)) return;
-      const payment = await payments.get(String(req.params.id));
-      if (!payment) {
-        res.status(404).json({ error: { code: 'not_found' } });
-        return;
-      }
-      if (payment.status !== 'pending') {
-        res.status(409).json({ error: { code: 'payment_closed', message: 'Pembayaran sudah ditutup.' } });
-        return;
-      }
-      const paidAt = new Date().toISOString();
-      const updated = await payments.update(payment.id, {
-        method: 'cash',
-        status: 'paid',
-        paidAt,
-        source: 'switch-cash',
-      });
-      await markPaymentPaid(updated ?? { ...payment, method: 'cash', status: 'paid', paidAt }, paidAt);
-      res.locals.auditDetail = `${payment.invoiceNo} · TUNAI`;
-      res.json({ payment: serializePayment(updated ?? { ...payment, method: 'cash', status: 'paid', paidAt }) });
-    } catch (error) {
-      next(error);
-    }
-  });
-
-  router.post('/payments/:id/cancel', allow('apoteker', 'superadmin'), async (req, res, next) => {
-    try {
-      if (!requirePayments(req, res)) return;
-      const payment = await payments.get(String(req.params.id));
-      if (!payment) {
-        res.status(404).json({ error: { code: 'not_found' } });
-        return;
-      }
-      if (payment.status === 'paid') {
-        res.status(409).json({ error: { code: 'payment_paid', message: 'Pembayaran sudah lunas.' } });
-        return;
-      }
-      const updated = await payments.update(payment.id, { status: 'cancelled', source: 'cancel' });
-      void notifyPayment(updated ?? { ...payment, status: 'cancelled' }, 'cancelled');
-      res.json({ payment: serializePayment(updated) });
     } catch (error) {
       next(error);
     }
@@ -4951,9 +4448,69 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkS
     }
   });
 
-  router.get('/services', allow('dokter', 'apoteker', 'superadmin'), async (_req, res, next) => {
+  router.delete('/stock/:name', allow('register', 'dokter', 'apoteker', 'superadmin'), async (req, res, next) => {
     try {
-      res.json({ items: (await readState()).services ?? [] });
+      const name = decodeURIComponent(req.params.name);
+      const reason = String(req.body?.reason ?? '').trim().slice(0, 300);
+      const actorId = req.staff?.staffId ?? req.staff?.id ?? '-';
+      await apply((draft) => {
+        const item = (draft.stock ?? []).find((row) => row.name === name);
+        const drug = (draft.catalog ?? []).find((row) => row.name === name);
+        if (!item && !drug) throw reject(404, 'Obat tidak ditemukan.', 'not_found');
+        const stamp = new Date().toISOString();
+        if (item) {
+          item.deletedAt = stamp;
+          item.deletedBy = actorId;
+          if (reason) item.deletedReason = reason;
+        }
+        if (drug) {
+          drug.deletedAt = stamp;
+          drug.deletedBy = actorId;
+        }
+      });
+      res.locals.auditAction = 'Hapus obat';
+      res.locals.auditDetail = `${name}${reason ? ` · ${reason}` : ''}`;
+      res.json({ ok: true });
+    } catch (error) {
+      if (error.status) {
+        res.status(error.status).json({ error: { code: error.code ?? 'rejected', message: error.message } });
+        return;
+      }
+      next(error);
+    }
+  });
+
+  router.post('/stock/:name/restore', allow('superadmin'), async (req, res, next) => {
+    try {
+      const name = decodeURIComponent(req.params.name);
+      await apply((draft) => {
+        const item = (draft.stock ?? []).find((row) => row.name === name);
+        const drug = (draft.catalog ?? []).find((row) => row.name === name);
+        if (!item && !drug) throw reject(404, 'Obat tidak ditemukan.', 'not_found');
+        for (const row of [item, drug]) {
+          if (!row) continue;
+          delete row.deletedAt;
+          delete row.deletedBy;
+          delete row.deletedReason;
+        }
+      });
+      res.locals.auditAction = 'Pulihkan obat';
+      res.locals.auditDetail = name;
+      res.json({ ok: true });
+    } catch (error) {
+      if (error.status) {
+        res.status(error.status).json({ error: { code: error.code ?? 'rejected', message: error.message } });
+        return;
+      }
+      next(error);
+    }
+  });
+
+  router.get('/services', allow('dokter', 'apoteker', 'superadmin', 'register'), async (req, res, next) => {
+    try {
+      const includeDeleted = req.query.includeDeleted === '1' && req.staff?.role === 'superadmin';
+      const items = (await readState()).services ?? [];
+      res.json({ items: includeDeleted ? items : items.filter((row) => !row.deletedAt) });
     } catch (error) {
       next(error);
     }
@@ -4978,6 +4535,7 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkS
         price,
         note: String(input.note ?? '').trim().slice(0, 300) || undefined,
         active: input.active !== false,
+        handledBy: input.handledBy === 'therapist' ? 'therapist' : input.handledBy === 'doctor' ? 'doctor' : undefined,
       };
       await apply((state) => {
         state.services = Array.isArray(state.services) ? state.services : [];
@@ -4996,7 +4554,7 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkS
   router.patch('/services/:id', allow('dokter', 'superadmin'), async (req, res, next) => {
     try {
       const patch = req.body?.patch ?? {};
-      const allowed = ['name', 'category', 'price', 'note', 'active'];
+      const allowed = ['name', 'category', 'price', 'note', 'active', 'handledBy'];
       const clean = Object.fromEntries(
         Object.entries(patch).filter(([key]) => allowed.includes(key)),
       );
@@ -5016,6 +4574,12 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkS
         clean.price = price;
       }
       if ('active' in clean) clean.active = clean.active !== false;
+      if ('handledBy' in clean) {
+        if (clean.handledBy !== 'doctor' && clean.handledBy !== 'therapist') {
+          bad(res, 'handledBy harus doctor atau therapist');
+          return;
+        }
+      }
       const state = await apply((draft) => {
         const index = (draft.services ?? []).findIndex((row) => row.id === req.params.id);
         if (index < 0) throw new Error('not_found');
@@ -5025,6 +4589,52 @@ export function createApiRouter({ store, auth, keys, audit, payments, pdf, linkS
     } catch (error) {
       if (error.message === 'not_found') {
         res.status(404).json({ error: { code: 'not_found' } });
+        return;
+      }
+      next(error);
+    }
+  });
+
+  router.delete('/services/:id', allow('register', 'dokter', 'apoteker', 'superadmin'), async (req, res, next) => {
+    try {
+      const reason = String(req.body?.reason ?? '').trim().slice(0, 300);
+      const actorId = req.staff?.staffId ?? req.staff?.id ?? '-';
+      await apply((draft) => {
+        const index = (draft.services ?? []).findIndex((row) => row.id === req.params.id);
+        if (index < 0) throw reject(404, 'Layanan tidak ditemukan.', 'not_found');
+        const target = draft.services[index];
+        target.deletedAt = new Date().toISOString();
+        target.deletedBy = actorId;
+        if (reason) target.deletedReason = reason;
+      });
+      res.locals.auditAction = 'Hapus layanan';
+      res.locals.auditDetail = `${req.params.id}${reason ? ` · ${reason}` : ''}`;
+      res.json({ ok: true });
+    } catch (error) {
+      if (error.status) {
+        res.status(error.status).json({ error: { code: error.code ?? 'rejected', message: error.message } });
+        return;
+      }
+      next(error);
+    }
+  });
+
+  router.post('/services/:id/restore', allow('superadmin'), async (req, res, next) => {
+    try {
+      await apply((draft) => {
+        const index = (draft.services ?? []).findIndex((row) => row.id === req.params.id);
+        if (index < 0) throw reject(404, 'Layanan tidak ditemukan.', 'not_found');
+        const target = draft.services[index];
+        delete target.deletedAt;
+        delete target.deletedBy;
+        delete target.deletedReason;
+      });
+      res.locals.auditAction = 'Pulihkan layanan';
+      res.locals.auditDetail = req.params.id;
+      res.json({ ok: true });
+    } catch (error) {
+      if (error.status) {
+        res.status(error.status).json({ error: { code: error.code ?? 'rejected', message: error.message } });
         return;
       }
       next(error);

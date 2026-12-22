@@ -1,0 +1,152 @@
+import { useEffect, useState } from 'react';
+import { useStore } from '@nanostores/react';
+import { Bell, BellOff, LogOut, RefreshCw } from 'lucide-react';
+import { $sessionId, logout } from '../../stores/clinic';
+import { useI18n } from '../../lib/i18n';
+import { preloadNotifAudio, unlockNotifAudio } from '../../lib/notifAudio';
+
+type PermissionState = 'default' | 'granted' | 'denied' | 'unsupported';
+
+const readPermission = (): PermissionState => {
+  if (typeof window === 'undefined') return 'default';
+  if (typeof Notification === 'undefined') return 'unsupported';
+  return Notification.permission as PermissionState;
+};
+
+/**
+ * Gerbang izin notifikasi browser setelah login. Tanpa izin, dasbor operasional
+ * diblokir sampai staf mengizinkan notifikasi. Browser tanpa Notification
+ * diberi pesan ramah dan tetap boleh lanjut.
+ */
+export default function NotificationGate() {
+  const sessionId = useStore($sessionId);
+  const { t } = useI18n();
+  const [permission, setPermission] = useState<PermissionState>('default');
+  const [busy, setBusy] = useState(false);
+  const [unsupportedDismissed, setUnsupportedDismissed] = useState(false);
+
+  useEffect(() => {
+    if (!sessionId) return;
+    preloadNotifAudio();
+    setPermission(readPermission());
+    const onChange = () => setPermission(readPermission());
+    window.addEventListener('focus', onChange);
+    document.addEventListener('visibilitychange', onChange);
+    return () => {
+      window.removeEventListener('focus', onChange);
+      document.removeEventListener('visibilitychange', onChange);
+    };
+  }, [sessionId]);
+
+  if (!sessionId) return null;
+
+  if (permission === 'granted') return null;
+
+  if (permission === 'unsupported') {
+    if (unsupportedDismissed) return null;
+    return (
+      <div
+        role="status"
+        className="no-print fixed bottom-4 left-1/2 z-[80] w-[min(420px,calc(100vw-2rem))] -translate-x-1/2 rounded-md border border-border bg-surface p-3 shadow-hairline"
+      >
+        <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
+          <BellOff size={12} strokeWidth={1.9} aria-hidden="true" /> {t('notif.unsupportedTitle')}
+        </p>
+        <p className="mt-1 text-[12px] leading-relaxed text-muted">{t('notif.unsupportedBody')}</p>
+        <button
+          type="button"
+          onClick={() => setUnsupportedDismissed(true)}
+          className="btn btn-secondary btn-sm mt-2"
+        >
+          {t('common.close')}
+        </button>
+      </div>
+    );
+  }
+
+  const request = async () => {
+    // Klik ini adalah gestur pengguna: sekaligus membuka kunci audio.
+    unlockNotifAudio();
+    if (typeof Notification === 'undefined') {
+      setPermission('unsupported');
+      return;
+    }
+    if (Notification.permission === 'denied') {
+      setPermission('denied');
+      return;
+    }
+    setBusy(true);
+    try {
+      const result = await Notification.requestPermission();
+      setPermission(result as PermissionState);
+    } catch {
+      setPermission(readPermission());
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="no-print fixed inset-0 z-[95] flex items-center justify-center bg-bg/85 p-4">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="notif-gate-title"
+        className="w-full max-w-[440px] rounded-md border border-border bg-surface p-5 shadow-hairline"
+      >
+        <span
+          className="flex h-10 w-10 items-center justify-center rounded-sm bg-sand text-sand-ink"
+          aria-hidden="true"
+        >
+          <Bell size={18} strokeWidth={1.8} />
+        </span>
+        <h2 id="notif-gate-title" className="mt-3 text-[16px] font-semibold text-ink">
+          {t('notif.gateTitle')}
+        </h2>
+        <p className="mt-1.5 text-[12px] leading-relaxed text-muted">{t('notif.gateBody')}</p>
+
+        {permission === 'denied' ? (
+          <div className="mt-3 rounded-sm border border-border bg-surface-alt p-3 text-[11.5px] leading-relaxed text-muted">
+            <p className="font-semibold text-ink">{t('notif.deniedTitle')}</p>
+            <p className="mt-1">{t('notif.deniedBody')}</p>
+            <p className="mt-1 font-mono text-[10.5px]">{t('notif.deniedPath')}</p>
+          </div>
+        ) : null}
+
+        <div className="mt-4 flex flex-col gap-2 sm:flex-row">
+          {permission === 'denied' ? (
+            <button
+              type="button"
+              onClick={() => void request()}
+              className="btn btn-primary flex-1"
+            >
+              <RefreshCw size={14} strokeWidth={1.8} aria-hidden="true" />
+              {t('notif.retry')}
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => void request()}
+              disabled={busy}
+              className="btn btn-primary flex-1 disabled:opacity-60"
+            >
+              <Bell size={14} strokeWidth={1.8} aria-hidden="true" />
+              {busy ? t('common.loading') : t('notif.grant')}
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => {
+              logout();
+              window.location.href = '/staff-portal';
+            }}
+            className="btn btn-secondary sm:w-auto"
+          >
+            <LogOut size={14} strokeWidth={1.8} aria-hidden="true" />
+            {t('notif.logout')}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

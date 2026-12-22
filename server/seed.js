@@ -4,13 +4,30 @@ import { hashPassword, verifyPassword } from './auth.js';
 import { normalizePhone } from './phone.js';
 import { uniqueTicketId } from './ticket.js';
 
+const THERAPIST_SERVICE_NAMES = [
+  'Totok Aura Express',
+  'Totok Aura + Basic Facial',
+  'Add-On Totok Aura',
+  'Diamond Microdermabrasi',
+  'Hydra Touch Glow Facial',
+  'Hydra Touch Deluxe + PDT Therapy',
+];
+const defaultHandledBy = (name) =>
+  THERAPIST_SERVICE_NAMES.some((entry) => entry.toLowerCase() === String(name).trim().toLowerCase())
+    ? 'therapist'
+    : 'doctor';
+
 const loadServiceSeed = () => {
   try {
     const rows = JSON.parse(
       readFileSync(new URL('../src/stores/services.seed.json', import.meta.url), 'utf8'),
     );
     return Array.isArray(rows)
-      ? rows.map((row) => ({ ...row, active: row.active !== false }))
+      ? rows.map((row) => ({
+          ...row,
+          handledBy: row.handledBy === 'therapist' ? 'therapist' : defaultHandledBy(row.name),
+          active: row.active !== false,
+        }))
       : [];
   } catch {
     return [];
@@ -49,6 +66,7 @@ export const createSeedState = () => ({
   rxDrafts: {},
   staff: seedStaff(),
   stock: [],
+  stockMovements: [],
   catalog: [],
   services: SEED_SERVICES.map((service) => ({ ...service })),
   activeCall: null,
@@ -60,6 +78,9 @@ export const createSeedState = () => ({
     slotMinutes: 30,
     closedDays: [0],
     holidays: [],
+    doctorName: 'dr. Nadine Kusuma, Sp.DVE',
+    doctorPhoto: '/images/doctor.jpg',
+    whatsapp: '+62 823-7883-1977',
   },
   displayCode: '123456',
 });
@@ -161,11 +182,29 @@ export const migrateState = (state) => {
   }
   // State lama belum punya katalog layanan; isi sekali tanpa menghapus data lain.
   const withServices = Array.isArray(state.services)
-    ? state
+    ? {
+        ...state,
+        // Lengkapi service lama dengan handledBy tanpa menimpa pilihan admin.
+        services: state.services.map((service) => ({
+          ...service,
+          handledBy: service?.handledBy === 'therapist' ? 'therapist' : defaultHandledBy(service?.name),
+        })),
+      }
     : { ...state, services: SEED_SERVICES.map((service) => ({ ...service })) };
+  // Tambahkan 3 layanan baru bila belum ada pada state lama.
+  for (const seedItem of SEED_SERVICES) {
+    if (['Infus Vitamin C', 'Injeksi Vitamin C', 'Electrocauter'].includes(seedItem.name)) {
+      if (!withServices.services.some((row) => row.id === seedItem.id || row.name === seedItem.name)) {
+        withServices.services = [...withServices.services, { ...seedItem }];
+      }
+    }
+  }
+  const withMovements = Array.isArray(state.stockMovements)
+    ? withServices
+    : { ...withServices, stockMovements: [] };
   return withStaffUuids(
     backfillPublicIds(
-      normalizeTransactionIds(normalizePhones(flagDefaultAdminPassword(withServices))),
+      normalizeTransactionIds(normalizePhones(flagDefaultAdminPassword(withMovements))),
     ),
   );
 };

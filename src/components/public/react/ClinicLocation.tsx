@@ -14,11 +14,13 @@ export default function ClinicLocation() {
   const settings = useHydratedStore($settings);
   const [mapState, setMapState] = useState<'loading' | 'ready' | 'failed'>('loading');
 
-  const query = encodeURIComponent(CLINIC.address);
-  const embedSrc = `https://maps.google.com/maps?q=${query}&z=16&hl=${lang}&output=embed`;
-  const mapsHref = `https://www.google.com/maps/search/?api=1&query=${query}`;
+  const embedSrc =
+    'https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d3989.785582716414!2d100.61789557583296!3d-0.23210524976560173!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x2e2ab59ccdbc6e7f%3A0xc2fc64a858487508!2sDERMA%20VE!5e0!3m2!1sid!2sid!4v1797929288432!5m2!1sid!2sid';
+  const mapsHref =
+    'https://www.google.com/maps/place/DERMA+VE/@-0.2321052,100.6178956,17z/data=!4m2!3m1!1s0x2e2ab59ccdbc6e7f:0xc2fc64a858487508';
 
-  const whatsappDigits = CLINIC.whatsapp.replace(/\D/g, '');
+  const whatsappNumber = settings.whatsapp || CLINIC.whatsapp;
+  const whatsappDigits = whatsappNumber.replace(/\D/g, '');
   const whatsappHref = whatsappDigits
     ? `https://wa.me/${whatsappDigits}?text=${encodeURIComponent(
         t('map.whatsappMessage', { clinic: CLINIC.name }),
@@ -135,7 +137,7 @@ export default function ClinicLocation() {
                     {t('footer.whatsapp')}
                   </p>
                   <p className="mt-1 break-words font-mono text-[12px] tabular-nums text-ink">
-                    {CLINIC.whatsapp}
+                    {whatsappNumber}
                   </p>
                   <a
                     href={whatsappHref}
@@ -214,7 +216,7 @@ export default function ClinicLocation() {
                 src={embedSrc}
                 title={t('map.frameTitle')}
                 loading="lazy"
-                referrerPolicy="no-referrer-when-downgrade"
+                referrerPolicy="strict-origin-when-cross-origin"
                 allowFullScreen
                 onLoad={() => setMapState('ready')}
                 onError={() => setMapState('failed')}

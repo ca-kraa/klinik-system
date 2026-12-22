@@ -85,6 +85,10 @@ export interface Booking {
   consultationDone?: boolean;
   needsPrescription?: boolean;
   prescriptionVerified?: boolean;
+  /** Layanan yang dipilih saat booking (menentukan dokter vs terapis). */
+  serviceId?: string;
+  serviceName?: string;
+  handledBy?: ServiceHandler;
   /** Jumlah ubah jadwal yang sudah dilakukan. Maksimum satu per tiket. */
   rescheduleCount?: number;
   rescheduledAt?: string;
@@ -98,6 +102,9 @@ export interface Booking {
 
 export interface Patient {
   rm: string;
+  deletedAt?: string;
+  deletedBy?: string;
+  deletedReason?: string;
   /** Kunci identitas orang (NIK/No. HP); beberapa No. RM boleh berbagi nilai ini. */
   personId?: string;
   name: string;
@@ -124,6 +131,8 @@ export const SEED_SLOTS: SlotMap = {};
 export interface Drug {
   /** Kode unik obat, mis. OBT-001. */
   code?: string;
+  deletedAt?: string;
+  deletedBy?: string;
   name: string;
   route: DrugRoute;
   dosage: string;
@@ -171,7 +180,29 @@ export interface StockItem {
   /** null = stok tidak terbatas (tidak dilacak); number = stok terbatas. */
   count: number | null;
   unit: string;
+  deletedAt?: string;
+  deletedBy?: string;
+  deletedReason?: string;
 }
+
+export interface StockMovement {
+  id: string;
+  medicineId: string;
+  medicineName: string;
+  date: string;
+  referenceId?: string;
+  patientId?: string;
+  patientName?: string;
+  inQty: number;
+  outQty: number;
+  remainingStock: number | null;
+  batchNo?: string;
+  staffId?: string;
+  staffName?: string;
+  note?: string;
+}
+
+export const SEED_STOCK_MOVEMENTS: StockMovement[] = [];
 
 export const STOCK_WATCHLIST: StockItem[] = [];
 
@@ -257,9 +288,29 @@ export interface Invoice {
   paidAt?: string;
   transactionId?: string;
   cashier?: string;
+  /** Kode transaksi / approval code EDC untuk QRIS atau kartu. */
+  edcReference?: string;
+  /** Nomor rujukan untuk respon gateway lama (dipertahankan untuk data historis). */
+  paymentReference?: string;
 }
 
 export const SEED_INVOICES: Invoice[] = [];
+
+export type ServiceHandler = 'doctor' | 'therapist';
+
+export const THERAPIST_SERVICE_NAMES = [
+  'Totok Aura Express',
+  'Totok Aura + Basic Facial',
+  'Add-On Totok Aura',
+  'Diamond Microdermabrasi',
+  'Hydra Touch Glow Facial',
+  'Hydra Touch Deluxe + PDT Therapy',
+];
+
+export const defaultHandledByOf = (name: string): ServiceHandler =>
+  THERAPIST_SERVICE_NAMES.some((entry) => entry.toLowerCase() === name.trim().toLowerCase())
+    ? 'therapist'
+    : 'doctor';
 
 export interface ClinicService {
   id: string;
@@ -268,10 +319,15 @@ export interface ClinicService {
   price: number;
   note?: string;
   active: boolean;
+  handledBy?: ServiceHandler;
+  deletedAt?: string;
+  deletedBy?: string;
+  deletedReason?: string;
 }
 
 export const SEED_SERVICES: ClinicService[] = serviceSeed.map((service) => ({
   ...service,
+  handledBy: defaultHandledByOf(service.name),
   active: true,
 }));
 
@@ -293,6 +349,8 @@ export type StaffRole = 'register' | 'dokter' | 'apoteker' | 'superadmin';
 
 export interface StaffMember {
   id: string;
+  /** Username login (opsional); Staff ID tetap bisa dipakai masuk. */
+  username?: string;
   /** UUID stabil untuk route profil publik internal (/workspace/staf/<uuid>). */
   uuid?: string;
   name: string;

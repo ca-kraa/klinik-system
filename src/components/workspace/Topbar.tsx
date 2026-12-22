@@ -16,7 +16,6 @@ const TITLE_KEYS: Record<string, TranslationKey> = {
   'Dokter Utama': 'title.dokter',
   'Data Pasien': 'title.pasien',
   Apoteker: 'title.apoteker',
-  'Kasir Apotek': 'title.kasir',
   'Arsip Foto Resep': 'title.arsipResep',
   'Layanan & Tarif': 'title.layanan',
   'Stok Obat': 'title.stok',
@@ -32,13 +31,11 @@ const SUBTITLE_KEYS: Record<string, TranslationKey> = {
   'Meja Registrasi': 'subtitle.register',
   'Workspace · Klinis': 'subtitle.dokter',
   'Workspace · Farmasi': 'subtitle.apoteker',
-  'Workspace · Farmasi & Pembayaran': 'subtitle.kasir',
   'Workspace · Katalog Layanan': 'subtitle.layanan',
   'Workspace · Administrasi': 'subtitle.staf',
   'Workspace · Audit': 'subtitle.log',
   'Workspace · Jam & Hari Buka': 'subtitle.pengaturan',
   'Workspace · Akun saya': 'subtitle.profil',
-  'Workspace · Kasir Apotek': 'subtitle.pembayaran',
 };
 
 /** Topbar workspace reaktif terhadap bahasa aktif tanpa reload halaman. */

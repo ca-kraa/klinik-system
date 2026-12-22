@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef, useState, type ChangeEvent, type ComponentP
 import { navigate } from 'astro:transitions/client';
 import { Camera, Check, Clock, FileText, MapPin, Pill, ScanLine, Trash2, X, ZoomIn } from 'lucide-react';
 import Skeleton from '../../ui/react/Skeleton';
-import PhoneInput from '../../forms/PhoneInput';
 import {
   $bookings,
   $slots,
@@ -13,15 +12,15 @@ import {
 import { $settings } from '../../../stores/settings';
 import { dayKeyOfIso, type Booking } from '../../../stores/seed';
 import { formatDateLong } from '../../../lib/date';
-import { formatTime } from '../../../lib/format';
+import { formatRmInput, formatTime } from '../../../lib/format';
 import { useI18n } from '../../../lib/i18n';
 import { useHydrated, useHydratedStore } from '../../../lib/useHydrated';
-import { api, createPublicBooking } from '../../../lib/api';
+import { api, createPublicBooking, lookupBookingPatient } from '../../../lib/api';
 import { MAX_PRESCRIPTION_BYTES, uploadPrescriptionPhoto } from '../../../lib/image';
 import { focusFirstInvalid } from '../../../lib/formFocus';
 import Spinner from '../../ui/react/Spinner';
 
-type Field = 'name' | 'phone' | 'photo';
+type Field = 'rm' | 'dob' | 'photo';
 
 const inputClass =
   'h-10 w-full rounded-sm border border-border bg-surface px-3 text-sm text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg';
@@ -35,9 +34,8 @@ export default function PrescriptionBooking() {
   const slots = useHydratedStore($slots);
   const settings = useHydratedStore($settings);
 
-  const [name, setName] = useState('');
-  const [phone, setPhone] = useState('');
-  const [phoneValid, setPhoneValid] = useState(false);
+  const [rm, setRm] = useState('');
+  const [dob, setDob] = useState('');
   const [photoName, setPhotoName] = useState('');
   const [photoUrl, setPhotoUrl] = useState('');
   const [photoData, setPhotoData] = useState('');
@@ -156,8 +154,8 @@ export default function PrescriptionBooking() {
   const submit: NonNullable<ComponentProps<'form'>['onSubmit']> = async (event) => {
     event.preventDefault();
     const nextErrors: Partial<Record<Field, string>> = {};
-    if (name.trim().length < 3) nextErrors.name = t('rx.errName');
-    if (!phoneValid) nextErrors.phone = t('phone.invalid');
+    if (!/^RM-\d{6}-\d{3}$/.test(formatRmInput(rm))) nextErrors.rm = t('rx.errRm');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(dob)) nextErrors.dob = t('rx.errDob');
     if (!photoName || !photoData) nextErrors.photo = t('rx.errPhoto');
     if (photoBusy) nextErrors.photo = t('rx.photoBusy');
     setErrors(nextErrors);
@@ -169,15 +167,28 @@ export default function PrescriptionBooking() {
     if (!pickup) return;
 
     setBusy(true);
+    const lookup = await lookupBookingPatient({
+      identifierType: 'rm',
+      identifier: formatRmInput(rm),
+      dateOfBirth: dob,
+    });
+    if (!lookup || !('found' in lookup) || !lookup.found || !('token' in lookup) || !lookup.patient) {
+      setBusy(false);
+      setFormError(
+        lookup && 'message' in lookup && lookup.message ? lookup.message : t('rx.lookupFailed'),
+      );
+      return;
+    }
     const input = {
-      name: name.trim(),
-      phone,
+      name: '',
+      phone: '',
+      rm: lookup.patient.rm,
+      patientToken: lookup.token,
       category: 'Resep' as const,
       concern: 'Tebus resep',
       date: pickup.date,
       time: pickup.time,
       website,
-      skipPatient: true,
       prescription: { photoName, photo: photoData },
     };
 
@@ -231,34 +242,47 @@ export default function PrescriptionBooking() {
           className="hidden"
         />
         <div className="space-y-4 rounded-md border border-border bg-surface p-4 shadow-hairline sm:p-5">
+          <div className="rounded-sm border border-border bg-surface-alt p-3">
+            <p className="text-[12px] leading-relaxed text-muted">{t('rx.newPatientBody')}</p>
+            <a href="/booking" className="btn btn-secondary btn-sm mt-2">
+              {t('rx.newPatientGo')}
+            </a>
+          </div>
           <div className="grid gap-4 sm:grid-cols-2">
             <label className="block">
               <span className="mb-1.5 block text-[13px] font-medium text-ink">
-                {t('rx.name')} <span className="text-danger-ink">*</span>
+                {t('rx.rm')} <span className="text-danger-ink">*</span>
               </span>
               <input
-                value={name}
-                onChange={(event) => setName(event.target.value)}
-                placeholder={t('booking.namePh')}
-                autoComplete="name"
-                maxLength={80}
-                className={inputClass}
-                aria-invalid={Boolean(errors.name)}
+                value={rm}
+                onChange={(event) => {
+                  setRm(formatRmInput(event.target.value));
+                  setErrors((current) => ({ ...current, rm: undefined }));
+                }}
+                placeholder={t('rx.rmPh')}
+                autoComplete="off"
+                maxLength={20}
+                className={`${inputClass} font-mono`}
+                aria-invalid={Boolean(errors.rm)}
               />
-              {errors.name && <span className="mt-1 block text-[11px] text-danger-ink">{errors.name}</span>}
+              {errors.rm && <span className="mt-1 block text-[11px] text-danger-ink">{errors.rm}</span>}
             </label>
-            <PhoneInput
-              name="rx-phone"
-              label={t('rx.phone')}
-              required
-              value={phone || null}
-              onChange={(value, meta) => {
-                setPhone(value ?? '');
-                setPhoneValid(meta.isValid);
-                setErrors((current) => ({ ...current, phone: undefined }));
-              }}
-              error={errors.phone}
-            />
+            <label className="block">
+              <span className="mb-1.5 block text-[13px] font-medium text-ink">
+                {t('rx.dob')} <span className="text-danger-ink">*</span>
+              </span>
+              <input
+                type="date"
+                value={dob}
+                onChange={(event) => {
+                  setDob(event.target.value);
+                  setErrors((current) => ({ ...current, dob: undefined }));
+                }}
+                className={inputClass}
+                aria-invalid={Boolean(errors.dob)}
+              />
+              {errors.dob && <span className="mt-1 block text-[11px] text-danger-ink">{errors.dob}</span>}
+            </label>
           </div>
 
           <div data-invalid={Boolean(errors.photo) || undefined}>

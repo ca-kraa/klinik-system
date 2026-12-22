@@ -1,0 +1,123 @@
+import { useEffect, useRef } from 'react';
+import { useStore } from '@nanostores/react';
+import {
+  $bookings,
+  $invoices,
+  $prescriptions,
+  $sessionId,
+} from '../../stores/clinic';
+import { translateNow } from '../../lib/i18n';
+import { playNotifSound } from '../../lib/notifAudio';
+import { CLINIC } from '../../stores/seed';
+
+const BASELINE_MS = 4000;
+
+const canNotify = (): boolean =>
+  typeof Notification !== 'undefined' && Notification.permission === 'granted';
+
+const fire = (title: string, body: string, tag: string): void => {
+  playNotifSound();
+  if (!canNotify()) return;
+  try {
+    const notification = new Notification(title, {
+      body,
+      tag,
+      icon: '/favicon-32x32.png',
+    });
+    notification.onclick = () => {
+      window.focus();
+      notification.close();
+    };
+  } catch {
+    // Beberapa browser mobile menolak konstruktor Notification; suara tetap berbunyi.
+  }
+};
+
+/**
+ * Memantau perubahan store dari sinkronisasi real-time (SSE + state):
+ * booking online/antrean baru, tagihan siap bayar, dan resep baru.
+ */
+export default function NotificationWatcher() {
+  const sessionId = useStore($sessionId);
+  const bookings = useStore($bookings);
+  const invoices = useStore($invoices);
+  const prescriptions = useStore($prescriptions);
+
+  const bookingStatuses = useRef<Map<string, string> | null>(null);
+  const invoiceStages = useRef<Map<string, string> | null>(null);
+  const rxSeen = useRef<Set<string> | null>(null);
+  const baselineUntil = useRef<number>(0);
+
+  useEffect(() => {
+    if (!sessionId) {
+      bookingStatuses.current = null;
+      invoiceStages.current = null;
+      rxSeen.current = null;
+      return;
+    }
+    const now = Date.now();
+    if (bookingStatuses.current === null) {
+      bookingStatuses.current = new Map(bookings.map((row) => [row.code, row.status]));
+      invoiceStages.current = new Map(invoices.map((row) => [row.id, `${row.status}:${row.stage}`]));
+      rxSeen.current = new Set(prescriptions.map((row) => row.id));
+      baselineUntil.current = now + BASELINE_MS;
+      return;
+    }
+    const baseline = now < baselineUntil.current;
+    const nextBookings = new Map(bookingStatuses.current);
+    for (const booking of bookings) {
+      const previous = bookingStatuses.current.get(booking.code);
+      nextBookings.set(booking.code, booking.status);
+      if (baseline) continue;
+      if (previous === undefined) {
+        if (booking.online || booking.status === 'Checked-In') {
+          fire(
+            translateNow('notif.newPatientTitle', { clinic: CLINIC.name }),
+            translateNow('notif.newPatientBody', { name: booking.name, code: booking.code }),
+            `booking-new-${booking.code}`,
+          );
+        }
+      } else if (previous === 'Booked' && booking.status === 'Checked-In') {
+        fire(
+          translateNow('notif.queueTitle', { clinic: CLINIC.name }),
+          translateNow('notif.queueBody', { name: booking.name, code: booking.code }),
+          `booking-queue-${booking.code}`,
+        );
+      }
+    }
+    bookingStatuses.current = nextBookings;
+
+    const nextInvoices = new Map(invoiceStages.current ?? []);
+    for (const invoice of invoices) {
+      const key = `${invoice.status}:${invoice.stage}`;
+      const previous = invoiceStages.current?.get(invoice.id);
+      nextInvoices.set(invoice.id, key);
+      if (baseline) continue;
+      if (invoice.status === 'Open' && invoice.stage === 'Ready' && previous !== key) {
+        fire(
+          translateNow('notif.readyPayTitle', { clinic: CLINIC.name }),
+          translateNow('notif.readyPayBody', { name: invoice.patient, code: invoice.code }),
+          `invoice-ready-${invoice.id}`,
+        );
+      }
+    }
+    invoiceStages.current = nextInvoices;
+
+    const nextRx = new Set(rxSeen.current ?? []);
+    for (const rx of prescriptions) {
+      if (nextRx.has(rx.id)) continue;
+      nextRx.add(rx.id);
+      if (baseline) continue;
+      if (rx.status === 'Pending') {
+        fire(
+          translateNow('notif.newRxTitle', { clinic: CLINIC.name }),
+          translateNow('notif.newRxBody', { name: rx.patient, code: rx.code }),
+          `rx-new-${rx.id}`,
+        );
+      }
+    }
+    rxSeen.current = nextRx;
+  }, [sessionId, bookings, invoices, prescriptions]);
+
+  return null;
+}

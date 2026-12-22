@@ -1,7 +1,6 @@
 import { useEffect } from 'react';
 import { useStore } from '@nanostores/react';
 import {
-  Banknote,
   BookOpen,
   Boxes,
   ClipboardList,
@@ -32,7 +31,6 @@ type NavKey =
   | 'dokter'
   | 'pasien'
   | 'apoteker'
-  | 'kasir'
   | 'arsip-resep'
   | 'layanan'
   | 'stok'
@@ -102,7 +100,7 @@ const GROUPS: NavGroup[] = [
   },
   {
     key: 'farmasi',
-    label: 'FARMASI & KASIR',
+    label: 'FARMASI',
     items: [
       {
         key: 'apoteker',
@@ -117,13 +115,6 @@ const GROUPS: NavGroup[] = [
         href: '/workspace/arsip-resep',
         roles: ['apoteker', 'superadmin'],
         icon: Images,
-      },
-      {
-        key: 'kasir',
-        label: 'Kasir Apotek',
-        href: '/workspace/kasir',
-        roles: ['apoteker', 'superadmin'],
-        icon: Banknote,
       },
       {
         key: 'stok',
@@ -199,7 +190,6 @@ const NAV_LABEL_KEYS: Record<NavKey, TranslationKey> = {
   dokter: 'nav.dokter',
   pasien: 'nav.pasien',
   apoteker: 'nav.apoteker',
-  kasir: 'nav.kasir',
   'arsip-resep': 'nav.arsipResep',
   layanan: 'nav.layanan',
   stok: 'nav.stok',

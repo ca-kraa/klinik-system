@@ -9,7 +9,9 @@ import {
   SEED_SERVICES,
   SEED_SLOTS,
   SEED_STAFF,
+  SEED_STOCK_MOVEMENTS,
   STOCK_WATCHLIST,
+  defaultHandledByOf,
   DOCTOR,
   DRUG_CATALOG,
   isValidMedicineCode,
@@ -34,6 +36,8 @@ import {
   type StaffMember,
   type StaffRole,
   type StockItem,
+  type StockMovement,
+  type ServiceHandler,
   type Drug,
   type DrugRoute,
   type VisitCategory,
@@ -83,6 +87,11 @@ export const $medicalRecords = persistentStore<Record<string, MedicalRecord>>(
 export const $rxDrafts = persistentStore<Record<string, RxItem[]>>('dv_clinic:rx-drafts', {}, codec);
 export const $staff = persistentStore<StaffMember[]>('dv_clinic:staff', SEED_STAFF, codec);
 export const $stock = persistentStore<StockItem[]>('dv_clinic:stock', STOCK_WATCHLIST, codec);
+export const $stockMovements = persistentStore<StockMovement[]>(
+  'dv_clinic:stock-movements',
+  SEED_STOCK_MOVEMENTS,
+  codec,
+);
 export const $catalog = persistentStore<Drug[]>('dv_clinic:drug-catalog', DRUG_CATALOG, codec);
 export const $services = persistentStore<ClinicService[]>(
   'dv_clinic:services',
@@ -107,6 +116,7 @@ const purgeLegacyDeviceData = (): void => {
     $rxDrafts.set({});
     $staff.set([]);
     $stock.set([]);
+    $stockMovements.set([]);
     $catalog.set([]);
     window.localStorage.removeItem('dv_clinic:active-call');
     window.localStorage.removeItem('dv_clinic:call-history');
@@ -160,7 +170,13 @@ if (typeof window !== 'undefined') {
   }
 }
 
-export const $slotDraft = atom<{ date: string; time: string } | null>(null);
+export const $slotDraft = atom<{
+  date: string;
+  time: string;
+  serviceId?: string;
+  serviceName?: string;
+  handledBy?: 'doctor' | 'therapist';
+} | null>(null);
 export const $activePatient = atom<string | null>(null);
 
 export interface Soap {
@@ -464,6 +480,9 @@ export interface NewBookingInput {
   nik?: string;
   category: VisitCategory;
   concern?: string;
+  serviceId?: string;
+  serviceName?: string;
+  handledBy?: 'doctor' | 'therapist';
   date?: string;
   day: DayKey;
   time: string;
@@ -642,11 +661,11 @@ export const findPatientConflict = (
   ignoreRm?: string,
 ): Patient | undefined => {
   const phone = identity.phone ? findPatientByPhone(identity.phone) : undefined;
-  if (phone && phone.rm !== ignoreRm) return phone;
+  if (phone && phone.rm !== ignoreRm && !phone.deletedAt) return phone;
   const nik = (identity.nik ?? '').replace(/\D/g, '');
   if (nik.length >= 6) {
     const byNik = findPatientByNik(nik);
-    if (byNik && byNik.rm !== ignoreRm) return byNik;
+    if (byNik && byNik.rm !== ignoreRm && !byNik.deletedAt) return byNik;
   }
   return undefined;
 };
@@ -786,14 +805,15 @@ export const searchPatients = (query: string): Patient[] => {
   const digits = q.replace(/\D/g, '');
   return $patients.get().filter(
     (patient) =>
-      patient.name.toLowerCase().includes(q) ||
+      !patient.deletedAt &&
+      (patient.name.toLowerCase().includes(q) ||
       patient.rm.toLowerCase().includes(q) ||
       (patient.memberNo ?? '').toLowerCase().includes(q) ||
       (patient.nik ?? '').includes(q) ||
       patient.birthDate.includes(q) ||
       patient.birthPlace.toLowerCase().includes(q) ||
       patient.address.toLowerCase().includes(q) ||
-      (digits.length >= 3 && patient.phone.replace(/\D/g, '').includes(digits)),
+      (digits.length >= 3 && patient.phone.replace(/\D/g, '').includes(digits))),
   );
 };
 
@@ -883,6 +903,9 @@ export const createBooking = (input: NewBookingInput): Booking => {
     nik: input.nik?.trim() || patient?.nik || undefined,
     gender: genderOf(input.sex) ?? genderOf(patient?.sex),
     concern: input.concern?.trim() || undefined,
+    serviceId: input.serviceId,
+    serviceName: input.serviceName,
+    handledBy: input.handledBy,
     allergies: [],
     profileIncomplete: input.skipPatient ? false : (input.profileIncomplete ?? false) && !patient?.birthDate,
     prescription: input.prescription,
@@ -1253,6 +1276,32 @@ export const toggleRxCheck = (
     $stock.set($stock.get().map((item) => (item.name === itemName ? stockUpdated! : item)));
     // Persistensi stok dilakukan server saat PATCH /prescriptions/:id agar
     // validasi dan pengurangan tidak berjalan dua kali.
+    const booking = $bookings.get().find((row) => row.code === target.code);
+    recordStockMovement({
+      medicineName: itemName,
+      code: stockUpdated.code,
+      inQty: wasChecked ? qty : 0,
+      outQty: wasChecked ? 0 : qty,
+      remainingStock: stockUpdated.count,
+      referenceId: target.id,
+      patientId: booking?.rm,
+      patientName: target.patient,
+      note: wasChecked ? 'Batal serah obat' : 'Penyerahan obat',
+    });
+  } else if (stockItem && stockItem.count === null) {
+    // Stok tidak terbatas tetap dicatat pemakaiannya dengan sisa ∞.
+    const booking = $bookings.get().find((row) => row.code === target.code);
+    recordStockMovement({
+      medicineName: itemName,
+      code: stockItem.code,
+      inQty: wasChecked ? qty : 0,
+      outQty: wasChecked ? 0 : qty,
+      remainingStock: null,
+      referenceId: target.id,
+      patientId: booking?.rm,
+      patientName: target.patient,
+      note: wasChecked ? 'Batal serah obat' : 'Penyerahan obat',
+    });
   }
 
   const nextChecked = wasChecked
@@ -1304,6 +1353,7 @@ export const payInvoice = (
   tendered: number,
   total: number,
   discountPercent: number,
+  edcReference?: string,
 ): Invoice | null => {
   const invoice = $invoices.get().find((item) => item.id === id);
   if (!invoice) return null;
@@ -1319,6 +1369,7 @@ export const payInvoice = (
     paidAt: new Date().toISOString(),
     // ID transaksi selalu disimpan dalam huruf besar.
     transactionId: (invoice.transactionId ?? newTransactionId()).trim().toUpperCase(),
+    edcReference: edcReference?.trim() || undefined,
     cashier:
       invoice.cashier ??
       $staff.get().find((row) => row.id === $sessionId.get())?.name ??
@@ -1529,6 +1580,7 @@ export const addClinicService = (input: {
   category: string;
   price: number;
   note?: string;
+  handledBy?: ServiceHandler;
 }): ClinicService => {
   const service: ClinicService = {
     id: `svc-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
@@ -1536,6 +1588,7 @@ export const addClinicService = (input: {
     category: input.category.trim(),
     price: Math.max(0, Math.round(input.price)),
     note: input.note?.trim() || undefined,
+    handledBy: input.handledBy ?? defaultHandledByOf(input.name),
     active: true,
   };
   $services.set([...$services.get(), service]);
@@ -1545,7 +1598,7 @@ export const addClinicService = (input: {
 
 export const updateClinicService = (
   id: string,
-  patch: Partial<Pick<ClinicService, 'name' | 'category' | 'price' | 'note' | 'active'>>,
+  patch: Partial<Pick<ClinicService, 'name' | 'category' | 'price' | 'note' | 'active' | 'handledBy'>>,
 ): void => {
   $services.set(
     $services.get().map((service) => (service.id === id ? { ...service, ...patch, id } : service)),
@@ -1555,6 +1608,132 @@ export const updateClinicService = (
 
 export const setClinicServiceActive = (id: string, active: boolean): void => {
   updateClinicService(id, { active });
+};
+
+/** Aktor saat ini untuk log & field deletedBy. */
+export const actorNow = (): { id: string; name: string } => {
+  const staffId = $sessionId.get() ?? '';
+  const member = $staff.get().find((row) => row.id === staffId);
+  return { id: staffId, name: member?.name || staffId || 'Staf' };
+};
+
+/** Hapus lunak layanan; hanya Super Admin yang bisa memulihkan. */
+export const softDeleteService = (id: string, reason?: string): void => {
+  const actor = actorNow();
+  $services.set(
+    $services.get().map((service) =>
+      service.id === id
+        ? { ...service, deletedAt: new Date().toISOString(), deletedBy: actor.id, deletedReason: reason?.trim() || undefined }
+        : service,
+    ),
+  );
+  void api.deleteService(id, reason);
+};
+
+export const restoreService = (id: string): void => {
+  $services.set(
+    $services.get().map((service) => {
+      if (service.id !== id) return service;
+      const { deletedAt: _at, deletedBy: _by, deletedReason: _reason, ...rest } = service;
+      return rest;
+    }),
+  );
+  void api.restoreService(id);
+};
+
+/** Hapus lunak pasien (riwayat & tagihan lama tetap dirender). */
+export const softDeletePatient = (rm: string, reason?: string): void => {
+  const actor = actorNow();
+  $patients.set(
+    $patients.get().map((patient) =>
+      patient.rm === rm
+        ? { ...patient, deletedAt: new Date().toISOString(), deletedBy: actor.id, deletedReason: reason?.trim() || undefined }
+        : patient,
+    ),
+  );
+  void api.deletePatient(rm, reason);
+};
+
+export const restorePatient = (rm: string): void => {
+  $patients.set(
+    $patients.get().map((patient) => {
+      if (patient.rm !== rm) return patient;
+      const { deletedAt: _at, deletedBy: _by, deletedReason: _reason, ...rest } = patient;
+      return rest;
+    }),
+  );
+  void api.restorePatient(rm);
+};
+
+/** Hapus lunak obat/stok beserta katalognya. */
+export const softDeleteMedicine = (name: string, reason?: string): void => {
+  const actor = actorNow();
+  const stamp = new Date().toISOString();
+  $stock.set(
+    $stock.get().map((item) =>
+      item.name === name
+        ? { ...item, deletedAt: stamp, deletedBy: actor.id, deletedReason: reason?.trim() || undefined }
+        : item,
+    ),
+  );
+  $catalog.set(
+    $catalog.get().map((drug) =>
+      drug.name === name ? { ...drug, deletedAt: stamp, deletedBy: actor.id } : drug,
+    ),
+  );
+  void api.deleteMedicine(name, reason);
+};
+
+export const restoreMedicine = (name: string): void => {
+  $stock.set(
+    $stock.get().map((item) => {
+      if (item.name !== name) return item;
+      const { deletedAt: _at, deletedBy: _by, deletedReason: _reason, ...rest } = item;
+      return rest;
+    }),
+  );
+  $catalog.set(
+    $catalog.get().map((drug) => {
+      if (drug.name !== name) return drug;
+      const { deletedAt: _at, deletedBy: _by, ...rest } = drug;
+      return rest;
+    }),
+  );
+  void api.restoreMedicine(name);
+};
+
+/** Catat mutasi stok (masuk/keluar) untuk riwayat pemakaian & Kartu Stok. */
+export const recordStockMovement = (input: {
+  medicineName: string;
+  code?: string;
+  inQty?: number;
+  outQty?: number;
+  remainingStock: number | null;
+  referenceId?: string;
+  patientId?: string;
+  patientName?: string;
+  batchNo?: string;
+  note?: string;
+}): StockMovement => {
+  const actor = actorNow();
+  const movement: StockMovement = {
+    id: `sm-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    medicineId: input.code || input.medicineName,
+    medicineName: input.medicineName,
+    date: new Date().toISOString(),
+    referenceId: input.referenceId,
+    patientId: input.patientId,
+    patientName: input.patientName,
+    inQty: Math.max(0, Math.round(input.inQty ?? 0)),
+    outQty: Math.max(0, Math.round(input.outQty ?? 0)),
+    remainingStock: input.remainingStock,
+    batchNo: input.batchNo,
+    staffId: actor.id,
+    staffName: actor.name,
+    note: input.note,
+  };
+  $stockMovements.set([...$stockMovements.get(), movement]);
+  return movement;
 };
 
 export const syncTherapyToInvoice = (
@@ -1769,6 +1948,7 @@ export const canAccess = (role: StaffRole | undefined, allowed: StaffRole[]): bo
 export interface NewStaffInput {
   id?: string;
   name?: string;
+  username?: string;
   role: StaffRole;
 }
 
@@ -1810,10 +1990,18 @@ export const addStaff = async (input: NewStaffInput): Promise<LoginResult> => {
   if (staff.some((member) => member.id.toUpperCase() === id)) {
     return { ok: false, message: 'Staff ID sudah dipakai.' };
   }
+  const username = String(input.username ?? '').trim().toLowerCase();
+  if (username && !/^[a-z0-9._-]{3,32}$/.test(username)) {
+    return { ok: false, message: 'Username 3–32 karakter: huruf kecil, angka, titik, garis bawah, atau tanda hubung.' };
+  }
+  if (username && staff.some((member) => String(member.username ?? '').toLowerCase() === username)) {
+    return { ok: false, message: 'Username sudah dipakai staf lain.' };
+  }
   const member: StaffMember = {
     id,
     uuid: newUuid(),
     name: input.name?.trim() ?? '',
+    username: username || undefined,
     role: input.role,
     mustChangePassword: true,
     active: true,
@@ -1928,7 +2116,16 @@ export const addStock = (name: string, amount: number, unit?: string): boolean =
       ),
     );
     const updated = $stock.get().find((item) => item.name === name);
-    if (updated) void api.addStock(updated);
+    if (updated) {
+      void api.addStock(updated);
+      recordStockMovement({
+        medicineName: name,
+        code: updated.code,
+        inQty: amount,
+        remainingStock: updated.count,
+        note: 'Penambahan stok',
+      });
+    }
     return true;
   }
   const catalogCode = $catalog.get().find((drug) => drug.name === name)?.code;
@@ -1940,6 +2137,13 @@ export const addStock = (name: string, amount: number, unit?: string): boolean =
   };
   $stock.set([...stock, nextStock]);
   void api.addStock(nextStock);
+  recordStockMovement({
+    medicineName: name,
+    code: nextStock.code,
+    inQty: amount,
+    remainingStock: nextStock.count,
+    note: 'Stok awal',
+  });
   return true;
 };
 
@@ -1965,11 +2169,23 @@ export const saveStockEntry = (originalName: string, input: StockEntryInput): vo
       drug.name === originalName ? { ...drug, code, name, price } : drug,
     ),
   );
+  const previousStock = $stock.get().find((item) => item.name === originalName);
   $stock.set(
     $stock.get().map((item) =>
       item.name === originalName ? { ...item, code, name, count, unit } : item,
     ),
   );
+  if (previousStock && previousStock.count !== count) {
+    const delta = count === null ? 0 : count - (previousStock.count ?? 0);
+    recordStockMovement({
+      medicineName: name,
+      code,
+      inQty: delta > 0 ? delta : 0,
+      outQty: delta < 0 ? -delta : 0,
+      remainingStock: count,
+      note: 'Penyesuaian stok',
+    });
+  }
   if (name !== originalName) {
     $prescriptions.set(
       $prescriptions.get().map((rx) => ({
@@ -2041,6 +2257,13 @@ export const addDrugEntry = (input: DrugEntryInput): { ok: boolean; error?: stri
   const drug = $catalog.get().find((entry) => entry.name === name);
   const item = $stock.get().find((entry) => entry.name === name);
   if (drug && item) void api.addDrug(drug, item);
+  recordStockMovement({
+    medicineName: name,
+    code,
+    inQty: count ?? 0,
+    remainingStock: count,
+    note: count === null ? 'Obat baru (stok tidak terbatas)' : 'Stok awal',
+  });
   return { ok: true };
 };
 
