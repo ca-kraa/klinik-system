@@ -31,7 +31,7 @@ import {
   saveStockEntry,
   softDeleteMedicine,
 } from '../../../stores/clinic';
-import { useI18n } from '../../../lib/i18n';
+import { useI18n, type TranslationKey } from '../../../lib/i18n';
 import AccessDenied from '../AccessDenied';
 import { SessionCheck, useWorkspaceAccess } from '../WorkspaceGate';
 import {
@@ -67,25 +67,31 @@ interface DrugDraft {
   unit: string;
 }
 
-const ROUTE_OPTIONS: { value: DrugRoute; label: string }[] = [
-  { value: 'oral', label: 'Oral (Etiket Putih)' },
-  { value: 'topical', label: 'Topikal (Etiket Biru)' },
-  { value: 'compounded', label: 'Racikan' },
-  { value: 'skincare', label: 'Skincare' },
+const routeOptions = (
+  t: (key: TranslationKey) => string,
+): { value: DrugRoute; label: string }[] => [
+  { value: 'oral', label: t('stock.routeOral') },
+  { value: 'topical', label: t('stock.routeTopical') },
+  { value: 'compounded', label: t('stock.routeCompounded') },
+  { value: 'skincare', label: t('stock.routeSkincare') },
 ];
 
-const stockDisplay = (count: number | null, unit: string) => {
+const stockDisplay = (
+  count: number | null,
+  unit: string,
+  t: (key: TranslationKey) => string,
+) => {
   const status = stockStatusOf(count);
   if (status === 'unlimited') {
-    return { text: '∞ (Tidak dibatasi)', badge: 'TERSEDIA', danger: false };
+    return { text: t('stock.unlimitedCount'), badge: t('stock.availableBadge'), danger: false };
   }
   if (status === 'out') {
-    return { text: `0 ${unit}`, badge: 'HABIS', danger: true };
+    return { text: `0 ${unit}`, badge: t('stock.outBadge'), danger: true };
   }
   if (status === 'low') {
-    return { text: `${count} ${unit}`, badge: 'STOK RENDAH', danger: true };
+    return { text: `${count} ${unit}`, badge: t('stock.lowBadge'), danger: true };
   }
-  return { text: `${count} ${unit}`, badge: 'TERSEDIA', danger: false };
+  return { text: `${count} ${unit}`, badge: t('stock.availableBadge'), danger: false };
 };
 
 export default function StockView() {
@@ -142,21 +148,19 @@ export default function StockView() {
     const name = pick.trim();
     const value = Number(amount.replace(/\D/g, ''));
     if (!name) {
-      setError('Pilih obat yang akan ditambah stoknya.');
+      setError(t('stock.errPick'));
       setInvalidField('pick');
       focusFirstInvalid();
       return;
     }
     if (!Number.isFinite(value) || value <= 0) {
-      setError('Jumlah stok harus lebih dari 0.');
+      setError(t('stock.errAmount'));
       setInvalidField('amount');
       focusFirstInvalid();
       return;
     }
     if (selectedStock?.count === null) {
-      setError(
-        'Stok obat ini tidak dibatasi (∞). Ubah dulu menjadi stok terbatas lewat menu Edit.',
-      );
+      setError(t('stock.errUnlimited'));
       setInvalidField('pick');
       focusFirstInvalid();
       return;
@@ -164,10 +168,10 @@ export default function StockView() {
     const unit = selectedStock?.unit ?? 'unit';
     const applied = addStock(name, value, unit);
     if (!applied) {
-      setError('Stok obat tidak dibatasi (∞) dan tidak bisa ditambah.');
+      setError(t('stock.errUnlimitedAdd'));
       return;
     }
-    pushToast(`Stok ${name} ditambah ${value} ${unit}.`);
+    pushToast(t('stock.addedToast', { name, value, unit }));
     setPick('');
     setAmount('');
     setError('');
@@ -197,7 +201,7 @@ export default function StockView() {
     const price = Number(editing.price.replace(/\D/g, ''));
     const rawCount = editing.count.trim();
     if (!name) {
-      setEditError('Nama obat wajib diisi.');
+      setEditError(t('stock.errName'));
       setEditInvalidField('name');
       focusFirstInvalid();
       return;
@@ -206,7 +210,7 @@ export default function StockView() {
       (item) => item.name.toLowerCase() === name.toLowerCase() && item.name !== editing.original,
     );
     if (duplicate) {
-      setEditError('Nama obat tersebut sudah ada di daftar stok.');
+      setEditError(t('stock.errNameDuplicate'));
       setEditInvalidField('name');
       focusFirstInvalid();
       return;
@@ -224,7 +228,7 @@ export default function StockView() {
       return;
     }
     if (!editing.price.trim()) {
-      setEditError('Harga obat wajib diisi.');
+      setEditError(t('stock.errPrice'));
       setEditInvalidField('price');
       focusFirstInvalid();
       return;
@@ -236,14 +240,14 @@ export default function StockView() {
     } else {
       const parsed = Number(rawCount);
       if (!Number.isFinite(parsed) || parsed < 0 || !Number.isInteger(parsed)) {
-        setEditError('Jumlah stok harus berupa bilangan bulat 0 atau lebih.');
+        setEditError(t('stock.errCount'));
         return;
       }
       count = parsed;
     }
     saveStockEntry(editing.original, { name, code, price, count, unit: editing.unit });
     if (pick === editing.original) setPick(name);
-    pushToast(`Data ${name} diperbarui.`);
+    pushToast(t('stock.updatedToast', { name }));
     setEditing(null);
     setEditError('');
   };
@@ -258,7 +262,7 @@ export default function StockView() {
     if (!draft) return;
     const code = normalizeMedicineCode(draft.code);
     if (!draft.name.trim()) {
-      setDraftError('Nama obat wajib diisi.');
+      setDraftError(t('stock.errName'));
       setDraftInvalidField('name');
       focusFirstInvalid();
       return;
@@ -276,7 +280,7 @@ export default function StockView() {
       return;
     }
     if (!draft.price.trim()) {
-      setDraftError('Harga obat wajib diisi.');
+      setDraftError(t('stock.errPrice'));
       setDraftInvalidField('price');
       focusFirstInvalid();
       return;
@@ -288,7 +292,7 @@ export default function StockView() {
     } else {
       const parsed = Number(rawCount);
       if (!Number.isFinite(parsed) || parsed < 0 || !Number.isInteger(parsed)) {
-        setDraftError('Jumlah stok harus berupa bilangan bulat 0 atau lebih.');
+        setDraftError(t('stock.errCount'));
         return;
       }
       count = parsed;
@@ -306,10 +310,10 @@ export default function StockView() {
       unit: draft.unit,
     });
     if (!result.ok) {
-      setDraftError(result.error ?? 'Obat gagal ditambahkan.');
+      setDraftError(result.error ?? t('stock.errAddDrug'));
       return;
     }
-    pushToast(`Obat ${draft.name.trim()} ditambahkan ke katalog & stok.`);
+    pushToast(t('stock.drugAddedToast', { name: draft.name.trim() }));
     setDraft(null);
     setDraftError('');
     setDraftInvalidField(null);
@@ -351,21 +355,21 @@ export default function StockView() {
       <section className="anim-fade-up grid gap-2.5 sm:grid-cols-3">
         <div className="rounded-md border border-border bg-surface p-4 shadow-hairline">
           <p className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.1em] text-muted">
-            <Boxes size={12} strokeWidth={1.8} aria-hidden="true" /> Jenis obat
+            <Boxes size={12} strokeWidth={1.8} aria-hidden="true" /> {t('stock.kpiTypes')}
           </p>
           <p className="mt-1 font-mono text-[20px] font-semibold leading-none tabular-nums text-ink">
             {stock.length}
           </p>
         </div>
         <div className="rounded-md border border-border bg-surface p-4 shadow-hairline">
-          <p className="text-[10px] font-semibold uppercase tracking-[0.1em] text-muted">Total unit</p>
+          <p className="text-[10px] font-semibold uppercase tracking-[0.1em] text-muted">{t('stock.kpiUnits')}</p>
           <p className="mt-1 font-mono text-[20px] font-semibold leading-none tabular-nums text-ink">
             {totalUnits}
           </p>
         </div>
         <div className="rounded-md border border-border bg-surface p-4 shadow-hairline">
           <p className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.1em] text-muted">
-            <TriangleAlert size={12} strokeWidth={1.8} aria-hidden="true" /> Stok rendah
+            <TriangleAlert size={12} strokeWidth={1.8} aria-hidden="true" /> {t('stock.kpiLow')}
           </p>
           <p
             className={`mt-1 font-mono text-[20px] font-semibold leading-none tabular-nums ${
@@ -380,8 +384,8 @@ export default function StockView() {
       <section className="anim-fade-up anim-delay-2 rounded-md border border-border bg-surface shadow-hairline">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3">
           <div>
-            <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">Persediaan</p>
-            <p className="mt-0.5 text-[13px] font-semibold text-ink">Daftar stok obat</p>
+            <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">{t('stock.inventoryEyebrow')}</p>
+            <p className="mt-0.5 text-[13px] font-semibold text-ink">{t('stock.listTitle')}</p>
           </div>
           <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
           {me.role === 'superadmin' && (
@@ -417,7 +421,7 @@ export default function StockView() {
             className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-sm border border-border bg-surface px-3 text-[12px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand"
           >
             <PackagePlus size={13} strokeWidth={1.8} aria-hidden="true" />
-            Tambah Stok
+            {t('stock.addStock')}
           </button>
           <div className="relative w-full sm:w-[260px]">
             <Search
@@ -443,7 +447,7 @@ export default function StockView() {
             className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-sm border border-brand bg-brand px-3 text-[12px] font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
           >
             <Plus size={13} strokeWidth={2} aria-hidden="true" />
-            Tambah Obat
+            {t('stock.addDrug')}
           </button>
           </div>
         </div>
@@ -474,7 +478,7 @@ export default function StockView() {
           )
         ) : visible.length === 0 ? (
           <p className="px-4 py-10 text-center text-[12px] text-muted">
-            Obat tidak ditemukan. Coba kata kunci lain.
+            {t('stock.emptyFiltered')}
           </p>
         ) : (
           <>
@@ -483,18 +487,18 @@ export default function StockView() {
                 <thead>
                   <tr className="border-b border-border text-[10px] font-semibold uppercase tracking-[0.1em] text-muted">
                     <th className="px-4 py-2.5 font-semibold">{t('stock.code')}</th>
-                    <th className="px-4 py-2.5 font-semibold">Obat</th>
-                    <th className="px-4 py-2.5 font-semibold">Etiket</th>
-                    <th className="px-4 py-2.5 text-right font-semibold">Harga</th>
-                    <th className="px-4 py-2.5 text-right font-semibold">Stok</th>
-                    <th className="px-4 py-2.5 font-semibold">Status</th>
-                    <th className="px-4 py-2.5 text-right font-semibold">Aksi</th>
+                    <th className="px-4 py-2.5 font-semibold">{t('stock.colDrug')}</th>
+                    <th className="px-4 py-2.5 font-semibold">{t('stock.colLabel')}</th>
+                    <th className="px-4 py-2.5 text-right font-semibold">{t('stock.colPrice')}</th>
+                    <th className="px-4 py-2.5 text-right font-semibold">{t('stock.colStock')}</th>
+                    <th className="px-4 py-2.5 font-semibold">{t('stock.colStatus')}</th>
+                    <th className="px-4 py-2.5 text-right font-semibold">{t('stock.colAction')}</th>
                   </tr>
                 </thead>
                 <tbody>
                   {visibleRows.map((item) => {
                     const drug = drugOf(item.name);
-                    const view = stockDisplay(item.count, item.unit);
+                    const view = stockDisplay(item.count, item.unit, t);
                     return (
                       <tr key={item.name} className="border-b border-border last:border-b-0 hover:bg-surface-alt">
                         <td className="px-4 py-2.5 font-mono text-[11px] tabular-nums text-muted">
@@ -528,7 +532,7 @@ export default function StockView() {
                             <button
                               type="button"
                               onClick={() => openEdit(item.name)}
-                              aria-label={`Edit data ${item.name}`}
+                              aria-label={t('stock.editAria', { name: item.name })}
                               className="inline-flex h-7 items-center gap-1 rounded-sm border border-border bg-surface px-2 text-[11px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
                             >
                               <Pencil size={11} strokeWidth={2} aria-hidden="true" />
@@ -565,7 +569,7 @@ export default function StockView() {
                             <button
                               type="button"
                               onClick={() => deleteMedicine(item.name)}
-                              aria-label={`Hapus ${item.name}`}
+                              aria-label={t('stock.deleteAria', { name: item.name })}
                               className="inline-flex h-7 items-center gap-1 rounded-sm border border-border bg-surface px-2 text-[11px] font-medium text-danger-ink hover:bg-danger-bg"
                             >
                               <Trash2 size={11} strokeWidth={2} aria-hidden="true" />
@@ -581,7 +585,7 @@ export default function StockView() {
 
             <ul className="divide-y divide-border md:hidden">
               {visibleRows.map((item) => {
-                const view = stockDisplay(item.count, item.unit);
+                const view = stockDisplay(item.count, item.unit, t);
                 return (
                   <li key={item.name} className="flex items-start justify-between gap-3 px-4 py-3">
                     <div className="min-w-0">
@@ -605,7 +609,7 @@ export default function StockView() {
                         className="flex h-8 items-center gap-1 rounded-sm border border-border bg-surface px-2 text-[11px] font-medium text-ink hover:bg-sand"
                       >
                         <Pencil size={11} strokeWidth={2} aria-hidden="true" />
-                        Edit
+                        {t('stock.edit')}
                       </button>
                       <button
                         type="button"
@@ -615,16 +619,16 @@ export default function StockView() {
                           setInvalidField(null);
                           setStockOpen(true);
                         }}
-                        aria-label={`Tambah stok ${item.name}`}
+                        aria-label={t('stock.addAria', { name: item.name })}
                         className="flex h-8 items-center gap-1 rounded-sm border border-border bg-surface px-2 text-[11px] font-medium text-ink hover:bg-sand"
                       >
                         <Plus size={11} strokeWidth={2} aria-hidden="true" />
-                        Tambah
+                        {t('stock.add')}
                       </button>
                       <button
                         type="button"
                         onClick={() => setHistoryName(item.name)}
-                        aria-label={`Riwayat ${item.name}`}
+                        aria-label={t('stock.historyAria', { name: item.name })}
                         className="flex h-8 items-center gap-1 rounded-sm border border-border bg-surface px-2 text-[11px] font-medium text-ink hover:bg-sand"
                       >
                         <History size={11} strokeWidth={2} aria-hidden="true" />
@@ -662,8 +666,8 @@ export default function StockView() {
           setError('');
           setInvalidField(null);
         }}
-        title="Tambah stok obat"
-        eyebrow="Persediaan"
+        title={t('stock.addStockTitle')}
+        eyebrow={t('stock.inventoryEyebrow')}
         widthClass="sm:w-[400px]"
         footer={
           <div className="flex items-center justify-end gap-2">
@@ -690,16 +694,16 @@ export default function StockView() {
       >
         <div className="space-y-3">
           <p className="text-[11px] leading-relaxed text-muted">
-            Pilih obat lalu masukkan jumlah masuk. Stok bertambah otomatis di checklist apoteker.
+            {t('stock.addStockHelp')}
           </p>
           <label className="block" data-invalid={invalidField === 'pick' || undefined}>
             <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
-              Obat
+              {t('stock.colDrug')}
             </span>
             <Select
               value={pick || null}
-              ariaLabel="Pilih obat untuk tambah stok"
-              placeholder="Pilih obat…"
+              ariaLabel={t('stock.pickDrugAria')}
+              placeholder={t('stock.pickDrugPlaceholder')}
               options={catalog.map((drug) => ({ value: drug.name, label: drug.name }))}
               onChange={(value) => {
                 setPick(value);
@@ -710,13 +714,12 @@ export default function StockView() {
           </label>
           {selectedUnlimited && (
             <p className="rounded-sm border border-border bg-surface-alt px-2.5 py-2 text-[11px] leading-relaxed text-muted">
-              Obat ini berstok tidak terbatas (∞). Penambahan stok tidak berlaku; ubah dulu menjadi
-              stok terbatas lewat menu Edit bila ingin melacaknya.
+              {t('stock.unlimitedNote')}
             </p>
           )}
           <label className="block" data-invalid={invalidField === 'amount' || undefined}>
             <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
-              Jumlah masuk
+              {t('stock.amountIn')}
             </span>
             <input
               value={amount}
@@ -733,8 +736,7 @@ export default function StockView() {
           </label>
           {error && <p className="text-[11px] text-danger-ink">{error}</p>}
           <p className="text-[10.5px] leading-relaxed text-muted">
-            Ambang minimum <span className="font-mono tabular-nums">{STOCK_THRESHOLD}</span> unit per
-            item.
+            {t('stock.thresholdNote', { count: STOCK_THRESHOLD })}
           </p>
         </div>
       </Drawer>
@@ -745,8 +747,8 @@ export default function StockView() {
           setDraft(null);
           setDraftError('');
         }}
-        title="Tambah obat baru"
-        eyebrow="Katalog & persediaan"
+        title={t('stock.addDrugTitle')}
+        eyebrow={t('stock.catalogEyebrow')}
         widthClass="sm:w-[420px]"
         footer={
           <div className="flex items-center justify-end gap-2">
@@ -758,14 +760,14 @@ export default function StockView() {
               }}
               className="inline-flex h-9 items-center rounded-sm border border-border bg-surface px-3 text-[12px] font-medium text-ink hover:bg-sand"
             >
-              Batal
+              {t('common.cancel')}
             </button>
             <button
               type="button"
               onClick={saveNewDrug}
               className="inline-flex h-9 items-center rounded-sm border border-brand bg-brand px-3 text-[12px] font-medium text-white hover:bg-brand-hover"
             >
-              Simpan Obat
+              {t('stock.saveDrug')}
             </button>
           </div>
         }
@@ -774,7 +776,7 @@ export default function StockView() {
           <div className="space-y-3">
             <label className="block" data-invalid={draftInvalidField === 'name' || undefined}>
               <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
-                Nama obat
+                {t('stock.fieldName')}
               </span>
               <input
                 value={draft.name}
@@ -783,8 +785,8 @@ export default function StockView() {
                   setDraftError('');
                   setDraftInvalidField(null);
                 }}
-                placeholder="cth. Azithromycin 500mg"
-                aria-label="Nama obat baru"
+                placeholder={t('stock.namePlaceholder')}
+                aria-label={t('stock.nameAria')}
                 className="h-9 w-full rounded-sm border border-border bg-surface px-3 text-[12px] text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
               />
             </label>
@@ -821,37 +823,37 @@ export default function StockView() {
             </div>
             <label className="block">
               <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
-                Golongan / etiket
+                {t('stock.fieldRoute')}
               </span>
               <Select
                 value={draft.route}
-                ariaLabel="Golongan obat"
-                options={ROUTE_OPTIONS}
+                ariaLabel={t('stock.routeAria')}
+                options={routeOptions(t)}
                 onChange={(value) => setDraft({ ...draft, route: value as DrugRoute })}
               />
             </label>
             <div className="grid grid-cols-[minmax(0,1fr)_110px] gap-2">
               <label className="block">
                 <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
-                  Dosis
+                  {t('stock.fieldDosage')}
                 </span>
                 <input
                   value={draft.dosage}
                   onChange={(event) => setDraft({ ...draft, dosage: event.target.value })}
                   placeholder="2 × 1 tablet"
-                  aria-label="Dosis obat"
+                  aria-label={t('stock.dosageAria')}
                   className="h-9 w-full rounded-sm border border-border bg-surface px-3 text-[12px] text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
                 />
               </label>
               <label className="block">
                 <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
-                  Satuan
+                  {t('stock.fieldUnit')}
                 </span>
                 <input
                   value={draft.unit}
                   onChange={(event) => setDraft({ ...draft, unit: event.target.value })}
                   placeholder="tablet"
-                  aria-label="Satuan obat"
+                  aria-label={t('stock.unitAria')}
                   className="h-9 w-full rounded-sm border border-border bg-surface px-3 text-[12px] text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
                 />
               </label>
@@ -859,7 +861,7 @@ export default function StockView() {
             <div className="grid grid-cols-2 gap-2">
               <label className="block">
                 <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
-                  Harga per unit
+                  {t('stock.fieldPrice')}
                 </span>
                 <input
                   value={draft.price ? new Intl.NumberFormat('id-ID').format(Number(draft.price)) : ''}
@@ -870,13 +872,13 @@ export default function StockView() {
                   }}
                   inputMode="numeric"
                   placeholder="0"
-                  aria-label="Harga obat baru"
+                  aria-label={t('stock.priceAria')}
                   className="h-9 w-full rounded-sm border border-border bg-surface px-3 font-mono text-[12px] tabular-nums text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
                 />
               </label>
               <label className="block">
                 <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
-                  Stok awal <span className="font-normal normal-case tracking-normal text-muted">(opsional)</span>
+                  {t('stock.initialStock')} <span className="font-normal normal-case tracking-normal text-muted">{t('stock.optional')}</span>
                 </span>
                 <input
                   value={draft.count}
@@ -885,8 +887,8 @@ export default function StockView() {
                     setDraftError('');
                   }}
                   inputMode="numeric"
-                  placeholder="Kosongkan untuk stok tidak terbatas (∞)"
-                  aria-label="Stok awal obat baru"
+                  placeholder={t('stock.unlimitedPlaceholder')}
+                  aria-label={t('stock.initialStockAria')}
                   className="h-9 w-full rounded-sm border border-border bg-surface px-3 font-mono text-[12px] tabular-nums text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
                 />
               </label>
@@ -907,8 +909,8 @@ export default function StockView() {
           setEditing(null);
           setEditError('');
         }}
-        title="Edit data obat"
-        eyebrow="Persediaan"
+        title={t('stock.editDrugTitle')}
+        eyebrow={t('stock.inventoryEyebrow')}
         widthClass="sm:w-[380px]"
         footer={
           <div className="flex items-center justify-end gap-2">
@@ -945,7 +947,7 @@ export default function StockView() {
                   setEditError('');
                   setEditInvalidField(null);
                 }}
-                aria-label="Nama obat"
+                aria-label={t('stock.fieldName')}
                 aria-invalid={editInvalidField === 'name'}
                 className="h-9 w-full rounded-sm border border-border bg-surface px-3 text-[12px] text-ink focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
               />
@@ -993,7 +995,7 @@ export default function StockView() {
                   setEditInvalidField(null);
                 }}
                 inputMode="numeric"
-                aria-label="Harga per unit"
+                aria-label={t('stock.fieldPrice')}
                 aria-invalid={editInvalidField === 'price'}
                 className="h-9 w-full rounded-sm border border-border bg-surface px-3 font-mono text-[12px] tabular-nums text-ink focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
               />
@@ -1001,7 +1003,7 @@ export default function StockView() {
             <div className="grid grid-cols-[minmax(0,1fr)_110px] gap-2">
               <label className="block">
                 <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
-                  Jumlah stok
+                  {t('stock.fieldStock')}
                 </span>
                 <input
                   value={editing.count}
@@ -1010,14 +1012,14 @@ export default function StockView() {
                     setEditError('');
                   }}
                   inputMode="numeric"
-                  placeholder="Kosongkan untuk stok tidak terbatas (∞)"
-                  aria-label="Jumlah stok"
+                  placeholder={t('stock.unlimitedPlaceholder')}
+                  aria-label={t('stock.fieldStock')}
                   className="h-9 w-full rounded-sm border border-border bg-surface px-3 font-mono text-[12px] tabular-nums text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
                 />
               </label>
               <label className="block">
                 <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
-                  Satuan
+                  {t('stock.fieldUnit')}
                 </span>
                 <input
                   value={editing.unit}
@@ -1025,7 +1027,7 @@ export default function StockView() {
                     setEditing({ ...editing, unit: event.target.value });
                     setEditError('');
                   }}
-                  aria-label="Satuan"
+                  aria-label={t('stock.fieldUnit')}
                   className="h-9 w-full rounded-sm border border-border bg-surface px-3 text-[12px] text-ink focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
                 />
               </label>
@@ -1039,13 +1041,11 @@ export default function StockView() {
               disabled={editing.count.trim() === ''}
               className="inline-flex h-8 w-full items-center justify-center gap-1.5 rounded-sm border border-border bg-surface px-3 text-[11px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg disabled:cursor-not-allowed disabled:opacity-50"
             >
-              Set Tidak Terbatas (∞)
+              {t('stock.setUnlimited')}
             </button>
             {editError && <p className="text-[11px] text-danger-ink">{editError}</p>}
             <p className="text-[10.5px] leading-relaxed text-muted">
-              Kosongkan jumlah stok atau klik Set Tidak Terbatas (∞) untuk stok tanpa batas.
-              Perubahan nama ikut dipakai resep yang sudah masuk. Ambang stok rendah tetap{' '}
-              <span className="font-mono tabular-nums">{STOCK_THRESHOLD}</span> unit.
+              {t('stock.editHelp', { count: STOCK_THRESHOLD })}
             </p>
           </div>
         )}

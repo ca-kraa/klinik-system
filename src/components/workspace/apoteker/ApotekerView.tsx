@@ -134,7 +134,7 @@ export default function ApotekerView() {
     if (!selected) return;
     const win = window.open('', '_blank', 'width=520,height=680');
     if (!win) {
-      pushToast('Izinkan pop-up di browser ini untuk mencetak sticker obat.', 'error');
+      pushToast(t('pharmacy.printStickerBlocked'), 'error');
       return;
     }
     const printDate = formatDmy(todayIso());
@@ -172,14 +172,14 @@ export default function ApotekerView() {
     win.focus();
     win.onafterprint = () => win.close();
     win.setTimeout(() => win.print(), 300);
-    pushToast('Sticker obat dikirim ke dialog cetak.');
+    pushToast(t('pharmacy.printStickerOpened'));
   };
 
   /** Serahkan obat = tandai resep dan kunjungan selesai setelah obat diserahkan. */
   const dispenseMedicine = () => {
     if (!selected || !canCompleteVisit(me.role)) {
       if (selected && !canCompleteVisit(me.role)) {
-        pushToast('Hanya apoteker atau Super Admin yang dapat menyelesaikan kunjungan.', 'error');
+        pushToast(t('pharmacy.completeForbidden'), 'error');
       }
       return;
     }
@@ -236,7 +236,7 @@ export default function ApotekerView() {
     if (!onlineBooking) return;
     const rx = createPrescriptionFromBooking(onlineBooking.code);
     if (!rx) {
-      pushToast('Resep online tidak ditemukan.', 'error');
+      pushToast(t('pharmacy.onlineNotFound'), 'error');
       return;
     }
     setSelectedId(rx.id);
@@ -302,10 +302,10 @@ export default function ApotekerView() {
       <p class="foot">Simpan struk ini sebagai bukti persetujuan · ${escapeHtml(CLINIC.name)}</p>
     `;
     if (!printReceipt(`Persetujuan Obat — ${selected.patient}`, body)) {
-      pushToast('Izinkan pop-up di browser ini untuk mencetak surat persetujuan.', 'error');
+      pushToast(t('pharmacy.printConsentBlocked'), 'error');
       return;
     }
-    pushToast('Surat persetujuan dikirim ke dialog cetak.');
+    pushToast(t('pharmacy.printConsentOpened'));
   };
 
   const progress = Math.round((checkedCount / Math.max(1, selected?.items.length ?? 1)) * 100);
@@ -323,7 +323,7 @@ export default function ApotekerView() {
         <div className="border-b border-border px-3 py-2.5">
           <div className="flex items-center justify-between gap-2">
             <p className="flex items-center gap-1.5 text-[12.5px] font-semibold text-ink">
-              <ClipboardList size={13} strokeWidth={1.8} aria-hidden="true" /> Resep Masuk
+              <ClipboardList size={13} strokeWidth={1.8} aria-hidden="true" /> {t('pharmacy.incomingRx')}
             </p>
             <div className="flex items-center gap-2">
               <RefreshButton />
@@ -334,14 +334,14 @@ export default function ApotekerView() {
           </div>
           <p className="mt-0.5 text-[10.5px] text-muted">
             {readyPrescriptions.length > 0
-              ? `${readyPrescriptions.length} resep · Ready for Pickup`
-              : 'Belum ada resep siap diambil'} · {t('queue.sortFifo')}
+              ? t('pharmacy.readyCount', { count: readyPrescriptions.length })
+              : t('pharmacy.notReadyYet')} · {t('queue.sortFifo')}
           </p>
         </div>
 
         <ul className="scroll-slim flex-1 overflow-y-auto">
           {activePrescriptions.length === 0 && (
-            <li className="px-3 py-8 text-center text-[11px] text-muted">Belum ada resep masuk.</li>
+            <li className="px-3 py-8 text-center text-[11px] text-muted">{t('pharmacy.noRx')}</li>
           )}
           {activePrescriptions.map((rx) => {
             const isSelected = selected?.id === rx.id;
@@ -367,11 +367,11 @@ export default function ApotekerView() {
                       {rx.patient}
                     </span>
                     <span className="mt-0.5 block truncate text-[10px] text-muted">
-                      {rx.arrival} · {rx.items.length} item
+                      {rx.arrival} · {t('pharmacy.itemCount', { count: rx.items.length })}
                     </span>
                     {rx.calledAt && (
                       <span className="mt-0.5 block truncate font-mono text-[10px] tabular-nums text-ok-ink">
-                        Dipanggil {rx.calledAt} WIB
+                        {t('pharmacy.calledAt', { time: rx.calledAt })}
                       </span>
                     )}
                   </button>
@@ -384,7 +384,7 @@ export default function ApotekerView() {
         <div className="border-t border-border">
           <div className="flex items-center justify-between gap-2 bg-surface-alt px-3 py-2">
             <p className="flex items-center gap-1.5 text-[11.5px] font-semibold text-ink">
-              <Pill size={12} strokeWidth={1.9} aria-hidden="true" /> Resep Online
+              <Pill size={12} strokeWidth={1.9} aria-hidden="true" /> {t('pharmacy.onlineRx')}
             </p>
             <span className="rounded-sm border border-border bg-surface px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-muted">
               {onlineRx.length}
@@ -392,7 +392,7 @@ export default function ApotekerView() {
           </div>
           {onlineRx.length === 0 ? (
             <p className="px-3 py-3 text-center text-[10.5px] text-muted">
-              Belum ada resep terverifikasi dari front desk hari ini.
+              {t('pharmacy.noOnlineRx')}
             </p>
           ) : (
             <ul className="scroll-slim max-h-[168px] divide-y divide-border overflow-y-auto">
@@ -409,7 +409,7 @@ export default function ApotekerView() {
                     }
                   }}
                   className="cursor-pointer px-3 py-2 transition-colors hover:bg-surface-alt focus-visible:bg-surface-alt focus-visible:outline-none"
-                  title="Klik untuk membuka detail resep online"
+                  title={t('pharmacy.openOnlineDetail')}
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-mono text-[11px] font-semibold tabular-nums text-ink">
@@ -426,21 +426,21 @@ export default function ApotekerView() {
                         }).then((ok) =>
                           pushToast(
                             ok
-                              ? `${booking.code} dipanggil ke apotek.`
-                              : 'Panggilan gagal terkirim ke layar. Periksa koneksi lalu coba lagi.',
+                              ? t('pharmacy.calledToPharmacy', { code: booking.code })
+                              : t('pharmacy.callFailed'),
                             ok ? 'success' : 'error',
                           ),
                         );
                       }}
                       className="inline-flex items-center gap-1 rounded-sm border border-border bg-surface px-1.5 py-0.5 text-[10px] font-medium text-ink hover:bg-sand"
                     >
-                      <Megaphone size={10} strokeWidth={1.9} aria-hidden="true" /> Panggil
+                      <Megaphone size={10} strokeWidth={1.9} aria-hidden="true" /> {t('payment.call')}
                     </button>
                   </div>
                   <p className="mt-0.5 truncate text-[11.5px] font-medium text-ink">{booking.name}</p>
                   <p className="mt-0.5 line-clamp-2 text-[10px] leading-relaxed text-muted">
                     {booking.prescription?.doctorName ? `${booking.prescription.doctorName} · ` : ''}
-                    {booking.prescription?.note ?? booking.concern ?? 'Resep dokter'}
+                    {booking.prescription?.note ?? booking.concern ?? t('pharmacy.doctorRx')}
                   </p>
                   {booking.prescription?.photo ? (
                     <a
@@ -450,11 +450,11 @@ export default function ApotekerView() {
                       onClick={(event) => event.stopPropagation()}
                       className="mt-1 inline-flex h-7 items-center gap-1 rounded-sm border border-border bg-surface px-2 text-[10px] font-medium text-ink hover:bg-sand"
                     >
-                      <Eye size={10} strokeWidth={1.9} aria-hidden="true" /> Lihat
+                      <Eye size={10} strokeWidth={1.9} aria-hidden="true" /> {t('pharmacy.view')}
                     </a>
                   ) : (
                     <p className="mt-0.5 truncate text-[10px] text-muted">
-                      Foto resep tidak tersedia
+                      {t('pharmacy.photoUnavailable')}
                     </p>
                   )}
                 </li>
@@ -470,11 +470,10 @@ export default function ApotekerView() {
             rel="noopener"
             className="tap flex h-9 w-full items-center justify-center gap-1.5 rounded-sm border border-border bg-surface px-3 text-[11.5px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
           >
-            Buka layar antrean
+            {t('pharmacy.openQueueScreen')}
           </a>
           <p className="mt-1 text-center text-[10px] leading-snug text-muted">
-            Suara panggilan keluar dari layar antrean. Gunakan tombol Panggil di atas untuk memanggil
-            pasien ke apotek.
+            {t('pharmacy.queueScreenHint')}
           </p>
         </div>
       </section>
@@ -498,7 +497,7 @@ export default function ApotekerView() {
                     className="inline-flex h-8 items-center gap-1.5 rounded-sm border border-border bg-surface px-2 text-[11px] font-medium text-ink hover:bg-sand"
                   >
                     <FileSignature size={12} strokeWidth={1.8} aria-hidden="true" />
-                    Rekam Medis (read-only)
+                    {t('pharmacy.medicalRecordReadOnly')}
                   </button>
                 </div>
                 <WhatsAppActions
@@ -517,7 +516,7 @@ export default function ApotekerView() {
                 <RxStatusPill status={selected.status} />
                 {selected.calledAt && (
                   <p className="font-mono text-[10px] tabular-nums text-muted">
-                    Dipanggil {selected.calledAt} WIB
+                    {t('pharmacy.calledAt', { time: selected.calledAt })}
                   </p>
                 )}
               </div>
@@ -527,7 +526,7 @@ export default function ApotekerView() {
               <div className="min-w-0">
                 <div className="flex items-center justify-between gap-2">
                   <p className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">
-                    <ListChecks size={11} strokeWidth={1.9} aria-hidden="true" /> Checklist sediaan
+                    <ListChecks size={11} strokeWidth={1.9} aria-hidden="true" /> {t('pharmacy.checklist')}
                   </p>
                   <div className="flex items-center gap-2">
                     <span className="font-mono text-[10px] tabular-nums text-muted">
@@ -538,7 +537,7 @@ export default function ApotekerView() {
                       onClick={() => setPickerOpen(true)}
                       className="inline-flex h-7 items-center gap-1 rounded-sm border border-border bg-surface px-2 text-[10.5px] font-medium text-ink hover:bg-sand"
                     >
-                      <Plus size={11} strokeWidth={2} aria-hidden="true" /> Tambah Obat
+                      <Plus size={11} strokeWidth={2} aria-hidden="true" /> {t('stock.addDrug')}
                     </button>
                   </div>
                 </div>
@@ -551,17 +550,15 @@ export default function ApotekerView() {
                     const low = status === 'low' || status === 'out';
                     const stockText =
                       status === 'unlimited'
-                        ? '∞ (Tidak dibatasi)'
+                        ? t('stock.unlimitedCount')
                         : itemStock
                           ? `${itemStock.count ?? 0} ${itemStock.unit}`
                           : '—';
                     const badge = blocked
-                      ? 'Habis'
+                      ? t('stock.outBadge')
                       : status === 'low'
-                        ? 'Stok Rendah'
-                        : status === 'unlimited'
-                          ? 'Tersedia'
-                          : 'Available';
+                        ? t('stock.lowBadge')
+                        : t('stock.availableBadge');
                     return (
                       <li key={`${item.name}-${itemIndex}`} className="rounded-sm border border-border">
                         <div className="flex items-start gap-2 px-2.5 py-2">
@@ -667,7 +664,7 @@ export default function ApotekerView() {
               <div className="flex flex-col gap-2">
                 <label className="block">
                   <span className="mb-1 block text-[10px] font-semibold uppercase tracking-[0.1em] text-muted">
-                    Catatan penyiapan
+                    {t('pharmacy.prepNote')}
                   </span>
                   <textarea
                     rows={3}
@@ -675,7 +672,7 @@ export default function ApotekerView() {
                     onChange={(event) =>
                       updatePrescription(selected.id, { notes: event.target.value })
                     }
-                    placeholder="Catatan racikan, nomor batch, catatan etiket…"
+                    placeholder={t('pharmacy.prepNotePh')}
                     className="w-full rounded-sm border border-border bg-surface p-2 text-[11.5px] leading-relaxed text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
                   />
                 </label>
@@ -697,7 +694,7 @@ export default function ApotekerView() {
                       : 'border-border bg-surface text-muted hover:bg-surface-alt'
                   }`}
                 >
-                  <span>Batch &amp; expiry verified</span>
+                  <span>{t('pharmacy.batchVerified')}</span>
                   <span
                     className={`flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-sm border ${
                       selected.batchVerified
@@ -713,16 +710,16 @@ export default function ApotekerView() {
                 {selected.batchVerified && (
                   <label className="block">
                     <span className="mb-1 block text-[10px] font-semibold uppercase tracking-[0.1em] text-muted">
-                      Kedaluwarsa batch
+                      {t('pharmacy.batchExpiry')}
                     </span>
                     <DateField
                       value={selected.expiryDate || null}
-                      ariaLabel="Tanggal kedaluwarsa batch"
-                      placeholder="Pilih tanggal"
+                      ariaLabel={t('pharmacy.batchExpiryAria')}
+                      placeholder={t('pharmacy.pickDate')}
                       onChange={(iso) => updatePrescription(selected.id, { expiryDate: iso })}
                     />
                     <span className="mt-1 block text-[10px] leading-relaxed text-muted">
-                      Tercetak sebagai <span className="font-mono">ED</span> pada sticker.
+                      {t('pharmacy.printedAs')} <span className="font-mono">ED</span> {t('pharmacy.onSticker')}
                     </span>
                   </label>
                 )}
@@ -768,7 +765,7 @@ export default function ApotekerView() {
                       className="inline-flex h-8 items-center gap-1.5 rounded-sm border border-border bg-surface px-3 text-[11.5px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
                     >
                       <Megaphone size={12} strokeWidth={1.8} aria-hidden="true" />
-                      Panggil
+                      {t('payment.call')}
                     </button>
                     {canCompleteVisit(me.role) && (
                       <button
@@ -777,7 +774,7 @@ export default function ApotekerView() {
                         className="btn btn-primary btn-sm"
                       >
                         <Check size={12} strokeWidth={2} aria-hidden="true" />
-                        Serahkan Obat &amp; Selesai
+                        {t('pharmacy.dispenseComplete')}
                       </button>
                     )}
                   </div>
@@ -786,8 +783,7 @@ export default function ApotekerView() {
                 <div className="rounded-sm border border-border bg-surface-alt px-3 py-2">
                   <p className="flex items-center justify-between gap-2 text-[11px] text-ink">
                     <span className="font-medium">
-                      {checkedCount}/{selected.items.length} obat sudah dicek — centang semua untuk
-                      menandai Ready for Pickup.
+                      {t('pharmacy.checkProgress', { checked: checkedCount, total: selected.items.length })}
                     </span>
                     <span className="font-mono text-[10px] tabular-nums text-muted">{progress}%</span>
                   </p>
@@ -808,7 +804,7 @@ export default function ApotekerView() {
                     className="inline-flex h-8 items-center gap-1.5 rounded-sm border border-border bg-surface px-2.5 text-[11.5px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
                   >
                     <Printer size={12} strokeWidth={1.8} aria-hidden="true" />
-                    Sticker ({selected.items.length})
+                    {t('pharmacy.sticker')} ({selected.items.length})
                   </button>
                   <button
                     type="button"
@@ -816,7 +812,7 @@ export default function ApotekerView() {
                     className="inline-flex h-8 items-center gap-1.5 rounded-sm border border-border bg-surface px-2.5 text-[11.5px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
                   >
                     <FileSignature size={12} strokeWidth={1.8} aria-hidden="true" />
-                    Surat persetujuan
+                    {t('pharmacy.consentLetter')}
                   </button>
                 </div>
                 <p className="text-[10px] text-muted">Sticker 60 × 40 mm · surat struk 80 mm</p>
@@ -825,8 +821,8 @@ export default function ApotekerView() {
           </div>
         ) : (
           <div className="px-4 py-12 text-center">
-            <p className="text-sm font-medium text-ink">Belum ada resep masuk.</p>
-            <p className="mt-1 text-[12px] text-muted">Resep dari dokter akan muncul di sini.</p>
+            <p className="text-sm font-medium text-ink">{t('pharmacy.noRx')}</p>
+            <p className="mt-1 text-[12px] text-muted">{t('pharmacy.rxWillAppear')}</p>
           </div>
         )}
       </section>
@@ -835,8 +831,8 @@ export default function ApotekerView() {
       <Drawer
         open={onlineBooking !== null}
         onClose={() => setOnlineCode(null)}
-        eyebrow="Resep online"
-        title={onlineBooking?.name ?? 'Detail resep'}
+        eyebrow={t('pharmacy.onlineRx')}
+        title={onlineBooking?.name ?? t('pharmacy.rxDetail')}
         widthClass="sm:w-[480px]"
         footer={
           <div className="flex flex-col gap-2 sm:flex-row">
@@ -845,14 +841,14 @@ export default function ApotekerView() {
               onClick={() => setOnlineCode(null)}
               className="h-10 w-full rounded-sm border border-border bg-surface px-4 text-sm font-medium text-ink hover:bg-sand"
             >
-              Tutup
+              {t('common.close')}
             </button>
             <button
               type="button"
               onClick={processOnline}
               className="h-10 w-full rounded-sm border border-brand bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover"
             >
-              Proses di apotek
+              {t('pharmacy.processAtPharmacy')}
             </button>
           </div>
         }
@@ -861,21 +857,21 @@ export default function ApotekerView() {
           <div className="space-y-3">
             <dl className="grid grid-cols-2 gap-2 rounded-sm border border-border bg-surface-alt p-3 text-[12px]">
               <div>
-                <dt className="text-[10px] uppercase tracking-[0.08em] text-muted">No. antrean</dt>
+                <dt className="text-[10px] uppercase tracking-[0.08em] text-muted">{t('pharmacy.queueNo')}</dt>
                 <dd className="mt-0.5 font-mono tabular-nums text-ink">{onlineBooking.code}</dd>
               </div>
               <div>
-                <dt className="text-[10px] uppercase tracking-[0.08em] text-muted">Pasien</dt>
+                <dt className="text-[10px] uppercase tracking-[0.08em] text-muted">{t('pharmacy.patient')}</dt>
                 <dd className="mt-0.5 text-ink">{onlineBooking.name}</dd>
               </div>
               <div>
-                <dt className="text-[10px] uppercase tracking-[0.08em] text-muted">Dokter</dt>
+                <dt className="text-[10px] uppercase tracking-[0.08em] text-muted">{t('pharmacy.doctor')}</dt>
                 <dd className="mt-0.5 text-ink">
                   {onlineBooking.prescription?.doctorName ?? '—'}
                 </dd>
               </div>
               <div>
-                <dt className="text-[10px] uppercase tracking-[0.08em] text-muted">Catatan</dt>
+                <dt className="text-[10px] uppercase tracking-[0.08em] text-muted">{t('pharmacy.note')}</dt>
                 <dd className="mt-0.5 text-ink">
                   {onlineBooking.prescription?.note ?? onlineBooking.concern ?? '—'}
                 </dd>
@@ -896,13 +892,11 @@ export default function ApotekerView() {
               </div>
             ) : (
               <p className="rounded-sm border border-dashed border-border px-3 py-6 text-center text-[12px] text-muted">
-                Foto resep tidak tersedia.
+                {t('pharmacy.photoUnavailable')}
               </p>
             )}
             <p className="text-[11px] leading-relaxed text-muted">
-              “Proses di apotek” membuat antrean resep untuk pasien ini. Tambahkan obat dan harga
-              dari katalog atau manual, lalu centang checklist hingga 100% untuk memanggil dan
-              membayar.
+              {t('pharmacy.processHelp')}
             </p>
           </div>
         )}
@@ -912,7 +906,7 @@ export default function ApotekerView() {
         open={pickerOpen && selected !== null}
         onClose={() => setPickerOpen(false)}
         eyebrow={selected ? `${selected.code} · Ref: ${selected.id}` : undefined}
-        title="Tambah Obat"
+        title={t('stock.addDrug')}
         widthClass="sm:w-[520px]"
       >
         {selected && (
@@ -927,8 +921,8 @@ export default function ApotekerView() {
               <input
                 value={drugSearch}
                 onChange={(event) => setDrugSearch(event.target.value)}
-                placeholder="Cari nama obat di katalog…"
-                aria-label="Cari obat"
+                placeholder={t('pharmacy.searchCatalogPh')}
+                aria-label={t('pharmacy.searchCatalogAria')}
                 className="h-10 w-full rounded-sm border border-border bg-surface pl-9 pr-3 text-sm text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand"
               />
             </div>
@@ -956,53 +950,53 @@ export default function ApotekerView() {
                     }
                     className="h-7 shrink-0 rounded-sm border border-border bg-surface px-2 text-[10.5px] font-medium text-ink hover:bg-sand"
                   >
-                    + Tambah
+                    + {t('pharmacy.addItem')}
                   </button>
                 </li>
               ))}
               {filteredDrugs.length === 0 && (
                 <li className="px-3 py-4 text-center text-[11px] text-muted">
-                  Tidak ada obat katalog yang cocok. Gunakan form manual di bawah.
+                  {t('pharmacy.noCatalogMatch')}
                 </li>
               )}
             </ul>
 
             <div className="rounded-sm border border-border bg-surface-alt p-3">
               <p className="text-[10px] font-semibold uppercase tracking-[0.1em] text-muted">
-                Obat manual
+                {t('pharmacy.manualDrug')}
               </p>
               <div className="mt-2 grid gap-2 sm:grid-cols-2">
                 <label className="block sm:col-span-2">
-                  <span className="mb-1 block text-[11px] font-medium text-ink">Nama obat</span>
+                  <span className="mb-1 block text-[11px] font-medium text-ink">{t('stock.fieldName')}</span>
                   <input
                     value={manual.name}
                     onChange={(event) =>
                       setManual((current) => ({ ...current, name: event.target.value }))
                     }
-                    placeholder="mis. Cetirizine 10 mg"
+                    placeholder={t('pharmacy.manualNamePh')}
                     className="h-9 w-full rounded-sm border border-border bg-surface px-2.5 text-[12px] text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand"
                   />
                 </label>
                 <label className="block">
-                  <span className="mb-1 block text-[11px] font-medium text-ink">Dosis / aturan</span>
+                  <span className="mb-1 block text-[11px] font-medium text-ink">{t('pharmacy.manualDosage')}</span>
                   <input
                     value={manual.dosage}
                     onChange={(event) =>
                       setManual((current) => ({ ...current, dosage: event.target.value }))
                     }
-                    placeholder="1 × sehari"
+                    placeholder={t('pharmacy.manualDosagePh')}
                     className="h-9 w-full rounded-sm border border-border bg-surface px-2.5 text-[12px] text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand"
                   />
                 </label>
                 <div>
-                  <span className="mb-1 block text-[11px] font-medium text-ink">Jenis</span>
+                  <span className="mb-1 block text-[11px] font-medium text-ink">{t('pharmacy.manualType')}</span>
                   <Select
                     value={manual.route}
-                    ariaLabel="Jenis obat"
+                    ariaLabel={t('pharmacy.manualTypeAria')}
                     size="xs"
                     options={[
-                      { value: 'oral', label: 'Oral (etiket putih)' },
-                      { value: 'topikal', label: 'Topikal (etiket biru)' },
+                      { value: 'oral', label: t('pharmacy.manualTypeOral') },
+                      { value: 'topikal', label: t('pharmacy.manualTypeTopical') },
                     ]}
                     onChange={(next) =>
                       setManual((current) => ({
@@ -1013,18 +1007,18 @@ export default function ApotekerView() {
                   />
                 </div>
                 <label className="block sm:col-span-2">
-                  <span className="mb-1 block text-[11px] font-medium text-ink">Aturan pakai</span>
+                  <span className="mb-1 block text-[11px] font-medium text-ink">{t('pharmacy.manualApplication')}</span>
                   <input
                     value={manual.application}
                     onChange={(event) =>
                       setManual((current) => ({ ...current, application: event.target.value }))
                     }
-                    placeholder="mis. sesudah makan, oles tipis malam"
+                    placeholder={t('pharmacy.manualApplicationPh')}
                     className="h-9 w-full rounded-sm border border-border bg-surface px-2.5 text-[12px] text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand"
                   />
                 </label>
                 <label className="block">
-                  <span className="mb-1 block text-[11px] font-medium text-ink">Jumlah</span>
+                  <span className="mb-1 block text-[11px] font-medium text-ink">{t('pharmacy.manualQty')}</span>
                   <input
                     value={manual.qty}
                     onChange={(event) =>
@@ -1038,7 +1032,7 @@ export default function ApotekerView() {
                   />
                 </label>
                 <label className="block">
-                  <span className="mb-1 block text-[11px] font-medium text-ink">Harga (Rp)</span>
+                  <span className="mb-1 block text-[11px] font-medium text-ink">{t('pharmacy.manualPrice')}</span>
                   <input
                     value={manual.price}
                     onChange={(event) =>
@@ -1058,7 +1052,7 @@ export default function ApotekerView() {
                 onClick={() => {
                   const name = manual.name.trim();
                   if (name.length < 2) {
-                    pushToast('Nama obat minimal 2 karakter.', 'warning');
+                    pushToast(t('pharmacy.manualNameError'), 'warning');
                     return;
                   }
                   const price = Math.max(0, Number(manual.price) || 0);
