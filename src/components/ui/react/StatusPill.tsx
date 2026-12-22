@@ -5,6 +5,7 @@ const BOOKING_LABEL: Record<BookingStatus, TranslationKey> = {
   Booked: 'status.booked',
   'Checked-In': 'status.checkedIn',
   'In Room': 'status.inRoom',
+  'Waiting Medicine': 'status.waitingMedicine',
   Completed: 'status.completed',
 };
 
@@ -12,6 +13,7 @@ const bookingStyles: Record<BookingStatus, string> = {
   Booked: 'bg-surface-alt text-muted',
   'Checked-In': 'bg-ok-bg text-ok-ink',
   'In Room': 'bg-warn-bg text-warn-ink',
+  'Waiting Medicine': 'bg-violet-bg text-violet-ink',
   Completed: 'bg-ok-bg text-ok-ink opacity-60',
 };
 

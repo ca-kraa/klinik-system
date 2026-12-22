@@ -76,6 +76,9 @@ const stageOf = (booking: Booking): PatientStage => {
   if (booking.status === 'Completed') {
     return { labelKey: 'status.completed', tone: 'bg-ok-bg text-ok-ink' };
   }
+  if (booking.status === 'Waiting Medicine') {
+    return { labelKey: 'status.waitingMedicine', tone: 'bg-violet-bg text-violet-ink' };
+  }
   if (booking.consultationDone) {
     return { labelKey: 'register.stageWaitingMedicine', tone: 'bg-violet-bg text-violet-ink' };
   }
@@ -103,6 +106,7 @@ const STATUS_KEY: Record<Booking['status'], TranslationKey> = {
   Booked: 'status.booked',
   'Checked-In': 'status.checkedIn',
   'In Room': 'status.inRoom',
+  'Waiting Medicine': 'status.waitingMedicine',
   Completed: 'status.completed',
 };
 
@@ -113,7 +117,9 @@ const scanStatusLabel = (status: Booking['status']): string =>
       ? translateNow('register.scanCheckedIn')
       : status === 'In Room'
         ? translateNow('register.scanInRoom')
-        : translateNow('register.scanDone');
+        : status === 'Waiting Medicine'
+          ? translateNow('status.waitingMedicine')
+          : translateNow('register.scanDone');
 
 const VISIT_OPTIONS: Array<{ value: string; labelKey: TranslationKey }> = [
   { value: 'Kulit', labelKey: 'register.optSkin' },
@@ -398,7 +404,7 @@ export default function RegisterView() {
     .slice()
     .sort((a, b) => String(b.code).localeCompare(String(a.code), undefined, { numeric: true }));
   const byFilter = today.filter((booking) => {
-    if (queueFilter === 'waiting') return booking.status === 'Checked-In';
+    if (queueFilter === 'waiting') return booking.status === 'Checked-In' || booking.status === 'Waiting Medicine';
     if (queueFilter === 'consulting') return booking.status === 'In Room';
     if (queueFilter === 'done') return booking.status === 'Completed';
     return true;

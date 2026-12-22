@@ -2,7 +2,7 @@ import { formatDateLong, formatDateShort, upcomingOpenDates } from '../lib/date'
 import serviceSeed from './services.seed.json';
 
 export type VisitCategory = 'Kulit' | 'Kelamin' | 'Estetika' | 'Resep';
-export type BookingStatus = 'Booked' | 'Checked-In' | 'In Room' | 'Completed';
+export type BookingStatus = 'Booked' | 'Checked-In' | 'In Room' | 'Waiting Medicine' | 'Completed';
 export type DayKey = 'today' | 'tomorrow' | 'week';
 export type RxStatus = 'Pending' | 'Compounding' | 'Ready for Pickup' | 'Completed';
 export type DrugRoute = 'oral' | 'topical' | 'compounded' | 'skincare';

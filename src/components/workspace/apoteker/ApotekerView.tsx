@@ -208,6 +208,13 @@ export default function ApotekerView() {
     pushToast(`${item.name} ditambahkan ke antrean ${selected.code}.`);
   };
 
+  const updateRxItem = (index: number, patch: Partial<RxItem>) => {
+    if (!selected || selected.status === 'Completed') return;
+    updatePrescription(selected.id, {
+      items: selected.items.map((item, itemIndex) => (itemIndex === index ? { ...item, ...patch } : item)),
+    });
+  };
+
   const removeRxItem = (name: string) => {
     if (!selected) return;
     // Bila item sudah dicentang, kembalikan stok terbatas sebelum dihapus.
@@ -550,7 +557,7 @@ export default function ApotekerView() {
                           : 'Available';
                     return (
                       <li key={`${item.name}-${itemIndex}`} className="rounded-sm border border-border">
-                        <label className="flex cursor-pointer items-start gap-2 px-2.5 py-2">
+                        <div className="flex items-start gap-2 px-2.5 py-2">
                           <span
                             className={`mt-0.5 flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-sm border ${
                               checked ? 'border-brand bg-brand text-white' : 'border-border bg-surface'
@@ -580,9 +587,11 @@ export default function ApotekerView() {
                                     {etiketOf(item.route)}
                                   </span>
                                 </span>
-                                <span className="mt-0.5 block text-[10.5px] leading-relaxed text-muted">
-                                  {item.application}
-                                </span>
+                                {selected.status === 'Completed' ? (
+                                  <span className="mt-0.5 block text-[10.5px] leading-relaxed text-muted">
+                                    {item.application || '—'}
+                                  </span>
+                                ) : null}
                                 {item.notes?.trim() && (
                                   <span className="mt-0.5 block text-[10.5px] italic leading-relaxed text-muted">
                                     Keterangan: {item.notes}
@@ -591,13 +600,43 @@ export default function ApotekerView() {
                               </span>
                               <span className="shrink-0 text-right">
                                 <span className="block font-mono text-[10.5px] tabular-nums text-muted">
-                                  {item.dosage}
+                                  {selected.status === 'Completed' ? item.dosage : `qty ${item.qty}`}
                                 </span>
-                                <span className="block font-mono text-[10.5px] tabular-nums text-muted">
-                                  qty {item.qty}
-                                </span>
+                                {selected.status === 'Completed' && (
+                                  <span className="block font-mono text-[10.5px] tabular-nums text-muted">
+                                    qty {item.qty}
+                                  </span>
+                                )}
                               </span>
                             </span>
+                            {selected.status !== 'Completed' && (
+                              <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                                <label className="block">
+                                  <span className="mb-0.5 block text-[10px] font-medium uppercase tracking-[0.08em] text-muted">
+                                    Dosis / aturan
+                                  </span>
+                                  <input
+                                    value={item.dosage}
+                                    onChange={(event) => updateRxItem(itemIndex, { dosage: event.target.value })}
+                                    placeholder="mis. 1 × sehari"
+                                    aria-label={`Dosis ${item.name}`}
+                                    className="h-8 w-full rounded-sm border border-border bg-surface px-2 text-[11px] text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand"
+                                  />
+                                </label>
+                                <label className="block">
+                                  <span className="mb-0.5 block text-[10px] font-medium uppercase tracking-[0.08em] text-muted">
+                                    Aturan pakai
+                                  </span>
+                                  <input
+                                    value={item.application}
+                                    onChange={(event) => updateRxItem(itemIndex, { application: event.target.value })}
+                                    placeholder="mis. sesudah makan"
+                                    aria-label={`Aturan pakai ${item.name}`}
+                                    className="h-8 w-full rounded-sm border border-border bg-surface px-2 text-[11px] text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand"
+                                  />
+                                </label>
+                              </div>
+                            )}
                             <span className="mt-1 flex flex-wrap items-center gap-1.5">
                               <span
                                 className={`rounded-sm px-1 py-0.5 text-[9.5px] font-medium uppercase tracking-[0.05em] ${
@@ -611,7 +650,7 @@ export default function ApotekerView() {
                               </span>
                             </span>
                           </span>
-                        </label>
+                        </div>
                       </li>
                     );
                   })}

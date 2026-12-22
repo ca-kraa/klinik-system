@@ -241,6 +241,7 @@ export default function PharmacyPayment({
     }
     if (canComplete) {
       if (hasMedicine) {
+        updateBookingStatus(paid.code, 'Waiting Medicine');
         pushToast(t('payment.paidWaitingMedicine', { invoice: invoice.invoiceNo }));
       } else {
         updateBookingStatus(paid.code, 'Completed');
