@@ -1118,7 +1118,7 @@
   "payment.allPaid": "Semua transaksi sudah lunas.",
   "payment.stageReady": "Farmasi siap",
   "payment.stageWaiting": "Menunggu farmasi",
-  "payment.discountHelp": "Isi diskon dalam persen (0–100), nominal potongan dihitung otomatis.",
+  "payment.discountHelp": "Pilih Persen (%) atau Nominal (Rp), lalu isi nilai diskon. Nominal atau persen padanannya dihitung otomatis.",
   "payment.discountTen": "Diskon 10%",
   "payment.discountInvalid": "Diskon harus berupa angka 0 sampai 100 persen.",
   "payment.cashShort": "Uang diterima kurang dari total tagihan ({total}).",

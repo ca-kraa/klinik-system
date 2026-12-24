@@ -1132,7 +1132,7 @@
   "payment.allPaid": "All transactions are paid.",
   "payment.stageReady": "Pharmacy ready",
   "payment.stageWaiting": "Waiting for pharmacy",
-  "payment.discountHelp": "Enter discount in percent (0–100); the discount amount is calculated automatically.",
+  "payment.discountHelp": "Choose Percent (%) or Nominal (Rp), then enter the discount value. The equivalent amount or percent is calculated automatically.",
   "payment.discountTen": "10% discount",
   "payment.discountInvalid": "Discount must be a number from 0 to 100 percent.",
   "payment.cashShort": "Cash received is less than the bill total ({total}).",

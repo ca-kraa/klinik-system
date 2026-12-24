@@ -58,7 +58,7 @@ import {
 import PharmacyPayment from '../apoteker/PharmacyPayment';
 import AccessDenied from '../AccessDenied';
 import { SessionCheck, useWorkspaceAccess } from '../WorkspaceGate';
-import { dateOfBooking, type Booking, type Patient, type VisitCategory } from '../../../stores/seed';
+import { DOCTOR, dateOfBooking, type Booking, type Patient, type VisitCategory } from '../../../stores/seed';
 import {
   ageDetail,
   digitsOnly,
@@ -1626,6 +1626,20 @@ export default function RegisterView() {
                       {booking.status === 'Completed' && (
                         <span className="text-[11px] text-muted">{t('status.completed')}</span>
                       )}
+                      <WhatsAppActions
+                        compact
+                        phone={booking.phone}
+                        name={booking.name}
+                        defaultTemplate="ticket"
+                        vars={{
+                          ticketId: booking.publicId ?? booking.code,
+                          queueNumber: booking.code,
+                          date: formatDmy(dateOfBooking(booking)),
+                          time: booking.time,
+                          serviceName: booking.serviceName ?? t(visitKey(booking.category)),
+                          doctor: settings.doctorName || DOCTOR.name,
+                        }}
+                      />
                       {booking.status !== 'Completed' &&
                         (confirmCode === booking.code ? (
                           <span className="flex items-center gap-1">
@@ -1761,6 +1775,20 @@ export default function RegisterView() {
                     <span className="text-[11px] text-muted">{t('status.inRoom')}</span>
                   )}
                   {booking.status === 'Completed' && <span className="text-[11px] text-muted">{t('status.completed')}</span>}
+                  <WhatsAppActions
+                    compact
+                    phone={booking.phone}
+                    name={booking.name}
+                    defaultTemplate="ticket"
+                    vars={{
+                      ticketId: booking.publicId ?? booking.code,
+                      queueNumber: booking.code,
+                      date: formatDmy(dateOfBooking(booking)),
+                      time: booking.time,
+                      serviceName: booking.serviceName ?? t(visitKey(booking.category)),
+                      doctor: settings.doctorName || DOCTOR.name,
+                    }}
+                  />
                   {booking.status !== 'Completed' &&
                     (confirmCode === booking.code ? (
                       <span className="flex items-center gap-1">
