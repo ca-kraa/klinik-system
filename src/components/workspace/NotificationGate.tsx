@@ -67,13 +67,26 @@ export default function NotificationGate() {
           <BellOff size={12} strokeWidth={1.9} aria-hidden="true" /> {t('notif.unsupportedTitle')}
         </p>
         <p className="mt-1 text-[12px] leading-relaxed text-muted">{t('notif.unsupportedBody')}</p>
-        <button
-          type="button"
-          onClick={() => setUnsupportedDismissed(true)}
-          className="btn btn-secondary btn-sm mt-2"
-        >
-          {t('common.close')}
-        </button>
+        <div className="mt-2 flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setUnsupportedDismissed(true)}
+            className="btn btn-secondary btn-sm"
+          >
+            {t('common.close')}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              logout();
+              window.location.href = '/staff-portal/';
+            }}
+            className="btn btn-secondary btn-sm"
+          >
+            <LogOut size={13} strokeWidth={1.8} aria-hidden="true" />
+            {t('notif.logout')}
+          </button>
+        </div>
       </div>
     );
   }
@@ -152,7 +165,7 @@ export default function NotificationGate() {
             type="button"
             onClick={() => {
               logout();
-              window.location.href = '/staff-portal';
+              window.location.href = '/staff-portal/';
             }}
             className="btn btn-secondary sm:w-auto"
           >

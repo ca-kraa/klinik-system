@@ -1547,7 +1547,7 @@ export default function RegisterView() {
                   <td className="px-4 py-3">
                     <span className="block font-semibold text-[13px] text-ink">{booking.name}</span>
                     <span className="mt-0.5 block font-mono text-[11px] tabular-nums text-muted">
-                      No. RM: {booking.rm ?? '—'}
+                      {t('register.labelRm')}: {booking.rm ?? '—'}
                     </span>
                     {auditLines(booking).map((line) => (
                       <span key={line} className="mt-0.5 block text-[10px] text-muted">
@@ -1713,7 +1713,7 @@ export default function RegisterView() {
                 <div className="mt-1.5">
                   <span className="block font-semibold text-[13px] text-ink">{booking.name}</span>
                   <span className="mt-0.5 block font-mono text-[11px] tabular-nums text-muted">
-                    No. RM: {booking.rm ?? '—'}
+                    {t('register.labelRm')}: {booking.rm ?? '—'}
                   </span>
                 </div>
                 <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-muted">

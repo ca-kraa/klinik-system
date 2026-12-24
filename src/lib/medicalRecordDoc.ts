@@ -1,4 +1,5 @@
 import { escapeHtml } from './escapeHtml.ts';
+import { ageDetail } from './format.ts';
 import { CLINIC, DOCTOR } from './clinicConfig.ts';
 import type { MedicalRecord } from '../stores/clinic.ts';
 import type { Booking, PastVisit, Patient } from '../stores/seed.ts';
@@ -594,7 +595,9 @@ export const buildVisitRecordBody = (
             ${identityCell('NIK', booking.nik, true)}
             ${identityCell(
               'Tanggal Lahir / Umur',
-              [booking.dob, booking.age ? `${booking.age} tahun` : ''].filter(Boolean).join(' / '),
+              [booking.dob, ageDetail(booking.dob) || (booking.age ? `${booking.age} tahun` : '')]
+                .filter(Boolean)
+                .join(' / '),
             )}
           </tr>
           <tr>

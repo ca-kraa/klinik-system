@@ -1512,5 +1512,9 @@
   "restore.deletedAt": "Deleted at",
   "restore.deletedBy": "Deleted by",
   "restore.count": "{count} items",
-  "pharmacy.recordReadOnly": "Medical record is read-only for the apothecary."
+  "pharmacy.recordReadOnly": "Medical record is read-only for the apothecary.",
+  "doctor.call": "Call",
+  "doctor.medicalRecord": "Medical Record",
+  "doctor.visitHistory": "Visit History",
+  "rm.therapyAdd": "Add Medicine/Treatment"
 }

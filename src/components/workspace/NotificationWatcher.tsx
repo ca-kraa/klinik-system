@@ -100,6 +100,27 @@ export default function NotificationWatcher() {
           `invoice-ready-${invoice.id}`,
         );
       }
+      // Resep baru muncul di antrean apoteker setelah front desk melunasi
+      // tagihan; beri notifikasi saat invoice berubah menjadi Paid.
+      if (
+        invoice.status === 'Paid' &&
+        previous?.startsWith('Open:') &&
+        prescriptions.some(
+          (rx) => rx.code === invoice.code && rx.status !== 'Completed',
+        )
+      ) {
+        const pendingRx = prescriptions.find(
+          (rx) => rx.code === invoice.code && rx.status !== 'Completed',
+        );
+        fire(
+          translateNow('notif.newRxTitle', { clinic: CLINIC.name }),
+          translateNow('notif.newRxBody', {
+            name: pendingRx?.patient ?? invoice.patient,
+            code: invoice.code,
+          }),
+          `rx-paid-${invoice.id}`,
+        );
+      }
     }
     invoiceStages.current = nextInvoices;
 
@@ -108,7 +129,12 @@ export default function NotificationWatcher() {
       if (nextRx.has(rx.id)) continue;
       nextRx.add(rx.id);
       if (baseline) continue;
-      if (rx.status === 'Pending') {
+      // Resep yang masih punya invoice terbuka menunggu pembayaran front desk;
+      // notifikasi dikirim saat invoice dilunasi, bukan sekarang.
+      const unpaid = invoices.some(
+        (invoice) => invoice.code === rx.code && invoice.status === 'Open',
+      );
+      if (rx.status === 'Pending' && !unpaid) {
         fire(
           translateNow('notif.newRxTitle', { clinic: CLINIC.name }),
           translateNow('notif.newRxBody', { name: rx.patient, code: rx.code }),

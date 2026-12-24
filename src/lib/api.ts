@@ -257,9 +257,9 @@ export const api = {
   updatePrescription: (id: string, patch: Partial<Prescription>) =>
     debounced('PATCH', `/prescriptions/${segment(id)}`, { patch }, 120),
 
-  addInvoice: (invoice: Invoice) => void send('POST', '/invoices', { invoice }),
+  addInvoice: (invoice: Invoice) => send('POST', '/invoices', { invoice }),
   updateInvoice: (id: string, patch: Partial<Invoice>) =>
-    void send('PATCH', `/invoices/${segment(id)}`, { patch }),
+    send('PATCH', `/invoices/${segment(id)}`, { patch }),
   payInvoice: (invoice: Invoice) =>
     void send('POST', `/invoices/${segment(invoice.id)}/pay`, { payment: invoice }),
 

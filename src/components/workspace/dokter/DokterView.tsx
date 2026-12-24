@@ -618,7 +618,7 @@ export default function DokterView() {
                   className="inline-flex h-8 items-center gap-1.5 rounded-sm border border-brand bg-brand px-2.5 text-[11px] font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
                 >
                   <Megaphone size={13} strokeWidth={1.8} aria-hidden="true" />
-                  Panggil
+                  {t('doctor.call')}
                 </button>
                 <button
                   type="button"
@@ -638,7 +638,7 @@ export default function DokterView() {
                   className="inline-flex h-8 items-center gap-1.5 rounded-sm border border-brand bg-surface px-2.5 text-[11px] font-medium text-brand hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   <ClipboardList size={13} strokeWidth={1.8} aria-hidden="true" />
-                  Rekam Medis
+                  {t('doctor.medicalRecord')}
                 </button>
                 <button
                   type="button"
@@ -646,7 +646,7 @@ export default function DokterView() {
                   disabled={!consulting}
                   className="inline-flex h-8 items-center gap-1.5 rounded-sm border border-border bg-surface px-2.5 text-[11px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface disabled:cursor-not-allowed disabled:opacity-50"
                 >
-                  Riwayat Kunjungan
+                  {t('doctor.visitHistory')}
                   <span className="rounded-sm bg-surface-alt px-1 font-mono text-[10px] tabular-nums text-muted">
                     {visits.length}
                   </span>
@@ -737,7 +737,7 @@ export default function DokterView() {
                 className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-sm border border-border bg-surface px-3 text-[12px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
               >
                 <Plus size={13} strokeWidth={1.9} aria-hidden="true" />
-                Tambah Obat
+                {t('doctor.addDrug')}
               </button>
             ) : null
           }

@@ -1848,7 +1848,7 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
                 className="inline-flex h-7 items-center gap-1 rounded-sm border border-border bg-surface px-2 text-[11px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
               >
                 <Plus size={11} strokeWidth={2} aria-hidden="true" />
-                Tambah Obat/Tindakan
+                {t('rm.therapyAdd')}
               </button>
             </div>
             {therapyItems.length === 0 ? (

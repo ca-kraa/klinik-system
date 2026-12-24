@@ -1498,5 +1498,9 @@
   "restore.deletedAt": "Dihapus pada",
   "restore.deletedBy": "Dihapus oleh",
   "restore.count": "{count} data",
-  "pharmacy.recordReadOnly": "Rekam medis hanya dapat dilihat (read-only) oleh apoteker."
+  "pharmacy.recordReadOnly": "Rekam medis hanya dapat dilihat (read-only) oleh apoteker.",
+  "doctor.call": "Panggil",
+  "doctor.medicalRecord": "Rekam Medis",
+  "doctor.visitHistory": "Riwayat Kunjungan",
+  "rm.therapyAdd": "Tambah Obat/Tindakan"
 }

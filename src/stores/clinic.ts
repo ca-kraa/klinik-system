@@ -934,6 +934,7 @@ export interface BookingProfilePatch {
 }
 
 export const completeBookingProfile = (code: string, patch: BookingProfilePatch = {}): void => {
+  const actorName = $staff.get().find((row) => row.id === $sessionId.get())?.name;
   $bookings.set(
     $bookings.get().map((booking) => {
       if (booking.code !== code) return booking;
@@ -945,6 +946,10 @@ export const completeBookingProfile = (code: string, patch: BookingProfilePatch 
       if (patch.nik) next.nik = patch.nik;
       if (patch.gender) next.gender = patch.gender;
       if (patch.status) next.status = patch.status;
+      if (patch.status === 'Checked-In' && !booking.verifiedAt) {
+        next.verifiedAt = new Date().toISOString();
+        next.verifiedBy = actorName;
+      }
       return next;
     }),
   );
@@ -1171,6 +1176,9 @@ export const completeConsultation = (code: string, items: RxItem[]): Prescriptio
   // Tanpa resep pun kunjungan harus masuk kasir bila ada biaya layanan.
   // Obat dari resep digabung ke invoice terbuka agar kasir front desk bisa
   // menagih layanan + obat sebelum resep muncul di antrean apoteker.
+  const existingBefore = $invoices
+    .get()
+    .find((row) => row.code === code && row.status === 'Open');
   if (booking && rxItems.length > 0) {
     const catalog = $catalog.get();
     ensureInvoiceForCode(
@@ -1191,17 +1199,16 @@ export const completeConsultation = (code: string, items: RxItem[]): Prescriptio
     .find((row) => row.code === code && row.status === 'Open');
   const invoiceTotal =
     openInvoice?.items.reduce((sum, item) => sum + item.qty * item.unit, 0) ?? 0;
-  if (
-    openInvoice &&
-    openInvoice.stage !== 'Ready' &&
-    (invoiceTotal > 0 || rxItems.length > 0)
-  ) {
-    $invoices.set(
-      $invoices
-        .get()
-        .map((row) => (row.id === openInvoice.id ? { ...row, stage: 'Ready' } : row)),
-    );
-    void api.updateInvoice(openInvoice.id, { stage: 'Ready' });
+  if (openInvoice && (invoiceTotal > 0 || rxItems.length > 0)) {
+    const needsPatch = existingBefore !== undefined || openInvoice.stage !== 'Ready';
+    if (openInvoice.stage !== 'Ready') {
+      $invoices.set(
+        $invoices
+          .get()
+          .map((row) => (row.id === openInvoice.id ? { ...row, stage: 'Ready' } : row)),
+      );
+    }
+    if (needsPatch) void api.updateInvoice(openInvoice.id, { stage: 'Ready' });
   }
 
   if (!booking || rxItems.length === 0) return null;
@@ -1457,7 +1464,17 @@ export const ensureInvoiceForCode = (
     status: 'Open',
   };
   $invoices.set([created, ...invoices]);
-  void api.addInvoice(created);
+  // Server memaksa invoice baru dari dokter berstatus Waiting Pharmacy;
+  // setelah tersimpan, tandai Ready agar tampil di Siap Bayar front desk.
+  void api.addInvoice(created).then(async () => {
+    if (created.stage !== 'Ready') return;
+    await api.updateInvoice(created.id, { stage: 'Ready' });
+    $invoices.set(
+      $invoices
+        .get()
+        .map((row) => (row.id === created.id ? { ...row, stage: 'Ready' } : row)),
+    );
+  });
   return created;
 };
 
