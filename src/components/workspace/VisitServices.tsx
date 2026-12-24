@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useStore } from '@nanostores/react';
 import { Check, Layers3, Plus, Search, Trash2, X } from 'lucide-react';
 import Drawer from '../ui/react/Drawer';
+import CurrencyInput from '../ui/react/CurrencyInput';
 import ConfirmDialog from '../ui/react/ConfirmDialog';
 import { pushToast } from '../ui/react/Toast';
 import { focusFirstInvalid } from '../../lib/formFocus';
@@ -16,9 +17,7 @@ import {
 import { formatIDR } from '../../lib/format';
 import type { ClinicService, InvoiceItem } from '../../stores/seed';
 
-const idr = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 });
 const moneyDigits = (value: string): string => value.replace(/\D/g, '');
-const moneyOf = (digits: string): string => (digits ? idr.format(Number(digits)) : '');
 
 interface Props {
   code: string;
@@ -93,15 +92,11 @@ function LineEditor({
         />
       </td>
       <td className="px-3 py-2">
-        <div className="relative w-[130px]">
-          <span className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-[10px] text-muted">
-            Rp
-          </span>
-          <input
-            value={moneyOf(price)}
-            inputMode="numeric"
-            aria-label={`Harga satuan ${item.label}`}
-            onChange={(event) => updatePrice(event.target.value)}
+        <div className="w-[130px]">
+          <CurrencyInput
+            value={price ? Number(price) : null}
+            ariaLabel={`Harga satuan ${item.label}`}
+            onChange={(next) => updatePrice(next === null ? '' : String(next))}
             className="h-8 w-full rounded-sm border border-border bg-surface pl-7 pr-2 font-mono text-[11px] tabular-nums text-ink focus:border-brand"
           />
         </div>
@@ -176,18 +171,12 @@ function LineCard({
         </label>
         <label className="block">
           <span className="mb-0.5 block text-[10px] font-medium text-muted">Harga satuan</span>
-          <div className="relative">
-            <span className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-[10px] text-muted">
-              Rp
-            </span>
-            <input
-              value={moneyOf(price)}
-              inputMode="numeric"
-              aria-label={`Harga satuan ${item.label}`}
-              onChange={(event) => updatePrice(event.target.value)}
-              className="h-8 w-full rounded-sm border border-border bg-surface pl-7 pr-2 font-mono text-[11px] tabular-nums text-ink focus:border-brand"
-            />
-          </div>
+          <CurrencyInput
+            value={price ? Number(price) : null}
+            ariaLabel={`Harga satuan ${item.label}`}
+            onChange={(next) => updatePrice(next === null ? '' : String(next))}
+            className="h-8 w-full rounded-sm border border-border bg-surface pl-7 pr-2 font-mono text-[11px] tabular-nums text-ink focus:border-brand"
+          />
         </label>
       </div>
       <label className="mt-2 block">
@@ -244,19 +233,13 @@ function ServiceDetails({
       </label>
       <label className="block">
         <span className="mb-1 block text-[10px] font-medium text-muted">Harga satuan</span>
-        <div className="relative">
-          <span className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-[10px] text-muted">
-            Rp
-          </span>
-          <input
-            value={moneyOf(moneyDigits(item.price))}
-            inputMode="numeric"
-            aria-label={`Harga satuan ${item.name}`}
-            onChange={(event) => onChange({ price: moneyDigits(event.target.value) })}
-            placeholder="0"
-            className="h-8 w-full rounded-sm border border-border bg-surface pl-7 pr-2 font-mono text-[11px] tabular-nums text-ink placeholder:text-muted focus:border-brand"
-          />
-        </div>
+        <CurrencyInput
+          value={item.price ? Number(item.price) : null}
+          ariaLabel={`Harga satuan ${item.name}`}
+          onChange={(next) => onChange({ price: next === null ? '' : String(next) })}
+          placeholder="0"
+          className="h-8 w-full rounded-sm border border-border bg-surface pl-7 pr-2 font-mono text-[11px] tabular-nums text-ink placeholder:text-muted focus:border-brand"
+        />
       </label>
       <label className="col-span-2 block">
         <span className="mb-1 block text-[10px] font-medium text-muted">

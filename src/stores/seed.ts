@@ -72,6 +72,11 @@ export interface Booking {
   day: DayKey;
   date?: string;
   online: boolean;
+  createdAt?: string;
+  /** Nama staf yang mendaftarkan (kosong untuk pendaftaran mandiri online). */
+  createdBy?: string;
+  verifiedAt?: string;
+  verifiedBy?: string;
   dob?: string;
   nik?: string;
   gender?: 'Perempuan' | 'Laki-laki';
@@ -285,6 +290,9 @@ export interface Invoice {
   total?: number;
   discountApplied?: boolean;
   discountPercent?: number;
+  discountType?: 'percent' | 'nominal';
+  discountValue?: number;
+  discountAmount?: number;
   paidAt?: string;
   transactionId?: string;
   cashier?: string;

@@ -993,6 +993,7 @@ export function createApiRouter({ store, auth, keys, audit, pdf }) {
     member?.mustChangePassword === true || !String(member?.name ?? '').trim();
   const MUST_CHANGE_ALLOWED = new Set([
     'GET /auth/me',
+    'GET /staff/username-check',
     'POST /auth/password',
     'POST /auth/logout',
     'POST /upload/avatar',
@@ -2419,6 +2420,13 @@ export function createApiRouter({ store, auth, keys, audit, pdf }) {
       items,
       subtotal,
       discount,
+      discountType: invoice?.discountType ?? 'percent',
+      discountValue:
+        invoice?.discountValue ??
+        (invoice?.discountType === 'nominal'
+          ? discount
+          : invoice?.discountPercent ?? 0),
+      discountAmount: discount,
       total,
       tendered: Number.isFinite(Number(invoice?.tendered)) ? Number(invoice.tendered) : total,
       cashier: String(cashier ?? 'Kasir').trim() || 'Kasir',
@@ -2554,7 +2562,7 @@ export function createApiRouter({ store, auth, keys, audit, pdf }) {
     }
   });
 
-  router.get('/pdf/medical-record/:id', allow('dokter', 'apoteker', 'superadmin'), async (req, res, next) => {
+  router.get('/pdf/medical-record/:id', allow('dokter', 'superadmin'), async (req, res, next) => {
     try {
       if (!requirePdfService(res)) return;
       let id = String(req.params.id ?? '').trim();
@@ -2699,6 +2707,12 @@ export function createApiRouter({ store, auth, keys, audit, pdf }) {
         bad(res, 'Nama lengkap 3–120 karakter.');
         return;
       }
+      const rawUsername = req.body?.username;
+      const username = rawUsername === undefined ? undefined : normalizeUsername(rawUsername);
+      if (username !== undefined && !USERNAME_PATTERN.test(username)) {
+        bad(res, 'Username 3–32 karakter: huruf kecil, angka, titik, garis bawah, atau tanda hubung.');
+        return;
+      }
       const rawAvatar = req.body?.avatarUrl;
       const avatarUrl =
         rawAvatar === undefined || rawAvatar === null || rawAvatar === ''
@@ -2742,8 +2756,17 @@ export function createApiRouter({ store, auth, keys, audit, pdf }) {
       await apply((draft) => {
         const target = draft.staff.find((row) => row.id === staffId);
         if (!target) throw new Error('not_found');
+        if (
+          username &&
+          draft.staff.some(
+            (row) => row.id !== staffId && normalizeUsername(row.username) === username,
+          )
+        ) {
+          throw reject(409, 'Username sudah dipakai staf lain.', 'username_taken');
+        }
         target.passwordHash = hashPassword(password);
         if (name !== undefined) target.name = name;
+        if (username !== undefined) target.username = username;
         if (rawAvatar !== undefined) {
           if (avatarUrl) target.avatarUrl = avatarUrl;
           else delete target.avatarUrl;
@@ -2778,6 +2801,12 @@ export function createApiRouter({ store, auth, keys, audit, pdf }) {
       res.locals.auditDetail = `Staff ID ${staffId} · ganti password`;
       res.json({ ok: true });
     } catch (error) {
+      if (error.status) {
+        res.status(error.status).json({
+          error: { code: error.code ?? 'rejected', message: error.message },
+        });
+        return;
+      }
       if (error.message === 'not_found') {
         res.status(404).json({ error: { code: 'not_found' } });
         return;
@@ -2910,7 +2939,7 @@ export function createApiRouter({ store, auth, keys, audit, pdf }) {
     }
   });
 
-  router.get('/staff/username-check', allow('superadmin'), async (req, res, next) => {
+  router.get('/staff/username-check', allow('register', 'dokter', 'apoteker', 'superadmin'), async (req, res, next) => {
     try {
       const username = normalizeUsername(req.query?.username);
       const ignore = String(req.query?.ignore ?? '').trim();
@@ -3482,16 +3511,20 @@ export function createApiRouter({ store, auth, keys, audit, pdf }) {
               );
             }
             const category = booking.category;
-            if (category !== 'Resep') {
+            const isTherapist = booking.handledBy === 'therapist';
+            if (category !== 'Resep' && !isTherapist) {
               const consultDay = consultationDayForDate(settings, bookingDate);
               if (!consultDay || !consultDay.active) {
                 throw reject(422, 'Dokter tidak membuka jam konsultasi pada tanggal tersebut.');
               }
             }
-            if (!slotTimesForDate(settings, bookingDate, category).includes(bookingTime)) {
+            const allowedTimes = isTherapist
+              ? timesBetween(settings.openTime, settings.closeTime, 60)
+              : slotTimesForDate(settings, bookingDate, category);
+            if (!allowedTimes.includes(bookingTime)) {
               throw reject(
                 422,
-                category === 'Resep'
+                category === 'Resep' || isTherapist
                   ? 'Jam yang dipilih tidak tersedia.'
                   : 'Jam yang dipilih di luar jam konsultasi dokter.',
               );
@@ -3508,7 +3541,10 @@ export function createApiRouter({ store, auth, keys, audit, pdf }) {
                 row.time === bookingTime &&
                 row.status !== 'Completed',
             ).length;
-            if (taken >= quotaForDate(settings, bookingDate, category)) {
+            const slotQuota = isTherapist
+              ? SLOT_CAPACITY
+              : quotaForDate(settings, bookingDate, category);
+            if (taken >= slotQuota) {
               throw reject(422, 'Kuota pasien pada slot tersebut sudah penuh.');
             }
           }
@@ -3963,8 +3999,16 @@ export function createApiRouter({ store, auth, keys, audit, pdf }) {
       let patch = req.body?.patch ?? {};
       if (req.staff?.role === 'dokter') {
         const keys = Object.keys(patch);
-        if (keys.some((key) => key !== 'items')) {
-          bad(res, 'Dokter hanya boleh menambah item layanan.');
+        if (keys.some((key) => key !== 'items' && key !== 'stage')) {
+          bad(res, 'Dokter hanya boleh menambah item layanan atau menandai siap bayar.');
+          return;
+        }
+        if (
+          'stage' in patch &&
+          patch.stage !== 'Waiting Pharmacy' &&
+          patch.stage !== 'Ready'
+        ) {
+          bad(res, 'Stage invoice tidak valid.');
           return;
         }
       }
@@ -3994,6 +4038,9 @@ export function createApiRouter({ store, auth, keys, audit, pdf }) {
           'items',
           'discountPercent',
           'discountApplied',
+          'discountType',
+          'discountValue',
+          'discountAmount',
           'tendered',
           'method',
           'paidAt',
@@ -4048,6 +4095,9 @@ export function createApiRouter({ store, auth, keys, audit, pdf }) {
           'tendered',
           'discountApplied',
           'discountPercent',
+          'discountType',
+          'discountValue',
+          'discountAmount',
           'paidAt',
           'transactionId',
           'edcReference',
@@ -4073,11 +4123,59 @@ export function createApiRouter({ store, auth, keys, audit, pdf }) {
         if (edcReference) patch.edcReference = edcReference.slice(0, 80);
         else delete patch.edcReference;
         const subtotal = invoiceSubtotalOf(existing);
-        const total = Number(patch.total ?? existing.total ?? subtotal);
-        if (!Number.isFinite(total) || total < 0 || total > subtotal) {
+        if (
+          patch.total !== undefined &&
+          (!Number.isFinite(Number(patch.total)) || Number(patch.total) > subtotal)
+        ) {
           throw reject(400, 'Nominal pembayaran tidak valid.');
         }
+        // Diskon selalu dihitung ulang di server agar total tidak bisa dimanipulasi klien.
+        const discountType =
+          patch.discountType ?? existing.discountType ?? 'percent';
+        if (discountType !== 'percent' && discountType !== 'nominal') {
+          throw reject(422, 'Tipe diskon harus percent atau nominal.', 'invalid_discount_type');
+        }
+        const rawDiscountValue = Number(
+          patch.discountValue ??
+            existing.discountValue ??
+            (patch.discountType || existing.discountType ? 0 : existing.discountPercent ?? 0),
+        );
+        if (!Number.isFinite(rawDiscountValue) || rawDiscountValue < 0) {
+          throw reject(422, 'Nilai diskon tidak valid.', 'invalid_discount');
+        }
+        let discountAmount;
+        if (discountType === 'percent') {
+          if (rawDiscountValue > 100) {
+            throw reject(422, 'Diskon persen harus antara 0 dan 100.', 'invalid_discount');
+          }
+          discountAmount = Math.round((subtotal * rawDiscountValue) / 100);
+        } else {
+          if (rawDiscountValue > subtotal) {
+            throw reject(422, 'Diskon nominal tidak boleh melebihi subtotal.', 'invalid_discount');
+          }
+          discountAmount = Math.round(rawDiscountValue);
+        }
+        if (!Number.isFinite(discountAmount) || discountAmount < 0 || discountAmount > subtotal) {
+          throw reject(422, 'Nominal diskon tidak valid.', 'invalid_discount');
+        }
+        const hasStructuredDiscount =
+          patch.discountType !== undefined ||
+          patch.discountValue !== undefined ||
+          existing.discountType !== undefined ||
+          existing.discountApplied === true;
+        const total = hasStructuredDiscount
+          ? Math.max(0, subtotal - discountAmount)
+          : Math.min(
+              subtotal,
+              Math.max(0, Number(patch.total ?? existing.total ?? subtotal)),
+            );
         patch.total = total;
+        patch.discountType = discountType;
+        patch.discountValue = rawDiscountValue;
+        patch.discountAmount = discountAmount;
+        patch.discountApplied = discountAmount > 0;
+        patch.discountPercent =
+          subtotal > 0 ? Math.round((discountAmount / subtotal) * 10000) / 100 : 0;
         if (patch.tendered !== undefined) {
           const tendered = Number(patch.tendered);
           if (!Number.isFinite(tendered) || tendered < total) {

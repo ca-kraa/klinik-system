@@ -474,7 +474,7 @@ ${origin}/booking` : ''}`;
         <h1 className="mt-2 text-[28px] font-semibold leading-tight text-ink sm:text-[34px]">{t('booking.formTitle')}</h1>
         <p className="mt-2 max-w-[560px] text-[14px] leading-relaxed text-muted">{t('booking.formLead')}</p>
         <div className="mt-5 max-w-[520px]">
-          <BookingSteps current={2} />
+          <BookingSteps current={3} />
         </div>
       </header>
 

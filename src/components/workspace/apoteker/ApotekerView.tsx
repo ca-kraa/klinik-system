@@ -16,12 +16,14 @@ import {
 import DateField from '../../ui/react/DateField';
 import Select from '../../ui/react/Select';
 import Drawer from '../../ui/react/Drawer';
+import CurrencyInput from '../../ui/react/CurrencyInput';
 import ToastHost, { pushToast } from '../../ui/react/Toast';
 import VisitServices from '../VisitServices';
 import { RxStatusPill } from '../../ui/react/StatusPill';
 import {
   $bookings,
   $catalog,
+  $invoices,
   $medicalRecords,
   $prescriptions,
   $stock,
@@ -78,6 +80,7 @@ export default function ApotekerView() {
   const bookings = useStore($bookings);
   const stock = useStore($stock);
   const catalog = useStore($catalog);
+  const invoices = useStore($invoices);
   const medicalRecords = useStore($medicalRecords);
   const priceOf = (name: string) => catalog.find((drug) => drug.name === name)?.price ?? 0;
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -106,6 +109,12 @@ export default function ApotekerView() {
   // Antrean obat FIFO: resep yang lebih dulu masuk dilayani lebih dulu.
   const activePrescriptions = prescriptions
     .filter((rx) => rx.status !== 'Completed')
+    // Resep yang masih menunggu pembayaran di front desk belum masuk antrean
+    // apoteker; setelah invoice lunas, resep otomatis tampil di sini.
+    .filter(
+      (rx) =>
+        !invoices.some((invoice) => invoice.code === rx.code && invoice.status === 'Open'),
+    )
     .sort((a, b) => String(a.arrival).localeCompare(String(b.arrival)) || a.id.localeCompare(b.id, undefined, { numeric: true }));
 
   const selected = activePrescriptions.find((item) => item.id === selectedId) ?? activePrescriptions[0] ?? null;
@@ -1033,17 +1042,16 @@ export default function ApotekerView() {
                 </label>
                 <label className="block">
                   <span className="mb-1 block text-[11px] font-medium text-ink">{t('pharmacy.manualPrice')}</span>
-                  <input
-                    value={manual.price}
-                    onChange={(event) =>
+                  <CurrencyInput
+                    value={manual.price ? Number(manual.price) : null}
+                    onChange={(next) =>
                       setManual((current) => ({
                         ...current,
-                        price: event.target.value.replace(/\D/g, ''),
+                        price: next === null ? '' : String(next),
                       }))
                     }
-                    inputMode="numeric"
                     placeholder="0"
-                    className="h-9 w-full rounded-sm border border-border bg-surface px-2.5 font-mono text-[12px] tabular-nums text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand"
+                    className="h-9 w-full rounded-sm border border-border bg-surface pl-8 pr-2.5 font-mono text-[12px] tabular-nums text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand"
                   />
                 </label>
               </div>
@@ -1119,6 +1127,7 @@ export default function ApotekerView() {
         <RecordDocumentModal
           open={recordOpen}
           onClose={() => setRecordOpen(false)}
+          canPrint={me.role !== 'apoteker'}
           booking={selectedBooking}
           visit={{
             date: selected ? formatDmy(todayIso()) : '',

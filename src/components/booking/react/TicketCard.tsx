@@ -193,7 +193,7 @@ export default function TicketCard() {
           {t('booking.ticketTitle', { code: booking.code })}
         </h1>
         <div className="mt-5 max-w-[520px]">
-          <BookingSteps current={3} />
+          <BookingSteps current={4} />
         </div>
       </header>
 
@@ -252,7 +252,7 @@ export default function TicketCard() {
             {booking.dob && (
               <div className="flex items-baseline justify-between gap-3">
                 <dt className="text-[11px] uppercase tracking-[0.08em] text-muted">{t('booking.age')}</dt>
-                <dd className="text-right text-[12px] text-ink">{ageDetail(booking.dob)}</dd>
+                <dd className="text-right text-[12px] text-ink">{ageDetail(booking.dob, lang)}</dd>
               </div>
             )}
             <div className="flex items-baseline justify-between gap-3">

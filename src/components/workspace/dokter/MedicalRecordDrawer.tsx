@@ -820,6 +820,31 @@ interface Props {
 
 const AUTOSAVE_DEBOUNCE_MS = 2000;
 const AUTOSAVE_INTERVAL_MS = 10_000;
+const SECTION_KEY_PREFIX = 'dv_clinic:rm-sections:';
+
+interface SectionState {
+  venereal: boolean;
+  aesthetic: boolean;
+}
+
+const readSectionState = (code: string): SectionState => {
+  try {
+    const raw = window.localStorage.getItem(`${SECTION_KEY_PREFIX}${code}`);
+    if (!raw) return { venereal: false, aesthetic: false };
+    const parsed = JSON.parse(raw) as Partial<SectionState>;
+    return { venereal: parsed.venereal === true, aesthetic: parsed.aesthetic === true };
+  } catch {
+    return { venereal: false, aesthetic: false };
+  }
+};
+
+const writeSectionState = (code: string, state: SectionState): void => {
+  try {
+    window.localStorage.setItem(`${SECTION_KEY_PREFIX}${code}`, JSON.stringify(state));
+  } catch {
+    // localStorage bisa tidak tersedia (mode privat); state tetap jalan di sesi ini.
+  }
+};
 
 export default function MedicalRecordDrawer({ open, onClose, booking, record, onSave, onTherapyChange }: Props) {
   const [draft, setDraft] = useState<MedicalRecord>(record);
@@ -856,8 +881,9 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
   useEffect(() => {
     if (!open) return;
     setDraft(record);
-    setVenerealOpen(false);
-    setAestheticOpen(false);
+    const savedSections = readSectionState(booking.code);
+    setVenerealOpen(savedSections.venereal);
+    setAestheticOpen(savedSections.aesthetic);
     setActiveTab(TABS[0].id);
     setHistoryOpen(false);
     setLightboxIndex(null);
@@ -882,6 +908,13 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
       stored && JSON.stringify(stored.data) !== JSON.stringify(record) ? stored : null,
     );
   }, [open, booking.code, draftKeyOfVisit]);
+
+  // Simpan status buka/tutup bagian pemeriksaan per rekam medis agar tetap
+  // sama saat drawer ditutup lalu dibuka kembali.
+  useEffect(() => {
+    if (!open) return;
+    writeSectionState(booking.code, { venereal: venerealOpen, aesthetic: aestheticOpen });
+  }, [open, booking.code, venerealOpen, aestheticOpen]);
 
   // Autosave debounce: setiap perubahan isian disimpan beberapa detik kemudian.
   useEffect(() => {
@@ -1823,7 +1856,15 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
                 Belum ada terapi. Tambahkan obat atau tindakan; obat otomatis diteruskan ke resep elektronik.
               </p>
             ) : (
-              <ul className="mt-2 space-y-1.5">
+              <>
+              <div className="mt-2 hidden grid-cols-[92px_minmax(0,1.4fr)_60px_minmax(0,1fr)_28px] gap-1.5 px-2 text-[10px] font-semibold uppercase tracking-[0.08em] text-muted sm:grid">
+                <span>{t('rm.therapyColKind')}</span>
+                <span>{t('rm.therapyColName')}</span>
+                <span>{t('rm.therapyColQty')}</span>
+                <span>{t('rm.therapyColAction')}</span>
+                <span aria-hidden="true" />
+              </div>
+              <ul className="mt-1.5 space-y-1.5">
                 {therapyItems.map((item, index) => (
                   <li key={item.id} className="rounded-sm border border-border p-2">
                     <div className="grid gap-1.5 sm:grid-cols-[92px_minmax(0,1.4fr)_60px_minmax(0,1fr)_28px] sm:items-center">
@@ -1894,6 +1935,7 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
                   </li>
                 ))}
               </ul>
+              </>
             )}
             <datalist id="therapy-options">
               {services

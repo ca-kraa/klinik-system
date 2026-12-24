@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { useStore } from '@nanostores/react';
 import {
   AlertTriangle,
+  CalendarClock,
   Check,
   CheckCircle2,
   FileImage,
@@ -12,6 +13,7 @@ import {
   ScanLine,
   Search,
   ShieldCheck,
+  Ticket,
   UserPlus,
   Venus,
   X,
@@ -32,6 +34,7 @@ import { $settings, isClosedOn } from '../../../stores/settings';
 import {
   $bookings,
   $invoices,
+  $services,
   $slots,
   addPatient,
   availableSlotsOn,
@@ -57,12 +60,12 @@ import AccessDenied from '../AccessDenied';
 import { SessionCheck, useWorkspaceAccess } from '../WorkspaceGate';
 import { dateOfBooking, type Booking, type Patient, type VisitCategory } from '../../../stores/seed';
 import {
-  ageShort,
+  ageDetail,
   digitsOnly,
   formatTime,
 } from '../../../lib/format';
 import { queueOf } from '../../../lib/queue';
-import { formatDmy, todayIso } from '../../../lib/date';
+import { formatDmy, isSlotPast, todayIso } from '../../../lib/date';
 import { translateNow, useI18n, type TranslationKey } from '../../../lib/i18n';
 
 interface PatientStage {
@@ -346,7 +349,7 @@ const visitKey = (category: string): TranslationKey =>
 type QueueFilter = 'all' | 'waiting' | 'consulting' | 'done';
 
 export default function RegisterView() {
-  const { t } = useI18n();
+  const { lang, t } = useI18n();
   const withLabels = (options: Array<{ value: string; labelKey: TranslationKey }>) =>
     options.map((option) => ({ value: option.value, label: t(option.labelKey) }));
   const visitOptions = withLabels(VISIT_OPTIONS);
@@ -354,6 +357,7 @@ export default function RegisterView() {
   const maritalOptions = withLabels(MARITAL_OPTIONS);
   const bookings = useStore($bookings);
   const invoices = useStore($invoices);
+  const services = useStore($services);
   const slots = useStore($slots);
   const settings = useStore($settings);
   const todayDate = todayIso(settings.timezone);
@@ -363,6 +367,14 @@ export default function RegisterView() {
   const [searching, setSearching] = useState(false);
   const [queueFilter, setQueueFilter] = useState<QueueFilter>('all');
   const [payCode, setPayCode] = useState<string | null>(null);
+  const [therapistOpen, setTherapistOpen] = useState(false);
+  const [therapistQuery, setTherapistQuery] = useState('');
+  const [therapistPatient, setTherapistPatient] = useState<Patient | null>(null);
+  const [therapistServiceId, setTherapistServiceId] = useState('');
+  const [therapistDate, setTherapistDate] = useState(todayIso(settings.timezone));
+  const [therapistTime, setTherapistTime] = useState('');
+  const [therapistConcern, setTherapistConcern] = useState('');
+  const [therapistError, setTherapistError] = useState('');
   const omniRef = useRef<HTMLInputElement>(null);
   // Tombol aksi utama dipindah ke Topbar lewat portal agar sejajar dengan
   // indikator koneksi dan tidak memakan tinggi halaman.
@@ -579,6 +591,123 @@ export default function RegisterView() {
     walkCategory || undefined,
   );
   const autoSlot = availableTimes[0];
+
+  const therapistServices = services.filter(
+    (service) => service.active && service.handledBy === 'therapist',
+  );
+  const therapistResults =
+    therapistQuery.trim().length >= 2 ? searchPatients(therapistQuery).slice(0, 5) : [];
+  const therapistSlotTimes = (() => {
+    if (!therapistDate) return [];
+    const [openHour] = settings.openTime.split(':').map(Number);
+    const [closeHour] = settings.closeTime.split(':').map(Number);
+    const times: string[] = [];
+    for (let hour = openHour; hour < closeHour; hour += 1) {
+      times.push(`${String(hour).padStart(2, '0')}:00`);
+    }
+    return times.filter((time) => {
+      if (isSlotPast(therapistDate, time, settings.timezone)) return false;
+      const taken = bookings.filter(
+        (booking) =>
+          booking.date === therapistDate &&
+          booking.time === time &&
+          booking.status !== 'Completed',
+      ).length;
+      return taken < 4;
+    });
+  })();
+
+  const auditLines = (booking: Booking): string[] => {
+    const locale = lang === 'en' ? 'en-US' : 'id-ID';
+    const formatWhen = (iso?: string) =>
+      iso
+        ? new Date(iso).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' })
+        : '';
+    const lines: string[] = [];
+    const createdTime = formatWhen(booking.createdAt);
+    if (booking.online || !booking.createdBy) {
+      lines.push(
+        createdTime
+          ? t('register.auditOnlineAt', { label: t('register.auditOnline'), time: createdTime })
+          : t('register.auditOnline'),
+      );
+    } else {
+      lines.push(
+        t('register.auditAt', {
+          label: t('register.auditRegisteredBy'),
+          name: booking.createdBy,
+          time: createdTime,
+        }),
+      );
+    }
+    if (booking.verifiedAt) {
+      lines.push(
+        t('register.auditAt', {
+          label: t('register.auditVerifiedBy'),
+          name: booking.verifiedBy ?? '—',
+          time: formatWhen(booking.verifiedAt),
+        }),
+      );
+    }
+    return lines;
+  };
+
+  const openTherapistBooking = () => {
+    if (clinicClosedToday) {
+      pushToast(t('register.closedError'), 'warning');
+      return;
+    }
+    setTherapistQuery('');
+    setTherapistPatient(null);
+    setTherapistServiceId('');
+    setTherapistDate(todayDate);
+    setTherapistTime('');
+    setTherapistConcern('');
+    setTherapistError('');
+    setTherapistOpen(true);
+  };
+
+  const createTherapistBooking = () => {
+    const service = therapistServices.find((row) => row.id === therapistServiceId);
+    if (!therapistPatient) {
+      setTherapistError(t('register.errSelectOld'));
+      return;
+    }
+    if (!service) {
+      setTherapistError(t('register.therapistService'));
+      return;
+    }
+    if (isClosedOn(settings, therapistDate)) {
+      setTherapistError(t('register.closedError'));
+      return;
+    }
+    if (!therapistTime || !therapistSlotTimes.includes(therapistTime)) {
+      setTherapistError(t('register.therapistNoSlots'));
+      return;
+    }
+    const booking = createBooking({
+      frontDesk: true,
+      name: therapistPatient.name,
+      phone: therapistPatient.phone,
+      rm: therapistPatient.rm,
+      dob: therapistPatient.birthDate,
+      sex: therapistPatient.sex || undefined,
+      category: 'Estetika',
+      concern: therapistConcern.trim() || service.name,
+      day: 'today',
+      date: therapistDate,
+      time: therapistTime,
+      online: false,
+      handledBy: 'therapist',
+      serviceId: service.id,
+      serviceName: service.name,
+    });
+    updateBookingStatus(booking.code, 'Checked-In');
+    pushToast(
+      t('register.therapistCreated', { code: booking.code, name: therapistPatient.name }),
+    );
+    setTherapistOpen(false);
+  };
 
   /**
    * Satu pintu masuk untuk hasil pencarian/scan. Data dibaca langsung dari
@@ -1044,7 +1173,7 @@ export default function RegisterView() {
     }
     if (!validateVisit()) return;
     if (!autoSlot) {
-      setWalkError(t('register.errNoSlot'));
+      setWalkError(t('register.errAllSlotsBooked'));
       return;
     }
     const details = readForm();
@@ -1089,7 +1218,7 @@ export default function RegisterView() {
       return;
     }
     if (!autoSlot) {
-      setObatError(t('register.errNoSlot'));
+      setObatError(t('register.errAllSlotsBooked'));
       return;
     }
     const booking = createBooking({
@@ -1117,6 +1246,26 @@ export default function RegisterView() {
 
   const actionButtons = (
     <div className="flex items-center gap-1.5">
+      <button
+        type="button"
+        onClick={openWalkIn}
+        disabled={clinicClosedToday}
+        className="btn btn-secondary btn-sm disabled:cursor-not-allowed disabled:opacity-50"
+        title={clinicClosedToday ? t('register.closedButtonHint') : t('register.takeQueue')}
+      >
+        <Ticket size={14} strokeWidth={1.8} aria-hidden="true" />
+        <span className="hidden xl:inline">{t('register.takeQueue')}</span>
+      </button>
+      <button
+        type="button"
+        onClick={openTherapistBooking}
+        disabled={clinicClosedToday}
+        className="btn btn-secondary btn-sm disabled:cursor-not-allowed disabled:opacity-50"
+        title={clinicClosedToday ? t('register.closedButtonHint') : t('register.therapistBooking')}
+      >
+        <CalendarClock size={14} strokeWidth={1.8} aria-hidden="true" />
+        <span className="hidden xl:inline">{t('register.therapistBooking')}</span>
+      </button>
       <button
         type="button"
         onClick={() => setScanOpen(true)}
@@ -1202,7 +1351,7 @@ export default function RegisterView() {
         <section className="anim-fade-up overflow-hidden rounded-md border border-border bg-surface shadow-hairline">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3">
             <p className="flex items-center gap-2 text-[13px] font-semibold text-ink">
-              {t('payment.queueTitle')}
+              {t('register.siapBayar')}
               <span className="rounded-sm border border-border bg-surface-alt px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-muted">
                 {paymentQueue.length}
               </span>
@@ -1400,6 +1549,11 @@ export default function RegisterView() {
                     <span className="mt-0.5 block font-mono text-[11px] tabular-nums text-muted">
                       No. RM: {booking.rm ?? '—'}
                     </span>
+                    {auditLines(booking).map((line) => (
+                      <span key={line} className="mt-0.5 block text-[10px] text-muted">
+                        {line}
+                      </span>
+                    ))}
                   </td>
                   <td className="px-4 py-3 font-mono text-[12px] tabular-nums text-ink">{booking.phone}</td>
                   <td className="px-4 py-3">
@@ -1569,6 +1723,11 @@ export default function RegisterView() {
                   <span aria-hidden="true">·</span>
                   <span className="font-mono tabular-nums">{booking.time}</span>
                 </p>
+                {auditLines(booking).map((line) => (
+                  <p key={line} className="mt-0.5 text-[10px] text-muted">
+                    {line}
+                  </p>
+                ))}
                 <div className="mt-2.5 flex flex-wrap items-center gap-1.5 border-t border-border pt-2.5">
                   {booking.category === 'Resep' && (
                     <button
@@ -1962,7 +2121,7 @@ export default function RegisterView() {
               <div>
                 <span className="mb-1.5 block text-[13px] font-medium text-ink">{t('register.age')}</span>
                 <div className="flex h-10 w-full items-center overflow-hidden rounded-sm border border-border bg-surface-alt px-3 font-mono text-[13px] tabular-nums text-muted">
-                  <span className="truncate whitespace-nowrap">{ageShort(form.birthDate)}</span>
+                  <span className="truncate whitespace-nowrap">{ageDetail(form.birthDate, lang)}</span>
                 </div>
               </div>
             </div>
@@ -2276,6 +2435,13 @@ export default function RegisterView() {
                   </dd>
                 </div>
               </dl>
+              {auditLines(completeTarget).length > 0 && (
+                <ul className="mt-2 space-y-0.5 border-t border-border pt-2 text-[11px] leading-relaxed text-muted">
+                  {auditLines(completeTarget).map((line) => (
+                    <li key={line}>{line}</li>
+                  ))}
+                </ul>
+              )}
               <p className="mt-2 border-t border-border pt-2 text-[11px] leading-relaxed text-muted">
                 {t('register.completeMatchHint')}
               </p>
@@ -2371,7 +2537,7 @@ export default function RegisterView() {
                 <div>
                   <span className="mb-1.5 block text-[13px] font-medium text-ink">{t('register.age')}</span>
                   <div className="flex h-10 w-full items-center overflow-hidden rounded-sm border border-border bg-surface-alt px-3 font-mono text-[13px] tabular-nums text-muted">
-                    <span className="truncate whitespace-nowrap">{ageShort(completeForm.birthDate)}</span>
+                    <span className="truncate whitespace-nowrap">{ageDetail(completeForm.birthDate, lang)}</span>
                   </div>
                 </div>
               </div>
@@ -2638,6 +2804,163 @@ export default function RegisterView() {
         widthClass="sm:w-[560px]"
       >
         {payCode && <PharmacyPayment focusCode={payCode} embedded canComplete />}
+      </Drawer>
+
+      <Drawer
+        open={therapistOpen}
+        onClose={() => setTherapistOpen(false)}
+        eyebrow={t('register.therapistBooking')}
+        title={t('register.therapistBooking')}
+        widthClass="sm:w-[520px]"
+        footer={
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <button
+              type="button"
+              onClick={() => setTherapistOpen(false)}
+              className="h-11 w-full rounded-sm border border-border bg-surface px-4 text-sm font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg sm:h-10"
+            >
+              {t('register.cancelAction')}
+            </button>
+            <button
+              type="button"
+              onClick={createTherapistBooking}
+              className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-sm border border-brand bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg sm:h-10"
+            >
+              <CalendarClock size={15} strokeWidth={1.8} aria-hidden="true" />
+              {t('register.therapistBooking')}
+            </button>
+          </div>
+        }
+      >
+        <div className="space-y-4">
+          <div>
+            <span className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
+              {t('register.therapistPatient')}
+            </span>
+            <input
+              value={therapistQuery}
+              onChange={(event) => setTherapistQuery(event.target.value)}
+              placeholder={t('register.searchOldPlaceholder')}
+              className={inputClass}
+            />
+            {therapistResults.length > 0 && (
+              <ul className="mt-1 overflow-hidden rounded-sm border border-border bg-surface">
+                {therapistResults.map((patient) => (
+                  <li key={patient.rm}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setTherapistPatient(patient);
+                        setTherapistQuery(`${patient.name} · ${patient.rm}`);
+                        setTherapistError('');
+                      }}
+                      className="flex w-full items-center justify-between gap-2 border-b border-border px-3 py-2 text-left text-[12px] text-ink last:border-b-0 hover:bg-surface-alt"
+                    >
+                      <span>{patient.name}</span>
+                      <span className="font-mono text-[11px] tabular-nums text-muted">{patient.rm}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {therapistPatient && (
+              <p className="mt-1.5 rounded-sm bg-surface-alt px-2.5 py-1.5 text-[11px] text-muted">
+                {therapistPatient.name} ·{' '}
+                <span className="font-mono tabular-nums">{therapistPatient.rm}</span>
+              </p>
+            )}
+          </div>
+
+          <label className="block">
+            <span className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
+              {t('register.therapistService')}
+            </span>
+            <Select
+              value={therapistServiceId}
+              onChange={(value) => {
+                setTherapistServiceId(value);
+                setTherapistError('');
+              }}
+              options={[
+                { value: '', label: '—' },
+                ...therapistServices.map((service) => ({
+                  value: service.id,
+                  label: service.name,
+                })),
+              ]}
+            />
+          </label>
+
+          <div>
+            <span className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
+              {t('register.therapistDate')}
+            </span>
+            <DateField
+              value={therapistDate || null}
+              onChange={(iso) => {
+                setTherapistDate(iso ?? todayDate);
+                setTherapistTime('');
+                setTherapistError('');
+              }}
+            />
+          </div>
+
+          <div>
+            <span className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
+              {t('register.therapistSlot')}
+            </span>
+            {therapistSlotTimes.length === 0 ? (
+              <p className="rounded-sm border border-dashed border-border px-3 py-3 text-[11px] text-muted">
+                {isClosedOn(settings, therapistDate)
+                  ? t('register.closedError')
+                  : t('register.therapistNoSlots')}
+              </p>
+            ) : (
+              <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-4">
+                {therapistSlotTimes.map((time) => {
+                  const active = therapistTime === time;
+                  return (
+                    <button
+                      key={time}
+                      type="button"
+                      onClick={() => {
+                        setTherapistTime(time);
+                        setTherapistError('');
+                      }}
+                      aria-pressed={active}
+                      className={`h-9 rounded-sm border font-mono text-[11px] tabular-nums transition-colors ${
+                        active
+                          ? 'border-brand bg-sand text-sand-ink'
+                          : 'border-border bg-surface text-ink hover:bg-surface-alt'
+                      }`}
+                    >
+                      {time}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          <label className="block">
+            <span className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
+              {t('register.therapistConcern')}
+            </span>
+            <textarea
+              value={therapistConcern}
+              onChange={(event) => setTherapistConcern(event.target.value)}
+              rows={3}
+              placeholder={t('register.concernPh')}
+              className="w-full rounded-sm border border-border bg-surface px-3 py-2 text-[12px] text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand"
+            />
+          </label>
+
+          {therapistError && (
+            <p role="alert" className="text-[11px] text-danger-ink">
+              {therapistError}
+            </p>
+          )}
+        </div>
       </Drawer>
 
       <ToastHost />

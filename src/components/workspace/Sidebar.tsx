@@ -12,6 +12,7 @@ import {
   LogIn,
   LogOut,
   Megaphone,
+  RotateCcw,
   ScrollText,
   Settings2,
   Stethoscope,
@@ -35,6 +36,7 @@ type NavKey =
   | 'layanan'
   | 'stok'
   | 'staf'
+  | 'data-terhapus'
   | 'log'
   | 'pengaturan'
   | 'dokumentasi'
@@ -144,6 +146,13 @@ const GROUPS: NavGroup[] = [
         icon: Users,
       },
       {
+        key: 'data-terhapus',
+        label: 'Data Terhapus / Restore',
+        href: '/workspace/data-terhapus',
+        roles: ['superadmin'],
+        icon: RotateCcw,
+      },
+      {
         key: 'log',
         label: 'Log Aktivitas',
         href: '/workspace/log',
@@ -194,6 +203,7 @@ const NAV_LABEL_KEYS: Record<NavKey, TranslationKey> = {
   layanan: 'nav.layanan',
   stok: 'nav.stok',
   staf: 'nav.staf',
+  'data-terhapus': 'nav.dataTerhapus',
   log: 'nav.log',
   pengaturan: 'nav.pengaturan',
   dokumentasi: 'nav.dokumentasi',

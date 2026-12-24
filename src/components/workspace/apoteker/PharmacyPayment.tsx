@@ -16,6 +16,7 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import Drawer from '../../ui/react/Drawer';
+import CurrencyInput from '../../ui/react/CurrencyInput';
 import Select from '../../ui/react/Select';
 import { pushToast } from '../../ui/react/Toast';
 import {
@@ -41,11 +42,6 @@ import {
 } from '../../../lib/receiptPdf';
 import { buildWhatsAppTemplateUrl } from '../../../lib/whatsapp';
 
-const idr = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 });
-
-const moneyDigits = (value: string): string => value.replace(/\D/g, '');
-const moneyOf = (digits: string): string => (digits ? idr.format(Number(digits)) : '');
-
 const METHOD_ICONS: Record<PaymentMethod, typeof Banknote> = {
   'Cash (Tunai)': Banknote,
   QRIS: QrCode,
@@ -69,28 +65,25 @@ function ServiceLineInput({
   unit: number;
   note?: string;
 }) {
-  const [price, setPrice] = useState(String(unit));
+  const [price, setPrice] = useState<number | null>(unit);
   return (
     <div className="flex items-start justify-between gap-3 py-1.5">
       <div className="min-w-0">
         <p className="text-[12px] text-ink">{label}</p>
         <p className="font-mono text-[10px] tabular-nums text-muted">
-          {qty} × {formatIDR(Math.max(0, Number(price) || 0))}
+          {qty} × {formatIDR(Math.max(0, price ?? 0))}
         </p>
         {note && <p className="text-[10px] italic text-muted">{note}</p>}
       </div>
-      <div className="flex shrink-0 items-center gap-1.5">
-        <span className="text-[10px] text-muted">Rp</span>
-        <input
-          value={moneyOf(price)}
-          inputMode="numeric"
-          aria-label={`Harga satuan ${label}`}
-          onChange={(event) => {
-            const next = moneyDigits(event.target.value);
+      <div className="w-[120px] shrink-0">
+        <CurrencyInput
+          value={price}
+          ariaLabel={`Harga satuan ${label}`}
+          onChange={(next) => {
             setPrice(next);
-            updateVisitService(code, id, { unit: Number(next) || 0 });
+            updateVisitService(code, id, { unit: next ?? 0 });
           }}
-          className="h-8 w-[90px] rounded-sm border border-border bg-surface px-2 text-right font-mono text-[11px] tabular-nums text-ink focus:border-brand"
+          className="h-8 w-[120px] rounded-sm border border-border bg-surface pl-7 pr-2 text-right font-mono text-[11px] tabular-nums text-ink focus:border-brand"
         />
       </div>
     </div>
@@ -140,9 +133,11 @@ export default function PharmacyPayment({
     open[0] ??
     null;
 
-  const [discountInput, setDiscountInput] = useState('');
+  const [discountMode, setDiscountMode] = useState<'percent' | 'nominal'>('percent');
+  const [discountPercentText, setDiscountPercentText] = useState('');
+  const [discountNominal, setDiscountNominal] = useState<number | null>(null);
   const [method, setMethod] = useState<PaymentMethod>('Cash (Tunai)');
-  const [tendered, setTendered] = useState('');
+  const [tendered, setTendered] = useState<number | null>(null);
   const [receipt, setReceipt] = useState<Invoice | null>(null);
   const [emailTo, setEmailTo] = useState('');
   const [emailError, setEmailError] = useState('');
@@ -155,25 +150,37 @@ export default function PharmacyPayment({
   const [serviceId, setServiceId] = useState('');
   const [itemLabel, setItemLabel] = useState('');
   const [itemQty, setItemQty] = useState('1');
-  const [itemPrice, setItemPrice] = useState('');
+  const [itemPrice, setItemPrice] = useState<number | null>(null);
   const [itemError, setItemError] = useState('');
 
   const resetItemForm = () => {
     setServiceId('');
     setItemLabel('');
     setItemQty('1');
-    setItemPrice('');
+    setItemPrice(null);
     setItemError('');
     setAddOpen(false);
   };
 
   const subtotal = invoice ? invoiceSubtotal(invoice) : 0;
-  const rawPercent = discountInput === '' ? 0 : Number(discountInput);
-  const discountValid = Number.isFinite(rawPercent) && rawPercent >= 0 && rawPercent <= 100;
-  const discountPercent = discountValid ? rawPercent : 0;
-  const discountValue = Math.round((subtotal * discountPercent) / 100);
+  const rawPercent = discountPercentText === '' ? 0 : Number(discountPercentText);
+  const percentValid =
+    Number.isFinite(rawPercent) && rawPercent >= 0 && rawPercent <= 100;
+  const rawNominal = discountNominal ?? 0;
+  const nominalValid =
+    Number.isFinite(rawNominal) && rawNominal >= 0 && rawNominal <= subtotal;
+  const discountValid = discountMode === 'percent' ? percentValid : nominalValid;
+  const discountPercent = percentValid ? rawPercent : 0;
+  const discountValue = !discountValid
+    ? 0
+    : discountMode === 'percent'
+      ? Math.round((subtotal * discountPercent) / 100)
+      : Math.round(rawNominal);
+  const nominalEquivalent = discountValue;
+  const percentEquivalent =
+    subtotal > 0 ? Math.round((discountValue / subtotal) * 10000) / 100 : 0;
   const total = Math.max(0, subtotal - discountValue);
-  const tenderedValue = Number(moneyDigits(tendered)) || 0;
+  const tenderedValue = tendered ?? 0;
   const change = tenderedValue - total;
   const isNonCash = method !== 'Cash (Tunai)';
   const edcValid = !isNonCash || edcReference.trim().length >= 4;
@@ -184,6 +191,30 @@ export default function PharmacyPayment({
     !payBusy &&
     (method !== 'Cash (Tunai)' || tenderedValue >= total);
 
+  const changeDiscountMode = (next: 'percent' | 'nominal') => {
+    if (next === discountMode) return;
+    if (next === 'nominal') {
+      const amount = discountValid ? Math.round(discountValue) : 0;
+      setDiscountNominal(amount > 0 ? amount : null);
+      setDiscountPercentText('');
+      pushToast(
+        t('payment.discountConverted', { mode: t('payment.discountNominal') }),
+        'info',
+      );
+    } else {
+      const nextPercent = discountValid
+        ? Math.min(100, Math.max(0, Math.round(percentEquivalent * 100) / 100))
+        : 0;
+      setDiscountPercentText(nextPercent > 0 ? String(nextPercent) : '');
+      setDiscountNominal(null);
+      pushToast(
+        t('payment.discountConverted', { mode: t('payment.discountPercent') }),
+        'info',
+      );
+    }
+    setDiscountMode(next);
+  };
+
   useEffect(() => {
     resetItemForm();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -192,7 +223,7 @@ export default function PharmacyPayment({
   const addServiceLine = () => {
     if (!invoice) return;
     const label = itemLabel.trim() || 'Layanan tambahan';
-    const price = Number(moneyDigits(itemPrice));
+    const price = itemPrice ?? 0;
     const qty = Math.max(1, Number(itemQty) || 1);
     if (!Number.isFinite(price) || price < 0) {
       setItemError('Harga layanan tidak valid.');
@@ -235,8 +266,10 @@ export default function PharmacyPayment({
       invoice.id,
       method,
       method === 'Cash (Tunai)' ? tenderedValue : total,
-      total,
-      discountPercent,
+      {
+        type: discountMode,
+        value: discountMode === 'percent' ? discountPercent : rawNominal,
+      },
       isNonCash ? edcReference.trim() : undefined,
     );
     setPayBusy(false);
@@ -260,8 +293,10 @@ export default function PharmacyPayment({
     }
     setReceipt(paid);
     setSelectedId(null);
-    setTendered('');
-    setDiscountInput('');
+    setTendered(null);
+    setDiscountPercentText('');
+    setDiscountNominal(null);
+    setDiscountMode('percent');
     setEdcReference('');
   };
 
@@ -317,8 +352,9 @@ export default function PharmacyPayment({
   const receiptDocumentData = (invoice: Invoice) => {
     const subtotalValue = invoiceSubtotal(invoice);
     const totalValue = receiptTotal(invoice);
-    const discountValue = invoice.discountApplied ? subtotalValue - totalValue : 0;
+    const discountAmount = invoice.discountApplied ? subtotalValue - totalValue : 0;
     const booking = bookings.find((row) => row.code === invoice.code);
+    const discountType = invoice.discountType ?? 'percent';
     return {
       invoiceNo: invoice.invoiceNo,
       ref: invoice.invoiceNo,
@@ -330,7 +366,12 @@ export default function PharmacyPayment({
       paidAt: invoice.paidAt,
       items: invoice.items,
       subtotal: subtotalValue,
-      discount: discountValue,
+      discount: discountAmount,
+      discountType,
+      discountValue:
+        invoice.discountValue ??
+        (discountType === 'nominal' ? discountAmount : invoice.discountPercent ?? 0),
+      discountAmount,
       total: totalValue,
       tendered: invoice.tendered,
       cashier: invoice.cashier ?? 'Kasir',
@@ -403,8 +444,12 @@ export default function PharmacyPayment({
       `${t('payment.subtotal')}: ${formatIDR(invoiceSubtotal(receipt))}`,
     ];
     if (receipt.discountApplied) {
+      const modeLabel =
+        receipt.discountType === 'nominal'
+          ? 'Rp'
+          : `${receipt.discountValue ?? receipt.discountPercent ?? 0}%`;
       lines.push(
-        `${t('payment.discount')} (${receipt.discountPercent ?? 0}%): -${formatIDR(invoiceSubtotal(receipt) - receiptTotal(receipt))}`,
+        `${t('payment.discount')} (${modeLabel}): -${formatIDR(invoiceSubtotal(receipt) - receiptTotal(receipt))}`,
       );
     }
     lines.push(
@@ -446,8 +491,10 @@ export default function PharmacyPayment({
                     type="button"
                     onClick={() => {
                       setSelectedId(item.id);
-                      setDiscountInput('');
-                      setTendered('');
+                      setDiscountMode('percent');
+                      setDiscountPercentText('');
+                      setDiscountNominal(null);
+                      setTendered(null);
                     }}
                     className={`w-full border-l-2 px-4 py-3 text-left transition-colors ${
                       isSelected ? 'border-brand bg-surface-alt' : 'border-transparent hover:bg-surface-alt'
@@ -560,11 +607,11 @@ export default function PharmacyPayment({
                           const service = services.find((row) => row.id === nextId);
                           if (service) {
                             setItemLabel(service.name);
-                            setItemPrice(String(service.price));
+                            setItemPrice(service.price);
                             setItemQty('1');
                           } else {
                             setItemLabel('');
-                            setItemPrice('');
+                            setItemPrice(null);
                           }
                           setItemError('');
                         }}
@@ -596,18 +643,12 @@ export default function PharmacyPayment({
                       </label>
                       <label className="block">
                         <span className="mb-1 block text-[10px] font-medium text-muted">Harga satuan</span>
-                        <div className="relative">
-                          <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-[11px] text-muted">
-                            Rp
-                          </span>
-                          <input
-                            value={moneyOf(moneyDigits(itemPrice))}
-                            onChange={(event) => setItemPrice(moneyDigits(event.target.value))}
-                            inputMode="numeric"
-                            placeholder="0"
-                            className="h-9 w-full rounded-sm border border-border bg-surface pl-8 pr-2.5 font-mono text-[12px] tabular-nums text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand"
-                          />
-                        </div>
+                        <CurrencyInput
+                          value={itemPrice}
+                          onChange={(next) => setItemPrice(next)}
+                          placeholder="0"
+                          className="h-9 w-full rounded-sm border border-border bg-surface pl-8 pr-2.5 font-mono text-[12px] tabular-nums text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand"
+                        />
                       </label>
                     </div>
                     {itemError && <p className="mt-1.5 text-[11px] text-danger-ink">{itemError}</p>}
@@ -679,18 +720,23 @@ export default function PharmacyPayment({
                 <span className="font-mono tabular-nums text-ink">{formatIDR(subtotal)}</span>
               </div>
               <div className="flex items-center justify-between text-[12px]">
-                <span className="text-muted">Diskon (%)</span>
-                <span className="font-mono tabular-nums text-ink">{discountPercent}%</span>
-              </div>
-              <div className="flex items-center justify-between text-[12px]">
-                <span className="text-muted">Nominal Diskon</span>
+                <span className="text-muted">
+                  {t('payment.discount')} (
+                  {discountMode === 'percent'
+                    ? t('payment.percentValue', { value: discountValid ? discountPercent : 0 })
+                    : t('payment.nominalValue')})
+                </span>
                 <span className="font-mono tabular-nums text-danger-ink">
                   {discountValue > 0 ? `− ${formatIDR(discountValue)}` : formatIDR(0)}
                 </span>
               </div>
               <div className="flex items-center justify-between border-t border-border pt-2">
-                <span className="text-[12px] font-semibold uppercase tracking-[0.08em] text-muted">Total</span>
-                <span className="font-mono text-[18px] font-semibold tabular-nums text-ink">{formatIDR(total)}</span>
+                <span className="text-[12px] font-semibold uppercase tracking-[0.08em] text-muted">
+                  {t('payment.totalFinal')}
+                </span>
+                <span className="font-mono text-[18px] font-semibold tabular-nums text-ink">
+                  {formatIDR(total)}
+                </span>
               </div>
             </div>
           </div>
@@ -705,39 +751,96 @@ export default function PharmacyPayment({
                   {t('payment.discountHelp')}
                 </p>
               </div>
-              <div className="flex w-full items-end gap-2 sm:w-auto">
-                <label className="block min-w-0 flex-1 sm:w-[180px]">
-                  <span className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
-                    Diskon (%)
-                  </span>
-                  <div className="relative">
-                    <input
-                      value={discountInput}
-                      onChange={(event) =>
-                        setDiscountInput(event.target.value.replace(/\D/g, '').slice(0, 3))
-                      }
-                      inputMode="numeric"
-                      placeholder="0"
-                      maxLength={3}
-                      aria-label="Diskon dalam persen"
-                      aria-invalid={!discountValid}
-                      className="h-10 w-full rounded-sm border border-border bg-surface px-3 pr-8 font-mono text-sm tabular-nums text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
-                    />
-                    <span
-                      className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[12px] text-muted"
-                      aria-hidden="true"
-                    >
-                      %
-                    </span>
-                  </div>
-                </label>
-                <button
-                  type="button"
-                  onClick={() => setDiscountInput(String(Math.round(DISCOUNT_RATE * 100)))}
-                  className="h-10 shrink-0 rounded-sm border border-border bg-surface px-3 text-[12px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
+              <div className="w-full space-y-2 sm:w-auto">
+                <div
+                  role="group"
+                  aria-label={t('payment.discountMode')}
+                  className="flex flex-wrap items-center gap-1"
                 >
-                  {t('payment.discountTen')}
-                </button>
+                  <button
+                    type="button"
+                    aria-pressed={discountMode === 'percent'}
+                    onClick={() => changeDiscountMode('percent')}
+                    className={`h-8 rounded-sm border px-2.5 text-[11px] font-medium focus-visible:ring-2 focus-visible:ring-brand ${
+                      discountMode === 'percent'
+                        ? 'border-brand bg-sand text-sand-ink'
+                        : 'border-border bg-surface text-ink hover:bg-surface-alt'
+                    }`}
+                  >
+                    {t('payment.discountPercent')}
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={discountMode === 'nominal'}
+                    onClick={() => changeDiscountMode('nominal')}
+                    className={`h-8 rounded-sm border px-2.5 text-[11px] font-medium focus-visible:ring-2 focus-visible:ring-brand ${
+                      discountMode === 'nominal'
+                        ? 'border-brand bg-sand text-sand-ink'
+                        : 'border-border bg-surface text-ink hover:bg-surface-alt'
+                    }`}
+                  >
+                    {t('payment.discountNominal')}
+                  </button>
+                </div>
+                <div className="flex w-full items-start gap-2 sm:w-auto">
+                  <div className="min-w-0 flex-1 sm:w-[180px]">
+                    {discountMode === 'percent' ? (
+                      <div className="relative">
+                        <input
+                          value={discountPercentText}
+                          onChange={(event) => {
+                            const raw = event.target.value.replace(/[^\d.]/g, '');
+                            const [whole, ...rest] = raw.split('.');
+                            const next = rest.length
+                              ? `${whole.slice(0, 3)}.${rest.join('').slice(0, 2)}`
+                              : whole.slice(0, 3);
+                            setDiscountPercentText(next);
+                          }}
+                          inputMode="decimal"
+                          placeholder="0"
+                          maxLength={6}
+                          aria-label={t('payment.discountPercent')}
+                          aria-invalid={!percentValid}
+                          className="h-10 w-full rounded-sm border border-border bg-surface px-3 pr-8 font-mono text-sm tabular-nums text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
+                        />
+                        <span
+                          className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[12px] text-muted"
+                          aria-hidden="true"
+                        >
+                          %
+                        </span>
+                      </div>
+                    ) : (
+                      <CurrencyInput
+                        value={discountNominal}
+                        onChange={(next) => setDiscountNominal(next)}
+                        max={subtotal}
+                        placeholder="0"
+                        ariaLabel={t('payment.discountNominal')}
+                      />
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDiscountMode('percent');
+                      setDiscountNominal(null);
+                      setDiscountPercentText(String(Math.round(DISCOUNT_RATE * 100)));
+                    }}
+                    className="h-10 shrink-0 rounded-sm border border-border bg-surface px-3 text-[12px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
+                  >
+                    {t('payment.discountTen')}
+                  </button>
+                </div>
+                {discountValid && discountValue > 0 && (
+                  <p className="text-[11px] text-muted">
+                    {discountMode === 'percent'
+                      ? t('payment.discountEquivalent', { value: formatIDR(nominalEquivalent) })
+                      : t('payment.discountEquivalent', {
+                          value: t('payment.percentValue', { value: percentEquivalent }),
+                        })}
+                  </p>
+                )}
               </div>
             </div>
 
@@ -774,12 +877,10 @@ export default function PharmacyPayment({
                   <span className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
                     Uang Diterima
                   </span>
-                  <input
-                    value={moneyOf(moneyDigits(tendered))}
-                    onChange={(event) => setTendered(moneyDigits(event.target.value))}
-                    inputMode="numeric"
+                  <CurrencyInput
+                    value={tendered}
+                    onChange={(next) => setTendered(next)}
                     placeholder="0"
-                    className="h-10 w-full rounded-sm border border-border bg-surface px-3 font-mono text-sm tabular-nums text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
                   />
                 </label>
                 <div>
@@ -849,7 +950,9 @@ export default function PharmacyPayment({
             )}
             {!discountValid && (
               <p className="mt-2 text-[11px] text-danger-ink">
-                {t('payment.discountInvalid')}
+                {discountMode === 'percent'
+                  ? t('payment.discountInvalidPercent')
+                  : t('payment.discountInvalidNominal')}
               </p>
             )}
             {discountValid && !canPay && (
@@ -975,7 +1078,14 @@ export default function PharmacyPayment({
               </div>
               {receipt.discountApplied && (
                 <div className="flex items-center justify-between text-[11px]">
-                  <span className="text-muted">{t('payment.discount')} ({receipt.discountPercent ?? 0}%)</span>
+                  <span className="text-muted">
+                    {t('payment.discount')} (
+                    {receipt.discountType === 'nominal'
+                      ? t('payment.nominalValue')
+                      : t('payment.percentValue', {
+                          value: receipt.discountValue ?? receipt.discountPercent ?? 0,
+                        })})
+                  </span>
                   <span className="font-mono tabular-nums text-ink">
                     − {formatIDR(invoiceSubtotal(receipt) - receiptTotal(receipt))}
                   </span>

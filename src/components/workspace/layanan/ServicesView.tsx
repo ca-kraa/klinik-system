@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { useStore } from '@nanostores/react';
 import { Archive, Layers3, Pencil, Plus, RotateCcw, Search, Trash2 } from 'lucide-react';
 import Drawer from '../../ui/react/Drawer';
+import CurrencyInput from '../../ui/react/CurrencyInput';
 import ToastHost, { pushToast } from '../../ui/react/Toast';
 import AccessDenied from '../AccessDenied';
 import { SessionCheck, useWorkspaceAccess } from '../WorkspaceGate';
@@ -18,9 +19,6 @@ import { formatIDR } from '../../../lib/format';
 import { focusFirstInvalid } from '../../../lib/formFocus';
 import type { ServiceHandler } from '../../../stores/seed';
 
-const moneyDigits = (value: string): string => value.replace(/\D/g, '');
-const moneyOf = (digits: string): string =>
-  digits ? new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 }).format(Number(digits)) : '';
 
 interface ServiceEditor {
   id: string | null;
@@ -86,7 +84,7 @@ export default function ServicesView() {
     if (!editor) return;
     const name = editor.name.trim();
     const category = editor.category.trim();
-    const price = Number(moneyDigits(editor.price));
+    const price = Number(editor.price) || 0;
     if (!name) {
       setError(t('services.errName'));
       setInvalidField('name');
@@ -367,23 +365,16 @@ export default function ServicesView() {
               <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
                 {t('services.priceLabel')}
               </span>
-              <div className="relative">
-                <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[12px] text-muted">
-                  Rp
-                </span>
-                <input
-                  value={moneyOf(moneyDigits(editor.price))}
-                  onChange={(event) => {
-                    setEditor({ ...editor, price: moneyDigits(event.target.value) });
-                    setError('');
-                    setInvalidField(null);
-                  }}
-                  inputMode="numeric"
-                  placeholder="0"
-                  aria-invalid={invalidField === 'price'}
-                  className="h-10 w-full rounded-sm border border-border bg-surface pl-9 pr-3 font-mono text-[12px] tabular-nums text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand"
-                />
-              </div>
+              <CurrencyInput
+                value={editor.price ? Number(editor.price) : null}
+                onChange={(next) => {
+                  setEditor({ ...editor, price: next === null ? '' : String(next) });
+                  setError('');
+                  setInvalidField(null);
+                }}
+                placeholder="0"
+                className="h-10 w-full rounded-sm border border-border bg-surface pl-9 pr-3 font-mono text-[12px] tabular-nums text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand"
+              />
             </label>
             <label className="block">
               <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">

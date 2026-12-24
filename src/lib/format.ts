@@ -73,7 +73,7 @@ export const maskBirthDate = (iso?: string): string => {
 
 export const formatPhone = (phone: string): string => phone;
 
-export const ageDetail = (iso?: string): string => {
+export const ageDetail = (iso?: string, lang: Lang = 'id'): string => {
   if (!iso) return '—';
   const birth = new Date(`${iso}T00:00:00`);
   if (Number.isNaN(birth.getTime()) || birth > new Date()) return '—';
@@ -89,35 +89,13 @@ export const ageDetail = (iso?: string): string => {
     years -= 1;
     months += 12;
   }
-  const parts: string[] = [];
-  if (years > 0) parts.push(`${years} tahun`);
-  if (months > 0) parts.push(`${months} bulan`);
-  if (days > 0 || parts.length === 0) parts.push(`${days} hari`);
-  return parts.join(' ');
+  const units = lang === 'en'
+    ? { years: 'years', months: 'months', days: 'days' }
+    : { years: 'tahun', months: 'bulan', days: 'hari' };
+  return `${years} ${units.years} ${months} ${units.months} ${days} ${units.days}`;
 };
 
-export const ageShort = (iso?: string): string => {
-  if (!iso) return '—';
-  const birth = new Date(`${iso}T00:00:00`);
-  if (Number.isNaN(birth.getTime()) || birth > new Date()) return '—';
-  const now = new Date();
-  let years = now.getFullYear() - birth.getFullYear();
-  let months = now.getMonth() - birth.getMonth();
-  let days = now.getDate() - birth.getDate();
-  if (days < 0) {
-    months -= 1;
-    days += new Date(now.getFullYear(), now.getMonth(), 0).getDate();
-  }
-  if (months < 0) {
-    years -= 1;
-    months += 12;
-  }
-  const parts: string[] = [];
-  if (years > 0) parts.push(`${years} thn`);
-  if (months > 0) parts.push(`${months} bln`);
-  if (days > 0 && parts.length === 0) parts.push(`${days} hr`);
-  return parts.join(' ');
-};
+export const ageShort = (iso?: string, lang: Lang = 'id'): string => ageDetail(iso, lang);
 
 export const MAX_PHONE_DIGITS = 13;
 

@@ -13,6 +13,7 @@ import {
   UserRoundCheck,
 } from 'lucide-react';
 import Drawer from '../../ui/react/Drawer';
+import CurrencyInput from '../../ui/react/CurrencyInput';
 import Modal from '../../ui/react/Modal';
 import ToastHost, { pushToast } from '../../ui/react/Toast';
 import MedicalRecordDrawer from './MedicalRecordDrawer';
@@ -166,7 +167,7 @@ function Panel({
 }
 
 export default function DokterView() {
-  const { t } = useI18n();
+  const { lang, t } = useI18n();
   const bookings = useStore($bookings);
   const activeCode = useStore($activePatient);
   const soapMap = useStore($soap);
@@ -543,7 +544,7 @@ export default function DokterView() {
                   <span className="font-mono text-[12px] tabular-nums text-muted">{active.code}</span>
                 </div>
                 <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-muted">
-                  <span>{ageDetail(patient?.birthDate ?? active.dob)}</span>
+                  <span>{ageDetail(patient?.birthDate ?? active.dob, lang)}</span>
                   <span aria-hidden="true">·</span>
                   <span>
                     {active.gender ?? (patient?.sex === 'P' ? 'Perempuan' : 'Laki-laki')}
@@ -633,7 +634,8 @@ export default function DokterView() {
                 <button
                   type="button"
                   onClick={() => setRecordOpen(true)}
-                  className="inline-flex h-8 items-center gap-1.5 rounded-sm border border-brand bg-surface px-2.5 text-[11px] font-medium text-brand hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
+                  disabled={!consulting}
+                  className="inline-flex h-8 items-center gap-1.5 rounded-sm border border-brand bg-surface px-2.5 text-[11px] font-medium text-brand hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   <ClipboardList size={13} strokeWidth={1.8} aria-hidden="true" />
                   Rekam Medis
@@ -641,7 +643,8 @@ export default function DokterView() {
                 <button
                   type="button"
                   onClick={() => setHistoryOpen(true)}
-                  className="inline-flex h-8 items-center gap-1.5 rounded-sm border border-border bg-surface px-2.5 text-[11px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
+                  disabled={!consulting}
+                  className="inline-flex h-8 items-center gap-1.5 rounded-sm border border-border bg-surface px-2.5 text-[11px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   Riwayat Kunjungan
                   <span className="rounded-sm bg-surface-alt px-1 font-mono text-[10px] tabular-nums text-muted">
@@ -662,13 +665,6 @@ export default function DokterView() {
                 </span>
                 <h2 className="mt-3 text-[15px] font-semibold text-ink">{t('doctor.gateTitle')}</h2>
                 <p className="mt-1 text-[12px] leading-relaxed text-muted">{t('doctor.gateBody')}</p>
-                <button
-                  type="button"
-                  onClick={startConsultation}
-                  className="btn btn-primary mt-4 w-full"
-                >
-                  {t('doctor.startConsult')}
-                </button>
               </div>
             </div>
           )}
@@ -1095,14 +1091,12 @@ export default function DokterView() {
             </p>
             <p className="mt-2 text-[11px] text-muted">{t('doctor.newDrugPriceLabel')}</p>
             <div className="mt-1.5 flex items-center gap-2">
-              <div className="relative min-w-0 flex-1">
-                <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[12px] text-muted">Rp</span>
-                <input
-                  value={newDrugPrice ? new Intl.NumberFormat('id-ID').format(Number(newDrugPrice)) : ''}
-                  onChange={(event) => setNewDrugPrice(event.target.value.replace(/\D/g, ''))}
-                  inputMode="numeric"
+              <div className="min-w-0 flex-1">
+                <CurrencyInput
+                  value={newDrugPrice ? Number(newDrugPrice) : null}
+                  onChange={(next) => setNewDrugPrice(next === null ? '' : String(next))}
                   placeholder="0"
-                  aria-label={t('doctor.newDrugPriceLabel')}
+                  ariaLabel={t('doctor.newDrugPriceLabel')}
                   className="h-9 w-full rounded-sm border border-border bg-surface pl-9 pr-2.5 font-mono text-[12px] tabular-nums text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand"
                 />
               </div>

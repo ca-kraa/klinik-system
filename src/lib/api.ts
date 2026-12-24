@@ -399,6 +399,7 @@ export const api = {
   changePassword: async (input: {
     password: string;
     name: string;
+    username?: string;
     avatarUrl?: string;
   }): Promise<{ ok: boolean; message?: string; requireLogin?: boolean }> => {
     try {

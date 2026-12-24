@@ -21,13 +21,21 @@ interface Props {
   booking: Booking;
   visit: PastVisit;
   record?: MedicalRecord;
+  canPrint?: boolean;
 }
 
 /**
  * Pratinjau rekam medis read-only dengan tata letak yang sama seperti halaman
  * dokter: dokumen HTML/CSS yang sama untuk pratinjau, cetak, dan Unduh PDF.
  */
-export default function RecordDocumentModal({ open, onClose, booking, visit, record }: Props) {
+export default function RecordDocumentModal({
+  open,
+  onClose,
+  booking,
+  visit,
+  record,
+  canPrint = true,
+}: Props) {
   const { t } = useI18n();
   const medicalRecords = useStore($medicalRecords);
   const liveRecord = record ?? (visit.code ? medicalRecords[visit.code] : undefined);
@@ -92,14 +100,22 @@ export default function RecordDocumentModal({ open, onClose, booking, visit, rec
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <button type="button" onClick={() => void print()} className="btn btn-secondary btn-sm">
-            <Printer size={13} strokeWidth={1.8} aria-hidden="true" />
-            {t('record.print')}
-          </button>
-          <button type="button" onClick={() => void download()} className="btn btn-primary btn-sm">
-            <Download size={13} strokeWidth={1.8} aria-hidden="true" />
-            {t('record.downloadPdf')}
-          </button>
+          {canPrint ? (
+            <>
+              <button type="button" onClick={() => void print()} className="btn btn-secondary btn-sm">
+                <Printer size={13} strokeWidth={1.8} aria-hidden="true" />
+                {t('record.print')}
+              </button>
+              <button type="button" onClick={() => void download()} className="btn btn-primary btn-sm">
+                <Download size={13} strokeWidth={1.8} aria-hidden="true" />
+                {t('record.downloadPdf')}
+              </button>
+            </>
+          ) : (
+            <span className="rounded-sm border border-border bg-surface-alt px-2 py-1 text-[10.5px] text-muted">
+              {t('pharmacy.recordReadOnly')}
+            </span>
+          )}
           <button
             type="button"
             onClick={onClose}

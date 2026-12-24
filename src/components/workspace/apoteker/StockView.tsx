@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import Select from '../../ui/react/Select';
 import Drawer from '../../ui/react/Drawer';
+import CurrencyInput from '../../ui/react/CurrencyInput';
 import ToastHost, { pushToast } from '../../ui/react/Toast';
 import RefreshButton from '../../ui/react/RefreshButton';
 import TablePagination from '../../ui/react/TablePagination';
@@ -863,16 +864,15 @@ export default function StockView() {
                 <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
                   {t('stock.fieldPrice')}
                 </span>
-                <input
-                  value={draft.price ? new Intl.NumberFormat('id-ID').format(Number(draft.price)) : ''}
-                  onChange={(event) => {
-                    setDraft({ ...draft, price: event.target.value.replace(/\D/g, '') });
+                <CurrencyInput
+                  value={draft.price ? Number(draft.price) : null}
+                  onChange={(next) => {
+                    setDraft({ ...draft, price: next === null ? '' : String(next) });
                     setDraftError('');
                     setDraftInvalidField(null);
                   }}
-                  inputMode="numeric"
                   placeholder="0"
-                  aria-label={t('stock.priceAria')}
+                  ariaLabel={t('stock.priceAria')}
                   className="h-9 w-full rounded-sm border border-border bg-surface px-3 font-mono text-[12px] tabular-nums text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
                 />
               </label>
@@ -986,17 +986,14 @@ export default function StockView() {
               <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
                 Harga per unit
               </span>
-              <input
-                value={editing.price ? new Intl.NumberFormat('id-ID').format(Number(editing.price)) : ''}
-                inputMode="numeric"
-                onChange={(event) => {
-                  setEditing({ ...editing, price: event.target.value.replace(/\D/g, '') });
+              <CurrencyInput
+                value={editing.price ? Number(editing.price) : null}
+                onChange={(next) => {
+                  setEditing({ ...editing, price: next === null ? '' : String(next) });
                   setEditError('');
                   setEditInvalidField(null);
                 }}
-                inputMode="numeric"
-                aria-label={t('stock.fieldPrice')}
-                aria-invalid={editInvalidField === 'price'}
+                ariaLabel={t('stock.fieldPrice')}
                 className="h-9 w-full rounded-sm border border-border bg-surface px-3 font-mono text-[12px] tabular-nums text-ink focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
               />
             </label>

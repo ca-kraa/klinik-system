@@ -22,7 +22,9 @@ const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
 const ALLOWED_PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif'];
 const LOGIN_NOTICE_HREF = '/staff-portal?notice=password-updated';
 
-type FieldKey = 'name' | 'password' | 'confirm';
+type FieldKey = 'name' | 'username' | 'password' | 'confirm';
+
+const USERNAME_PATTERN = /^[a-z0-9._-]{3,32}$/;
 
 export default function ChangePasswordCard() {
   const { t } = useI18n();
@@ -32,10 +34,15 @@ export default function ChangePasswordCard() {
   const me = mounted ? staff.find((member) => member.id === sessionId) ?? null : null;
 
   const [name, setName] = useState('');
+  const [username, setUsername] = useState('');
+  const [usernameStatus, setUsernameStatus] = useState<
+    'idle' | 'checking' | 'available' | 'taken' | 'invalid' | 'error'
+  >('idle');
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
   const [touched, setTouched] = useState<Record<FieldKey, boolean>>({
     name: false,
+    username: false,
     password: false,
     confirm: false,
   });
@@ -67,6 +74,38 @@ export default function ChangePasswordCard() {
     [previewUrl],
   );
 
+  useEffect(() => {
+    const value = username.trim();
+    if (!value) {
+      setUsernameStatus('idle');
+      return;
+    }
+    if (!USERNAME_PATTERN.test(value)) {
+      setUsernameStatus('invalid');
+      return;
+    }
+    setUsernameStatus('checking');
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      void api
+        .checkUsername(value, me?.id)
+        .then((result) => {
+          if (cancelled) return;
+          if (result.valid && result.available) setUsernameStatus('available');
+          else if (result.valid && !result.available) setUsernameStatus('taken');
+          else if (!result.valid && result.message) setUsernameStatus('invalid');
+          else setUsernameStatus('error');
+        })
+        .catch(() => {
+          if (!cancelled) setUsernameStatus('error');
+        });
+    }, 400);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [username, me?.id]);
+
   if (!mounted || !me) {
     return (
       <div className="w-full max-w-[460px] rounded-md border border-border bg-surface p-5 shadow-hairline sm:p-8">
@@ -78,11 +117,24 @@ export default function ChangePasswordCard() {
   }
 
   const nameValid = name.trim().length >= 3;
+  const usernameValid = usernameStatus === 'available';
   const passwordValid = password.length >= 6;
   const confirmValid = confirm.length > 0 && password === confirm;
-  const canSubmit = nameValid && passwordValid && confirmValid;
+  const canSubmit = nameValid && usernameValid && passwordValid && confirmValid;
   const fieldErrors: Record<FieldKey, string> = {
     name: nameValid ? '' : t('onboarding.nameRequired'),
+    username:
+      !username.trim()
+        ? t('onboarding.usernameRequired')
+        : !USERNAME_PATTERN.test(username.trim())
+          ? t('onboarding.usernameInvalid')
+          : usernameStatus === 'taken'
+            ? t('onboarding.usernameTaken')
+            : usernameStatus === 'checking'
+              ? ''
+              : usernameStatus === 'error'
+                ? t('onboarding.usernameInvalid')
+                : '',
     password: passwordValid ? '' : t('onboarding.passwordRequired'),
     confirm: !confirm
       ? t('onboarding.confirmRequired')
@@ -158,7 +210,7 @@ export default function ChangePasswordCard() {
     event.preventDefault();
     if (uploading || busy) return;
     if (!canSubmit) {
-      setTouched({ name: true, password: true, confirm: true });
+      setTouched({ name: true, username: true, password: true, confirm: true });
       focusFirstInvalid();
       return;
     }
@@ -170,7 +222,11 @@ export default function ChangePasswordCard() {
     } else if (removeExistingPhoto) {
       avatarUrl = '';
     }
-    const result = await changePassword(password, { name: name.trim(), avatarUrl });
+    const result = await changePassword(password, {
+      name: name.trim(),
+      username: username.trim().toLowerCase(),
+      avatarUrl,
+    });
     if (!result.ok) {
       setBusy(false);
       setError(result.message ?? t('profile.passwordSaveError'));
@@ -296,8 +352,57 @@ export default function ChangePasswordCard() {
           )}
         </label>
 
-        <div className="block">
+        <label className="block">
           <span className="mb-1.5 block text-[13px] font-medium text-ink">
+            {t('onboarding.username')}
+          </span>
+          <input
+            value={username}
+            onChange={(event) => {
+              setUsername(event.target.value.toLowerCase());
+              setError('');
+              setInvalidField(null);
+            }}
+            onBlur={() => setTouched((current) => ({ ...current, username: true }))}
+            type="text"
+            autoComplete="username"
+            placeholder={t('onboarding.usernamePlaceholder')}
+            aria-invalid={showError('username')}
+            className={`${inputClass} ${showError('username') ? errorInputClass : ''}`}
+          />
+          {usernameStatus === 'available' && (
+            <span role="status" className="mt-1 block text-[11px] text-ok-ink">
+              {t('onboarding.usernameAvailable')}
+            </span>
+          )}
+          {usernameStatus === 'checking' && (
+            <span role="status" className="mt-1 block text-[11px] text-muted">
+              {t('onboarding.usernameChecking')}
+            </span>
+          )}
+          {usernameStatus === 'taken' && (
+            <span role="alert" className="mt-1 block text-[11px] text-danger-ink">
+              {t('onboarding.usernameTaken')}
+            </span>
+          )}
+          {(usernameStatus === 'invalid' || usernameStatus === 'error') &&
+            (username.trim() || touched.username) && (
+              <span role="alert" className="mt-1 block text-[11px] text-danger-ink">
+                {t('onboarding.usernameInvalid')}
+              </span>
+            )}
+          {usernameStatus === 'idle' && touched.username && (
+            <span role="alert" className="mt-1 block text-[11px] text-danger-ink">
+              {t('onboarding.usernameRequired')}
+            </span>
+          )}
+          <span className="mt-1 block text-[10.5px] leading-relaxed text-muted">
+            {t('onboarding.usernameHint')}
+          </span>
+        </label>
+
+        <div className="block">
+          <span className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
             {t('profile.newPassword')}
           </span>
           <PasswordInput

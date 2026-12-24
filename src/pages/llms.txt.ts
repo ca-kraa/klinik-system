@@ -6,7 +6,7 @@ export const GET: APIRoute = () => {
   const configured = (import.meta.env.PUBLIC_SITE_URL as string | undefined)
     ?.trim()
     .replace(/\/$/, '');
-  const origin = configured || '__SITE_ORIGIN__';
+  const origin = configured || 'https://dermave.id';
   const body = `# ${CLINIC.name}
 
 > Praktik privat spesialis dermatologi, venereologi, dan estetika medis di Payakumbuh, Sumatera Barat, Indonesia.

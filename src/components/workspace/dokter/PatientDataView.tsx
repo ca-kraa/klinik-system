@@ -89,7 +89,7 @@ export default function PatientDataView() {
   const archivedPatients = allPatients.filter((patient) => Boolean(patient.deletedAt));
   const bookings = useStore($bookings);
   const medicalRecords = useStore($medicalRecords);
-  const { t } = useI18n();
+  const { lang, t } = useI18n();
   const [tab, setTab] = useState<'active' | 'archive'>('active');
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState<Patient | null>(null);
@@ -467,7 +467,7 @@ export default function PatientDataView() {
                         )}
                       </td>
                       <td className="px-4 py-2.5 text-[12px] text-muted">
-                        {ageDetail(patient.birthDate)} · {sexLabel(patient.sex)}
+                        {ageDetail(patient.birthDate, lang)} · {sexLabel(patient.sex)}
                       </td>
                       <td className="px-4 py-2.5 font-mono text-[12px] tabular-nums text-muted">{patient.phone}</td>
                       <td className="max-w-[240px] truncate px-4 py-2.5 text-[12px] text-muted">
@@ -507,7 +507,7 @@ export default function PatientDataView() {
                     <span className="font-mono text-[11px] tabular-nums text-muted">{patient.rm}</span>
                   </div>
                   <p className="mt-0.5 text-[11px] text-muted">
-                    {ageDetail(patient.birthDate)} · {sexLabel(patient.sex)} · {patient.phone}
+                    {ageDetail(patient.birthDate, lang)} · {sexLabel(patient.sex)} · {patient.phone}
                   </p>
                   <p className="mt-0.5 truncate font-mono text-[10px] text-muted">
                     {patient.nik ? `NIK ${patient.nik}` : profileComplete(patient) ? t('patients.verified') : t('patients.incomplete')}
@@ -610,7 +610,7 @@ export default function PatientDataView() {
                   </span>
                 )}
                 <span className="text-[11px] text-muted">
-                  {ageDetail(selected.birthDate)} · {sexLabel(selected.sex)}
+                  {ageDetail(selected.birthDate, lang)} · {sexLabel(selected.sex)}
                 </span>
               </div>
               <dl className="mt-3 grid gap-2 text-[12px] sm:grid-cols-2">

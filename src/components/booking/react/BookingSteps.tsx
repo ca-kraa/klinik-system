@@ -1,9 +1,14 @@
 import { Check } from 'lucide-react';
 import { useI18n, type TranslationKey } from '../../../lib/i18n';
 
-const STEPS: TranslationKey[] = ['booking.step1', 'booking.step2', 'booking.step3'];
+const STEPS: TranslationKey[] = [
+  'booking.step1',
+  'booking.step2',
+  'booking.step3',
+  'booking.step4',
+];
 
-export default function BookingSteps({ current }: { current: 1 | 2 | 3 }) {
+export default function BookingSteps({ current }: { current: 1 | 2 | 3 | 4 }) {
   const { t } = useI18n();
 
   return (

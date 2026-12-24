@@ -1,7 +1,5 @@
 import type { APIRoute } from 'astro';
 
-// Daftar crawler AI ini pernah aktif di riwayat git (commit 97a90a8) dan
-// dikembalikan apa adanya. Jangan menambah agent baru tanpa aturan yang jelas.
 const AI_AGENTS = [
   'GPTBot',
   'OAI-SearchBot',
@@ -45,16 +43,15 @@ const RULES = [
   'Disallow: /*.pdf$',
 ];
 
+const PRODUCTION_ORIGIN = 'https://dermave.id';
+
 export const GET: APIRoute = () => {
-  // Origin mengikuti env PUBLIC_SITE_URL (pola yang sama dengan sitemap/canonical).
   const configured = (import.meta.env.PUBLIC_SITE_URL as string | undefined)
     ?.trim()
     .replace(/\/$/, '');
-  const origin = configured || '__SITE_ORIGIN__';
+  const origin = configured || PRODUCTION_ORIGIN;
   const lines = [
     'User-agent: *',
-    ...RULES,
-    '',
     ...AI_AGENTS.map((agent) => `User-agent: ${agent}`),
     ...RULES,
     '',

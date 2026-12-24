@@ -1,5 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowRight, CalendarDays, Check, Clock, Pill, RotateCw, ShieldCheck } from 'lucide-react';
+import {
+  ArrowRight,
+  CalendarDays,
+  Check,
+  Clock,
+  MessageCircle,
+  Pill,
+  RotateCw,
+  Search,
+  ShieldCheck,
+} from 'lucide-react';
 import Calendar, { type CalendarMarker } from '../../ui/react/Calendar';
 import BookingSteps from './BookingSteps';
 import Skeleton, { SkeletonScreen } from '../../ui/react/Skeleton';
@@ -12,7 +22,7 @@ import {
   quotaFor,
   seatsLeft,
 } from '../../../stores/clinic';
-import { DATE_BY_DAY, DOCTOR, dateOfBooking } from '../../../stores/seed';
+import { CLINIC, DATE_BY_DAY, DOCTOR, dateOfBooking } from '../../../stores/seed';
 import {
   $settings,
   WEEKDAYS,
@@ -43,6 +53,7 @@ import {
   type PublicService,
 } from '../../../lib/api';
 import { formatIDR } from '../../../lib/format';
+import { buildWhatsAppTemplateUrl } from '../../../lib/whatsapp';
 
 const primary =
   'flex h-11 w-full items-center justify-center gap-2 rounded-sm border border-brand bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg';
@@ -104,8 +115,28 @@ export default function SchedulePicker() {
   const [services, setServices] = useState<PublicService[]>([]);
   const [servicesLoading, setServicesLoading] = useState(true);
   const [serviceId, setServiceId] = useState('');
+  const [serviceSearch, setServiceSearch] = useState('');
+  const [handlerFilter, setHandlerFilter] = useState<'all' | 'doctor' | 'therapist'>('all');
   const selectedService = services.find((service) => service.id === serviceId) ?? null;
   const handledBy = selectedService?.handledBy ?? null;
+  const visibleServices = useMemo(() => {
+    const term = serviceSearch.trim().toLowerCase();
+    return services.filter((service) => {
+      if (handlerFilter !== 'all' && (service.handledBy ?? 'doctor') !== handlerFilter) return false;
+      if (term && !service.name.toLowerCase().includes(term)) return false;
+      return true;
+    });
+  }, [services, serviceSearch, handlerFilter]);
+  const groupedServices = useMemo(() => {
+    const groups = new Map<string, PublicService[]>();
+    visibleServices.forEach((service) => {
+      const category = service.category?.trim() || t('booking.chooseService');
+      const list = groups.get(category) ?? [];
+      list.push(service);
+      groups.set(category, list);
+    });
+    return Array.from(groups.entries());
+  }, [visibleServices, t]);
 
   useEffect(() => {
     let cancelled = false;
@@ -372,8 +403,8 @@ export default function SchedulePicker() {
             {t('rx.entryCta')}
           </a>
         </div>
-        <div className="mt-5 max-w-[520px]">
-          <BookingSteps current={1} />
+        <div className="mt-5 max-w-[640px]">
+          <BookingSteps current={selectedService ? 2 : 1} />
         </div>
       </header>
   );
@@ -411,6 +442,15 @@ export default function SchedulePicker() {
     time && date <= maxDate && !isSlotPast(date, time, settings.timezone)
       ? `/booking/data?date=${date}&time=${time}&service=${encodeURIComponent(selectedService?.id ?? '')}&handledBy=${handledBy ?? 'doctor'}`
       : undefined;
+  const doctorWaHref = selectedService
+    ? buildWhatsAppTemplateUrl(
+        settings.whatsapp || CLINIC.whatsapp,
+        t('booking.doctorWaMessage', {
+          clinic: CLINIC.name,
+          service: selectedService.name,
+        }),
+      )
+    : '';
   const pickService = (id: string) => {
     setServiceId(id);
     setTime(null);
@@ -445,31 +485,84 @@ export default function SchedulePicker() {
             {t('booking.serviceEmpty')}
           </p>
         ) : !selectedService ? (
-          <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-            {services.map((service) => (
-              <button
-                key={service.id}
-                type="button"
-                onClick={() => pickService(service.id)}
-                className="flex h-full flex-col items-start gap-1 rounded-sm border border-border bg-surface p-3 text-left transition-colors hover:border-brand hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand"
+          <div className="mt-3 space-y-3">
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+              <div className="relative w-full sm:max-w-[320px]">
+                <Search
+                  size={14}
+                  strokeWidth={1.7}
+                  className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted"
+                  aria-hidden="true"
+                />
+                <input
+                  value={serviceSearch}
+                  onChange={(event) => setServiceSearch(event.target.value)}
+                  placeholder={t('booking.serviceSearchPlaceholder')}
+                  aria-label={t('booking.serviceSearchAria')}
+                  className="h-9 w-full rounded-sm border border-border bg-surface pl-8 pr-3 text-[12px] text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand"
+                />
+              </div>
+              <div
+                role="group"
+                aria-label={t('booking.filterAll')}
+                className="flex flex-wrap items-center gap-1"
               >
-                <span className="text-[9px] font-semibold uppercase tracking-[0.1em] text-muted">
-                  {service.category}
-                </span>
-                <span className="text-[13px] font-medium leading-snug text-ink">{service.name}</span>
-                {service.note && <span className="text-[11px] leading-relaxed text-muted">{service.note}</span>}
-                <span className="mt-auto flex w-full items-center justify-between gap-2 pt-2">
-                  <span className="font-mono text-[11px] font-semibold tabular-nums text-ink">
-                    {formatIDR(service.price)}
-                  </span>
-                  <span className="rounded-sm border border-border bg-surface-alt px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-[0.06em] text-muted">
-                    {service.handledBy === 'therapist'
-                      ? t('booking.serviceTherapistBadge')
-                      : t('booking.serviceDoctorBadge')}
-                  </span>
-                </span>
-              </button>
-            ))}
+                {(['all', 'doctor', 'therapist'] as const).map((key) => (
+                  <button
+                    key={key}
+                    type="button"
+                    aria-pressed={handlerFilter === key}
+                    onClick={() => setHandlerFilter(key)}
+                    className={`h-8 rounded-sm border px-2.5 text-[11px] font-medium focus-visible:ring-2 focus-visible:ring-brand ${
+                      handlerFilter === key
+                        ? 'border-brand bg-sand text-sand-ink'
+                        : 'border-border bg-surface text-ink hover:bg-surface-alt'
+                    }`}
+                  >
+                    {key === 'all'
+                      ? t('booking.filterAll')
+                      : key === 'doctor'
+                        ? t('booking.filterDoctor')
+                        : t('booking.filterTherapist')}
+                  </button>
+                ))}
+              </div>
+            </div>
+            {groupedServices.length === 0 ? (
+              <p className="rounded-sm border border-border bg-surface-alt px-3 py-2 text-[12px] text-muted">
+                {t('booking.serviceEmpty')}
+              </p>
+            ) : (
+              groupedServices.map(([category, list]) => (
+                <div key={category}>
+                  <p className="mb-1.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">
+                    {category}
+                  </p>
+                  <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                    {list.map((service) => (
+                      <button
+                        key={service.id}
+                        type="button"
+                        onClick={() => pickService(service.id)}
+                        className="flex h-full flex-col items-start gap-1 rounded-sm border border-border bg-surface p-3 text-left transition-colors hover:border-brand hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand"
+                      >
+                        <span className="text-[13px] font-medium leading-snug text-ink">{service.name}</span>
+                        <span className="mt-auto flex w-full items-center justify-between gap-2 pt-2">
+                          <span className="font-mono text-[11px] font-semibold tabular-nums text-ink">
+                            {t('booking.priceFrom', { price: formatIDR(service.price) })}
+                          </span>
+                          <span className="rounded-sm border border-border bg-surface-alt px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-[0.06em] text-muted">
+                            {service.handledBy === 'therapist'
+                              ? t('booking.serviceTherapistBadge')
+                              : t('booking.serviceDoctorBadge')}
+                          </span>
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ))
+            )}
           </div>
         ) : (
           <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-sm border border-border bg-surface-alt px-3 py-2.5">
@@ -504,19 +597,24 @@ export default function SchedulePicker() {
           <p className="mt-1 max-w-[560px] text-[12px] leading-relaxed text-muted">
             {t('booking.doctorBody')}
           </p>
-          <div className="mt-3 grid gap-2 sm:grid-cols-2">
+          <div className="mt-3 flex flex-wrap gap-2">
+            {doctorWaHref && (
+              <a
+                href={doctorWaHref}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex h-11 items-center justify-center gap-2 rounded-sm border border-brand bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
+              >
+                <MessageCircle size={15} strokeWidth={1.9} aria-hidden="true" />
+                {t('booking.waConfirm')}
+              </a>
+            )}
             <a
-              href={`/booking/data?service=${encodeURIComponent(selectedService.id)}&handledBy=doctor&mode=queue`}
-              className="flex h-11 items-center justify-center gap-2 rounded-sm border border-brand bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
+              href="/cek-status"
+              className="inline-flex h-11 items-center justify-center gap-2 rounded-sm border border-brand bg-surface px-4 text-sm font-medium text-brand hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
             >
-              {t('booking.takeQueue')}
+              {t('booking.checkStatus')}
               <ArrowRight size={15} strokeWidth={1.9} aria-hidden="true" />
-            </a>
-            <a
-              href={`/booking/data?service=${encodeURIComponent(selectedService.id)}&handledBy=doctor&mode=new`}
-              className="flex h-11 items-center justify-center gap-2 rounded-sm border border-brand bg-surface px-4 text-sm font-medium text-brand hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
-            >
-              {t('booking.newPatient')}
             </a>
           </div>
         </section>

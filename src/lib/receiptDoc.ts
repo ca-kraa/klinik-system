@@ -22,6 +22,9 @@ export interface ReceiptPdfData {
   items: ReceiptPdfItem[];
   subtotal: number;
   discount?: number;
+  discountType?: 'percent' | 'nominal';
+  discountValue?: number;
+  discountAmount?: number;
   total: number;
   tendered?: number;
   cashier?: string;
@@ -103,7 +106,14 @@ export const buildReceiptBody = (data: ReceiptPdfData): string => {
   const subtotal = toNumber(data?.subtotal);
   const totalRaw = Number(data?.total);
   const total = data?.total == null || !Number.isFinite(totalRaw) ? subtotal : totalRaw;
-  const discount = Math.max(0, toNumber(data?.discount));
+  const discount = Math.max(
+    0,
+    toNumber(data?.discountAmount ?? data?.discount),
+  );
+  const discountType = data?.discountType === 'nominal' ? 'nominal' : 'percent';
+  const discountValue = Math.max(0, toNumber(data?.discountValue ?? 0));
+  const discountLabel =
+    discountType === 'nominal' ? 'Diskon (Rp)' : `Diskon (${discountValue}%)`;
   const doctor = String(data?.doctor ?? '').trim() || DOCTOR.name;
   const ref = String(data?.ref ?? '').trim() || invoiceNo;
   const cashier = String(data?.cashier ?? '').trim() || 'Kasir';
@@ -198,7 +208,7 @@ export const buildReceiptBody = (data: ReceiptPdfData): string => {
         <div class="nota-total-row"><span>Subtotal</span><span class="val">${escapeHtml(formatIDR(subtotal))}</span></div>
         ${
           discount > 0
-            ? `<div class="nota-total-row"><span>Diskon</span><span class="val">− ${escapeHtml(formatIDR(discount))}</span></div>`
+            ? `<div class="nota-total-row"><span>${escapeHtml(discountLabel)}</span><span class="val">− ${escapeHtml(formatIDR(discount))}</span></div>`
             : ''
         }
         <div class="nota-total-row grand"><span>Total Dibayar</span><span class="val">${escapeHtml(formatIDR(total))}</span></div>

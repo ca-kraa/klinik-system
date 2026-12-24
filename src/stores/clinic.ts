@@ -887,8 +887,11 @@ export const createBooking = (input: NewBookingInput): Booking => {
     patient.memberNo = memberNo;
     void api.updatePatient(patient.rm, { memberNo });
   }
+  const actorName = $staff.get().find((row) => row.id === $sessionId.get())?.name;
   const booking: Booking = {
     code: generateQueueCode(bookings, input.category, date),
+    createdAt: new Date().toISOString(),
+    createdBy: input.online ? undefined : actorName,
     publicId: input.publicId ?? uniqueTicketId(bookings),
     rm: patient?.rm,
     name: patient?.name ?? input.name,
@@ -994,7 +997,18 @@ const archiveVisit = (code: string): void => {
 };
 
 export const updateBookingStatus = (code: string, status: BookingStatus): void => {
-  $bookings.set($bookings.get().map((booking) => (booking.code === code ? { ...booking, status } : booking)));
+  const actorName = $staff.get().find((row) => row.id === $sessionId.get())?.name;
+  $bookings.set(
+    $bookings.get().map((booking) => {
+      if (booking.code !== code) return booking;
+      const next: Booking = { ...booking, status };
+      if (status === 'Checked-In' && !booking.verifiedAt) {
+        next.verifiedAt = new Date().toISOString();
+        next.verifiedBy = actorName;
+      }
+      return next;
+    }),
+  );
   if (status === 'Completed') archiveVisit(code);
   const updated = $bookings.get().find((booking) => booking.code === code);
   if (updated) void api.addBooking(updated);
@@ -1004,11 +1018,14 @@ export const verifyPrescription = (code: string): void => {
   const bookings = $bookings.get();
   const target = bookings.find((booking) => booking.code === code);
   if (!target) return;
+  const actorName = $staff.get().find((row) => row.id === $sessionId.get())?.name;
   const next: Booking = {
     ...target,
     prescriptionVerified: true,
     profileIncomplete: false,
     status: target.status === 'Completed' ? target.status : 'Checked-In',
+    verifiedAt: target.verifiedAt ?? new Date().toISOString(),
+    verifiedBy: target.verifiedBy ?? actorName,
   };
   $bookings.set(bookings.map((booking) => (booking.code === code ? next : booking)));
   void api.addBooking(next);
@@ -1152,22 +1169,39 @@ export const completeConsultation = (code: string, items: RxItem[]): Prescriptio
   setRxDraft(code, []);
 
   // Tanpa resep pun kunjungan harus masuk kasir bila ada biaya layanan.
-  // Invoice yang sudah dibuat (mis. konsultasi/tindakan) ditandai siap bayar.
+  // Obat dari resep digabung ke invoice terbuka agar kasir front desk bisa
+  // menagih layanan + obat sebelum resep muncul di antrean apoteker.
+  if (booking && rxItems.length > 0) {
+    const catalog = $catalog.get();
+    ensureInvoiceForCode(
+      code,
+      booking.name,
+      rxItems.map((item) => ({
+        label: item.name.trim(),
+        qty: Math.max(1, item.qty || 1),
+        unit:
+          item.price ??
+          catalog.find((drug) => drug.name === item.name)?.price ??
+          0,
+      })),
+    );
+  }
   const openInvoice = $invoices
     .get()
     .find((row) => row.code === code && row.status === 'Open');
-  const serviceTotal =
+  const invoiceTotal =
     openInvoice?.items.reduce((sum, item) => sum + item.qty * item.unit, 0) ?? 0;
-  if (openInvoice && serviceTotal > 0 && openInvoice.stage !== 'Ready') {
+  if (
+    openInvoice &&
+    openInvoice.stage !== 'Ready' &&
+    (invoiceTotal > 0 || rxItems.length > 0)
+  ) {
     $invoices.set(
       $invoices
         .get()
         .map((row) => (row.id === openInvoice.id ? { ...row, stage: 'Ready' } : row)),
     );
-    // Dokter hanya boleh mengubah item layanan; perubahan stage dilakukan
-    // apoteker/superadmin agar PATCH tidak ditolak server.
-    const actorRole = $staff.get().find((row) => row.id === $sessionId.get())?.role;
-    if (actorRole !== 'dokter') void api.updateInvoice(openInvoice.id, { stage: 'Ready' });
+    void api.updateInvoice(openInvoice.id, { stage: 'Ready' });
   }
 
   if (!booking || rxItems.length === 0) return null;
@@ -1351,13 +1385,21 @@ export const payInvoice = (
   id: string,
   method: string,
   tendered: number,
-  total: number,
-  discountPercent: number,
+  discount: { type: 'percent' | 'nominal'; value: number },
   edcReference?: string,
 ): Invoice | null => {
   const invoice = $invoices.get().find((item) => item.id === id);
   if (!invoice) return null;
-  const percent = Math.min(100, Math.max(0, Math.round(discountPercent || 0)));
+  const subtotal = invoiceSubtotal(invoice);
+  const rawValue = Math.max(0, Number(discount.value) || 0);
+  const discountType = discount.type === 'nominal' ? 'nominal' : 'percent';
+  const amount =
+    discountType === 'percent'
+      ? Math.round((subtotal * Math.min(100, rawValue)) / 100)
+      : Math.min(subtotal, Math.round(rawValue));
+  const percent =
+    subtotal > 0 ? Math.round((amount / subtotal) * 10000) / 100 : 0;
+  const total = Math.max(0, subtotal - amount);
   const paid: Invoice = {
     ...invoice,
     status: 'Paid',
@@ -1365,7 +1407,10 @@ export const payInvoice = (
     tendered,
     total,
     discountPercent: percent,
-    discountApplied: percent > 0,
+    discountType,
+    discountValue: rawValue,
+    discountAmount: amount,
+    discountApplied: amount > 0,
     paidAt: new Date().toISOString(),
     // ID transaksi selalu disimpan dalam huruf besar.
     transactionId: (invoice.transactionId ?? newTransactionId()).trim().toUpperCase(),
@@ -1875,7 +1920,7 @@ export const adoptSession = (remote: {
 
 export const changePassword = async (
   password: string,
-  profile?: { name: string; avatarUrl?: string },
+  profile?: { name: string; username?: string; avatarUrl?: string },
 ): Promise<LoginResult> => {
   const id = $sessionId.get();
   if (!id) return { ok: false, message: 'Sesi berakhir. Silakan login kembali.' };
@@ -1890,6 +1935,7 @@ export const changePassword = async (
   const saved = await api.changePassword({
     password,
     name,
+    ...(profile.username !== undefined ? { username: profile.username } : {}),
     ...(profile.avatarUrl !== undefined ? { avatarUrl: profile.avatarUrl } : {}),
   });
   if (!saved.ok) {
@@ -1902,6 +1948,7 @@ export const changePassword = async (
         ? {
             ...row,
             name,
+            ...(profile.username !== undefined ? { username: profile.username || undefined } : {}),
             mustChangePassword: false,
             ...(profile.avatarUrl !== undefined ? { avatarUrl: profile.avatarUrl || undefined } : {}),
           }
