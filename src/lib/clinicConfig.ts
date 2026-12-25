@@ -19,6 +19,24 @@ const nodeClinicName =
   (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.PUBLIC_CLINIC_NAME ?? '';
 const envClinicName = (viteClinicName || nodeClinicName).trim();
 
+/** SIP aktif dari pengaturan lokal (fallback ke nilai awal praktik). */
+export const currentSip = (): string => {
+  try {
+    if (typeof window !== 'undefined') {
+      const raw = window.localStorage.getItem('dv_clinic:settings');
+      if (raw) {
+        const parsed = JSON.parse(raw) as { value?: string } | Record<string, unknown>;
+        const inner = 'value' in parsed && typeof parsed.value === 'string' ? JSON.parse(parsed.value) : parsed;
+        const sip = (inner as { sip?: unknown }).sip;
+        if (typeof sip === 'string' && sip.trim()) return sip.trim();
+      }
+    }
+  } catch {
+    // abaikan; pakai default
+  }
+  return DOCTOR.sip;
+};
+
 export const CLINIC = {
   name: envClinicName || 'DERMA VE',
   address: 'Kota Payakumbuh, Sumatera Barat',

@@ -27,6 +27,8 @@ export interface ClinicSettings {
   doctorName: string;
   doctorPhoto: string;
   whatsapp: string;
+  /** Nomor Surat Izin Praktik (SIP) dokter; tampil di footer dan dokumen. */
+  sip: string;
   /** Tanggal libur khusus (ISO), di luar hari tutup rutin. */
   holidays: string[];
   /** Zona waktu klinik (IANA), dipakai untuk menentukan "sekarang" di jadwal. */
@@ -39,6 +41,7 @@ export const DEFAULT_SLOT_QUOTA = 4;
 export const DEFAULT_DOCTOR_NAME = 'dr. Nadine Kusuma, Sp.DVE';
 export const DEFAULT_DOCTOR_PHOTO = '/images/doctor.jpg';
 export const DEFAULT_WHATSAPP = '+62 823-7883-1977';
+export const DEFAULT_SIP = 'SIP. 503/DINKES/2026/0142';
 export const CONSULTATION_MINUTES_OPTIONS = [15, 30, 45, 60];
 export const CONSULTATION_SLOT_MIN = 5;
 export const CONSULTATION_SLOT_MAX = 240;
@@ -163,6 +166,10 @@ const normalizeSettingsValue = (value: unknown): ClinicSettings => {
       typeof parsed.whatsapp === 'string' && parsed.whatsapp.trim()
         ? parsed.whatsapp.trim()
         : DEFAULT_WHATSAPP,
+    sip:
+      typeof parsed.sip === 'string' && parsed.sip.trim()
+        ? parsed.sip.trim()
+        : DEFAULT_SIP,
     timezone:
       typeof parsed.timezone === 'string' && parsed.timezone.trim()
         ? parsed.timezone.trim()
@@ -190,6 +197,7 @@ export const DEFAULT_SETTINGS: ClinicSettings = normalizeSettingsValue({
   doctorName: DEFAULT_DOCTOR_NAME,
   doctorPhoto: DEFAULT_DOCTOR_PHOTO,
   whatsapp: DEFAULT_WHATSAPP,
+  sip: DEFAULT_SIP,
   timezone: 'Asia/Jakarta',
 });
 

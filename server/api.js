@@ -27,6 +27,24 @@ const SLOT_CAPACITY = 4;
 // Slot yang mulai kurang dari 15 menit lagi dianggap lewat (sama dengan klien).
 const SLOT_PAST_BUFFER_MINUTES = 15;
 const LOOKUP_SECRET = randomBytes(32);
+const PDF_LINK_SECRET = randomBytes(32);
+const PDF_LINK_TTL_MS = 15 * 60 * 1000;
+const signPdfLink = (invoiceId, exp) =>
+  createHmac('sha256', PDF_LINK_SECRET).update(`${invoiceId}.${exp}`).digest('base64url');
+const verifyPdfLink = (invoiceId, exp, token) => {
+  const expiry = Number(exp);
+  if (!Number.isFinite(expiry) || expiry < Date.now() || expiry > Date.now() + PDF_LINK_TTL_MS + 60_000) {
+    return false;
+  }
+  const expected = signPdfLink(invoiceId, expiry);
+  const given = String(token ?? '');
+  if (expected.length !== given.length) return false;
+  try {
+    return timingSafeEqual(Buffer.from(expected), Buffer.from(given));
+  } catch {
+    return false;
+  }
+};
 const LOOKUP_TTL_MS = 10 * 60 * 1000;
 const LOOKUP_WINDOW_MS = 10 * 60 * 1000;
 const LOOKUP_MAX_ATTEMPTS = 5;
@@ -311,6 +329,7 @@ const normalizeClinicSettings = (input) => {
   const fallbackConsultation = defaultConsultationDays(openTime, closeTime, closedDays);
   const consultation = normalizeConsultationSettings(input.consultation, fallbackConsultation);
   if (!consultation) return null;
+  const sipRaw = String(input.sip ?? '').trim().slice(0, 80);
   return {
     openTime,
     closeTime,
@@ -322,6 +341,7 @@ const normalizeClinicSettings = (input) => {
     doctorName,
     doctorPhoto,
     whatsapp,
+    sip: sipRaw || 'SIP. 503/DINKES/2026/0142',
     consultation,
   };
 };
@@ -1115,6 +1135,7 @@ export function createApiRouter({ store, auth, keys, audit, pdf }) {
       doctorName: 'dr. Nadine Kusuma, Sp.DVE',
       doctorPhoto: '/images/doctor.jpg',
       whatsapp: '+62 823-7883-1977',
+      sip: 'SIP. 503/DINKES/2026/0142',
       ...saved,
     };
     base.consultation =
@@ -1304,6 +1325,7 @@ export function createApiRouter({ store, auth, keys, audit, pdf }) {
     doctorName: settings.doctorName,
     doctorPhoto: settings.doctorPhoto,
     whatsapp: settings.whatsapp,
+    sip: settings.sip,
     consultation: settings.consultation,
   });
 
@@ -1322,7 +1344,12 @@ export function createApiRouter({ store, auth, keys, audit, pdf }) {
       if (limited(req, res, 'public-services', 120, 60 * 1000)) return;
       const state = await readState();
       const items = (state.services ?? [])
-        .filter((service) => service.active !== false && !service.deletedAt)
+        .filter(
+          (service) =>
+            service.active !== false &&
+            !service.deletedAt &&
+            !/konsultasi\s*&\s*administrasi/i.test(String(service.category ?? '')),
+        )
         .map((service) => ({
           id: service.id,
           name: service.name,
@@ -2430,44 +2457,109 @@ export function createApiRouter({ store, auth, keys, audit, pdf }) {
       total,
       tendered: Number.isFinite(Number(invoice?.tendered)) ? Number(invoice.tendered) : total,
       cashier: String(cashier ?? 'Kasir').trim() || 'Kasir',
+      sip: state.settings?.sip,
     };
   };
 
-  router.get('/pdf/nota/:invoiceId', allow('apoteker', 'superadmin'), async (req, res, next) => {
+  const sendNotaPdf = async (req, res, next, cashierFallback) => {
+    if (!requirePdfService(res)) return;
+    let id = String(req.params.invoiceId ?? '').trim();
     try {
-      if (!requirePdfService(res)) return;
-      let id = String(req.params.invoiceId ?? '').trim();
+      id = decodeURIComponent(id);
+    } catch {
+      // Nilai mentah akan ditolak saat pencarian.
+    }
+    const state = await readState();
+    const wanted = id.toUpperCase();
+    const upper = (value) => String(value ?? '').trim().toUpperCase();
+    const invoices = Array.isArray(state.invoices) ? state.invoices : [];
+    const invoice =
+      invoices.find((row) => upper(row.id) === wanted) ??
+      invoices.find((row) => upper(row.invoiceNo) === wanted) ??
+      null;
+    if (!invoice) {
+      res.status(404).json({ error: { code: 'not_found', message: 'Invoice tidak ditemukan.' } });
+      return;
+    }
+    if (invoice.status !== 'Paid') {
+      res.status(409).json({
+        error: { code: 'not_paid', message: 'Nota hanya tersedia untuk invoice yang sudah lunas.' },
+      });
+      return;
+    }
+    const data = buildNotaData({
+      invoice,
+      state,
+      cashier: invoice.cashier || cashierFallback || 'Kasir',
+    });
+    const html = buildReceiptDocumentHtml(data);
+    const result = await pdf.renderPdf(html, { title: `Nota ${data.invoiceNo}` });
+    sendPdfResponse(res, result.bytes, `Nota-${data.invoiceNo}.pdf`);
+  };
+
+  router.post(
+    '/invoices/:id/receipt-link',
+    allow('apoteker', 'register', 'superadmin'),
+    async (req, res, next) => {
       try {
-        id = decodeURIComponent(id);
+        const id = decodeURIComponent(String(req.params.id ?? '').trim());
+        const state = await readState();
+        const wanted = id.toUpperCase();
+        const upper = (value) => String(value ?? '').trim().toUpperCase();
+        const invoices = Array.isArray(state.invoices) ? state.invoices : [];
+        const invoice =
+          invoices.find((row) => upper(row.id) === wanted) ??
+          invoices.find((row) => upper(row.invoiceNo) === wanted) ??
+          null;
+        if (!invoice) {
+          res.status(404).json({ error: { code: 'not_found', message: 'Invoice tidak ditemukan.' } });
+          return;
+        }
+        if (invoice.status !== 'Paid') {
+          res.status(409).json({
+            error: { code: 'not_paid', message: 'Nota hanya tersedia untuk invoice yang sudah lunas.' },
+          });
+          return;
+        }
+        const canonical = String(invoice.id ?? id);
+        const exp = Date.now() + PDF_LINK_TTL_MS;
+        const token = signPdfLink(canonical, exp);
+        res.json({
+          url: `/api/pdf/nota-link/${encodeURIComponent(canonical)}?exp=${exp}&token=${encodeURIComponent(token)}`,
+          expiresAt: new Date(exp).toISOString(),
+        });
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  router.get('/pdf/nota-link/:invoiceId', async (req, res, next) => {
+    try {
+      const rawId = String(req.params.invoiceId ?? '').trim();
+      let decoded = rawId;
+      try {
+        decoded = decodeURIComponent(rawId);
       } catch {
         // Nilai mentah akan ditolak saat pencarian.
       }
-      const state = await readState();
-      const wanted = id.toUpperCase();
-      const upper = (value) => String(value ?? '').trim().toUpperCase();
-      const invoices = Array.isArray(state.invoices) ? state.invoices : [];
-      const invoice =
-        invoices.find((row) => upper(row.id) === wanted) ??
-        invoices.find((row) => upper(row.invoiceNo) === wanted) ??
-        null;
-      if (!invoice) {
-        res.status(404).json({ error: { code: 'not_found', message: 'Invoice tidak ditemukan.' } });
+      if (!verifyPdfLink(decoded, req.query.exp, req.query.token)) {
+        res.status(403).json({ error: { code: 'invalid_link', message: 'Tautan nota tidak valid atau kedaluwarsa.' } });
         return;
       }
-      if (invoice.status !== 'Paid') {
-        res.status(409).json({
-          error: { code: 'not_paid', message: 'Nota hanya tersedia untuk invoice yang sudah lunas.' },
-        });
+      await sendNotaPdf(req, res, next, 'Kasir');
+    } catch (error) {
+      if (error?.code === 'pdf_browser_unavailable') {
+        res.status(503).json({ error: { code: 'pdf_unavailable', message: error.message } });
         return;
       }
-      const data = buildNotaData({
-        invoice,
-        state,
-        cashier: invoice.cashier || req.staff?.name || 'Kasir',
-      });
-      const html = buildReceiptDocumentHtml(data);
-      const result = await pdf.renderPdf(html, { title: `Nota ${data.invoiceNo}` });
-      sendPdfResponse(res, result.bytes, `Nota-${data.invoiceNo}.pdf`);
+      next(error);
+    }
+  });
+
+  router.get('/pdf/nota/:invoiceId', allow('apoteker', 'register', 'superadmin'), async (req, res, next) => {
+    try {
+      await sendNotaPdf(req, res, next, req.staff?.name || 'Kasir');
     } catch (error) {
       if (error?.code === 'pdf_browser_unavailable') {
         res.status(503).json({ error: { code: 'pdf_unavailable', message: error.message } });
@@ -2640,6 +2732,7 @@ export function createApiRouter({ store, auth, keys, audit, pdf }) {
         footer,
         footerNote,
         title: `${booking.name} - Rekam Medis`,
+        sip: state.settings?.sip || DOCTOR.sip,
       });
       const result = await pdf.renderPdf(html, {
         title: `${booking.name} - Rekam Medis`,

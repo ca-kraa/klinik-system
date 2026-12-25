@@ -19,6 +19,7 @@ import Drawer from '../../ui/react/Drawer';
 import CurrencyInput from '../../ui/react/CurrencyInput';
 import Select from '../../ui/react/Select';
 import { pushToast } from '../../ui/react/Toast';
+import { apiFetch } from '../../../lib/api';
 import {
   $bookings,
   $invoices,
@@ -33,6 +34,7 @@ import {
   updateVisitService,
 } from '../../../stores/clinic';
 import { CLINIC, DISCOUNT_RATE, DOCTOR, PAYMENT_METHODS, type Invoice, type PaymentMethod } from '../../../stores/seed';
+import { $settings } from '../../../stores/settings';
 import { formatIDR } from '../../../lib/format';
 import { useI18n } from '../../../lib/i18n';
 import { printHtmlWindow } from '../../../lib/print';
@@ -139,6 +141,7 @@ export default function PharmacyPayment({
   const [method, setMethod] = useState<PaymentMethod>('Cash (Tunai)');
   const [tendered, setTendered] = useState<number | null>(null);
   const [receipt, setReceipt] = useState<Invoice | null>(null);
+  const [receiptLink, setReceiptLink] = useState('');
   const [emailTo, setEmailTo] = useState('');
   const [emailError, setEmailError] = useState('');
   const [payBusy, setPayBusy] = useState(false);
@@ -219,6 +222,33 @@ export default function PharmacyPayment({
     resetItemForm();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [invoice?.id]);
+
+  useEffect(() => {
+    setReceiptLink('');
+    if (!receipt?.id) return;
+    let cancelled = false;
+    const invoiceId = receipt.id;
+    void apiFetch(`/api/invoices/${encodeURIComponent(invoiceId)}/receipt-link`, {
+      method: 'POST',
+    })
+      .then(async (response) => {
+        if (!response.ok) return null;
+        const data = (await response.json()) as { url?: string };
+        return typeof data.url === 'string' ? data.url : null;
+      })
+      .then((url) => {
+        if (!cancelled && url) {
+          const origin = typeof window !== 'undefined' ? window.location.origin.replace(/\/$/, '') : '';
+          setReceiptLink(`${origin}${url}`);
+        }
+      })
+      .catch(() => {
+        // Tanpa tautan bertanda, nota tetap bisa dikirim dari teks.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [receipt?.id]);
 
   const addServiceLine = () => {
     if (!invoice) return;
@@ -328,6 +358,7 @@ export default function PharmacyPayment({
       `${t('payment.waTotal')}: *${formatIDR(receiptTotal(receipt))}*`,
       `${t('payment.waMethod')}: ${receipt.method ?? '—'}`,
       receipt.edcReference ? `${t('payment.waEdc')}: ${receipt.edcReference}` : '',
+      receiptLink ? `${t('payment.waReceiptLink')}: ${receiptLink}` : '',
       '',
       t('payment.waReceiptThanks'),
     ].filter(Boolean);
@@ -375,6 +406,7 @@ export default function PharmacyPayment({
       total: totalValue,
       tendered: invoice.tendered,
       cashier: invoice.cashier ?? 'Kasir',
+      sip: $settings.get().sip,
     };
   };
 
@@ -820,17 +852,19 @@ export default function PharmacyPayment({
                       />
                     )}
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setDiscountMode('percent');
-                      setDiscountNominal(null);
-                      setDiscountPercentText(String(Math.round(DISCOUNT_RATE * 100)));
-                    }}
-                    className="h-10 shrink-0 rounded-sm border border-border bg-surface px-3 text-[12px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
-                  >
-                    {t('payment.discountTen')}
-                  </button>
+                  {discountMode === 'percent' && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDiscountMode('percent');
+                        setDiscountNominal(null);
+                        setDiscountPercentText(String(Math.round(DISCOUNT_RATE * 100)));
+                      }}
+                      className="h-10 shrink-0 rounded-sm border border-border bg-surface px-3 text-[12px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
+                    >
+                      {t('payment.discountTen')}
+                    </button>
+                  )}
                 </div>
                 {discountValid && discountValue > 0 && (
                   <p className="text-[11px] text-muted">
@@ -884,14 +918,22 @@ export default function PharmacyPayment({
                   />
                 </label>
                 <div>
-                  <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">Kembalian</p>
-                  <div className="flex h-10 items-center rounded-sm border border-border bg-surface-alt px-3">
+                  <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
+                    {change < 0 ? t('payment.shortfall') : t('payment.change')}
+                  </p>
+                  <div
+                    className={`flex h-10 items-center rounded-sm border px-3 ${
+                      change < 0
+                        ? 'border-danger-ink bg-danger-bg'
+                        : 'border-border bg-surface-alt'
+                    }`}
+                  >
                     <span
                       className={`font-mono text-[14px] tabular-nums ${
                         tenderedValue === 0 ? 'text-muted' : change < 0 ? 'text-danger-ink' : 'text-ink'
                       }`}
                     >
-                      {formatIDR(Math.max(0, change))}
+                      {change < 0 ? `-${formatIDR(-change)}` : formatIDR(Math.max(0, change))}
                     </span>
                   </div>
                 </div>

@@ -384,11 +384,12 @@ export const ROLE_HOME: Record<StaffRole, string> = {
 };
 
 export const ROLE_ACCESS: Record<StaffRole, string[]> = {
-  register: ['/workspace/register', '/workspace/pengaturan'],
-  dokter: ['/workspace/register', '/workspace/dokter', '/workspace/apoteker'],
+  register: ['/workspace/register', '/workspace/siap-bayar', '/workspace/pengaturan'],
+  dokter: ['/workspace/register', '/workspace/siap-bayar', '/workspace/dokter', '/workspace/apoteker'],
   apoteker: ['/workspace/apoteker'],
   superadmin: [
     '/workspace/register',
+    '/workspace/siap-bayar',
     '/workspace/dokter',
     '/workspace/apoteker',
     '/workspace/staf',

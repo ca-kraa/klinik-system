@@ -1,6 +1,7 @@
 import { escapeHtml } from './escapeHtml.ts';
+import { BRAND_LOGO_DATA_URI } from './brandLogo.ts';
 import { ageDetail } from './format.ts';
-import { CLINIC, DOCTOR } from './clinicConfig.ts';
+import { CLINIC, DOCTOR, currentSip } from './clinicConfig.ts';
 import type { MedicalRecord } from '../stores/clinic.ts';
 import type { Booking, PastVisit, Patient } from '../stores/seed.ts';
 import {
@@ -403,7 +404,7 @@ body { margin: 0; padding: 0; font-family: Inter, "Segoe UI", system-ui, -apple-
 .clinical-doc { width: 100%; color: #2C221B; }
 .clinical-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 6mm; border-bottom: 2pt solid #4A3525; padding-bottom: 2.5mm; }
 .clinic-mark { display: flex; gap: 3mm; align-items: flex-start; min-width: 0; }
-.clinic-logo { width: 12mm; height: 12mm; border-radius: 2mm; background: #5C4033; color: #FAF7F2; display: flex; align-items: center; justify-content: center; font-size: 12pt; font-weight: 700; flex-shrink: 0; }
+.clinic-logo { width: 16mm; height: 16mm; object-fit: contain; flex-shrink: 0; display: block; }
 .clinic-name { margin: 0; font-size: 14pt; font-weight: 700; letter-spacing: 0.02em; color: #4A3525; }
 .clinic-meta { margin: 0.6mm 0 0; font-size: 8pt; color: #6E5D4F; }
 .doc-title { margin: 3mm 0 2.5mm; text-align: center; font-size: 12pt; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #4A3525; }
@@ -515,7 +516,9 @@ export const buildVisitRecordBody = (
   visit: PastVisit,
   record: MedicalRecord | undefined,
   patient?: Patient,
+  sipOverride?: string,
 ): string => {
+  const sipValue = (sipOverride ?? '').trim() || currentSip();
   const sections = visitSections(record, visit);
   const visitDate =
     visit.code && visit.code !== booking.code && visit.date
@@ -553,9 +556,7 @@ export const buildVisitRecordBody = (
     <div class="clinical-doc">
       <header class="clinical-head">
         <div class="clinic-mark">
-          <div class="clinic-logo" aria-hidden="true">${escapeHtml(
-            DOCTOR.initials,
-          )}</div>
+          <img class="clinic-logo" src="${BRAND_LOGO_DATA_URI}" alt="${escapeHtml(CLINIC.name)}" />
           <div>
             <p class="clinic-name">${escapeHtml(CLINIC.name)}</p>
             <p class="clinic-meta">${escapeHtml(CLINIC.address)}</p>
@@ -622,7 +623,7 @@ export const buildVisitRecordBody = (
               : '<div class="signature-space"></div>'
           }
           <p class="endorse-name">${escapeHtml(doctorName)}</p>
-          <p class="endorse-sip">${escapeHtml(DOCTOR.sip ?? '')}</p>
+          <p class="endorse-sip">${escapeHtml(sipValue)}</p>
         </div>
       </div>
 
@@ -643,9 +644,10 @@ export const buildMedicalRecordDocumentHtml = (
     footer?: string;
     footerNote?: string;
     title?: string;
+    sip?: string;
   } = {},
 ): string => {
   const title = options.title ?? `${booking.name} - Rekam Medis`;
-  const body = buildVisitRecordBody(booking, visit, record, options.patient);
+  const body = buildVisitRecordBody(booking, visit, record, options.patient, options.sip);
   return `<!doctype html><html lang="id"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" /><title>${escapeHtml(title)}</title><style>${medicalRecordStyles}</style></head><body>${body}</body></html>`;
 };

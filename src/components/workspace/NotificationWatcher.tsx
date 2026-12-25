@@ -7,7 +7,7 @@ import {
   $sessionId,
 } from '../../stores/clinic';
 import { translateNow } from '../../lib/i18n';
-import { playNotifSound } from '../../lib/notifAudio';
+import { playNotifSound, type NotifEvent } from '../../lib/notifAudio';
 import { CLINIC } from '../../stores/seed';
 
 const BASELINE_MS = 4000;
@@ -15,8 +15,8 @@ const BASELINE_MS = 4000;
 const canNotify = (): boolean =>
   typeof Notification !== 'undefined' && Notification.permission === 'granted';
 
-const fire = (title: string, body: string, tag: string): void => {
-  playNotifSound();
+const fire = (event: NotifEvent, title: string, body: string, tag: string): void => {
+  playNotifSound(event);
   if (!canNotify()) return;
   try {
     const notification = new Notification(title, {
@@ -35,7 +35,10 @@ const fire = (title: string, body: string, tag: string): void => {
 
 /**
  * Memantau perubahan store dari sinkronisasi real-time (SSE + state):
- * booking online/antrean baru, tagihan siap bayar, dan resep baru.
+ * booking online/antrean baru (booking), siap bayar (payment), resep baru
+ * (pharmacy), penugasan terapis (therapist), dan panggilan dokter (doctor).
+ * Super Admin ikut mendengar suara sesuai jenis event karena watcher memilih
+ * file audio dari event, bukan dari peran.
  */
 export default function NotificationWatcher() {
   const sessionId = useStore($sessionId);
@@ -69,18 +72,31 @@ export default function NotificationWatcher() {
       const previous = bookingStatuses.current.get(booking.code);
       nextBookings.set(booking.code, booking.status);
       if (baseline) continue;
+      const isTherapist = booking.handledBy === 'therapist';
       if (previous === undefined) {
         if (booking.online || booking.status === 'Checked-In') {
           fire(
-            translateNow('notif.newPatientTitle', { clinic: CLINIC.name }),
-            translateNow('notif.newPatientBody', { name: booking.name, code: booking.code }),
-            `booking-new-${booking.code}`,
+            isTherapist ? 'therapist' : 'booking',
+            translateNow(isTherapist ? 'notif.therapistTitle' : 'notif.newPatientTitle', {
+              clinic: CLINIC.name,
+            }),
+            translateNow(isTherapist ? 'notif.therapistBody' : 'notif.newPatientBody', {
+              name: booking.name,
+              code: booking.code,
+            }),
+            `${isTherapist ? 'therapist' : 'booking'}-new-${booking.code}`,
           );
         }
       } else if (previous === 'Booked' && booking.status === 'Checked-In') {
         fire(
-          translateNow('notif.queueTitle', { clinic: CLINIC.name }),
-          translateNow('notif.queueBody', { name: booking.name, code: booking.code }),
+          isTherapist ? 'therapist' : 'doctor',
+          translateNow(isTherapist ? 'notif.therapistTitle' : 'notif.queueTitle', {
+            clinic: CLINIC.name,
+          }),
+          translateNow(isTherapist ? 'notif.therapistBody' : 'notif.queueBody', {
+            name: booking.name,
+            code: booking.code,
+          }),
           `booking-queue-${booking.code}`,
         );
       }
@@ -95,6 +111,7 @@ export default function NotificationWatcher() {
       if (baseline) continue;
       if (invoice.status === 'Open' && invoice.stage === 'Ready' && previous !== key) {
         fire(
+          'payment',
           translateNow('notif.readyPayTitle', { clinic: CLINIC.name }),
           translateNow('notif.readyPayBody', { name: invoice.patient, code: invoice.code }),
           `invoice-ready-${invoice.id}`,
@@ -113,6 +130,7 @@ export default function NotificationWatcher() {
           (rx) => rx.code === invoice.code && rx.status !== 'Completed',
         );
         fire(
+          'pharmacy',
           translateNow('notif.newRxTitle', { clinic: CLINIC.name }),
           translateNow('notif.newRxBody', {
             name: pendingRx?.patient ?? invoice.patient,
@@ -136,6 +154,7 @@ export default function NotificationWatcher() {
       );
       if (rx.status === 'Pending' && !unpaid) {
         fire(
+          'pharmacy',
           translateNow('notif.newRxTitle', { clinic: CLINIC.name }),
           translateNow('notif.newRxBody', { name: rx.patient, code: rx.code }),
           `rx-new-${rx.id}`,

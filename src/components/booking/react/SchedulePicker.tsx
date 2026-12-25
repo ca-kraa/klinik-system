@@ -538,7 +538,7 @@ export default function SchedulePicker() {
                   <p className="mb-1.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">
                     {category}
                   </p>
-                  <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                  <div className="grid gap-2 sm:grid-cols-2">
                     {list.map((service) => (
                       <button
                         key={service.id}
@@ -609,13 +609,6 @@ export default function SchedulePicker() {
                 {t('booking.waConfirm')}
               </a>
             )}
-            <a
-              href="/cek-status"
-              className="inline-flex h-11 items-center justify-center gap-2 rounded-sm border border-brand bg-surface px-4 text-sm font-medium text-brand hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
-            >
-              {t('booking.checkStatus')}
-              <ArrowRight size={15} strokeWidth={1.9} aria-hidden="true" />
-            </a>
           </div>
         </section>
       )}

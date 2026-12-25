@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useStore } from '@nanostores/react';
-import { CalendarDays, Clock3, ImageUp, KeyRound, Lock, Megaphone, RotateCcw, Save, Settings2, ShieldCheck, Trash2 } from 'lucide-react';
+import { CalendarDays, Clock3, ImageUp, KeyRound, Lock, Megaphone, Play, RotateCcw, Save, Settings2, ShieldCheck, Trash2, Volume2 } from 'lucide-react';
 import { api } from '../../../lib/api';
 import AvatarCropModal from '../../ui/react/AvatarCropModal';
 import DateField from '../../ui/react/DateField';
@@ -23,6 +23,14 @@ import {
 } from '../../../lib/announce';
 import { formatDateLong, todayIso } from '../../../lib/date';
 import { useI18n } from '../../../lib/i18n';
+import {
+  NOTIF_EVENTS,
+  NOTIF_SOUND_PATHS,
+  playNotifSound,
+  preloadNotifAudio,
+  unlockNotifAudio,
+  type NotifEvent,
+} from '../../../lib/notifAudio';
 import { focusFirstInvalid } from '../../../lib/formFocus';
 import {
   $displayCode,
@@ -62,6 +70,7 @@ const sameSettings = (a: ClinicSettings, b: ClinicSettings): boolean =>
   a.doctorName === b.doctorName &&
   a.doctorPhoto === b.doctorPhoto &&
   a.whatsapp === b.whatsapp &&
+  a.sip === b.sip &&
   JSON.stringify(a.consultation) === JSON.stringify(b.consultation);
 
 export default function SettingsView() {
@@ -84,6 +93,34 @@ export default function SettingsView() {
   const [profileError, setProfileError] = useState('');
   const [photoUploading, setPhotoUploading] = useState(false);
   const [cropFile, setCropFile] = useState<File | null>(null);
+  const [audioStatus, setAudioStatus] = useState<Record<string, 'checking' | 'ok' | 'missing'>>({});
+
+  useEffect(() => {
+    if (tab !== 'operational') return;
+    let cancelled = false;
+    const targets: NotifEvent[] = [...NOTIF_EVENTS, 'default'];
+    preloadNotifAudio();
+    targets.forEach((event) => {
+      const path = NOTIF_SOUND_PATHS[event];
+      void fetch(path, { method: 'HEAD' })
+        .then((res) => {
+          if (!cancelled) {
+            setAudioStatus((current) => ({
+              ...current,
+              [event]: res.ok ? 'ok' : 'missing',
+            }));
+          }
+        })
+        .catch(() => {
+          if (!cancelled) {
+            setAudioStatus((current) => ({ ...current, [event]: 'missing' }));
+          }
+        });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [tab]);
 
   useEffect(() => {
     setCodeDraft(displayCode);
@@ -249,6 +286,13 @@ export default function SettingsView() {
       focusFirstInvalid();
       return;
     }
+    if (draft.sip.trim().length < 5 || draft.sip.trim().length > 80) {
+      setProfileError(t('settings.errSip'));
+      setError('');
+      setInvalidField(null);
+      setTab('operational');
+      return;
+    }
     if (draft.doctorName.trim().length < 3) {
       setProfileError(t('settings.errDoctorName'));
       setError('');
@@ -284,7 +328,12 @@ export default function SettingsView() {
     setProfileError('');
     setInvalidField(null);
     setConsultIssues([]);
-    saveSettings({ ...draft, doctorName: draft.doctorName.trim(), whatsapp: draft.whatsapp.trim() });
+    saveSettings({
+      ...draft,
+      doctorName: draft.doctorName.trim(),
+      whatsapp: draft.whatsapp.trim(),
+      sip: draft.sip.trim(),
+    });
     pushToast(t('consult.saved'));
   };
 
@@ -424,6 +473,22 @@ export default function SettingsView() {
             <span className="mt-1 block text-[11px] text-muted">{t('settings.whatsappHint')}</span>
           </label>
         </div>
+        <label className="mt-4 block max-w-[420px]">
+          <span className="mb-1.5 block text-[13px] font-medium text-ink">
+            {t('settings.sip')} <span className="text-danger-ink">*</span>
+          </span>
+          <input
+            value={draft.sip}
+            onChange={(event) => {
+              update({ sip: event.target.value });
+              setProfileError('');
+            }}
+            placeholder={t('settings.sipPh')}
+            maxLength={80}
+            className="h-10 w-full rounded-sm border border-border bg-surface px-3 font-mono text-sm text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
+          />
+          <span className="mt-1 block text-[11px] text-muted">{t('settings.sipHint')}</span>
+        </label>
         {profileError && (
           <p role="alert" className="mt-3 rounded-sm bg-danger-bg px-3 py-2 text-[12px] text-danger-ink">
             {profileError}
@@ -598,6 +663,58 @@ export default function SettingsView() {
           Kapasitas {SLOT_CAPACITY} pasien per jam. Jam yang sudah lewat otomatis dilewati pada hari
           berjalan.
         </p>
+      </section>
+
+      <section className="anim-fade-up anim-delay-2 rounded-md border border-border bg-surface p-4 shadow-hairline">
+        <div className="flex items-start gap-3">
+          <span
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-sm bg-sand text-sand-ink"
+            aria-hidden="true"
+          >
+            <Volume2 size={16} strokeWidth={1.7} />
+          </span>
+          <div>
+            <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
+              {t('settings.audioTitle')}
+            </p>
+            <p className="mt-1 text-[12px] text-muted">{t('settings.audioDesc')}</p>
+          </div>
+        </div>
+        <ul className="mt-3 divide-y divide-border border-y border-border">
+          {([...NOTIF_EVENTS, 'default'] as NotifEvent[]).map((event) => {
+            const status = audioStatus[event] ?? 'checking';
+            const missing = status === 'missing';
+            return (
+              <li key={event} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
+                <div className="min-w-0">
+                  <p className="text-[12px] font-medium text-ink">
+                    {t(`settings.audio.${event}` as TranslationKey)}
+                  </p>
+                  <p className="font-mono text-[10.5px] text-muted">{NOTIF_SOUND_PATHS[event]}</p>
+                  {missing && event !== 'default' && (
+                    <p className="mt-0.5 text-[10.5px] text-warn-ink">
+                      {t('settings.audioMissing', { fallback: NOTIF_SOUND_PATHS.default })}
+                    </p>
+                  )}
+                  {missing && event === 'default' && (
+                    <p className="mt-0.5 text-[10.5px] text-warn-ink">{t('settings.audioDefaultMissing')}</p>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    unlockNotifAudio();
+                    playNotifSound(event);
+                  }}
+                  className="tap inline-flex h-8 shrink-0 items-center gap-1.5 rounded-sm border border-border bg-surface px-2.5 text-[11px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
+                >
+                  <Play size={12} strokeWidth={1.9} aria-hidden="true" />
+                  {t('settings.testSound')}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
       </section>
         </>
       )}

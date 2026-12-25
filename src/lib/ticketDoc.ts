@@ -1,12 +1,13 @@
 import { CLINIC, DOCTOR } from './clinicConfig.ts';
 import { escapeHtml } from './escapeHtml.ts';
+import { BRAND_LOGO_DATA_URI } from './brandLogo.ts';
 import { buildDocumentHtml } from './print.ts';
 import type { Booking } from '../stores/seed.ts';
 
 export const ticketStyles = `
 .tk-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 6mm; border-bottom: 0.7mm solid #6B4C35; padding-bottom: 3mm; }
 .tk-clinic { display: flex; gap: 3mm; align-items: flex-start; }
-.tk-mark { width: 13mm; height: 13mm; border-radius: 2mm; background: #6B4C35; color: #FAF7F2; display: flex; align-items: center; justify-content: center; font-size: 13pt; font-weight: 700; flex-shrink: 0; }
+.tk-mark { width: 15mm; height: 15mm; object-fit: contain; flex-shrink: 0; display: block; }
 .tk-name { margin: 0; font-size: 14pt; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: #4A3423; }
 .tk-meta { margin: 0.6mm 0 0; font-size: 8pt; color: #6E5D4F; }
 .tk-title { margin: 0; font-size: 13pt; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: #4A3423; text-align: right; }
@@ -75,7 +76,7 @@ export const buildTicketBody = (
   return `
     <header class="tk-head">
       <div class="tk-clinic">
-        <div class="tk-mark" aria-hidden="true">${escapeHtml(DOCTOR.initials || 'NK')}</div>
+        <img class="tk-mark" src="${BRAND_LOGO_DATA_URI}" alt="${escapeHtml(CLINIC.name)}" />
         <div>
           <p class="tk-name">${escapeHtml(CLINIC.name)}</p>
           <p class="tk-meta">${escapeHtml(CLINIC.address)}</p>

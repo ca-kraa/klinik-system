@@ -1,6 +1,7 @@
 import { CLINIC } from './clinicConfig.ts';
 import { escapeHtml } from './escapeHtml.ts';
 import { buildDocumentHtml } from './print.ts';
+import { BRAND_LOGO_DATA_URI } from './brandLogo.ts';
 
 export interface KartuStokRow {
   date: string;
@@ -27,7 +28,7 @@ export interface KartuStokData {
 export const kartuStokStyles = `
 .ks-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8mm; border-bottom: 0.7mm solid #6b4c35; padding-bottom: 3mm; margin-bottom: 4mm; }
 .ks-brand { display: flex; align-items: flex-start; gap: 3mm; }
-.ks-mark { width: 12mm; height: 12mm; border-radius: 2mm; background: #6b4c35; color: #faf7f2; display: flex; align-items: center; justify-content: center; font-size: 11pt; font-weight: 700; letter-spacing: 0.04em; flex-shrink: 0; }
+.ks-mark { width: 15mm; height: 15mm; object-fit: contain; flex-shrink: 0; display: block; }
 .ks-title { margin: 0; font-size: 14pt; font-weight: 700; letter-spacing: 0.06em; color: #4a3423; }
 .ks-sub { margin: 0.8mm 0 0; font-size: 8pt; color: #6e5d4f; }
 .ks-meta { margin-top: 3mm; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 3mm 6mm; font-size: 8.6pt; color: #2c221b; }
@@ -101,12 +102,6 @@ export const buildKartuStokBody = (data: KartuStokData): string => {
     timeStyle: 'short',
     timeZone: 'Asia/Jakarta',
   }).format(new Date());
-  const mark = CLINIC.name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((word) => word.charAt(0).toUpperCase())
-    .join('');
   const rows = (data.rows ?? [])
     .map((row) => {
       const source = [row.reference, row.patientName, row.patientId].filter(Boolean).join(' · ') || '—';
@@ -128,7 +123,7 @@ export const buildKartuStokBody = (data: KartuStokData): string => {
   return `
     <header class="ks-head">
       <div class="ks-brand">
-        <div class="ks-mark" aria-hidden="true">${escapeHtml(mark || 'DV')}</div>
+        <img class="ks-mark" src="${BRAND_LOGO_DATA_URI}" alt="${escapeHtml(CLINIC.name)}" />
         <div>
           <p class="ks-title">APOTEK ${escapeHtml(CLINIC.name)} ${L.title}</p>
           <p class="ks-sub">${escapeHtml(CLINIC.address)}</p>

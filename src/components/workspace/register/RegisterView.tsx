@@ -33,7 +33,6 @@ import { usePagination } from '../../../lib/usePagination';
 import { $settings, isClosedOn } from '../../../stores/settings';
 import {
   $bookings,
-  $invoices,
   $services,
   $slots,
   addPatient,
@@ -45,8 +44,6 @@ import {
   findPatientByNik,
   findPatientByPhone,
   findPatientByRm,
-  invoiceSubtotal,
-  requestCall,
   nextMemberNumber,
   nextPatientRm,
   searchPatients,
@@ -55,7 +52,6 @@ import {
   verifyPrescription,
   type NewPatientInput,
 } from '../../../stores/clinic';
-import PharmacyPayment from '../apoteker/PharmacyPayment';
 import AccessDenied from '../AccessDenied';
 import { SessionCheck, useWorkspaceAccess } from '../WorkspaceGate';
 import { DOCTOR, dateOfBooking, type Booking, type Patient, type VisitCategory } from '../../../stores/seed';
@@ -356,7 +352,6 @@ export default function RegisterView() {
   const patientModeOptions = withLabels(PATIENT_MODE_OPTIONS);
   const maritalOptions = withLabels(MARITAL_OPTIONS);
   const bookings = useStore($bookings);
-  const invoices = useStore($invoices);
   const services = useStore($services);
   const slots = useStore($slots);
   const settings = useStore($settings);
@@ -366,7 +361,6 @@ export default function RegisterView() {
   const [searchTerm, setSearchTerm] = useState('');
   const [searching, setSearching] = useState(false);
   const [queueFilter, setQueueFilter] = useState<QueueFilter>('all');
-  const [payCode, setPayCode] = useState<string | null>(null);
   const [therapistOpen, setTherapistOpen] = useState(false);
   const [therapistQuery, setTherapistQuery] = useState('');
   const [therapistPatient, setTherapistPatient] = useState<Patient | null>(null);
@@ -399,20 +393,6 @@ export default function RegisterView() {
         String(b.code).localeCompare(String(a.code), undefined, { numeric: true }) ||
         b.time.localeCompare(a.time),
     );
-  const paymentQueue = invoices
-    .filter(
-      (invoice) =>
-        invoice.status === 'Open' &&
-        invoice.stage === 'Ready' &&
-        bookings.some(
-          (booking) =>
-            booking.code === invoice.code &&
-            dateOfBooking(booking) === todayDate &&
-            booking.status !== 'Completed',
-        ),
-    )
-    .slice()
-    .sort((a, b) => String(b.code).localeCompare(String(a.code), undefined, { numeric: true }));
   const byFilter = today.filter((booking) => {
     if (queueFilter === 'waiting') return booking.status === 'Checked-In' || booking.status === 'Waiting Medicine';
     if (queueFilter === 'consulting') return booking.status === 'In Room';
@@ -1346,65 +1326,6 @@ export default function RegisterView() {
           }}
         />
       </div>
-
-      {paymentQueue.length > 0 && (
-        <section className="anim-fade-up overflow-hidden rounded-md border border-border bg-surface shadow-hairline">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3">
-            <p className="flex items-center gap-2 text-[13px] font-semibold text-ink">
-              {t('register.siapBayar')}
-              <span className="rounded-sm border border-border bg-surface-alt px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-muted">
-                {paymentQueue.length}
-              </span>
-            </p>
-            <p className="text-[11px] text-muted">{t('payment.queueHint')}</p>
-          </div>
-          <ul className="scroll-slim max-h-[240px] divide-y divide-border overflow-y-auto">
-            {paymentQueue.map((invoice) => {
-              const booking = bookings.find((row) => row.code === invoice.code);
-              return (
-                <li key={invoice.id} className="flex items-center justify-between gap-3 px-4 py-2.5">
-                  <div className="min-w-0">
-                    <p className="flex flex-wrap items-center gap-2 text-[12.5px] font-medium text-ink">
-                      <span className="font-mono tabular-nums">{invoice.code}</span>
-                      <span className="truncate">{invoice.patient}</span>
-                    </p>
-                    <p className="mt-0.5 font-mono text-[10px] tabular-nums text-muted">
-                      {invoice.invoiceNo} · {new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(invoiceSubtotal(invoice))}
-                    </p>
-                  </div>
-                  <div className="flex shrink-0 items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        void requestCall({
-                          code: invoice.code,
-                          name: booking?.name ?? invoice.patient,
-                          point: 'apoteker',
-                        }).then((ok) =>
-                          pushToast(
-                            ok ? t('payment.called', { code: invoice.code }) : t('payment.callFailed'),
-                            ok ? 'success' : 'error',
-                          ),
-                        );
-                      }}
-                      className="inline-flex h-8 items-center gap-1 rounded-sm border border-border bg-surface px-2.5 text-[11px] font-medium text-ink hover:bg-sand"
-                    >
-                      {t('payment.call')}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setPayCode(invoice.code)}
-                      className="inline-flex h-8 items-center gap-1 rounded-sm border border-brand bg-brand px-2.5 text-[11px] font-medium text-white hover:bg-brand-hover"
-                    >
-                      {t('payment.pay')}
-                    </button>
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
-        </section>
-      )}
 
       <form
         onSubmit={submitOmni}
@@ -2822,16 +2743,6 @@ export default function RegisterView() {
             </>
           )}
         </div>
-      </Drawer>
-
-      <Drawer
-        open={payCode !== null}
-        onClose={() => setPayCode(null)}
-        eyebrow={payCode ? `${payCode} · ${t('payment.title')}` : undefined}
-        title={t('payment.title')}
-        widthClass="sm:w-[560px]"
-      >
-        {payCode && <PharmacyPayment focusCode={payCode} embedded canComplete />}
       </Drawer>
 
       <Drawer

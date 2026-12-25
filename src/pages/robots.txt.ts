@@ -1,46 +1,54 @@
 import type { APIRoute } from 'astro';
 
-const AI_AGENTS = [
-  'GPTBot',
+// Crawler pencarian & asisten (boleh membaca halaman publik).
+const SEARCH_AGENTS = [
+  '*',
   'OAI-SearchBot',
   'ChatGPT-User',
-  'ClaudeBot',
   'Claude-User',
   'Claude-SearchBot',
-  'anthropic-ai',
   'PerplexityBot',
   'Perplexity-User',
-  'Google-Extended',
-  'Applebot',
-  'Applebot-Extended',
-  'CCBot',
-  'meta-externalagent',
-  'Bytespider',
-  'Amazonbot',
-  'cohere-ai',
-  'Diffbot',
-  'YouBot',
   'DuckAssistBot',
+  'YouBot',
   'MistralAI-User',
   'GrokBot',
   'DeepSeekBot',
+  'Applebot',
 ];
 
-const RULES = [
-  'Allow: /',
-  'Disallow: /workspace/',
-  'Disallow: /staff-portal/',
-  'Disallow: /api/',
-  'Disallow: /booking/tiket',
-  'Disallow: /booking/data',
-  'Disallow: /uploads/',
-  'Disallow: /storage/',
-  'Disallow: /media/',
-  'Disallow: /files/',
-  'Disallow: /documents/',
-  'Disallow: /signatures/',
-  'Disallow: /receipts/',
-  'Disallow: /*.pdf$',
+// Crawler pelatihan model AI (diblokir total).
+const TRAINING_AGENTS = [
+  'GPTBot',
+  'Google-Extended',
+  'CCBot',
+  'ClaudeBot',
+  'anthropic-ai',
+  'Bytespider',
+  'Meta-ExternalAgent',
+  'meta-externalagent',
+  'Applebot-Extended',
+  'cohere-ai',
+  'Diffbot',
+  'Amazonbot',
+];
+
+const PRIVATE_PATHS = [
+  '/workspace/',
+  '/staff-portal/',
+  '/api/',
+  '/bayar/',
+  '/invoice/',
+  '/booking/tiket',
+  '/booking/data',
+  '/uploads/',
+  '/storage/',
+  '/media/',
+  '/files/',
+  '/documents/',
+  '/signatures/',
+  '/receipts/',
+  '/*.pdf$',
 ];
 
 const PRODUCTION_ORIGIN = 'https://dermave.id';
@@ -49,11 +57,14 @@ export const GET: APIRoute = () => {
   const configured = (import.meta.env.PUBLIC_SITE_URL as string | undefined)
     ?.trim()
     .replace(/\/$/, '');
-  const origin = configured || PRODUCTION_ORIGIN;
+  const origin = configured && !/localhost/i.test(configured) ? configured : PRODUCTION_ORIGIN;
   const lines = [
-    'User-agent: *',
-    ...AI_AGENTS.map((agent) => `User-agent: ${agent}`),
-    ...RULES,
+    ...SEARCH_AGENTS.map((agent) => `User-agent: ${agent}`),
+    'Allow: /',
+    ...PRIVATE_PATHS.map((path) => `Disallow: ${path}`),
+    '',
+    ...TRAINING_AGENTS.map((agent) => `User-agent: ${agent}`),
+    'Disallow: /',
     '',
     `Sitemap: ${origin}/sitemap.xml`,
     '',

@@ -31,7 +31,7 @@ export default function BookingSteps({ current }: { current: 1 | 2 | 3 | 4 }) {
               {done ? <Check size={12} strokeWidth={2.2} aria-hidden="true" /> : number}
             </span>
             <span
-              className={`truncate text-[10px] font-medium uppercase tracking-[0.08em] sm:text-[11px] ${active ? 'text-ink' : 'text-muted'}`}
+              className={`min-w-0 text-[10px] font-medium uppercase leading-tight tracking-[0.08em] sm:text-[11px] ${active ? 'text-ink' : 'text-muted'}`}
             >
               {t(key)}
             </span>

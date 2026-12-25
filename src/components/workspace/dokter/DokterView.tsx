@@ -668,7 +668,12 @@ export default function DokterView() {
               </div>
             </div>
           )}
-          <fieldset disabled={!consulting} className="m-0 min-w-0 space-y-3 border-0 p-0">
+          <fieldset
+            disabled={!consulting}
+            className={`m-0 min-w-0 space-y-3 border-0 p-0 ${
+              consulting ? '' : 'pointer-events-none max-h-[360px] select-none overflow-hidden'
+            }`}
+          >
         <Panel
           eyebrow={t('doctor.clinicalNote')}
           title={t('doctor.soapTitle')}

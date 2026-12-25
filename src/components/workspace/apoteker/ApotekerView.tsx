@@ -18,7 +18,6 @@ import Select from '../../ui/react/Select';
 import Drawer from '../../ui/react/Drawer';
 import CurrencyInput from '../../ui/react/CurrencyInput';
 import ToastHost, { pushToast } from '../../ui/react/Toast';
-import VisitServices from '../VisitServices';
 import { RxStatusPill } from '../../ui/react/StatusPill';
 import {
   $bookings,
@@ -571,20 +570,19 @@ export default function ApotekerView() {
                     return (
                       <li key={`${item.name}-${itemIndex}`} className="rounded-sm border border-border">
                         <div className="flex items-start gap-2 px-2.5 py-2">
-                          <span
-                            className={`mt-0.5 flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-sm border ${
+                          <button
+                            type="button"
+                            role="checkbox"
+                            aria-checked={checked}
+                            aria-label={item.name}
+                            disabled={selected.status === 'Completed'}
+                            onClick={() => toggleItem(item.name)}
+                            className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-sm border focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg disabled:cursor-not-allowed disabled:opacity-60 ${
                               checked ? 'border-brand bg-brand text-white' : 'border-border bg-surface'
                             }`}
-                            aria-hidden="true"
                           >
-                            {checked && <Check size={10} strokeWidth={3} />}
-                          </span>
-                          <input
-                            type="checkbox"
-                            checked={checked}
-                            onChange={() => toggleItem(item.name)}
-                            className="sr-only"
-                          />
+                            {checked && <Check size={10} strokeWidth={3} aria-hidden="true" />}
+                          </button>
                           <span className="min-w-0 flex-1">
                             <span className="flex items-start justify-between gap-2">
                               <span className="min-w-0">
@@ -733,15 +731,6 @@ export default function ApotekerView() {
                   </label>
                 )}
               </div>
-            </div>
-
-            <div className="border-t border-border px-4 py-3">
-              <VisitServices
-                code={selected.code}
-                patient={selected.patient}
-                createdBy={me.name}
-                canManage={['dokter', 'apoteker', 'superadmin'].includes(me.role)}
-              />
             </div>
 
             <div className="border-t border-border px-4 py-2.5">

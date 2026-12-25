@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { useStore } from '@nanostores/react';
 import {
+  Banknote,
   BookOpen,
   Boxes,
   ClipboardList,
@@ -19,7 +20,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { $sessionId, $staff, logout } from '../../stores/clinic';
+import { $invoices, $sessionId, $staff, logout } from '../../stores/clinic';
 import { $sidebarOpen } from '../../stores/ui';
 import { lockBodyScroll } from '../../lib/scrollLock';
 import { useMounted } from './WorkspaceGate';
@@ -28,6 +29,7 @@ import { useI18n, type TranslationKey } from '../../lib/i18n';
 
 type NavKey =
   | 'register'
+  | 'siap-bayar'
   | 'panggilan'
   | 'dokter'
   | 'pasien'
@@ -69,6 +71,13 @@ const GROUPS: NavGroup[] = [
         href: '/workspace/register',
         roles: ['register', 'dokter', 'superadmin'],
         icon: ClipboardList,
+      },
+      {
+        key: 'siap-bayar',
+        label: 'Siap Bayar',
+        href: '/workspace/siap-bayar',
+        roles: ['register', 'dokter', 'superadmin'],
+        icon: Banknote,
       },
       {
         key: 'pasien',
@@ -195,6 +204,7 @@ const GROUP_LABEL_KEYS: Record<string, TranslationKey> = {
 
 const NAV_LABEL_KEYS: Record<NavKey, TranslationKey> = {
   register: 'nav.register',
+  'siap-bayar': 'nav.siapBayar',
   panggilan: 'nav.panggilan',
   dokter: 'nav.dokter',
   pasien: 'nav.pasien',
@@ -238,6 +248,7 @@ const initialsOf = (name: string) =>
 export default function Sidebar({ active }: { active: NavKey }) {
   const { t } = useI18n();
   const staff = useStore($staff);
+  const invoices = useStore($invoices);
   const sessionId = useStore($sessionId);
   const sidebarOpen = useStore($sidebarOpen);
   const mounted = useMounted();
@@ -278,6 +289,9 @@ export default function Sidebar({ active }: { active: NavKey }) {
   // menu yang diizinkan tanpa pengelompokan agar tampilan lebih ringkas.
   const showGroupHeaders = me?.role === 'superadmin';
   const flatItems = groups.flatMap((group) => group.items);
+  const unpaidCount = invoices.filter(
+    (invoice) => invoice.status === 'Open' && invoice.stage === 'Ready',
+  ).length;
 
   const handleLogout = () => {
     logout();
@@ -305,6 +319,14 @@ export default function Sidebar({ active }: { active: NavKey }) {
         >
           <Icon size={17} strokeWidth={1.6} className="shrink-0" aria-hidden="true" />
           <span className="min-w-0 flex-1 truncate">{label}</span>
+          {item.key === 'siap-bayar' && unpaidCount > 0 && (
+            <span
+              title={t('nav.siapBayarBadge', { count: unpaidCount })}
+              className="inline-flex h-5 min-w-[20px] shrink-0 items-center justify-center rounded-sm bg-brand px-1.5 font-mono text-[10px] font-semibold tabular-nums text-white"
+            >
+              {unpaidCount}
+            </span>
+          )}
           {item.newTab && (
             <ExternalLink
               size={11}

@@ -2,6 +2,7 @@ import { CLINIC, DOCTOR } from './clinicConfig.ts';
 import { formatIDR } from './format.ts';
 import { escapeHtml } from './escapeHtml.ts';
 import { buildDocumentHtml } from './print.ts';
+import { BRAND_LOGO_DATA_URI } from './brandLogo.ts';
 
 export interface ReceiptPdfItem {
   label: string;
@@ -28,6 +29,7 @@ export interface ReceiptPdfData {
   total: number;
   tendered?: number;
   cashier?: string;
+  sip?: string;
 }
 
 export const wibDateTime = (value?: string | null, fallbackNow = false): string => {
@@ -51,7 +53,7 @@ export const wibDateTime = (value?: string | null, fallbackNow = false): string 
 export const receiptStyles = `
 .nota-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8mm; border-bottom: 0.7mm solid #6B4C35; padding-bottom: 3mm; }
 .nota-clinic { display: flex; gap: 3mm; align-items: flex-start; min-width: 0; }
-.nota-mark { width: 13mm; height: 13mm; border-radius: 2mm; background: #6B4C35; color: #FAF7F2; display: flex; align-items: center; justify-content: center; font-size: 13pt; font-weight: 700; flex-shrink: 0; }
+.nota-mark { width: 15mm; height: 15mm; object-fit: contain; flex-shrink: 0; display: block; }
 .nota-name { margin: 0; font-size: 14pt; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: #4A3423; }
 .nota-meta { margin: 0.6mm 0 0; font-size: 8pt; color: #6E5D4F; }
 .nota-head-right { text-align: right; flex-shrink: 0; }
@@ -147,7 +149,7 @@ export const buildReceiptBody = (data: ReceiptPdfData): string => {
   return `
     <header class="nota-head">
       <div class="nota-clinic">
-        <div class="nota-mark" aria-hidden="true">${escapeHtml(DOCTOR.initials || 'NK')}</div>
+        <img class="nota-mark" src="${BRAND_LOGO_DATA_URI}" alt="${escapeHtml(CLINIC.name)}" />
         <div>
           <p class="nota-name">${escapeHtml(CLINIC.name)}</p>
           <p class="nota-meta">${escapeHtml(CLINIC.address)}</p>
@@ -215,6 +217,7 @@ export const buildReceiptBody = (data: ReceiptPdfData): string => {
       </div>
     </div>
 
+    ${String(data?.sip ?? '').trim() ? `<p class="nota-foot" style="margin-top:2mm">${escapeHtml(String(data.sip).trim())}</p>` : ''}
     <p class="nota-foot">Terima kasih. Nota ini adalah bukti pembayaran yang sah. Data kunjungan bersifat rahasia.</p>
   `;
 };

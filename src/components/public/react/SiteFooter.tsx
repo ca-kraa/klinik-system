@@ -1,6 +1,6 @@
 import { useRef } from 'react';
 import { CalendarClock, CalendarPlus, Clock3, Link2, MapPin, MessageCircle, Pill, ShieldCheck } from 'lucide-react';
-import { CLINIC, DOCTOR } from '../../../stores/seed';
+import { CLINIC } from '../../../stores/seed';
 import { $settings, openDaysLabel } from '../../../stores/settings';
 import { useI18n, type TranslationKey } from '../../../lib/i18n';
 import { useHydratedStore } from '../../../lib/useHydrated';
@@ -114,7 +114,7 @@ export default function SiteFooter() {
 
         <div className="mt-8 flex min-h-11 flex-wrap items-center justify-between gap-3 border-t border-border pt-5">
           <p className="text-[12px] text-muted">{t('footer.rights', { clinic: CLINIC.name })}</p>
-          <span className="font-mono text-[11px] tabular-nums text-muted">{DOCTOR.sip}</span>
+          <span className="font-mono text-[11px] tabular-nums text-muted">{settings.sip}</span>
           <a
             href="/staff-portal"
             className="link-underline text-[11px] text-muted hover:text-ink focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface"

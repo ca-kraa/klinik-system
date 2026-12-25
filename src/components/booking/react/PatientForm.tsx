@@ -503,7 +503,7 @@ ${origin}/booking` : ''}`;
                 { value: 'new', label: t('booking.modeNew') },
                 { value: 'existing', label: t('booking.modeExisting') },
               ]}
-              className="w-full"
+              className="!w-fit max-w-full"
             />
           </div>
 
@@ -819,15 +819,13 @@ ${origin}/booking` : ''}`;
                   : `${formatTime(slot.time, lang)} WIB`}
               </dd>
             </div>
-            {selectedService && (
-              <div className="flex items-baseline justify-between gap-3">
-                <dt className="text-muted">{t('booking.service')}</dt>
-                <dd className="text-right text-ink">{selectedService.name}</dd>
-              </div>
-            )}
             <div className="flex items-baseline justify-between gap-3">
               <dt className="text-muted">{t('booking.visitType')}</dt>
-              <dd className="text-right text-ink">{t(categoryKey(form.category) as TranslationKey)}</dd>
+              <dd className="text-right text-ink">
+                {isQueue
+                  ? t(categoryKey(form.category) as TranslationKey)
+                  : t('booking.serviceTherapistBadge')}
+              </dd>
             </div>
           </dl>
 
