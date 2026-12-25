@@ -20,8 +20,9 @@ Yang berjalan di produksi:
 
 Keterbatasan sementara (belum setara `server/`):
 
-- PDF vector (`/api/pdf/*`) mengembalikan 503 karena butuh Chrome headless;
-  pakai Cetak dari browser.
+- PDF vector (`/api/pdf/*`) memakai Cloudflare Browser Rendering (binding
+  `BROWSER` di `wrangler.jsonc`). Tanpa binding/paket Workers Paid endpoint
+  membalas 503. Penguncian izin edit qpdf belum berjalan di Workers.
 - SSE `/api/events` tidak ada; klien memakai polling tiap 4 detik.
 - Rate limit hanya di memori isolate (bukan D1/KV).
 - Validasi beberapa endpoint lebih ringkas daripada `server/api.js`.
@@ -34,7 +35,7 @@ dan apa yang masih memblokir pemakaian produksi.
 
 | Berkas | Fungsi |
 | --- | --- |
-| `wrangler.jsonc` | Proyek Pages `klinik-system`, output `dist/`, binding D1 `DB` (`klinik-db`) dan R2 `MEDIA_BUCKET` (`klinik-media`) |
+| `wrangler.jsonc` | Proyek Pages `klinik-system`, output `dist/`, binding D1 `DB` (`klinik-db`), R2 `MEDIA_BUCKET` (`klinik-media`), dan Browser Rendering `BROWSER` |
 | `public/_headers` | Header keamanan (CSP, HSTS, X-Frame-Options, dll.) dan aturan cache untuk Pages |
 | `public/_redirects` | Rewrite `/booking/tiket/:token` → `/booking/tiket/` agar tiket dengan token tetap bisa dibuka |
 | `src/pages/404.astro` | `dist/404.html`; tanpa ini Pages menyajikan `index.html` dengan status 200 untuk URL tak dikenal |
