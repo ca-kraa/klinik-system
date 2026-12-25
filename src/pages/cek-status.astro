@@ -1,5 +1,6 @@
 ---
 import PublicLayout from '../layouts/PublicLayout.astro';
+import SeoPageInfo from '../components/public/SeoPageInfo.astro';
 import { CLINIC } from '../stores/seed';
 import id from '../lib/locales/id.json';
 
@@ -57,5 +58,15 @@ const t = (key: keyof typeof id) => id[key];
         {t('booking.reschedule')}
       </a>
     </div>
+
+    <SeoPageInfo
+      title={t('seo.statusInfoTitle')}
+      paragraphs={[t('seo.statusInfoBody'), t('seo.statusInfoBody2')]}
+      links={[
+        { href: '/', label: t('seo.homeLink') },
+        { href: '/booking', label: t('footer.quickBooking') },
+        { href: '/booking/resep', label: t('footer.quickRx') },
+      ]}
+    />
   </div>
 </PublicLayout>

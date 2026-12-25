@@ -1,0 +1,32 @@
+---
+// Konten statis (server-rendered) untuk halaman publik bertahap agar mesin
+// pencari membaca informasi yang cukup di luar komponen interaktif.
+// Teks diambil dari kamus id.json.
+interface Props {
+  title: string;
+  paragraphs: string[];
+  links?: { href: string; label: string }[];
+}
+
+const { title, paragraphs, links = [] } = Astro.props;
+---
+
+<section class="mt-8 rounded-md border border-border bg-surface p-5 shadow-hairline sm:p-6">
+  <h2 class="text-[18px] font-semibold leading-tight text-ink">{title}</h2>
+  {
+    paragraphs.map((text) => (
+      <p class="mt-2.5 text-[13px] leading-relaxed text-muted">{text}</p>
+    ))
+  }
+  {
+    links.length > 0 && (
+      <div class="mt-4 flex flex-wrap gap-x-4 gap-y-2 text-[12px]">
+        {links.map((link) => (
+          <a href={link.href} class="link-underline text-muted hover:text-ink">
+            {link.label}
+          </a>
+        ))}
+      </div>
+    )
+  }
+</section>

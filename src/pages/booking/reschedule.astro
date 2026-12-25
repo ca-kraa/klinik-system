@@ -1,7 +1,9 @@
 ---
 import PublicLayout from '../../layouts/PublicLayout.astro';
 import RescheduleBooking from '../../components/booking/react/RescheduleBooking';
+import SeoPageInfo from '../../components/public/SeoPageInfo.astro';
 import { CLINIC } from '../../stores/seed';
+import id from '../../lib/locales/id.json';
 ---
 
 <PublicLayout
@@ -19,6 +21,15 @@ import { CLINIC } from '../../stores/seed';
     />
     <div class="relative z-10">
       <RescheduleBooking client:load />
+      <SeoPageInfo
+        title={id['seo.rescheduleInfoTitle']}
+        paragraphs={[id['seo.rescheduleInfoBody'], id['seo.rescheduleInfoBody2']]}
+        links={[
+          { href: '/', label: id['seo.homeLink'] },
+          { href: '/booking', label: id['footer.quickBooking'] },
+          { href: '/cek-status', label: id['status.title'] },
+        ]}
+      />
     </div>
   </div>
 </PublicLayout>

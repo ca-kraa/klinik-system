@@ -1,12 +1,14 @@
 ---
 import PublicLayout from '../../layouts/PublicLayout.astro';
 import SchedulePicker from '../../components/booking/react/SchedulePicker';
+import SeoPageInfo from '../../components/public/SeoPageInfo.astro';
 import { CLINIC } from '../../stores/seed';
+import id from '../../lib/locales/id.json';
 ---
 
 <PublicLayout
   title={`Booking Online Dokter Kulit & Estetika Payakumbuh — ${CLINIC.name}`}
-  description={`Booking jadwal online di ${CLINIC.name}, praktik spesialis kulit, kelamin, dan estetika medis di Payakumbuh, Sumatera Barat. Pilih tanggal dan jam, isi data pasien, lalu simpan tiket. Terbuka untuk pasien Sumatera Barat, Sumatera, dan seluruh Indonesia.`}
+  description={`Booking jadwal online di ${CLINIC.name}, praktik spesialis kulit, kelamin, dan estetika medis di Payakumbuh, Sumatera Barat. Pilih tanggal dan jam, isi data pasien, lalu simpan tiket.`}
   keywords={`booking dokter kulit Payakumbuh, booking klinik kulit Sumatera Barat, jadwal dokter kulit Payakumbuh, booking online klinik estetika Payakumbuh, ${CLINIC.name}`}
   breadcrumb={[{ name: 'Booking Jadwal', path: '/booking' }]}
 >
@@ -19,6 +21,15 @@ import { CLINIC } from '../../stores/seed';
     />
     <div class="relative z-10">
       <SchedulePicker client:load />
+      <SeoPageInfo
+        title={id['seo.bookingInfoTitle']}
+        paragraphs={[id['seo.bookingInfoBody'], id['seo.bookingInfoBody2']]}
+        links={[
+          { href: '/', label: id['seo.homeLink'] },
+          { href: '/cek-status', label: id['status.title'] },
+          { href: '/booking/resep', label: id['footer.quickRx'] },
+        ]}
+      />
     </div>
   </div>
 </PublicLayout>
