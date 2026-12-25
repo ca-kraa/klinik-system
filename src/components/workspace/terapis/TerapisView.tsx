@@ -179,11 +179,12 @@ export default function TerapisView() {
           (booking) =>
             booking.handledBy === 'therapist' &&
             dateOfBooking(booking) === today &&
-            (booking.status === 'Checked-In' || booking.status === 'In Room'),
+            (booking.status === 'Checked-In' || booking.status === 'In Room') &&
+            (me?.role !== 'terapis' || !booking.therapistId || booking.therapistId === me.id),
         )
         .slice()
         .sort((a, b) => a.time.localeCompare(b.time)),
-    [bookings, today],
+    [bookings, today, me?.role, me?.id],
   );
 
   const historyRows = history?.items ?? [];
@@ -289,7 +290,7 @@ export default function TerapisView() {
           <button
             type="button"
             onClick={handleLogout}
-            className="inline-flex h-9 w-fit items-center gap-1.5 rounded-sm border border-border bg-surface px-3 text-[12px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
+            className="inline-flex h-11 w-fit items-center gap-1.5 rounded-sm border border-border bg-surface px-3 text-[12px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface sm:h-9"
           >
             <LogOut size={13} strokeWidth={1.8} aria-hidden="true" />
             {t('terapis.logout')}
@@ -302,7 +303,7 @@ export default function TerapisView() {
             role="tab"
             aria-selected={tab === 'queue'}
             onClick={() => setTab('queue')}
-            className={`tap inline-flex h-9 items-center gap-1.5 rounded-sm border px-3 text-[12px] font-medium focus-visible:ring-2 focus-visible:ring-brand ${
+            className={`tap inline-flex h-11 items-center gap-1.5 rounded-sm border px-3 text-[12px] font-medium focus-visible:ring-2 focus-visible:ring-brand sm:h-9 ${
               tab === 'queue'
                 ? 'border-brand bg-sand text-sand-ink'
                 : 'border-border bg-surface text-ink hover:bg-surface-alt'
@@ -321,7 +322,7 @@ export default function TerapisView() {
             role="tab"
             aria-selected={tab === 'history'}
             onClick={() => setTab('history')}
-            className={`tap inline-flex h-9 items-center gap-1.5 rounded-sm border px-3 text-[12px] font-medium focus-visible:ring-2 focus-visible:ring-brand ${
+            className={`tap inline-flex h-11 items-center gap-1.5 rounded-sm border px-3 text-[12px] font-medium focus-visible:ring-2 focus-visible:ring-brand sm:h-9 ${
               tab === 'history'
                 ? 'border-brand bg-sand text-sand-ink'
                 : 'border-border bg-surface text-ink hover:bg-surface-alt'
@@ -424,7 +425,7 @@ export default function TerapisView() {
                         <button
                           type="button"
                           onClick={() => startService(booking.code)}
-                          className="inline-flex h-10 items-center justify-center gap-1.5 rounded-sm border border-brand bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
+                          className="inline-flex h-11 items-center justify-center gap-1.5 rounded-sm border border-brand bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface sm:h-10"
                         >
                           <Play size={14} strokeWidth={1.8} aria-hidden="true" />
                           {t('terapis.start')}
@@ -462,7 +463,7 @@ export default function TerapisView() {
                           <button
                             type="button"
                             onClick={() => finishService(booking.code)}
-                            className="inline-flex h-10 items-center justify-center gap-1.5 rounded-sm border border-brand bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
+                            className="inline-flex h-11 items-center justify-center gap-1.5 rounded-sm border border-brand bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface sm:h-10"
                           >
                             <Send size={14} strokeWidth={1.8} aria-hidden="true" />
                             {t('terapis.finish')}
@@ -665,7 +666,7 @@ export default function TerapisView() {
                               type="button"
                               onClick={() => setDetailRow(row)}
                               aria-label={`${t('terapis.detail')} ${row.memberName}`}
-                              className="tap inline-flex h-8 items-center justify-center rounded-sm border border-border bg-surface px-2.5 text-[11px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand"
+                              className="tap inline-flex h-11 items-center justify-center rounded-sm border border-border bg-surface px-2.5 text-[11px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand sm:h-8"
                             >
                               {t('terapis.detail')}
                             </button>
@@ -709,7 +710,7 @@ export default function TerapisView() {
                       <button
                         type="button"
                         onClick={() => setDetailRow(row)}
-                        className="tap mt-1 inline-flex h-9 items-center justify-center rounded-sm border border-border bg-surface px-3 text-[12px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand"
+                        className="tap mt-1 inline-flex h-11 items-center justify-center rounded-sm border border-border bg-surface px-3 text-[12px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand sm:h-9"
                       >
                         {t('terapis.detail')}
                       </button>
@@ -727,7 +728,7 @@ export default function TerapisView() {
                   value={String(pageSize)}
                   ariaLabel={t('logTx.perPage', { count: pageSize })}
                   size="sm"
-                  className="w-[128px]"
+                  className="w-[140px]"
                   options={PAGE_SIZES.map((size) => ({
                     value: String(size),
                     label: t('logTx.perPage', { count: size }),
@@ -742,7 +743,7 @@ export default function TerapisView() {
                   onClick={() => setPage((current) => Math.max(1, current - 1))}
                   disabled={currentPage <= 1}
                   aria-label={t('terapis.prev')}
-                  className="tap inline-flex h-8 items-center gap-1 rounded-sm border border-border bg-surface px-2 text-[11px] font-medium text-ink hover:bg-sand disabled:cursor-not-allowed disabled:opacity-50"
+                  className="tap inline-flex h-11 items-center gap-1 rounded-sm border border-border bg-surface px-2.5 text-[11px] font-medium text-ink hover:bg-sand disabled:cursor-not-allowed disabled:opacity-50 sm:h-8"
                 >
                   <ChevronLeft size={12} strokeWidth={2} aria-hidden="true" />
                   {t('terapis.prev')}
@@ -755,7 +756,7 @@ export default function TerapisView() {
                   onClick={() => setPage((current) => Math.min(pageCount, current + 1))}
                   disabled={currentPage >= pageCount}
                   aria-label={t('terapis.next')}
-                  className="tap inline-flex h-8 items-center gap-1 rounded-sm border border-border bg-surface px-2 text-[11px] font-medium text-ink hover:bg-sand disabled:cursor-not-allowed disabled:opacity-50"
+                  className="tap inline-flex h-11 items-center gap-1 rounded-sm border border-border bg-surface px-2.5 text-[11px] font-medium text-ink hover:bg-sand disabled:cursor-not-allowed disabled:opacity-50 sm:h-8"
                 >
                   {t('terapis.next')}
                   <ChevronRight size={12} strokeWidth={2} aria-hidden="true" />

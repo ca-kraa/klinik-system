@@ -525,7 +525,7 @@ export default function LogTransaksiView() {
         </div>
         <span className="inline-flex w-fit items-center gap-1.5 rounded-sm border border-border bg-surface-alt px-2.5 py-1 font-mono text-[11px] tabular-nums text-muted">
           <ReceiptText size={12} strokeWidth={1.8} aria-hidden="true" />
-          {t('terapis.totalCount', { count: totalCount })}
+          {t('logTx.totalCount', { count: totalCount })}
         </span>
       </div>
 

@@ -35,6 +35,7 @@ import {
   $bookings,
   $services,
   $slots,
+  $staff,
   addPatient,
   availableSlotsOn,
   cancelBooking,
@@ -354,6 +355,7 @@ export default function RegisterView() {
   const bookings = useStore($bookings);
   const services = useStore($services);
   const slots = useStore($slots);
+  const staff = useStore($staff);
   const settings = useStore($settings);
   const todayDate = todayIso(settings.timezone);
   const clinicClosedToday = isClosedOn(settings, todayDate);
@@ -362,6 +364,11 @@ export default function RegisterView() {
   const [searching, setSearching] = useState(false);
   const [queueFilter, setQueueFilter] = useState<QueueFilter>('all');
   const [therapistOpen, setTherapistOpen] = useState(false);
+  const [therapistMode, setTherapistMode] = useState<'new' | 'existing'>('new');
+  const [therapistName, setTherapistName] = useState('');
+  const [therapistPhone, setTherapistPhone] = useState('');
+  const [therapistNik, setTherapistNik] = useState('');
+  const [therapistAssignId, setTherapistAssignId] = useState('');
   const [therapistQuery, setTherapistQuery] = useState('');
   const [therapistPatient, setTherapistPatient] = useState<Patient | null>(null);
   const [therapistServiceId, setTherapistServiceId] = useState('');
@@ -639,6 +646,13 @@ export default function RegisterView() {
       pushToast(t('register.closedError'), 'warning');
       return;
     }
+    setTherapistMode('new');
+    setTherapistName('');
+    setTherapistPhone('');
+    setTherapistNik('');
+    setTherapistAssignId(
+      staff.find((member) => member.active !== false && member.role === 'terapis')?.id ?? '',
+    );
     setTherapistQuery('');
     setTherapistPatient(null);
     setTherapistServiceId('');
@@ -649,9 +663,31 @@ export default function RegisterView() {
     setTherapistOpen(true);
   };
 
+  const activeTherapists = staff.filter(
+    (member) => member.active !== false && member.role === 'terapis',
+  );
+
   const createTherapistBooking = () => {
     const service = therapistServices.find((row) => row.id === therapistServiceId);
-    if (!therapistPatient) {
+    const assigned = activeTherapists.find((member) => member.id === therapistAssignId);
+    if (!assigned) {
+      setTherapistError(t('register.errTherapistAssign'));
+      return;
+    }
+    if (therapistMode === 'new') {
+      if (therapistName.trim().length < 3) {
+        setTherapistError(t('register.errTherapistName'));
+        return;
+      }
+      if (!phoneLooksValid(therapistPhone)) {
+        setTherapistError(t('register.errTherapistPhone'));
+        return;
+      }
+      if (therapistNik.trim() && !/^\d{16}$/.test(therapistNik.trim())) {
+        setTherapistError(t('register.errTherapistNik'));
+        return;
+      }
+    } else if (!therapistPatient) {
       setTherapistError(t('register.errSelectOld'));
       return;
     }
@@ -667,13 +703,16 @@ export default function RegisterView() {
       setTherapistError(t('register.therapistNoSlots'));
       return;
     }
+    const existing = therapistMode === 'existing' ? therapistPatient : null;
+    const memberName = existing ? existing.name : therapistName.trim();
     const booking = createBooking({
       frontDesk: true,
-      name: therapistPatient.name,
-      phone: therapistPatient.phone,
-      rm: therapistPatient.rm,
-      dob: therapistPatient.birthDate,
-      sex: therapistPatient.sex || undefined,
+      name: memberName,
+      phone: existing ? existing.phone : therapistPhone,
+      rm: existing?.rm,
+      ...(existing
+        ? { dob: existing.birthDate, sex: existing.sex || undefined }
+        : { nik: therapistNik.trim() || undefined, skipPatient: true }),
       category: 'Estetika',
       concern: therapistConcern.trim() || service.name,
       day: 'today',
@@ -681,13 +720,13 @@ export default function RegisterView() {
       time: therapistTime,
       online: false,
       handledBy: 'therapist',
+      therapistId: assigned.id,
+      therapistName: assigned.name,
       serviceId: service.id,
       serviceName: service.name,
     });
     updateBookingStatus(booking.code, 'Checked-In');
-    pushToast(
-      t('register.therapistCreated', { code: booking.code, name: therapistPatient.name }),
-    );
+    pushToast(t('register.therapistCreated', { code: booking.code, name: memberName }));
     setTherapistOpen(false);
   };
 
@@ -1490,6 +1529,11 @@ export default function RegisterView() {
                     {booking.handledBy === 'therapist' && booking.serviceName && (
                       <span className="mt-1 block text-[10px] text-muted">{booking.serviceName}</span>
                     )}
+                    {booking.handledBy === 'therapist' && booking.therapistName && (
+                      <span className="mt-0.5 block text-[10px] text-muted">
+                        {t('register.therapistAssigned', { name: booking.therapistName })}
+                      </span>
+                    )}
                   </td>
                   <td className="px-4 py-3 font-mono text-[12px] tabular-nums text-ink">{booking.time}</td>
                   <td className="px-4 py-3">
@@ -1671,6 +1715,9 @@ export default function RegisterView() {
                       : t(visitKey(booking.category))}
                     {booking.handledBy === 'therapist' && booking.serviceName
                       ? ` · ${booking.serviceName}`
+                      : ''}
+                    {booking.handledBy === 'therapist' && booking.therapistName
+                      ? ` · ${t('register.therapistAssigned', { name: booking.therapistName })}`
                       : ''}
                   </span>
                   <span aria-hidden="true">·</span>
@@ -2790,47 +2837,141 @@ export default function RegisterView() {
         }
       >
         <div className="space-y-4">
-          <div>
+          <div className="rounded-md border border-border bg-surface-alt p-3">
             <span className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
-              {t('register.therapistPatient')}
+              {t('register.therapistMemberMode')}
             </span>
-            <input
-              value={therapistQuery}
-              onChange={(event) => setTherapistQuery(event.target.value)}
-              placeholder={t('register.searchOldPlaceholder')}
-              className={inputClass}
+            <Segmented
+              ariaLabel={t('register.therapistMemberMode')}
+              value={therapistMode}
+              onChange={(value) => {
+                setTherapistMode(value === 'existing' ? 'existing' : 'new');
+                setTherapistError('');
+              }}
+              options={[
+                { value: 'new', label: t('register.therapistNew') },
+                { value: 'existing', label: t('register.therapistExisting') },
+              ]}
+              className="w-full"
             />
-            {therapistResults.length > 0 && (
-              <ul className="mt-1 overflow-hidden rounded-sm border border-border bg-surface">
-                {therapistResults.map((patient) => (
-                  <li key={patient.rm}>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setTherapistPatient(patient);
-                        setTherapistQuery(`${patient.name} · ${patient.memberNo ?? patient.rm}`);
-                        setTherapistError('');
-                      }}
-                      className="flex w-full items-center justify-between gap-2 border-b border-border px-3 py-2 text-left text-[12px] text-ink last:border-b-0 hover:bg-surface-alt"
-                    >
-                      <span>{patient.name}</span>
-                      <span className="font-mono text-[11px] tabular-nums text-muted">
-                        {patient.memberNo ?? '—'}
-                      </span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-            {therapistPatient && (
-              <p className="mt-1.5 rounded-sm bg-surface-alt px-2.5 py-1.5 text-[11px] text-muted">
-                {therapistPatient.name} ·{' '}
-                <span className="font-mono tabular-nums">
-                  {therapistPatient.memberNo ?? t('register.memberNoAuto')}
+            <p className="mt-1.5 text-[11px] text-muted">{t('register.therapistMemberHint')}</p>
+          </div>
+
+          {therapistMode === 'new' ? (
+            <div className="space-y-3">
+              <label className="block">
+                <span className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
+                  {t('register.therapistName')}
                 </span>
+                <input
+                  value={therapistName}
+                  onChange={(event) => {
+                    setTherapistName(event.target.value);
+                    setTherapistError('');
+                  }}
+                  placeholder={t('register.namePh')}
+                  autoComplete="off"
+                  className={inputClass}
+                />
+              </label>
+              <div>
+                <span className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
+                  {t('register.therapistPhone')}
+                </span>
+                <PhoneInput
+                  name="therapist-phone"
+                  ariaLabel={t('register.therapistPhone')}
+                  value={therapistPhone || null}
+                  onChange={(value) => {
+                    setTherapistPhone(value ?? '');
+                    setTherapistError('');
+                  }}
+                />
+              </div>
+              <label className="block">
+                <span className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
+                  {t('register.therapistNik')}
+                </span>
+                <input
+                  value={therapistNik}
+                  onChange={(event) => {
+                    setTherapistNik(event.target.value.replace(/\D/g, '').slice(0, 16));
+                    setTherapistError('');
+                  }}
+                  inputMode="numeric"
+                  placeholder={t('register.nikPh')}
+                  className={`${inputClass} font-mono tabular-nums`}
+                />
+              </label>
+            </div>
+          ) : (
+            <div>
+              <span className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
+                {t('register.therapistPatient')}
+              </span>
+              <input
+                value={therapistQuery}
+                onChange={(event) => setTherapistQuery(event.target.value)}
+                placeholder={t('register.searchOldPlaceholder')}
+                className={inputClass}
+              />
+              {therapistResults.length > 0 && (
+                <ul className="mt-1 overflow-hidden rounded-sm border border-border bg-surface">
+                  {therapistResults.map((patient) => (
+                    <li key={patient.rm}>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setTherapistPatient(patient);
+                          setTherapistQuery(`${patient.name} · ${patient.memberNo ?? patient.rm}`);
+                          setTherapistError('');
+                        }}
+                        className="flex w-full items-center justify-between gap-2 border-b border-border px-3 py-2 text-left text-[12px] text-ink last:border-b-0 hover:bg-surface-alt"
+                      >
+                        <span>{patient.name}</span>
+                        <span className="font-mono text-[11px] tabular-nums text-muted">
+                          {patient.memberNo ?? '—'}
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {therapistPatient && (
+                <p className="mt-1.5 rounded-sm bg-surface-alt px-2.5 py-1.5 text-[11px] text-muted">
+                  {therapistPatient.name} ·{' '}
+                  <span className="font-mono tabular-nums">
+                    {therapistPatient.memberNo ?? t('register.memberNoAuto')}
+                  </span>
+                </p>
+              )}
+            </div>
+          )}
+
+          <label className="block">
+            <span className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
+              {t('register.therapistAssign')}
+            </span>
+            <Select
+              value={therapistAssignId}
+              onChange={(value) => {
+                setTherapistAssignId(value);
+                setTherapistError('');
+              }}
+              options={[
+                { value: '', label: t('register.therapistAssignPlaceholder') },
+                ...activeTherapists.map((member) => ({
+                  value: member.id,
+                  label: `${member.name} · ${member.id}`,
+                })),
+              ]}
+            />
+            {activeTherapists.length === 0 && (
+              <p className="mt-1 text-[11px] text-danger-ink">
+                {t('register.therapistNoStaff')}
               </p>
             )}
-          </div>
+          </label>
 
           <label className="block">
             <span className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">

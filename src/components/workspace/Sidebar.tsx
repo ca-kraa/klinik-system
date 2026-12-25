@@ -23,10 +23,12 @@ import {
   X,
 } from 'lucide-react';
 import { $bookings, $invoices, $sessionId, $staff, logout } from '../../stores/clinic';
+import { $settings } from '../../stores/settings';
 import { $sidebarOpen } from '../../stores/ui';
 import { lockBodyScroll } from '../../lib/scrollLock';
 import { useMounted } from './WorkspaceGate';
-import { CLINIC, type StaffRole } from '../../stores/seed';
+import { todayIso } from '../../lib/date';
+import { CLINIC, dateOfBooking, type StaffRole } from '../../stores/seed';
 import { useI18n, type TranslationKey } from '../../lib/i18n';
 
 type NavKey =
@@ -272,6 +274,7 @@ export default function Sidebar({ active }: { active: NavKey }) {
   const bookings = useStore($bookings);
   const invoices = useStore($invoices);
   const sessionId = useStore($sessionId);
+  const settings = useStore($settings);
   const sidebarOpen = useStore($sidebarOpen);
   const mounted = useMounted();
   const me = mounted ? staff.find((member) => member.id === sessionId) ?? null : null;
@@ -311,12 +314,35 @@ export default function Sidebar({ active }: { active: NavKey }) {
   // menu yang diizinkan tanpa pengelompokan agar tampilan lebih ringkas.
   const showGroupHeaders = me?.role === 'superadmin';
   const flatItems = groups.flatMap((group) => group.items);
+  const today = todayIso(settings.timezone);
+  const todayBookings = bookings.filter((booking) => dateOfBooking(booking) === today);
   const unpaidCount = invoices.filter(
     (invoice) =>
       invoice.status === 'Open' &&
       invoice.stage === 'Ready' &&
       !bookings.some((booking) => booking.code === invoice.code && booking.status === 'Completed'),
   ).length;
+  const badgeCounts: Partial<Record<NavKey, number>> = {
+    register: todayBookings.filter((booking) => booking.status !== 'Completed').length,
+    dokter: todayBookings.filter(
+      (booking) =>
+        booking.handledBy !== 'therapist' &&
+        booking.category !== 'Resep' &&
+        (booking.status === 'Checked-In' || booking.status === 'In Room'),
+    ).length,
+    apoteker: todayBookings.filter(
+      (booking) =>
+        booking.handledBy !== 'therapist' &&
+        (booking.status === 'Waiting Medicine' ||
+          (booking.consultationDone && booking.status !== 'Completed')),
+    ).length,
+    terapis: todayBookings.filter(
+      (booking) =>
+        booking.handledBy === 'therapist' &&
+        (booking.status === 'Checked-In' || booking.status === 'In Room'),
+    ).length,
+    'siap-bayar': unpaidCount,
+  };
 
   const handleLogout = () => {
     logout();
@@ -327,6 +353,7 @@ export default function Sidebar({ active }: { active: NavKey }) {
     const Icon = item.icon;
     const isActive = active === item.key;
     const label = t(NAV_LABEL_KEYS[item.key]);
+    const badgeCount = badgeCounts[item.key] ?? 0;
     return (
       <li key={item.key}>
         <a
@@ -344,12 +371,16 @@ export default function Sidebar({ active }: { active: NavKey }) {
         >
           <Icon size={17} strokeWidth={1.6} className="shrink-0" aria-hidden="true" />
           <span className="min-w-0 flex-1 truncate">{label}</span>
-          {item.key === 'siap-bayar' && unpaidCount > 0 && (
+          {badgeCount > 0 && (
             <span
-              title={t('nav.siapBayarBadge', { count: unpaidCount })}
+              title={
+                item.key === 'siap-bayar'
+                  ? t('nav.siapBayarBadge', { count: unpaidCount })
+                  : `${label} (${badgeCount})`
+              }
               className="inline-flex h-5 min-w-[20px] shrink-0 items-center justify-center rounded-sm bg-brand px-1.5 font-mono text-[10px] font-semibold tabular-nums text-white"
             >
-              {unpaidCount}
+              {badgeCount}
             </span>
           )}
           {item.newTab && (

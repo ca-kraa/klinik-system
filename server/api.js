@@ -93,7 +93,10 @@ const frontDeskPatientError = (patient) => {
   if (!phone || !ID_PHONE.test(phone)) return 'Nomor HP harus berupa nomor Indonesia yang valid (+62).';
   if (!VISIT_CATEGORIES.has(value.category)) return 'Tujuan kunjungan wajib dipilih.';
   // Layanan terapis memakai ID Member, bukan No. RM: NIK/No. RM tidak wajib.
-  if (value.handledBy === 'therapist') return null;
+  if (value.handledBy === 'therapist') {
+    if (!String(value.therapistId ?? '').trim()) return 'Terapis yang bertugas wajib dipilih.';
+    return null;
+  }
   if (value.category === 'Resep' && !String(value.rm ?? '').trim()) return null;
   if (!String(value.rm ?? '').trim()) return 'No. RM wajib diisi.';
   if (nikKey(value.nik).length !== 16) return 'NIK harus 16 digit angka.';
@@ -764,14 +767,28 @@ const clientSummary = (req) => {
   return [os ? `${browser} · ${os}` : browser, ip].filter(Boolean).join(' · ');
 };
 
-const nextMemberNo = (patients) => {
-  const taken = new Set(patients.map((patient) => patient.memberNo).filter(Boolean));
-  const stamp = Date.now();
-  for (let attempt = 0; attempt < 40; attempt += 1) {
-    const candidate = `MB-${stamp}-${randomSuffix(5)}`;
-    if (!taken.has(candidate)) return candidate;
+const nextMemberNo = (patients, extraTaken = []) => {
+  const now = new Date();
+  const ymd = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(
+    now.getDate(),
+  ).padStart(2, '0')}`;
+  const prefix = `MB-${ymd}-`;
+  const taken = new Set(
+    [...patients.map((patient) => patient.memberNo), ...extraTaken].filter(Boolean),
+  );
+  let highest = 0;
+  taken.forEach((value) => {
+    if (!String(value).startsWith(prefix)) return;
+    const parsed = Number.parseInt(String(value).slice(prefix.length), 10);
+    if (!Number.isNaN(parsed)) highest = Math.max(highest, parsed);
+  });
+  let sequence = highest + 1;
+  let candidate = `${prefix}${String(sequence).padStart(3, '0')}`;
+  while (taken.has(candidate)) {
+    sequence += 1;
+    candidate = `${prefix}${String(sequence).padStart(3, '0')}`;
   }
-  return `MB-${stamp}-${randomSuffix(8)}`;
+  return candidate;
 };
 
 const TRANSACTION_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -1692,7 +1709,9 @@ export function createApiRouter({ store, auth, keys, audit, pdf }) {
         return;
       }
 
-      const skipPatient = category === 'Resep' && body.skipPatient === true;
+      const isTherapistBooking = handledByInput === 'therapist';
+      // Layanan terapis tidak membuat data pasien/No. RM, termasuk booking online.
+      const skipPatient = (category === 'Resep' && body.skipPatient === true) || isTherapistBooking;
       const existingByPhone = skipPatient
         ? null
         : (state.patients
@@ -1702,6 +1721,24 @@ export function createApiRouter({ store, auth, keys, audit, pdf }) {
       const requested = requestedRm
         ? state.patients.find((patient) => patient.rm === requestedRm)
         : null;
+      let therapistMemberNo = '';
+      if (isTherapistBooking) {
+        const existingMember = state.patients
+          .filter((patient) => phone.length >= 6 && normalizePhone(patient.phone) === phone)
+          .sort((a, b) => String(b.createdAt ?? '').localeCompare(String(a.createdAt ?? '')))[0];
+        const priorMember = [...state.bookings].reverse().find((row) => {
+          if (row?.handledBy !== 'therapist' || !row.memberNo) return false;
+          if (phone.length >= 6 && normalizePhone(row.phone) === phone) return true;
+          return nik.length >= 6 && nikKey(row.nik) === nik;
+        });
+        therapistMemberNo =
+          existingMember?.memberNo ??
+          priorMember?.memberNo ??
+          nextMemberNo(
+            state.patients,
+            (state.bookings ?? []).map((row) => row?.memberNo).filter(Boolean),
+          );
+      }
       if (!skipPatient && lookupVerified && !requested) {
         res.status(409).json({
           error: { code: 'patient_not_found', message: 'Data pasien tidak ditemukan.' },
@@ -1742,14 +1779,18 @@ export function createApiRouter({ store, auth, keys, audit, pdf }) {
           };
         if (!state.patients.some((row) => row.rm === patient.rm)) state.patients.push(patient);
         if (category === 'Estetika' && !patient.memberNo) {
-          patient.memberNo = nextMemberNo(state.patients);
+          patient.memberNo = nextMemberNo(
+            state.patients,
+            (state.bookings ?? []).map((row) => row?.memberNo).filter(Boolean),
+          );
         }
       }
 
       const booking = {
         code: nextQueueCode(state.bookings, category, date),
         publicId: uniqueTicketId(state.bookings),
-        rm: patient?.rm,
+        rm: isTherapistBooking ? undefined : patient?.rm,
+        ...(therapistMemberNo ? { memberNo: therapistMemberNo } : {}),
         name: patient?.name || name,
         phone: normalizePhone(patient?.phone) || phone,
         category,
@@ -3749,6 +3790,18 @@ export function createApiRouter({ store, auth, keys, audit, pdf }) {
         // ditolak selama kunjungan sebelumnya belum selesai (menunggu dokter,
         // di ruang konsultasi, menunggu obat, atau menunggu pembayaran).
         if (!existing) {
+          if (req.body?.frontDesk === true && booking.handledBy === 'therapist') {
+            const assigned = (state.staff ?? []).find(
+              (member) =>
+                member.id === booking.therapistId &&
+                member.role === 'terapis' &&
+                member.active !== false,
+            );
+            if (!assigned) {
+              throw reject(422, 'Terapis yang dipilih tidak aktif.', 'invalid_therapist');
+            }
+            booking.therapistName = assigned.name;
+          }
           // Validasi jam konsultasi juga untuk booking yang dibuat staf/front desk.
           const bookingDate = booking.date;
           const bookingTime = booking.time;

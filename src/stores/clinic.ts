@@ -487,6 +487,9 @@ export interface NewBookingInput {
   day: DayKey;
   time: string;
   online: boolean;
+  /** Terapis yang ditugaskan Front Desk (opsional; dikunci ulang dari sesi saat mulai). */
+  therapistId?: string;
+  therapistName?: string;
   profileIncomplete?: boolean;
   skipPatient?: boolean;
   publicId?: string;
@@ -633,7 +636,13 @@ const nextRm = (date = new Date()): string => {
 
 export const nextPatientRm = (): string => nextRm();
 
-export const nextMemberNumber = (): string => nextMemberNo($patients.get());
+const memberNosInUse = (bookings: Booking[] = $bookings.get()): string[] =>
+  bookings
+    .map((booking) => booking?.memberNo)
+    .filter((value): value is string => Boolean(value));
+
+export const nextMemberNumber = (): string =>
+  nextMemberNo($patients.get(), memberNosInUse());
 
 /**
  * Kunci identitas orang. NIK dipakai lebih dulu; bila kosong, nomor HP menjadi
@@ -676,13 +685,34 @@ export const addPatient = (input: NewPatientInput): Patient => {
   // kembalikan data yang ada agar pemanggil mengarahkan ke rekam medis tersebut.
   const existing = findPatientConflict(input);
   if (existing) return existing;
-  const memberNo = input.member
-    ? (() => {
-        const wanted = input.memberNo?.trim();
-        if (wanted && !patients.some((row) => row.memberNo === wanted)) return wanted;
-        return nextMemberNo(patients);
-      })()
-    : undefined;
+  const inputPhone = (asE164(input.phone ?? '') ?? input.phone ?? '').replace(/\D/g, '');
+  const inputNik = (input.nik ?? '').replace(/\D/g, '');
+  const priorMember = $bookings
+    .get()
+    .slice()
+    .reverse()
+    .find((booking) => {
+      if (booking?.handledBy !== 'therapist' || !booking.memberNo) return false;
+      if (inputPhone.length >= 6) {
+        const stored = (asE164(booking.phone) ?? booking.phone).replace(/\D/g, '');
+        if (stored === inputPhone || (inputPhone.length >= 9 && stored.endsWith(inputPhone.slice(-9)))) {
+          return true;
+        }
+      }
+      return inputNik.length >= 6 && (booking.nik ?? '').replace(/\D/g, '') === inputNik;
+    });
+  const priorMemberNo =
+    priorMember?.memberNo && !patients.some((row) => row.memberNo === priorMember.memberNo)
+      ? priorMember.memberNo
+      : undefined;
+  const memberNo =
+    (input.member
+      ? (() => {
+          const wanted = input.memberNo?.trim();
+          if (wanted && !patients.some((row) => row.memberNo === wanted)) return wanted;
+          return nextMemberNo(patients, memberNosInUse());
+        })()
+      : undefined) ?? priorMemberNo;
   const patient: Patient = {
     rm: nextRm(),
     personId: input.personId?.trim() || personKeyOf(input) || undefined,
@@ -725,7 +755,7 @@ export const updatePatient = (
     maritalStatus: patch.maritalStatus?.trim() ?? target.maritalStatus,
     memberNo:
       patch.member === true && !target.memberNo
-        ? (patch.memberNo?.trim() || nextMemberNo(patients))
+        ? (patch.memberNo?.trim() || nextMemberNo(patients, memberNosInUse()))
         : target.memberNo,
   };
   $patients.set(patients.map((patient) => (patient.rm === rm ? next : patient)));
@@ -885,8 +915,9 @@ export const createBooking = (input: NewBookingInput): Booking => {
         birthDate: input.dob,
         sex: input.sex,
       }));
+  const memberNosTaken = memberNosInUse(bookings);
   if (!isTherapist && patient && input.category === 'Estetika' && !patient.memberNo) {
-    const memberNo = nextMemberNo($patients.get());
+    const memberNo = nextMemberNo($patients.get(), memberNosTaken);
     $patients.set(
       $patients.get().map((row) => (row.rm === patient.rm ? { ...row, memberNo } : row)),
     );
@@ -894,7 +925,7 @@ export const createBooking = (input: NewBookingInput): Booking => {
     void api.updatePatient(patient.rm, { memberNo });
   }
   if (isTherapist && patient && !patient.memberNo) {
-    const memberNo = nextMemberNo($patients.get());
+    const memberNo = nextMemberNo($patients.get(), memberNosTaken);
     $patients.set(
       $patients.get().map((row) => (row.rm === patient.rm ? { ...row, memberNo } : row)),
     );
@@ -902,19 +933,26 @@ export const createBooking = (input: NewBookingInput): Booking => {
     void api.updatePatient(patient.rm, { memberNo });
   }
   const phoneKey = asE164(patient?.phone ?? input.phone) ?? input.phone;
+  const nikKey = (input.nik ?? patient?.nik ?? '').replace(/\D/g, '');
+  const priorTherapistMember = isTherapist
+    ? [...bookings].reverse().find((row) => {
+        if (row.handledBy !== 'therapist' || !row.memberNo) return false;
+        const stored = (asE164(row.phone) ?? row.phone).replace(/\D/g, '');
+        const phoneDigits = phoneKey.replace(/\D/g, '');
+        if (
+          phoneDigits.length >= 6 &&
+          (stored === phoneDigits ||
+            (phoneDigits.length >= 9 && stored.endsWith(phoneDigits.slice(-9))))
+        ) {
+          return true;
+        }
+        return nikKey.length >= 6 && (row.nik ?? '').replace(/\D/g, '') === nikKey;
+      })
+    : undefined;
   const memberNoForTherapist = isTherapist
     ? patient?.memberNo ??
-      (phoneKey
-        ? [...bookings]
-            .reverse()
-            .find(
-              (row) =>
-                row.handledBy === 'therapist' &&
-                row.memberNo &&
-                (asE164(row.phone) ?? row.phone) === phoneKey,
-            )?.memberNo
-        : undefined) ??
-      nextMemberNo($patients.get())
+      priorTherapistMember?.memberNo ??
+      nextMemberNo($patients.get(), memberNosTaken)
     : undefined;
   const actorName = $staff.get().find((row) => row.id === $sessionId.get())?.name;
   const booking: Booking = {
@@ -939,6 +977,14 @@ export const createBooking = (input: NewBookingInput): Booking => {
     serviceId: input.serviceId,
     serviceName: input.serviceName,
     handledBy: input.handledBy,
+    ...(isTherapist && input.therapistId
+      ? {
+          therapistId: input.therapistId,
+          therapistName:
+            input.therapistName ??
+            $staff.get().find((row) => row.id === input.therapistId)?.name,
+        }
+      : {}),
     allergies: [],
     profileIncomplete: input.skipPatient ? false : (input.profileIncomplete ?? false) && !patient?.birthDate,
     prescription: input.prescription,

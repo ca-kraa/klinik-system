@@ -9,16 +9,30 @@ const randomSuffix = (length = 5): string =>
     () => RANDOM_CHARS[Math.floor(Math.random() * RANDOM_CHARS.length)],
   ).join('');
 
-export const nextMemberNo = (patients: Patient[]): string => {
+export const nextMemberNo = (patients: Patient[], extraTaken: string[] = []): string => {
+  const now = new Date();
+  const ymd = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(
+    now.getDate(),
+  ).padStart(2, '0')}`;
+  const prefix = `MB-${ymd}-`;
   const taken = new Set(
-    patients.map((patient) => patient.memberNo).filter((value): value is string => Boolean(value)),
+    [...patients.map((patient) => patient.memberNo), ...extraTaken].filter(
+      (value): value is string => Boolean(value),
+    ),
   );
-  const stamp = Date.now();
-  for (let attempt = 0; attempt < 40; attempt += 1) {
-    const candidate = `MB-${stamp}-${randomSuffix(5)}`;
-    if (!taken.has(candidate)) return candidate;
+  let highest = 0;
+  taken.forEach((value) => {
+    if (!value.startsWith(prefix)) return;
+    const parsed = Number.parseInt(value.slice(prefix.length), 10);
+    if (!Number.isNaN(parsed)) highest = Math.max(highest, parsed);
+  });
+  let sequence = highest + 1;
+  let candidate = `${prefix}${String(sequence).padStart(3, '0')}`;
+  while (taken.has(candidate)) {
+    sequence += 1;
+    candidate = `${prefix}${String(sequence).padStart(3, '0')}`;
   }
-  return `MB-${stamp}-${randomSuffix(8)}`;
+  return candidate;
 };
 
 export const newTransactionId = (): string =>
