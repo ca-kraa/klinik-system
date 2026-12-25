@@ -28,6 +28,7 @@ export default function LoginCard() {
   const { t } = useI18n();
   const [staffId, setStaffId] = useState('');
   const [password, setPassword] = useState('');
+  const [rememberMe, setRememberMe] = useState(true);
   const [error, setError] = useState('');
   const [invalidField, setInvalidField] = useState<'id' | 'password' | null>(null);
   const [busy, setBusy] = useState(false);
@@ -141,7 +142,7 @@ export default function LoginCard() {
     unlockNotifAudio();
     let navigating = false;
     try {
-      const remote = await loginRemote(staffId, password);
+      const remote = await loginRemote(staffId, password, rememberMe);
       if (remote?.ok && remote.id && remote.role) {
         const remoteName = remote.name ?? '';
         const needsOnboarding = remote.mustChangePassword === true || !remoteName.trim();
@@ -283,6 +284,22 @@ export default function LoginCard() {
               />
             }
           />
+        </div>
+
+        <div>
+          <label className="flex cursor-pointer items-center gap-2 text-[12.5px] text-ink">
+            <input
+              type="checkbox"
+              checked={rememberMe}
+              onChange={(event) => setRememberMe(event.target.checked)}
+              aria-describedby="remember-me-hint"
+              className="h-4 w-4 rounded-sm border border-border accent-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
+            />
+            <span>{t('login.rememberMe')}</span>
+          </label>
+          <p id="remember-me-hint" className="mt-1 pl-6 text-[11px] leading-relaxed text-muted">
+            {t('login.rememberHint')}
+          </p>
         </div>
 
         {error && (

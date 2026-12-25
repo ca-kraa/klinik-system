@@ -217,12 +217,13 @@ export const fetchActiveSession = async (): Promise<ActiveSessionResult> => {
 export const loginRemote = async (
   staffId: string,
   password: string,
+  rememberMe = true,
 ): Promise<RemoteLogin | null> => {
   try {
     const response = await fetchWithTimeout(`${ENDPOINT}/auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ staffId, password, remember: true }),
+      body: JSON.stringify({ staffId, password, rememberMe }),
       cache: 'no-store',
       credentials: 'same-origin',
     });

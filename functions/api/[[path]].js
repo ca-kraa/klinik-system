@@ -95,13 +95,22 @@ const sessionPayload = (env, member, ttl = S.SESSION_TTL_MS, extra = {}) =>
     ...extra,
   });
 
-const refreshPayload = (env, member, remember) =>
+const SESSION_REMEMBER_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+const SESSION_SHORT_TTL_MS = 12 * 60 * 60 * 1000;
+
+/** TTL sesi: tanpa Ingat saya = 12 jam; terapis + Ingat saya = sesi persisten 90 hari; lainnya 30 hari. */
+const sessionTtlOf = (member, rememberMe) => {
+  if (!rememberMe) return SESSION_SHORT_TTL_MS;
+  return member?.role === 'terapis' ? S.REMEMBER_TTL_MS : SESSION_REMEMBER_TTL_MS;
+};
+
+const refreshPayload = (env, member, ttl) =>
   S.sealJson(env, {
     kind: 'refresh',
     sub: member.id,
     role: member.role,
-    remember: !!remember,
-    exp: Date.now() + (remember ? S.REMEMBER_TTL_MS : S.REFRESH_TTL_MS),
+    ttl,
+    exp: Date.now() + ttl,
     pv: credentialVersion(member),
   });
 
@@ -583,7 +592,9 @@ add('POST', '/auth/login', { public: true }, async ({ env, request }) => {
   const body = await request.json().catch(() => ({}));
   const identifier = String(body.staffId || body.username || '').trim();
   const password = String(body.password ?? '');
-  const remember = body.remember !== false;
+  if (body.rememberMe !== undefined && typeof body.rememberMe !== 'boolean')
+    return S.apiError(400, 'invalid_request', 'rememberMe harus boolean.');
+  const rememberMe = body.rememberMe !== false;
   const id = identifier.toUpperCase();
   const ip = clientIp(request);
   const now = Date.now();
@@ -612,33 +623,26 @@ add('POST', '/auth/login', { public: true }, async ({ env, request }) => {
     noteFailure();
     return S.json({ ok: false, code: 'password' }, 401);
   }
+  const ttl = sessionTtlOf(member, rememberMe);
   const res = S.json(loginPayload(member));
-  res.headers.append('Set-Cookie', S.secureCookie('dv_session', sessionPayload(env, member), S.SESSION_TTL_MS / 1000));
-  res.headers.append(
-    'Set-Cookie',
-    S.secureCookie(
-      'dv_refresh',
-      refreshPayload(env, member, remember),
-      (remember ? S.REMEMBER_TTL_MS : S.REFRESH_TTL_MS) / 1000,
-    ),
-  );
+  res.headers.append('Set-Cookie', S.secureCookie('dv_session', sessionPayload(env, member, ttl), ttl / 1000));
+  res.headers.append('Set-Cookie', S.secureCookie('dv_refresh', refreshPayload(env, member, ttl), ttl / 1000));
   return res;
 });
 
 add('POST', '/auth/refresh', { public: true }, async ({ env, request, session }) => {
   const data = session.refresh;
-  if (!data?.sub || data.exp <= Date.now())
-    return S.apiError(401, 'unauthorized');
+  if (!data?.sub || data.exp <= Date.now()) return S.apiError(401, 'unauthorized');
   const { state } = await S.getDoc(env);
   const member = state.staff.find((row) => row.id === data.sub);
   if (!member || member.active === false || credentialVersion(member) !== data.pv)
     return S.apiError(401, 'unauthorized');
+  const ttl = Number.isFinite(Number(data.ttl))
+    ? Number(data.ttl)
+    : sessionTtlOf(member, data.remember !== false);
   const res = S.json(loginPayload(member));
-  res.headers.append('Set-Cookie', S.secureCookie('dv_session', sessionPayload(env, member), S.SESSION_TTL_MS / 1000));
-  res.headers.append(
-    'Set-Cookie',
-    S.secureCookie('dv_refresh', refreshPayload(env, member, data.remember), (data.remember ? S.REMEMBER_TTL_MS : S.REFRESH_TTL_MS) / 1000),
-  );
+  res.headers.append('Set-Cookie', S.secureCookie('dv_session', sessionPayload(env, member, ttl), ttl / 1000));
+  res.headers.append('Set-Cookie', S.secureCookie('dv_refresh', refreshPayload(env, member, ttl), ttl / 1000));
   return res;
 });
 

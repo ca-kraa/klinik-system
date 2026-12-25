@@ -1999,8 +1999,12 @@ export function createApiRouter({ store, auth, keys, audit, pdf }) {
   router.post('/auth/login', async (req, res, next) => {
     try {
       const { staffId = '', username = '', password = '' } = req.body ?? {};
-      // Default remember aktif: sesi staf (khususnya terapis) bertahan di perangkat.
-      const remember = req.body?.remember !== false;
+      if (req.body?.rememberMe !== undefined && typeof req.body.rememberMe !== 'boolean') {
+        bad(res, 'rememberMe harus boolean.');
+        return;
+      }
+      // Default Ingat saya aktif: sesi staf (khususnya terapis) bertahan di perangkat.
+      const rememberMe = req.body?.rememberMe !== false;
       const identifier = String(staffId || username).trim();
       const id = identifier.toUpperCase();
       if (loginBlocked(req, res, id)) return;
@@ -2038,12 +2042,17 @@ export function createApiRouter({ store, auth, keys, audit, pdf }) {
           delete target.password;
         });
       }
-      const token = auth.create(member);
+      const sessionTtl = !rememberMe
+        ? 12 * 60 * 60 * 1000
+        : member.role === 'terapis'
+          ? 90 * 24 * 60 * 60 * 1000
+          : 30 * 24 * 60 * 60 * 1000;
+      const token = auth.create(member, sessionTtl);
       res.locals.auditActor = member;
       res.locals.auditDetail = `Staff ID ${member.id} · ${clientSummary(req)}`;
       res.setHeader('Set-Cookie', [
-        auth.cookie(token, req),
-        auth.refreshCookie(auth.createRefresh(member, remember), req, remember),
+        auth.cookie(token, req, sessionTtl),
+        auth.refreshCookie(auth.createRefresh(member, rememberMe, sessionTtl), req, rememberMe, sessionTtl),
       ]);
       res.json({
         ok: true,
@@ -2081,10 +2090,17 @@ export function createApiRouter({ store, auth, keys, audit, pdf }) {
         return;
       }
       const remember = data.remember !== false;
-      const token = auth.create(member);
+      const sessionTtl = Number.isFinite(Number(data.ttl))
+        ? Number(data.ttl)
+        : remember
+          ? member.role === 'terapis'
+            ? 90 * 24 * 60 * 60 * 1000
+            : 30 * 24 * 60 * 60 * 1000
+          : 12 * 60 * 60 * 1000;
+      const token = auth.create(member, sessionTtl);
       res.setHeader('Set-Cookie', [
-        auth.cookie(token, req),
-        auth.refreshCookie(auth.createRefresh(member, remember), req, remember),
+        auth.cookie(token, req, sessionTtl),
+        auth.refreshCookie(auth.createRefresh(member, remember, sessionTtl), req, remember, sessionTtl),
       ]);
       res.json({
         ok: true,

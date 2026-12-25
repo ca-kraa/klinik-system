@@ -86,14 +86,15 @@ export function createAuth({ trustProxy = false, refreshSecret } = {}) {
   };
 
   return {
-    create(member) {
+    create(member, ttl = SESSION_TTL_MS) {
       prune();
       const token = randomBytes(32).toString('base64url');
       sessions.set(token, {
         staffId: member.id,
         name: member.name,
         role: member.role,
-        expiresAt: Date.now() + SESSION_TTL_MS,
+        ttl,
+        expiresAt: Date.now() + ttl,
       });
       return token;
     },
@@ -107,7 +108,7 @@ export function createAuth({ trustProxy = false, refreshSecret } = {}) {
         sessions.delete(token);
         return null;
       }
-      session.expiresAt = Date.now() + SESSION_TTL_MS;
+      session.expiresAt = Date.now() + (session.ttl ?? SESSION_TTL_MS);
       return { token, ...session };
     },
 
@@ -117,13 +118,14 @@ export function createAuth({ trustProxy = false, refreshSecret } = {}) {
     },
 
     /** Token refresh berumur panjang, ditandatangani, dan terikat versi kredensial. */
-    createRefresh(member, remember = false) {
-      const ttl = remember ? REMEMBER_TTL_MS : REFRESH_TTL_MS;
+    createRefresh(member, remember = false, ttlOverride) {
+      const ttl = ttlOverride ?? (remember ? REMEMBER_TTL_MS : REFRESH_TTL_MS);
       const payload = Buffer.from(
         JSON.stringify({
           sub: member.id,
           role: member.role,
           remember: !!remember,
+          ttl,
           exp: Date.now() + ttl,
           pv: credentialVersion(member),
         }),
@@ -152,9 +154,9 @@ export function createAuth({ trustProxy = false, refreshSecret } = {}) {
       return credentialVersion(member);
     },
 
-    refreshCookie(token, req, remember = false) {
+    refreshCookie(token, req, remember = false, ttlOverride) {
       const secure = isSecure(req, trustProxy) ? '; Secure' : '';
-      const ttl = remember ? REMEMBER_TTL_MS : REFRESH_TTL_MS;
+      const ttl = ttlOverride ?? (remember ? REMEMBER_TTL_MS : REFRESH_TTL_MS);
       return `${REFRESH_COOKIE}=${token}; HttpOnly; Path=/; SameSite=Strict; Max-Age=${
         ttl / 1000
       }${secure}`;
@@ -171,10 +173,10 @@ export function createAuth({ trustProxy = false, refreshSecret } = {}) {
       }
     },
 
-    cookie(token, req) {
+    cookie(token, req, ttl = SESSION_TTL_MS) {
       const secure = isSecure(req, trustProxy) ? '; Secure' : '';
       return `${SESSION_COOKIE}=${token}; HttpOnly; Path=/; SameSite=Strict; Max-Age=${
-        SESSION_TTL_MS / 1000
+        ttl / 1000
       }${secure}`;
     },
 
