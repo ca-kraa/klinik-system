@@ -16,6 +16,7 @@ Preview) serta syarat Browser Rendering untuk PDF vector.
 | `PUBLIC_SITE_URL` | `https://klinik-system.pages.dev` | Opsional | URL canonical/OG |
 | `PUBLIC_GTM_ID` | `GTM-...` | Opsional | Analitik |
 | `PUBLIC_CLARITY_PROJECT_ID` | id Clarity | Opsional | Analitik |
+| `PDF_OWNER_PASSWORD` | `openssl rand -hex 32` | Disarankan (Production & Preview) | Mengunci izin edit PDF vector di Pages Functions (`functions/api/_pdf-lock.js`) |
 
 Jangan pernah commit nilai rahasia. Hanya nama variabel yang boleh ada di repo.
 
@@ -37,6 +38,7 @@ dashboard.
      Production bila belum ada token terpisah).
    - `CLOUDFLARE_ACCOUNT_ID` = account ID Cloudflare.
    - `CLOUDFLARE_R2_BUCKET` = `klinik-media`.
+   - `PDF_OWNER_PASSWORD` = `openssl rand -hex 32` (owner password kunci izin PDF).
    - `APP_BASE_URL` = `https://<branch>.klinik-system.pages.dev` (opsional).
 4. Centang **Secret** untuk `SESSION_SECRET` dan `CLOUDFLARE_API_TOKEN`.
 5. Simpan, lalu trigger deploy preview baru (push ke branch atau retry deploy
@@ -48,6 +50,7 @@ dashboard.
 npx wrangler pages secret put SESSION_SECRET --project-name=klinik-system
 npx wrangler pages secret put CLOUDFLARE_API_TOKEN --project-name=klinik-system
 npx wrangler pages secret put CLOUDFLARE_ACCOUNT_ID --project-name=klinik-system
+npx wrangler pages secret put PDF_OWNER_PASSWORD --project-name=klinik-system
 ```
 
 Untuk non-secret var seperti `CLOUDFLARE_R2_BUCKET`, set lewat dashboard atau
@@ -69,10 +72,15 @@ yang sama dengan tampilan Cetak lewat Chrome headless Cloudflare.
 3. Bila binding tidak tersedia, endpoint membalas `503 pdf_unavailable` dengan
    pesan yang jelas; aplikasi tidak crash.
 
-Catatan izin PDF: PDF dibuat vector oleh `page.pdf()`, tetapi penguncian izin
-edit (qpdf-wasm) belum dijalankan di Workers — hanya tersedia di server lokal.
-Dokumen tetap memakai header `X-Robots-Tag: noindex, nofollow, noarchive` dan
-`Cache-Control: no-store`.
+Penguncian izin PDF memakai **Opsi A: `@cantoo/pdf-lib`** (pure JS, jalan di
+Workers). Setelah `page.pdf()` menghasilkan PDF vector, `lockPdf()` mengenkripsi
+AES-256 dengan owner password dari env `PDF_OWNER_PASSWORD`: cetak resolusi
+tinggi dan salin/aksesibilitas diizinkan; ubah konten, annotasi, isi form, dan
+rakit ulang ditolak; tanpa user password sehingga PDF terbuka tanpa prompt. Bila
+`PDF_OWNER_PASSWORD` kosong, dipakai default bawaan (`derma-ve-pdf-owner`) —
+sebaiknya isi nilainya di dashboard untuk Production dan Preview. Server lokal
+tetap memakai `@arshad-shah/qpdf-wasm`. Dokumen tetap memakai header
+`X-Robots-Tag: noindex, nofollow, noarchive` dan `Cache-Control: no-store`.
 
 ## 4. Verifikasi setelah deploy
 

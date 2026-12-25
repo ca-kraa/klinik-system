@@ -15,6 +15,7 @@ import { buildKartuStokDocumentHtml } from '../../src/lib/kartuStokDoc.ts';
 import { escapeHtml } from '../../src/lib/escapeHtml.ts';
 import { recordPdfFilename, safePdfFilename } from '../../src/lib/pdfFilename.ts';
 import { CLINIC, DOCTOR } from '../../src/lib/clinicConfig.ts';
+import { lockPdf } from './_pdf-lock.js';
 
 const PAYMENT_METHODS = ['Cash (Tunai)', 'QRIS', 'Debit / Credit Card'];
 const USERNAME_PATTERN = /^[a-z0-9._-]{3,32}$/;
@@ -1733,7 +1734,8 @@ const renderPdf = async (
         margin,
         timeout: 30_000,
       });
-      return { bytes: Buffer.from(pdfBytes) };
+      const locked = await lockPdf(env, new Uint8Array(pdfBytes));
+      return { bytes: Buffer.from(locked) };
     } finally {
       await page.close().catch(() => undefined);
     }
