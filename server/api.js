@@ -3013,17 +3013,9 @@ export function createApiRouter({ store, auth, keys, audit, pdf }) {
       if (rawAvatar !== undefined && previousAvatar && previousAvatar !== avatarUrl) {
         void deleteR2Object(String(previousAvatar).replace(/^\/api\/media\//, ''));
       }
-      // Password berubah: seluruh sesi lama mati. Pada alur onboarding staf
-      // wajib login ulang dengan password baru; sesi baru hanya diterbitkan
-      // untuk perubahan password biasa di halaman profil.
+      // Password berubah: seluruh sesi lama mati, lalu terbitkan sesi baru agar
+      // staf (termasuk saat onboarding login pertama) tidak dilempar keluar.
       auth.revokeStaff(staffId);
-      if (wasOnboarding) {
-        res.setHeader('Set-Cookie', [auth.clearCookie(req), auth.clearRefreshCookie(req)]);
-        res.locals.auditActor = currentMember;
-        res.locals.auditDetail = `Staff ID ${staffId} · ganti password`;
-        res.json({ ok: true, requireLogin: true });
-        return;
-      }
       const refreshed = await readState();
       const updatedMember = refreshed.staff.find((row) => row.id === staffId);
       if (updatedMember) {

@@ -721,9 +721,13 @@ add('POST', '/auth/password', { staff: true, allowMustChange: true }, async ({ e
   if (member === 'same_password')
     return S.apiError(409, 'same_password', 'Password baru tidak boleh sama dengan password lama.');
   if (member === 'username_taken') return S.apiError(409, 'username_taken', 'Username sudah dipakai staf lain.');
-  const res = S.json({ ok: true, requireLogin: true });
-  res.headers.append('Set-Cookie', S.clearCookie('dv_session'));
-  res.headers.append('Set-Cookie', S.clearCookie('dv_refresh'));
+  // Password berubah sehingga sesi lama otomatis tidak sah (pv berubah).
+  // Terbitkan sesi baru agar staf tidak dilempar keluar setelah ganti password,
+  // termasuk pada alur onboarding login pertama.
+  const ttl = sessionTtlOf(member, true);
+  const res = S.json({ ok: true, ...loginPayload(member) });
+  res.headers.append('Set-Cookie', S.secureCookie('dv_session', sessionPayload(env, member, ttl), ttl / 1000));
+  res.headers.append('Set-Cookie', S.secureCookie('dv_refresh', refreshPayload(env, member, ttl), ttl / 1000));
   return res;
 });
 

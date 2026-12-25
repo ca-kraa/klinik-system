@@ -61,7 +61,8 @@ mencatat perbedaan minor yang belum ditangani.
 10. **Endpoint integrasi API key** (`GET /integration/bookings`,
     `GET /integration/availability`) belum diimplementasikan di Pages Functions;
     manajemen `/keys` sudah ada. Dampak: integrasi tidak bisa memakai API key.
-11. **Sesi setelah ganti password biasa**: Pages Functions selalu menghapus cookie
-    dan meminta login ulang; Express menerbitkan sesi baru. Lebih ketat, bukan
-    celah keamanan.
+11. **Sesi setelah ganti password** (sudah diperbaiki): halaman ganti password
+    dulu menghapus cookie dan memaksa login ulang. Sekarang Pages Functions dan
+    Express sama-sama menerbitkan sesi baru setelah password berhasil diubah,
+    sehingga staf tetap masuk (termasuk setelah onboarding login pertama).
 12. **`PUT /state`**: belum ada pemeriksaan konflik versi (sama seperti Express).
