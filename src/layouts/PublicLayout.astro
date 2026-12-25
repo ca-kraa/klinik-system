@@ -8,6 +8,7 @@ import AccessibilityWidget from '../components/ui/react/AccessibilityWidget';
 import OfflineIndicator from '../components/ui/react/OfflineIndicator';
 import ScrollReveal from '../components/public/react/ScrollReveal';
 import Analytics from '../components/ui/Analytics.astro';
+import { GTM_ID } from '../lib/analytics';
 import { CLINIC } from '../stores/seed';
 import { PUBLIC_SERVICE_NAMES } from '../lib/publicServices';
 
@@ -34,6 +35,8 @@ const configuredSiteUrl = (import.meta.env.PUBLIC_SITE_URL as string | undefined
 // placeholder ini dari Host request (atau PUBLIC_SITE_URL bila diisi).
 const siteUrl = configuredSiteUrl || (import.meta.env.DEV ? Astro.url.origin : '__SITE_ORIGIN__');
 const pathname = Astro.url.pathname.startsWith('/') ? Astro.url.pathname : `/${Astro.url.pathname}`;
+// Analitik hanya untuk halaman publik; rute internal tidak boleh memuat GTM/Clarity.
+const analyticsEnabled = !/^\/(workspace|staff-portal)(\/|$)/.test(pathname);
 const canonical = `${siteUrl}${pathname}`;
 const socialImage = `${siteUrl}${image.startsWith('/') ? image : `/${image}`}`;
 const structuredData = [
@@ -144,9 +147,20 @@ const structuredData = [
       import '../scripts/boot-lang.js';
     </script>
     <ClientRouter />
-    <Analytics />
+    {analyticsEnabled && <Analytics />}
   </head>
   <body class="flex min-h-dvh flex-col bg-bg">
+    {analyticsEnabled && (
+      <noscript>
+        <iframe
+          src={`https://www.googletagmanager.com/ns.html?id=${GTM_ID}`}
+          height="0"
+          width="0"
+          style="display:none;visibility:hidden"
+          title="Google Tag Manager"
+        ></iframe>
+      </noscript>
+    )}
     <SiteHeader client:load />
     <RouteProgress client:idle />
     <ScrollReveal client:idle />

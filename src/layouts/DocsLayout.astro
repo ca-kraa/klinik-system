@@ -6,7 +6,6 @@ import CredentialGate from '../components/workspace/CredentialGate';
 import SessionTimeout from '../components/workspace/SessionTimeout';
 import RouteProgress from '../components/ui/react/RouteProgress';
 import OfflineIndicator from '../components/ui/react/OfflineIndicator';
-import Analytics from '../components/ui/Analytics.astro';
 import { CLINIC } from '../stores/seed';
 
 interface Props {
@@ -42,7 +41,6 @@ const { title } = Astro.props;
       />
     </noscript>
     <ClientRouter />
-    <Analytics />
   </head>
   <body class="flex min-h-screen flex-col bg-bg" data-clarity-mask="true">
     <RouteProgress client:load />

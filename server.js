@@ -183,11 +183,11 @@ const securityHeaders = (_req, res, next) => {
       "default-src 'self'",
       // googletagmanager: Google Tag Manager; *.clarity.ms & c.bing.com: Microsoft Clarity.
       "script-src 'self' 'unsafe-inline' https://www.googletagmanager.com https://*.clarity.ms https://cdn.jsdelivr.net",
-      "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.jsdelivr.net",
+      "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://*.clarity.ms https://cdn.jsdelivr.net",
       "img-src 'self' data: blob: https://i.ibb.co https://www.googletagmanager.com https://*.google-analytics.com https://*.analytics.google.com https://*.clarity.ms https://c.bing.com https://cdn.jsdelivr.net",
       "font-src 'self' data: https://fonts.gstatic.com https://cdn.jsdelivr.net",
       "connect-src 'self' https://www.googletagmanager.com https://*.google-analytics.com https://*.analytics.google.com https://*.clarity.ms https://c.bing.com https://cdn.jsdelivr.net",
-      "frame-src https://maps.google.com https://www.google.com https://www.googletagmanager.com",
+      "frame-src https://maps.google.com https://www.google.com https://www.googletagmanager.com https://*.clarity.ms",
       "object-src 'none'",
       "base-uri 'self'",
       "form-action 'self'",
