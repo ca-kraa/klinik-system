@@ -16,6 +16,18 @@ import { escapeHtml } from '../../src/lib/escapeHtml.ts';
 import { recordPdfFilename, safePdfFilename } from '../../src/lib/pdfFilename.ts';
 import { CLINIC, DOCTOR } from '../../src/lib/clinicConfig.ts';
 import { lockPdf } from './_pdf-lock.js';
+import {
+  BOOKING_STATUSES,
+  SLOT_STATES,
+  MAX_CONCERN_CHARS,
+  MAX_RX_NOTE_CHARS,
+  MAX_RX_NAME_CHARS,
+  MAX_PHOTO_DATA_URL_CHARS,
+  STAFF_ROLES,
+  normalizeInvoiceItems,
+  normalizeStockCount,
+  isTherapistBookingValid,
+} from './_validate.js';
 
 const PAYMENT_METHODS = ['Cash (Tunai)', 'QRIS', 'Debit / Credit Card'];
 const USERNAME_PATTERN = /^[a-z0-9._-]{3,32}$/;
@@ -35,6 +47,41 @@ const credentialVersion = (member) =>
     .slice(0, 16);
 const bad = (message) => S.apiError(400, 'invalid_request', message);
 const NOT_FOUND = () => S.apiError(404, 'not_found');
+const ID_PHONE = /^\+62\d{8,13}$/;
+
+const frontDeskPatientError = (patient) => {
+  const value = patient && typeof patient === 'object' ? patient : {};
+  const name = String(value.name ?? '').trim();
+  if (name.length < 3 || name.length > 120) return 'Nama pasien harus 3–120 karakter.';
+  if (S.nikKey(value.nik).length !== 16) return 'NIK harus 16 digit angka.';
+  if (!String(value.birthPlace ?? '').trim()) return 'Tempat lahir wajib diisi.';
+  if (!S.isPlausibleDob(value.birthDate)) return 'Tanggal lahir tidak valid.';
+  if (!String(value.address ?? '').trim()) return 'Alamat wajib diisi.';
+  const phone = normalizePhone(value.phone);
+  if (!phone || !ID_PHONE.test(phone)) return 'Nomor HP harus berupa nomor Indonesia yang valid (+62).';
+  if (!String(value.gender ?? '').trim()) return 'Jenis kelamin wajib dipilih.';
+  return null;
+};
+
+const frontDeskBookingError = (booking) => {
+  const value = booking && typeof booking === 'object' ? booking : {};
+  const name = String(value.name ?? '').trim();
+  if (name.length < 3 || name.length > 120) return 'Nama pasien harus 3–120 karakter.';
+  const phone = normalizePhone(value.phone);
+  if (!phone || !ID_PHONE.test(phone)) return 'Nomor HP harus berupa nomor Indonesia yang valid (+62).';
+  if (!S.VISIT_CATEGORIES.has(value.category)) return 'Tujuan kunjungan wajib dipilih.';
+  if (value.handledBy === 'therapist') {
+    if (!String(value.therapistId ?? '').trim()) return 'Terapis yang bertugas wajib dipilih.';
+    return null;
+  }
+  if (value.category === 'Resep' && !String(value.rm ?? '').trim()) return null;
+  if (!String(value.rm ?? '').trim()) return 'No. RM wajib diisi.';
+  if (S.nikKey(value.nik).length !== 16) return 'NIK harus 16 digit angka.';
+  if (!S.isPlausibleDob(value.dob ?? value.birthDate)) return 'Tanggal lahir tidak valid.';
+  if (value.gender !== 'Laki-laki' && value.gender !== 'Perempuan') return 'Jenis kelamin wajib dipilih.';
+  if (!String(value.concern ?? '').trim()) return 'Keluhan wajib diisi.';
+  return null;
+};
 
 // ── Session & cookie ──────────────────────────────────────────────────────────
 const sessionPayload = (env, member, ttl = S.SESSION_TTL_MS, extra = {}) =>
@@ -119,8 +166,8 @@ const clientIp = (request) =>
 const applyState = async (env, fn) => {
   const { state } = await S.getDoc(env);
   const out = await fn(state);
-  const version = await S.putDoc(env, state);
-  return { state, version, out };
+  await S.putDoc(env, state);
+  return out;
 };
 
 const upsertBy = (list, key, item) => {
@@ -225,7 +272,9 @@ const add = (method, pattern, opts, handler) => {
 // ── Publik ────────────────────────────────────────────────────────────────────
 add('GET', '/ping', { public: true }, () => S.json({ ok: true, t: Date.now() }));
 
-add('GET', '/public/settings', { public: true }, async ({ env }) => {
+add('GET', '/public/settings', { public: true }, async ({ env, request }) => {
+  if (!hit(`public-settings:${clientIp(request)}`, 120, 60 * 1000))
+    return S.apiError(429, 'rate_limited', 'Terlalu banyak permintaan. Coba lagi nanti.');
   const { state } = await S.getDoc(env);
   const settings = S.settingsOf(state);
   return S.json({
@@ -243,7 +292,9 @@ add('GET', '/public/settings', { public: true }, async ({ env }) => {
   });
 });
 
-add('GET', '/public/services', { public: true }, async ({ env }) => {
+add('GET', '/public/services', { public: true }, async ({ env, request }) => {
+  if (!hit(`public-services:${clientIp(request)}`, 120, 60 * 1000))
+    return S.apiError(429, 'rate_limited', 'Terlalu banyak permintaan. Coba lagi nanti.');
   const { state } = await S.getDoc(env);
   const items = (state.services ?? [])
     .filter(
@@ -263,7 +314,9 @@ add('GET', '/public/services', { public: true }, async ({ env }) => {
   return S.json({ items });
 });
 
-add('GET', '/public/availability', { public: true }, async ({ env, query }) => {
+add('GET', '/public/availability', { public: true }, async ({ env, query, request }) => {
+  if (!hit(`public-availability:${clientIp(request)}`, 120, 60 * 1000))
+    return S.apiError(429, 'rate_limited', 'Terlalu banyak permintaan. Coba lagi nanti.');
   const date = String(query.get('date') ?? '');
   if (!S.isIsoDate(date)) return bad('date harus YYYY-MM-DD');
   const requested = String(query.get('category') ?? '');
@@ -379,18 +432,28 @@ add('POST', '/public/bookings', { public: true }, async ({ env, request }) => {
     return S.apiError(422, 'invalid_phone', 'Nomor WhatsApp tidak valid. Gunakan format internasional.');
   if (!S.VISIT_CATEGORIES.has(category)) return bad('Jenis kunjungan tidak valid.');
   if (!S.isIsoDate(date) || !S.isClock(time)) return bad('Tanggal atau jam tidak valid.');
-  const concern = String(body.concern ?? '').trim().slice(0, 500);
+  const concern = String(body.concern ?? '').trim();
+  if (concern.length > MAX_CONCERN_CHARS)
+    return bad(`Keluhan maksimal ${MAX_CONCERN_CHARS} karakter.`);
   const dob = String(body.dob ?? '').trim();
   if (dob && !S.isIsoDate(dob)) return bad('Tanggal lahir tidak valid.');
+  const nik = S.nikKey(body.nik);
+  if (String(body.nik ?? '').trim() && nik.length !== 16) return bad('NIK harus 16 digit.');
   const prescription = body.prescription ?? null;
+  const photoName = String(prescription?.photoName ?? '').trim();
+  const rxDoctorName = String(prescription?.doctorName ?? '').trim();
+  const rxNote = String(prescription?.note ?? '').trim();
   const photo = prescription?.photo;
+  if (photoName.length > MAX_RX_NAME_CHARS || rxDoctorName.length > MAX_RX_NAME_CHARS)
+    return bad('Nama pada resep terlalu panjang.');
+  if (rxNote.length > MAX_RX_NOTE_CHARS)
+    return bad(`Catatan resep maksimal ${MAX_RX_NOTE_CHARS} karakter.`);
   if (
     photo !== undefined &&
-    (typeof photo !== 'string' || photo.length > 1_500_000 || !PHOTO_VALUE.test(photo))
+    (typeof photo !== 'string' || photo.length > MAX_PHOTO_DATA_URL_CHARS || !PHOTO_VALUE.test(photo))
   )
     return bad('Format foto resep tidak valid.');
-  if (category === 'Resep' && (!String(prescription?.photoName ?? '').trim() || !photo))
-    return bad('Foto resep wajib diisi.');
+  if (category === 'Resep' && (!photoName || !photo)) return bad('Foto resep wajib diisi.');
 
   const { state } = await S.getDoc(env);
   const settings = S.settingsOf(state);
@@ -407,54 +470,80 @@ add('POST', '/public/bookings', { public: true }, async ({ env, request }) => {
     return S.apiError(422, 'consultation_closed', 'Dokter tidak membuka jam konsultasi pada tanggal tersebut.');
   if (!slot || slot.state === 'past')
     return S.apiError(422, 'outside_consultation_hours', 'Jam yang dipilih sudah lewat atau di luar jam praktik.');
-  if (slot.state === 'booked') return S.apiError(422, 'slot_full', 'Kuota pasien pada jam tersebut sudah penuh.');
+  if (slot.state === 'booked')
+    return S.apiError(409, 'slot_full', 'Kuota pasien pada slot ini sudah penuh.');
 
   const isTherapistBooking = handledByInput === 'therapist';
+  const skipPatient = (category === 'Resep' && body.skipPatient === true) || isTherapistBooking;
   const requestedRm = lookup?.rm ?? '';
+  const requested = requestedRm ? state.patients.find((row) => row.rm === requestedRm) : null;
+  const existingByPhone = skipPatient
+    ? null
+    : state.patients
+        .filter((row) => phone.length >= 6 && normalizePhone(row.phone) === phone)
+        .sort((a, b) => String(b.createdAt ?? '').localeCompare(String(a.createdAt ?? '')))[0] ?? null;
+  let therapistMemberNo = '';
+  if (isTherapistBooking) {
+    const existingMember = state.patients
+      .filter((row) => phone.length >= 6 && normalizePhone(row.phone) === phone)
+      .sort((a, b) => String(b.createdAt ?? '').localeCompare(String(a.createdAt ?? '')))[0];
+    const priorMember = [...state.bookings].reverse().find((row) => {
+      if (row?.handledBy !== 'therapist' || !row.memberNo) return false;
+      if (phone.length >= 6 && normalizePhone(row.phone) === phone) return true;
+      return nik.length >= 6 && S.nikKey(row.nik) === nik;
+    });
+    therapistMemberNo =
+      existingMember?.memberNo ??
+      priorMember?.memberNo ??
+      S.nextMemberNo(
+        state.patients,
+        (state.bookings ?? []).map((row) => row?.memberNo).filter(Boolean),
+      );
+  }
+  if (!skipPatient && lookupVerified && !requested)
+    return S.apiError(409, 'patient_not_found', 'Data pasien tidak ditemukan.');
+  const normalizeName = (value) => String(value ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
+  if (
+    !skipPatient &&
+    !lookupVerified &&
+    existingByPhone &&
+    normalizePhone(requested?.phone) !== phone &&
+    normalizeName(existingByPhone.name) !== normalizeName(name)
+  )
+    return S.apiError(
+      409,
+      'phone_mismatch',
+      'Nomor WhatsApp sudah terdaftar. Isi No. RM atau gunakan nomor lain.',
+    );
   let patient = null;
-  if (!body.skipPatient) {
-    const requested = requestedRm ? state.patients.find((row) => row.rm === requestedRm) : null;
-    const existingByPhone =
-      phone.length >= 6
-        ? state.patients
-            .filter((row) => normalizePhone(row.phone) === phone)
-            .sort((a, b) => String(b.createdAt ?? '').localeCompare(String(a.createdAt ?? '')))[0] ?? null
-        : null;
+  if (!skipPatient) {
     patient =
       (requested && (lookupVerified || normalizePhone(requested.phone) === phone) ? requested : null) ??
-      existingByPhone ??
-      (isTherapistBooking
-        ? {
-            rm: S.nextRm(state.patients),
-            name,
-            phone,
-            nik: '',
-            birthPlace: '',
-            birthDate: dob,
-            sex: '',
-            address: '',
-            occupation: '',
-            maritalStatus: '',
-            memberNo: S.nextMemberNo(state.patients, state.bookings.map((row) => row?.memberNo).filter(Boolean)),
-          }
-        : {
-            rm: S.nextRm(state.patients),
-            name,
-            phone,
-            nik: '',
-            birthPlace: '',
-            birthDate: dob,
-            sex: '',
-            address: '',
-            occupation: '',
-            maritalStatus: '',
-          });
+      existingByPhone ?? {
+        rm: S.nextRm(state.patients),
+        name,
+        phone,
+        nik: '',
+        birthPlace: '',
+        birthDate: dob,
+        sex: '',
+        address: '',
+        occupation: '',
+        maritalStatus: '',
+      };
     if (!state.patients.some((row) => row.rm === patient.rm)) state.patients.push(patient);
+    if (category === 'Estetika' && !patient.memberNo) {
+      patient.memberNo = S.nextMemberNo(
+        state.patients,
+        (state.bookings ?? []).map((row) => row?.memberNo).filter(Boolean),
+      );
+    }
   }
   const booking = {
     code: S.nextQueueCode(state.bookings, category, date),
     publicId: uniqueTicketId(state.bookings),
     rm: isTherapistBooking ? undefined : patient?.rm,
+    ...(therapistMemberNo ? { memberNo: therapistMemberNo } : {}),
     name: patient?.name || name,
     phone: normalizePhone(patient?.phone) || phone,
     category,
@@ -468,12 +557,12 @@ add('POST', '/public/bookings', { public: true }, async ({ env, request }) => {
     serviceName: String(body.serviceName ?? '').trim().slice(0, 160) || undefined,
     handledBy: handledByInput,
     allergies: [],
-    profileIncomplete: body.skipPatient ? false : !patient?.birthDate,
+    profileIncomplete: skipPatient ? false : !patient?.birthDate,
     prescription: prescription
       ? {
-          doctorName: String(prescription.doctorName ?? '').trim() || undefined,
-          note: String(prescription.note ?? '').trim() || undefined,
-          photoName: String(prescription.photoName ?? '').trim() || undefined,
+          doctorName: rxDoctorName || undefined,
+          note: rxNote || undefined,
+          photoName: photoName || undefined,
           photo: typeof photo === 'string' ? photo : undefined,
         }
       : undefined,
@@ -594,7 +683,20 @@ add('POST', '/auth/password', { staff: true, allowMustChange: true }, async ({ e
     rawAvatar === undefined || rawAvatar === null || rawAvatar === '' ? undefined : String(rawAvatar);
   if (avatarUrl !== undefined && !/^\/api\/media\/avatars\/[A-Za-z0-9-]+\.webp$/.test(avatarUrl))
     return bad('Foto profil tidak valid.');
-  const { state, out: member } = await applyState(env, (draft) => {
+  const { state: beforeState } = await S.getDoc(env);
+  const currentMember = (beforeState.staff ?? []).find((row) => row.id === staff.staffId);
+  if (!currentMember) return NOT_FOUND();
+  const wasOnboarding = needsOnboarding(currentMember);
+  if (wasOnboarding && (!name || name.length < 3))
+    return bad('Nama lengkap wajib diisi minimal 3 karakter.');
+  if (
+    name !== undefined &&
+    !wasOnboarding &&
+    String(currentMember.name ?? '').trim() &&
+    name !== String(currentMember.name).trim()
+  )
+    return bad('Nama lengkap hanya dapat diisi satu kali dan tidak dapat diubah.');
+  const member = await applyState(env, (draft) => {
     const target = draft.staff.find((row) => row.id === staff.staffId);
     if (!target) return null;
     if (verifyPassword(password, target).ok) return 'same_password';
@@ -623,10 +725,11 @@ add('POST', '/auth/password', { staff: true, allowMustChange: true }, async ({ e
 
 add('PATCH', '/auth/profile', { staff: true }, async ({ env, request, staff }) => {
   const body = await request.json().catch(() => ({}));
-  const avatarUrl = body.avatarUrl === undefined ? undefined : String(body.avatarUrl ?? '');
-  if (avatarUrl !== undefined && avatarUrl && !/^\/api\/media\/avatars\/[A-Za-z0-9-]+\.webp$/.test(avatarUrl))
+  if (body.avatarUrl === undefined) return bad('Tidak ada perubahan profil.');
+  const avatarUrl = body.avatarUrl === null ? '' : String(body.avatarUrl ?? '');
+  if (avatarUrl && !/^\/api\/media\/avatars\/[A-Za-z0-9-]+\.webp$/.test(avatarUrl))
     return bad('Foto profil tidak valid.');
-  const { out: member } = await applyState(env, (draft) => {
+  const member = await applyState(env, (draft) => {
     const target = draft.staff.find((row) => row.id === staff.staffId);
     if (!target) return null;
     if (avatarUrl !== undefined) {
@@ -639,24 +742,32 @@ add('PATCH', '/auth/profile', { staff: true }, async ({ env, request, staff }) =
   return S.json({ ok: true, staff: member });
 });
 
-add('GET', '/auth/sessions', { staff: true }, async ({ env }) => {
+add('GET', '/auth/sessions', { staff: true }, async ({ env, query, staff }) => {
+  const limit = Math.max(1, Math.min(100, Number(query.get('limit')) || 50));
   const rows = await env.DB.prepare(
-    'SELECT id, at, actor, action, detail, method, status FROM ClinicAudit ORDER BY at DESC LIMIT 100',
+    'SELECT id, at, actor, action, detail, method, status FROM ClinicAudit ORDER BY at DESC LIMIT 500',
   ).all();
-  const items = (rows.results ?? []).map((row) => ({
-    id: row.id,
-    at: row.at,
-    actor: JSON.parse(row.actor || '{}'),
-    action: row.action,
-    detail: row.detail,
-    method: row.method,
-    status: row.status,
-  }));
+  const items = (rows.results ?? [])
+    .map((row) => ({
+      id: row.id,
+      at: row.at,
+      actor: JSON.parse(row.actor || '{}'),
+      action: row.action,
+      detail: row.detail,
+      method: row.method,
+      status: row.status,
+    }))
+    .filter(
+      (item) =>
+        (item.action === 'Login' || item.action === 'Logout') &&
+        String(item.actor?.id ?? '') === String(staff.staffId ?? staff.id ?? ''),
+    )
+    .slice(0, limit);
   return S.json({ items });
 });
 
 // ── State ─────────────────────────────────────────────────────────────────────
-add('GET', '/state', { staffOrDisplay: true, skipMustChange: true }, async ({ env, session }) => {
+add('GET', '/state', { staffOrDisplay: true }, async ({ env, session }) => {
   const doc = await S.getDoc(env);
   if (!session.staff) return S.json({ version: doc.version, state: S.publicDisplayStateOf(doc.state) });
   return S.json({ version: doc.version, state: S.stateForRole(doc.state, session.staff.role) });
@@ -671,7 +782,7 @@ add('PUT', '/state', { roles: ['superadmin'] }, async ({ env, request }) => {
   const body = await request.json().catch(() => ({}));
   if (!body.state || typeof body.state !== 'object' || Array.isArray(body.state))
     return bad('state harus berupa objek');
-  const { out: version } = await applyState(env, (draft) => {
+  await applyState(env, (draft) => {
     const current = draft;
     const nextState = S.normalizeState(body.state);
     const previous = new Map((current.staff ?? []).map((member) => [member.id, member]));
@@ -688,6 +799,7 @@ add('PUT', '/state', { roles: ['superadmin'] }, async ({ env, request }) => {
     Object.assign(current, nextState);
     return null;
   });
+  const { version } = await S.getDoc(env);
   return S.json({ version });
 });
 
@@ -722,38 +834,78 @@ add('GET', '/staff/username-check', { roles: ['register', 'dokter', 'apoteker', 
 
 add('POST', '/staff', { roles: ['superadmin'] }, async ({ env, request }) => {
   const body = await request.json().catch(() => ({}));
-  const staff = body.staff;
-  if (!staff?.id || !staff?.name || !staff?.role) return bad('Data staf tidak lengkap.');
-  if (!['register', 'dokter', 'apoteker', 'terapis', 'superadmin'].includes(staff.role))
-    return bad('Peran staf tidak dikenal.');
-  const password = String(staff.password || staff.id);
+  const raw = body.staff;
+  if (!raw?.id) return bad('staff.id wajib diisi');
+  const staffId = String(raw.id).trim();
+  if (!/^[A-Za-z0-9-]{1,32}$/.test(staffId)) return bad('staff.id tidak valid');
+  if (!STAFF_ROLES.includes(raw.role)) return bad('Peran staf tidak dikenal.');
+  const staffName = String(raw.name ?? '').trim();
+  if (staffName !== '' && (staffName.length < 3 || staffName.length > 120))
+    return bad('Nama staf 3–120 karakter.');
+  if (raw.password !== undefined && String(raw.password).length < 6)
+    return bad('Password minimal 6 karakter.');
+  if (raw.active !== undefined && typeof raw.active !== 'boolean')
+    return bad('Status aktif staf tidak valid.');
+  const username = normalizeUsername(raw.username);
+  if (username && !USERNAME_PATTERN.test(username))
+    return bad('Username 3–32 karakter: huruf kecil, angka, titik, garis bawah, atau tanda hubung.');
+  const password = String(raw.password || staffId);
   const conflict = await applyState(env, (draft) => {
-    if (draft.staff.some((row) => row.id === staff.id)) return 'duplicate_id';
-    if (staff.username && draft.staff.some((row) => normalizeUsername(row.username) === normalizeUsername(staff.username)))
+    if (
+      username &&
+      (draft.staff ?? []).some((row) => row.id !== staffId && normalizeUsername(row.username) === username)
+    )
       return 'username_taken';
-    const clean = { ...staff };
+    const previous = (draft.staff ?? []).find((row) => row.id === staffId);
+    if (!Array.isArray(draft.staff)) draft.staff = [];
+    const clean = { ...raw, id: staffId, name: staffName, username: username || undefined };
     delete clean.password;
-    draft.staff.push({
+    delete clean.passwordHash;
+    const usedUuids = new Set((draft.staff ?? []).map((row) => row.uuid).filter(Boolean));
+    const member = {
+      ...previous,
       ...clean,
-      uuid: staff.uuid || randomUUID(),
-      active: clean.active !== false,
-      passwordHash: hashPassword(password),
-      mustChangePassword: true,
-      createdAt: clean.createdAt || new Date().toISOString(),
-    });
+      uuid: previous?.uuid || (raw.uuid && !usedUuids.has(raw.uuid) ? raw.uuid : randomUUID()),
+      active: clean.active === undefined ? previous?.active !== false : clean.active,
+      passwordHash: raw.password
+        ? hashPassword(password)
+        : previous?.passwordHash ?? hashPassword(staffId),
+      mustChangePassword: previous ? previous.mustChangePassword : true,
+      createdAt: previous?.createdAt || clean.createdAt || new Date().toISOString(),
+    };
+    const index = draft.staff.findIndex((row) => row.id === staffId);
+    if (index >= 0) draft.staff[index] = member;
+    else draft.staff.push(member);
     return null;
   });
-  if (conflict === 'duplicate_id') return S.apiError(409, 'duplicate_id', 'Staff ID sudah dipakai.');
   if (conflict === 'username_taken') return S.apiError(409, 'username_taken', 'Username sudah dipakai staf lain.');
   const { state } = await S.getDoc(env);
-  return S.json({ staff: sanitizeStaff(state.staff.find((row) => row.id === staff.id)) }, 201);
+  return S.json({ staff: sanitizeStaff(state.staff.find((row) => row.id === staffId)) }, 201);
 });
 
 add('PATCH', '/staff/:id', { roles: ['superadmin'] }, async ({ env, request, params }) => {
   const body = await request.json().catch(() => ({}));
-  const patch = body.patch ?? {};
+  const patch = body.patch ?? body;
+  if (!patch || typeof patch !== 'object' || Array.isArray(patch)) return bad('patch staf tidak valid.');
+  if (patch.role !== undefined && !STAFF_ROLES.includes(patch.role))
+    return bad('Peran staf tidak dikenal.');
+  if (
+    patch.name !== undefined &&
+    (String(patch.name).trim().length < 3 || String(patch.name).trim().length > 120)
+  )
+    return bad('Nama staf 3–120 karakter.');
+  if (patch.password !== undefined && String(patch.password).length < 6)
+    return bad('Password minimal 6 karakter.');
+  if (patch.active !== undefined && typeof patch.active !== 'boolean')
+    return bad('Status aktif staf tidak valid.');
+  if (patch.username !== undefined) {
+    const clean = normalizeUsername(patch.username);
+    if (clean && !USERNAME_PATTERN.test(clean))
+      return bad('Username 3–32 karakter: huruf kecil, angka, titik, garis bawah, atau tanda hubung.');
+    patch.username = clean || undefined;
+  }
   const result = await applyState(env, (draft) => {
-    const index = draft.staff.findIndex((row) => row.id === params.id);
+    const index = (draft.staff ?? []).findIndex((row) => row.id === params.id);
     if (index < 0) return 'not_found';
     const before = draft.staff[index];
     if (
@@ -762,10 +914,13 @@ add('PATCH', '/staff/:id', { roles: ['superadmin'] }, async ({ env, request, par
     )
       return 'username_taken';
     const member = { ...before, ...patch, id: before.id };
+    delete member.password;
+    delete member.passwordHash;
     if (patch.password) {
       member.passwordHash = hashPassword(String(patch.password));
       member.mustChangePassword = patch.mustChangePassword !== false;
-      delete member.password;
+    } else {
+      member.passwordHash = before.passwordHash;
     }
     if (member.username !== undefined) member.username = normalizeUsername(member.username) || undefined;
     draft.staff[index] = member;
@@ -777,9 +932,9 @@ add('PATCH', '/staff/:id', { roles: ['superadmin'] }, async ({ env, request, par
 });
 
 // ── Patients ──────────────────────────────────────────────────────────────────
-add('GET', '/patients', { roles: ['register', 'dokter', 'apoteker', 'superadmin'] }, async ({ env, query }) => {
+add('GET', '/patients', { roles: ['register', 'dokter', 'apoteker', 'superadmin'] }, async ({ env, query, staff }) => {
   const q = String(query.get('q') ?? '').trim().toLowerCase();
-  const includeDeleted = query.get('includeDeleted') === '1';
+  const includeDeleted = query.get('includeDeleted') === '1' && staff?.role === 'superadmin';
   const { state } = await S.getDoc(env);
   const items = (state.patients ?? []).filter((patient) => {
     if (patient.deletedAt && !includeDeleted) return false;
@@ -802,6 +957,10 @@ add('POST', '/patients', { roles: ['register', 'dokter', 'apoteker', 'superadmin
   const body = await request.json().catch(() => ({}));
   const patient = body.patient;
   if (!patient?.rm) return bad('patient.rm wajib diisi');
+  if (body.frontDesk === true) {
+    const message = frontDeskPatientError(patient);
+    if (message) return bad(message);
+  }
   const name = String(patient.name ?? '').trim();
   if (patient.name !== undefined && (name.length < 3 || name.length > 120))
     return bad('Nama pasien 3–120 karakter.');
@@ -813,6 +972,11 @@ add('POST', '/patients', { roles: ['register', 'dokter', 'apoteker', 'superadmin
     patient.phone = normalized;
   }
   const result = await applyState(env, (draft) => {
+    if (body.frontDesk === true) {
+      const settings = S.settingsOf(draft);
+      const clock = S.clinicClockOf(settings);
+      if (S.isClinicClosedDate(settings, clock.date)) return 'clinic_closed';
+    }
     if (
       patient.phone &&
       draft.patients.some((row) => row.rm !== patient.rm && normalizePhone(row.phone) === normalizePhone(patient.phone))
@@ -824,6 +988,8 @@ add('POST', '/patients', { roles: ['register', 'dokter', 'apoteker', 'superadmin
     const saved = upsertBy(draft.patients, 'rm', { createdAt: new Date().toISOString(), ...patient });
     return saved;
   });
+  if (result === 'clinic_closed')
+    return S.apiError(422, 'clinic_closed', 'Praktik sedang tutup atau libur hari ini. Pendaftaran pasien baru dinonaktifkan.');
   if (result === 'phone_taken') return S.apiError(409, 'phone_taken', 'Nomor HP sudah dipakai pasien lain.');
   if (result === 'nik_taken') return S.apiError(409, 'nik_taken', 'NIK sudah dipakai pasien lain.');
   return S.json({ patient: result }, 201);
@@ -832,6 +998,16 @@ add('POST', '/patients', { roles: ['register', 'dokter', 'apoteker', 'superadmin
 add('PATCH', '/patients/:rm', { roles: ['register', 'dokter', 'apoteker', 'superadmin'] }, async ({ env, request, params }) => {
   const body = await request.json().catch(() => ({}));
   const patch = { ...(body.patch ?? {}) };
+  if (body.frontDesk === true) {
+    if (patch.birthDate !== undefined && !S.isPlausibleDob(patch.birthDate))
+      return bad('Tanggal lahir tidak valid.');
+    if (patch.address !== undefined && !String(patch.address ?? '').trim())
+      return bad('Alamat wajib diisi.');
+  }
+  if (patch.name !== undefined && (String(patch.name).trim().length < 3 || String(patch.name).trim().length > 120))
+    return bad('Nama pasien 3–120 karakter.');
+  if (patch.nik !== undefined && String(patch.nik).trim() && S.nikKey(patch.nik).length !== 16)
+    return bad('NIK harus 16 digit.');
   if (patch.phone) {
     const normalized = normalizePhone(patch.phone);
     if (!normalized) return S.apiError(422, 'invalid_phone', 'Nomor HP tidak valid.');
@@ -843,11 +1019,18 @@ add('PATCH', '/patients/:rm', { roles: ['register', 'dokter', 'apoteker', 'super
     const current = draft.patients[index];
     if (patch.phone && draft.patients.some((row) => row.rm !== params.rm && normalizePhone(row.phone) === normalizePhone(patch.phone)))
       return 'phone_taken';
+    const wantedNik = S.nikKey(patch.nik);
+    if (
+      wantedNik.length >= 6 &&
+      draft.patients.some((row) => row.rm !== params.rm && S.nikKey(row.nik) === wantedNik)
+    )
+      return 'nik_taken';
     draft.patients[index] = { ...current, ...patch, rm: current.rm };
     return draft.patients[index];
   });
   if (result === 'not_found') return NOT_FOUND();
   if (result === 'phone_taken') return S.apiError(409, 'phone_taken', 'Nomor HP sudah dipakai pasien lain.');
+  if (result === 'nik_taken') return S.apiError(409, 'nik_taken', 'NIK sudah dipakai pasien lain.');
   return S.json({ patient: result });
 });
 
@@ -892,20 +1075,159 @@ add('GET', '/bookings/:code', { roles: ['register', 'dokter', 'apoteker', 'super
   return S.json({ booking, patient });
 });
 
-add('POST', '/bookings', { roles: ['register', 'dokter', 'apoteker', 'superadmin'] }, async ({ env, request }) => {
+add('POST', '/bookings', { roles: ['register', 'dokter', 'apoteker', 'superadmin'] }, async ({ env, request, staff }) => {
   const body = await request.json().catch(() => ({}));
   const booking = body.booking;
   if (!booking?.code) return bad('booking.code wajib diisi');
-  const result = await applyState(env, (draft) => {
+  if (!booking || typeof booking !== 'object' || Array.isArray(booking)) return bad('booking tidak valid.');
+  if (body.frontDesk === true) {
+    const message = frontDeskBookingError(booking);
+    if (message) return bad(message);
+  }
+  if (
+    booking.name !== undefined &&
+    String(booking.name).trim() &&
+    (String(booking.name).trim().length < 3 || String(booking.name).trim().length > 120)
+  )
+    return bad('Nama pasien 3–120 karakter.');
+  if (booking.nik !== undefined && String(booking.nik).trim() && S.nikKey(booking.nik).length !== 16)
+    return bad('NIK harus 16 digit.');
+  if (booking.date !== undefined && !S.isIsoDate(booking.date)) return bad('Tanggal booking tidak valid.');
+  if (booking.time !== undefined && !S.isClock(booking.time)) return bad('Jam booking tidak valid.');
+  if (booking.status !== undefined && !BOOKING_STATUSES.has(booking.status))
+    return bad('Status booking tidak valid.');
+  if (booking.concern !== undefined && String(booking.concern ?? '').length > MAX_CONCERN_CHARS)
+    return bad(`Keluhan maksimal ${MAX_CONCERN_CHARS} karakter.`);
+  if (booking.phone !== undefined && booking.phone !== '') {
+    const normalized = normalizePhone(booking.phone);
+    if (!normalized) return S.apiError(422, 'invalid_phone', 'Nomor WhatsApp tidak valid untuk negara yang dipilih.');
+    booking.phone = normalized;
+  }
+  if (booking.handledBy === 'therapist') delete booking.rm;
+  const conflict = await applyState(env, (draft) => {
+    if (!Array.isArray(draft.bookings)) draft.bookings = [];
+    const existing = draft.bookings.find((row) => row.code === booking.code);
+    if (booking.handledBy === 'therapist') booking.rm = undefined;
+    if (!existing) {
+      if (body.frontDesk === true && booking.handledBy === 'therapist') {
+        const assigned = isTherapistBookingValid(booking, draft.staff);
+        if (!assigned) return { error: S.apiError(422, 'invalid_therapist', 'Terapis yang dipilih tidak aktif.') };
+        booking.therapistName = assigned.name;
+      }
+      const bookingDate = booking.date;
+      const bookingTime = booking.time;
+      if (bookingDate && bookingTime) {
+        const settings = S.settingsOf(draft);
+        const clock = S.clinicClockOf(settings);
+        const maxDate = new Date(`${clock.date}T00:00:00Z`);
+        maxDate.setUTCDate(maxDate.getUTCDate() + 6);
+        const latestDate = maxDate.toISOString().slice(0, 10);
+        if (bookingDate < clock.date || bookingDate > latestDate)
+          return { error: bad('Tanggal di luar rentang booking yang tersedia.') };
+        if (S.isClinicClosedDate(settings, bookingDate))
+          return {
+            error: S.apiError(
+              body.frontDesk === true ? 422 : 400,
+              'clinic_closed',
+              'Praktik tutup pada tanggal tersebut.',
+            ),
+          };
+        const category = booking.category;
+        const isTherapist = booking.handledBy === 'therapist';
+        if (category !== 'Resep' && !isTherapist) {
+          const consultDay = settings.consultation?.days?.[String(new Date(`${bookingDate}T00:00:00Z`).getUTCDay())];
+          if (!consultDay || !consultDay.active)
+            return { error: S.apiError(422, 'consultation_closed', 'Dokter tidak membuka jam konsultasi pada tanggal tersebut.') };
+        }
+        const timesBetween = (start, end, step) => {
+          const list = [];
+          for (let minute = S.minutesOf(start); minute + step <= S.minutesOf(end); minute += step) {
+            list.push(`${String(Math.floor(minute / 60)).padStart(2, '0')}:${String(minute % 60).padStart(2, '0')}`);
+          }
+          return list;
+        };
+        const allowedTimes = isTherapist
+          ? timesBetween(settings.openTime, settings.closeTime, 60)
+          : S.slotTimesForDate(settings, bookingDate, category);
+        if (!allowedTimes.includes(bookingTime))
+          return { error: S.apiError(422, 'outside_consultation_hours', 'Jam yang dipilih tidak tersedia.') };
+        if (
+          bookingDate === clock.date &&
+          S.minutesOf(bookingTime) < S.minutesOf(clock.time) + S.SLOT_PAST_BUFFER_MINUTES
+        )
+          return { error: bad('Jam yang dipilih sudah lewat.') };
+        const taken = draft.bookings.filter(
+          (row) => row.date === bookingDate && row.time === bookingTime && row.status !== 'Completed',
+        ).length;
+        const slotQuota = isTherapist
+          ? S.SLOT_CAPACITY
+          : S.quotaForDate(settings, bookingDate, category);
+        if (taken >= slotQuota)
+          return { error: S.apiError(422, 'slot_full', 'Kuota pasien pada slot tersebut sudah penuh.') };
+      }
+      const rm = String(booking.rm ?? '').trim().toUpperCase();
+      const phone = normalizePhone(booking.phone);
+      const nik = S.nikKey(booking.nik);
+      const duplicate = draft.bookings.find((row) => {
+        if (!['Checked-In', 'In Room'].includes(row.status)) return false;
+        if (rm && String(row.rm ?? '').toUpperCase() === rm) return true;
+        if (nik.length >= 6 && S.nikKey(row.nik) === nik) return true;
+        if (phone && normalizePhone(row.phone) === phone) return true;
+        return false;
+      });
+      if (duplicate)
+        return {
+          error: bad(
+            `Pasien ini masih memiliki antrean aktif (${duplicate.code}) yang belum selesai.`,
+          ),
+        };
+    }
+    if (
+      booking.status === 'Completed' &&
+      existing?.status !== 'Completed' &&
+      !['apoteker', 'superadmin'].includes(staff?.role)
+    )
+      return {
+        error: S.apiError(403, 'forbidden', 'Hanya apoteker atau Super Admin yang dapat menyelesaikan kunjungan.'),
+      };
+    if (existing) {
+      booking.publicId =
+        String(existing.publicId ?? '').trim() ||
+        String(booking.publicId ?? '').trim() ||
+        uniqueTicketId(draft.bookings);
+    } else if (!String(booking.publicId ?? '').trim()) {
+      booking.publicId = uniqueTicketId(draft.bookings);
+    }
     const saved = upsertBy(draft.bookings, 'code', booking);
-    return saved;
+    return { saved };
   });
-  return S.json({ booking: result }, 201);
+  if (conflict?.error) return conflict.error;
+  return S.json({ booking: conflict.saved }, 201);
 });
 
-add('PATCH', '/bookings/:code', { roles: ['register', 'dokter', 'apoteker', 'superadmin'] }, async ({ env, request, params }) => {
+add('PATCH', '/bookings/:code', { roles: ['register', 'dokter', 'apoteker', 'superadmin'] }, async ({ env, request, params, staff }) => {
   const body = await request.json().catch(() => ({}));
-  const patch = { ...(body.patch ?? {}) };
+  const patch = body.patch ?? {};
+  if (!patch || typeof patch !== 'object' || Array.isArray(patch)) return bad('patch booking tidak valid.');
+  if (patch.status !== undefined && !BOOKING_STATUSES.has(patch.status))
+    return bad('Status booking tidak valid.');
+  if (
+    patch.name !== undefined &&
+    String(patch.name).trim().length > 0 &&
+    (String(patch.name).trim().length < 3 || String(patch.name).trim().length > 120)
+  )
+    return bad('Nama pasien 3–120 karakter.');
+  if (patch.nik !== undefined && String(patch.nik).trim() && S.nikKey(patch.nik).length !== 16)
+    return bad('NIK harus 16 digit.');
+  if (patch.date !== undefined && !S.isIsoDate(patch.date)) return bad('Tanggal booking tidak valid.');
+  if (patch.time !== undefined && !S.isClock(patch.time)) return bad('Jam booking tidak valid.');
+  if (patch.concern !== undefined && String(patch.concern ?? '').length > MAX_CONCERN_CHARS)
+    return bad(`Keluhan maksimal ${MAX_CONCERN_CHARS} karakter.`);
+  if (patch.phone !== undefined && patch.phone !== '') {
+    const normalized = normalizePhone(patch.phone);
+    if (!normalized) return S.apiError(422, 'invalid_phone', 'Nomor WhatsApp tidak valid untuk negara yang dipilih.');
+    patch.phone = normalized;
+  }
   if (patch.date !== undefined || patch.time !== undefined) {
     const { state } = await S.getDoc(env);
     const existing = (state.bookings ?? []).find((row) => row.code === params.code);
@@ -934,10 +1256,18 @@ add('PATCH', '/bookings/:code', { roles: ['register', 'dokter', 'apoteker', 'sup
     const index = draft.bookings.findIndex((row) => row.code === params.code);
     if (index < 0) return 'not_found';
     const before = draft.bookings[index];
+    if (
+      patch.status === 'Completed' &&
+      before.status !== 'Completed' &&
+      !['apoteker', 'superadmin'].includes(staff?.role)
+    )
+      return 'complete_forbidden';
     draft.bookings[index] = { ...before, ...patch, code: before.code };
     return draft.bookings[index];
   });
   if (result === 'not_found') return NOT_FOUND();
+  if (result === 'complete_forbidden')
+    return S.apiError(403, 'forbidden', 'Hanya apoteker atau Super Admin yang dapat menyelesaikan kunjungan.');
   return S.json({ booking: result });
 });
 
@@ -1021,6 +1351,7 @@ add('POST', '/slots', { roles: ['register', 'dokter', 'apoteker', 'superadmin'] 
   const date = String(body.date ?? '');
   const time = String(body.time ?? '');
   if (!S.isIsoDate(date) || !S.isClock(time)) return bad('Tanggal atau jam tidak valid.');
+  if (body.state !== undefined && !SLOT_STATES.has(body.state)) return bad('state slot tidak valid');
   await applyState(env, (draft) => {
     if (!draft.slots || typeof draft.slots !== 'object') draft.slots = {};
     if (!draft.slots[date]) draft.slots[date] = {};
@@ -1063,6 +1394,9 @@ add('PUT', '/soap/:code', { roles: ['dokter', 'superadmin'] }, async ({ env, req
   const body = await request.json().catch(() => ({}));
   const soap = body.soap;
   if (!soap || typeof soap !== 'object' || Array.isArray(soap)) return bad('soap wajib berupa objek');
+  const { state } = await S.getDoc(env);
+  if ((state.bookings ?? []).find((row) => row.code === params.code)?.handledBy === 'therapist')
+    return S.apiError(422, 'therapist_no_medical_record', 'Layanan terapis tidak menggunakan rekam medis.');
   const saved = await applyState(env, (draft) => {
     if (!draft.soap || typeof draft.soap !== 'object') draft.soap = {};
     draft.soap[params.code] = { ...soap, updatedAt: new Date().toISOString() };
@@ -1171,17 +1505,59 @@ add('GET', '/invoices', { roles: ['register', 'dokter', 'apoteker', 'superadmin'
   return S.json({ items: state.invoices ?? [], total: (state.invoices ?? []).length });
 });
 
-add('POST', '/invoices', { roles: ['register', 'dokter', 'apoteker', 'superadmin'] }, async ({ env, request }) => {
+add('POST', '/invoices', { roles: ['register', 'dokter', 'apoteker', 'superadmin'] }, async ({ env, request, staff }) => {
   const body = await request.json().catch(() => ({}));
   const invoice = body.invoice;
   if (!invoice?.id) return bad('invoice.id wajib diisi');
-  const saved = await applyState(env, (draft) => upsertBy(draft.invoices, 'id', invoice));
-  return S.json({ invoice: saved }, 201);
+  let entry = invoice.transactionId
+    ? { ...invoice, transactionId: String(invoice.transactionId).trim().toUpperCase() }
+    : invoice;
+  if (staff?.role === 'dokter') {
+    const items = normalizeInvoiceItems(invoice.items);
+    if (!items) return bad('items invoice tidak valid');
+    entry = {
+      id: String(invoice.id).slice(0, 80),
+      invoiceNo: String(invoice.invoiceNo ?? '').slice(0, 40),
+      code: String(invoice.code ?? '').slice(0, 40),
+      patient: String(invoice.patient ?? '').slice(0, 160),
+      items,
+      stage: 'Waiting Pharmacy',
+      status: 'Open',
+    };
+  }
+  const result = await applyState(env, (draft) => {
+    if (!Array.isArray(draft.invoices)) draft.invoices = [];
+    const existing = draft.invoices.find((row) => row.id === entry.id);
+    if (existing) return existing.status === 'Paid' ? 'invoice_locked' : 'invoice_exists';
+    draft.invoices.push(entry);
+    return 'ok';
+  });
+  if (result === 'invoice_locked')
+    return S.apiError(409, 'invoice_locked', 'Invoice sudah lunas dan tidak dapat diubah.');
+  if (result === 'invoice_exists')
+    return S.apiError(409, 'invoice_exists', 'Invoice dengan ID ini sudah ada. Gunakan PATCH untuk mengubah invoice terbuka.');
+  return S.json({ invoice: entry }, 201);
 });
 
-add('PATCH', '/invoices/:id', { roles: ['register', 'dokter', 'apoteker', 'superadmin'] }, async ({ env, request, params }) => {
+add('PATCH', '/invoices/:id', { roles: ['register', 'dokter', 'apoteker', 'superadmin'] }, async ({ env, request, params, staff }) => {
   const body = await request.json().catch(() => ({}));
-  const patch = { ...(body.patch ?? {}) };
+  let patch = body.patch ?? {};
+  if (!patch || typeof patch !== 'object' || Array.isArray(patch)) return bad('patch invoice tidak valid.');
+  if (staff?.role === 'dokter') {
+    const keys = Object.keys(patch);
+    if (keys.some((key) => key !== 'items' && key !== 'stage'))
+      return bad('Dokter hanya boleh menambah item layanan atau menandai siap bayar.');
+    if ('stage' in patch && patch.stage !== 'Waiting Pharmacy' && patch.stage !== 'Ready')
+      return bad('Stage invoice tidak valid.');
+  }
+  if ('items' in patch) {
+    const items = normalizeInvoiceItems(patch.items);
+    if (!items) return bad('items invoice tidak valid');
+    patch = { ...patch, items };
+  }
+  if ('transactionId' in patch) {
+    patch = { ...patch, transactionId: String(patch.transactionId ?? '').trim().toUpperCase() };
+  }
   const lockedFields = [
     'status', 'total', 'items', 'discountPercent', 'discountApplied', 'discountType', 'discountValue',
     'discountAmount', 'tendered', 'method', 'paidAt', 'transactionId', 'cashier', 'edcReference',
@@ -1210,6 +1586,8 @@ add('POST', '/invoices/:id/pay', { roles: ['register', 'apoteker', 'superadmin']
     const index = (draft.invoices ?? []).findIndex((row) => row.id === params.id);
     if (index < 0) return { error: S.apiError(404, 'not_found') };
     const existing = draft.invoices[index];
+    if (existing.status === 'Paid')
+      return { error: S.apiError(409, 'already_paid', 'Invoice sudah lunas dan tidak dapat dibayar ulang.') };
     const allowed = [
       'status', 'method', 'total', 'tendered', 'discountApplied', 'discountPercent', 'discountType',
       'discountValue', 'discountAmount', 'paidAt', 'transactionId', 'edcReference',
@@ -1375,35 +1753,48 @@ add('PUT', '/settings', { roles: ['superadmin'] }, async ({ env, request }) => {
       if (!Number.isInteger(value) || value < 5 || value > 240) return bad('Durasi slot tidak valid.');
     }
   }
+  if (body.settings === undefined && body.displayCode === undefined)
+    return bad('settings atau displayCode wajib diisi');
+  if (body.displayCode !== undefined && !/^\d{4,12}$/.test(String(body.displayCode ?? '').trim()))
+    return bad('Kode display harus 4–12 digit angka.');
   const saved = await applyState(env, (draft) => {
     if (body.settings !== undefined) {
       const merged = S.settingsOf({ settings: { ...S.settingsOf(draft), ...body.settings } });
       draft.settings = merged;
     }
-    if (body.displayCode !== undefined) draft.displayCode = String(body.displayCode ?? '').trim().slice(0, 32);
+    if (body.displayCode !== undefined) draft.displayCode = String(body.displayCode ?? '').trim();
     return { settings: S.settingsOf(draft), displayCode: draft.displayCode ?? '' };
   });
   return S.json(saved);
 });
 
 // ── Stok & katalog obat ───────────────────────────────────────────────────────
-add('GET', '/stock', { roles: ['register', 'dokter', 'apoteker', 'superadmin'] }, async ({ env }) => {
+add('GET', '/stock', { roles: ['apoteker', 'superadmin'] }, async ({ env }) => {
   const { state } = await S.getDoc(env);
   return S.json({ items: state.stock ?? [], total: (state.stock ?? []).length });
 });
 
-add('POST', '/stock', { roles: ['register', 'dokter', 'apoteker', 'superadmin'] }, async ({ env, request }) => {
+add('POST', '/stock', { roles: ['apoteker', 'superadmin'] }, async ({ env, request }) => {
   const body = await request.json().catch(() => ({}));
   const item = body.item;
-  if (!item?.name) return bad('item.name wajib diisi');
-  const saved = await applyState(env, (draft) => upsertBy(draft.stock, 'name', item));
+  if (!item?.name || typeof item !== 'object' || Array.isArray(item)) return bad('item.name wajib diisi');
+  if (String(item.name).trim().length > 160) return bad('Nama item stok maksimal 160 karakter.');
+  const count = normalizeStockCount(item.count);
+  if (!count.ok) return bad('Jumlah stok harus berupa bilangan bulat 0 atau lebih, atau null untuk tidak terbatas.');
+  const clean = { ...item, count: count.value };
+  const saved = await applyState(env, (draft) => upsertBy(draft.stock, 'name', clean));
   return S.json({ item: saved }, 201);
 });
 
-add('POST', '/stock-entry', { roles: ['register', 'dokter', 'apoteker', 'superadmin'] }, async ({ env, request }) => {
+add('POST', '/stock-entry', { roles: ['apoteker', 'superadmin'] }, async ({ env, request }) => {
   const body = await request.json().catch(() => ({}));
   const originalName = String(body.originalName ?? '').trim();
   const { item, drug } = body;
+  if (item && typeof item === 'object' && !Array.isArray(item)) {
+    const count = normalizeStockCount(item.count);
+    if (!count.ok) return bad('Jumlah stok harus berupa bilangan bulat 0 atau lebih, atau null untuk tidak terbatas.');
+    item.count = count.value;
+  }
   const saved = await applyState(env, (draft) => {
     if (!Array.isArray(draft.stock)) draft.stock = [];
     if (!Array.isArray(draft.catalog)) draft.catalog = [];
@@ -1420,7 +1811,7 @@ add('POST', '/stock-entry', { roles: ['register', 'dokter', 'apoteker', 'superad
   return S.json(saved, 201);
 });
 
-add('POST', '/drugs', { roles: ['register', 'dokter', 'apoteker', 'superadmin'] }, async ({ env, request }) => {
+add('POST', '/drugs', { roles: ['apoteker', 'superadmin'] }, async ({ env, request }) => {
   const body = await request.json().catch(() => ({}));
   const { drug, item } = body;
   if (!drug?.name) return bad('drug.name wajib diisi');
@@ -1587,7 +1978,7 @@ add('POST', '/upload/avatar', { staff: true, allowMustChange: true }, async ({ e
   return S.json({ url: `/api/media/${key}`, filename, mime: file.mime }, 201);
 });
 
-add('GET', '/media/*key', { staff: true, skipMustChange: true }, async ({ env, params }) => {
+add('GET', '/media/*key', { staff: true }, async ({ env, params }) => {
   const key = String(params.key ?? '');
   if (!/^(resep|avatars|clinical|klinis)\/[A-Za-z0-9._-]+$/.test(key))
     return S.apiError(400, 'invalid_key', 'Kunci media tidak valid.');
