@@ -2,6 +2,7 @@ import { persistentStore } from '../lib/store';
 import { parseIso } from '../lib/date';
 import { api, fetchPublicSettings } from '../lib/api';
 import type { Lang } from '../lib/i18n';
+import { DOCTOR } from '../lib/clinicConfig';
 
 export interface ConsultationDay {
   active: boolean;
@@ -41,7 +42,7 @@ export const DEFAULT_SLOT_QUOTA = 4;
 export const DEFAULT_DOCTOR_NAME = 'dr. Nadine Kusuma, Sp.DVE';
 export const DEFAULT_DOCTOR_PHOTO = '/images/doctor.jpg';
 export const DEFAULT_WHATSAPP = '+62 823-7883-1977';
-export const DEFAULT_SIP = 'SIP. 503/DINKES/2026/0142';
+export const DEFAULT_SIP = DOCTOR.sip;
 export const CONSULTATION_MINUTES_OPTIONS = [15, 30, 45, 60];
 export const CONSULTATION_SLOT_MIN = 5;
 export const CONSULTATION_SLOT_MAX = 240;

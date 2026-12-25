@@ -1527,8 +1527,8 @@
   "settings.audioTitle": "Notification Sounds",
   "settings.audioDesc": "Each event uses a different MP3 file in public/audio/. Missing files fall back to default.mp3.",
   "settings.testSound": "Test Sound",
-  "settings.audioMissing": "Not uploaded yet — using {fallback}",
-  "settings.audioDefaultMissing": "Not uploaded yet — sound notifications are skipped without errors.",
+  "settings.audioMissing": "(not uploaded) · using {fallback}",
+  "settings.audioDefaultMissing": "(not uploaded) · sound notifications are skipped without errors.",
   "settings.audio.booking": "Online Booking / New Queue (Front Desk)",
   "settings.audio.payment": "Patient Ready to Pay (Cashier / Front Desk)",
   "settings.audio.pharmacy": "New Prescription (Pharmacist)",
@@ -1538,5 +1538,6 @@
   "payment.shortfall": "Short",
   "payment.waReceiptLink": "Download PDF receipt",
   "notif.therapistTitle": "Therapist queue · {clinic}",
-  "notif.therapistBody": "{name} ({code}) is waiting for therapist service."
+  "notif.therapistBody": "{name} ({code}) is waiting for therapist service.",
+  "notif.continue": "Continue without notifications"
 }

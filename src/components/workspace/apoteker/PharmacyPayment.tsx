@@ -223,31 +223,32 @@ export default function PharmacyPayment({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [invoice?.id]);
 
+  const buildSignedReceiptLink = async (invoiceId: string): Promise<string> => {
+    try {
+      const response = await apiFetch(`/api/invoices/${encodeURIComponent(invoiceId)}/receipt-link`, {
+        method: 'POST',
+      });
+      if (!response.ok) return '';
+      const data = (await response.json()) as { url?: string };
+      if (typeof data.url !== 'string' || !data.url) return '';
+      const origin = typeof window !== 'undefined' ? window.location.origin.replace(/\/$/, '') : '';
+      return `${origin}${data.url}`;
+    } catch {
+      return '';
+    }
+  };
+
   useEffect(() => {
     setReceiptLink('');
     if (!receipt?.id) return;
     let cancelled = false;
-    const invoiceId = receipt.id;
-    void apiFetch(`/api/invoices/${encodeURIComponent(invoiceId)}/receipt-link`, {
-      method: 'POST',
-    })
-      .then(async (response) => {
-        if (!response.ok) return null;
-        const data = (await response.json()) as { url?: string };
-        return typeof data.url === 'string' ? data.url : null;
-      })
-      .then((url) => {
-        if (!cancelled && url) {
-          const origin = typeof window !== 'undefined' ? window.location.origin.replace(/\/$/, '') : '';
-          setReceiptLink(`${origin}${url}`);
-        }
-      })
-      .catch(() => {
-        // Tanpa tautan bertanda, nota tetap bisa dikirim dari teks.
-      });
+    void buildSignedReceiptLink(receipt.id).then((url) => {
+      if (!cancelled && url) setReceiptLink(url);
+    });
     return () => {
       cancelled = true;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [receipt?.id]);
 
   const addServiceLine = () => {
@@ -275,7 +276,7 @@ export default function PharmacyPayment({
     resetItemForm();
   };
 
-  const confirm = () => {
+  const confirm = async () => {
     if (!invoice || !canPay) return;
     if (!canComplete) {
       setPayError(t('payment.payFailed'));
@@ -302,8 +303,8 @@ export default function PharmacyPayment({
       },
       isNonCash ? edcReference.trim() : undefined,
     );
-    setPayBusy(false);
     if (!paid) {
+      setPayBusy(false);
       setPayError(t('payment.payFailed'));
       return;
     }
@@ -321,7 +322,10 @@ export default function PharmacyPayment({
     } else {
       pushToast(t('payment.paidGeneric', { invoice: invoice.invoiceNo }));
     }
+    const signedLink = await buildSignedReceiptLink(paid.id);
+    setReceiptLink(signedLink);
     setReceipt(paid);
+    setPayBusy(false);
     setSelectedId(null);
     setTendered(null);
     setDiscountPercentText('');
@@ -972,7 +976,7 @@ export default function PharmacyPayment({
             )}
             <button
               type="button"
-              onClick={confirm}
+              onClick={() => void confirm()}
               disabled={!canPay}
               className="btn btn-primary mt-4 w-full"
             >

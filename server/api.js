@@ -341,7 +341,7 @@ const normalizeClinicSettings = (input) => {
     doctorName,
     doctorPhoto,
     whatsapp,
-    sip: sipRaw || 'SIP. 503/DINKES/2026/0142',
+    sip: sipRaw || DOCTOR.sip,
     consultation,
   };
 };
@@ -1135,7 +1135,7 @@ export function createApiRouter({ store, auth, keys, audit, pdf }) {
       doctorName: 'dr. Nadine Kusuma, Sp.DVE',
       doctorPhoto: '/images/doctor.jpg',
       whatsapp: '+62 823-7883-1977',
-      sip: 'SIP. 503/DINKES/2026/0142',
+      sip: DOCTOR.sip,
       ...saved,
     };
     base.consultation =

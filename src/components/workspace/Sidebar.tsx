@@ -20,7 +20,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { $invoices, $sessionId, $staff, logout } from '../../stores/clinic';
+import { $bookings, $invoices, $sessionId, $staff, logout } from '../../stores/clinic';
 import { $sidebarOpen } from '../../stores/ui';
 import { lockBodyScroll } from '../../lib/scrollLock';
 import { useMounted } from './WorkspaceGate';
@@ -248,6 +248,7 @@ const initialsOf = (name: string) =>
 export default function Sidebar({ active }: { active: NavKey }) {
   const { t } = useI18n();
   const staff = useStore($staff);
+  const bookings = useStore($bookings);
   const invoices = useStore($invoices);
   const sessionId = useStore($sessionId);
   const sidebarOpen = useStore($sidebarOpen);
@@ -290,7 +291,10 @@ export default function Sidebar({ active }: { active: NavKey }) {
   const showGroupHeaders = me?.role === 'superadmin';
   const flatItems = groups.flatMap((group) => group.items);
   const unpaidCount = invoices.filter(
-    (invoice) => invoice.status === 'Open' && invoice.stage === 'Ready',
+    (invoice) =>
+      invoice.status === 'Open' &&
+      invoice.stage === 'Ready' &&
+      !bookings.some((booking) => booking.code === invoice.code && booking.status === 'Completed'),
   ).length;
 
   const handleLogout = () => {
