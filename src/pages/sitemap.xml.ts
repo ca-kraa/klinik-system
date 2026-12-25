@@ -13,7 +13,7 @@ export const GET: APIRoute = () => {
   const configured = (import.meta.env.PUBLIC_SITE_URL as string | undefined)
     ?.trim()
     .replace(/\/$/, '');
-  const origin = configured && !/localhost/i.test(configured) ? configured : 'https://dermave.id';
+  const origin = configured && !/localhost/i.test(configured) ? configured : 'https://klinik-system.pages.dev';
   const lastmod = new Date().toISOString().slice(0, 10);
   const urls = PAGES.map(
     (page) =>

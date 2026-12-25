@@ -59,7 +59,7 @@ const MIN_PUSH_INTERVAL_MS = 1_000;
  * Cadangan saat SSE putus. Tidak pernah lebih sering dari 1 menit dan hanya
  * berjalan saat tab terlihat; selama SSE sehat timer ini tidak dipasang.
  */
-const SAFETY_POLL_MS = 60_000;
+const SAFETY_POLL_MS = 4_000;
 const MAX_BACKOFF_MS = 60_000;
 const BASE_BACKOFF_MS = 5_000;
 

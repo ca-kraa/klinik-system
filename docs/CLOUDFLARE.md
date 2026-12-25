@@ -1,10 +1,31 @@
 # Cloudflare — Setup dan Audit Kesiapan
 
-Status: **situs statis sudah di-deploy** ke Pages project `klinik-system`
-(https://klinik-system.pages.dev), D1 `klinik-db` sudah dibuat dan skemanya
-diterapkan, bucket R2 `klinik-media` sudah di-bind sebagai `MEDIA_BUCKET`. API
-Express (`server/`) belum berjalan di Pages Functions, jadi login staf dan
-sinkronisasi masih belum aktif di produksi.
+Status: **sudah di-deploy dengan API Pages Functions (sementara)** ke project
+`klinik-system` (https://klinik-system.pages.dev). Domain `dermave.id` belum
+dipakai; origin default (`robots.txt`, `sitemap.xml`, `llms.txt`) diarahkan ke
+`https://klinik-system.pages.dev` sampai domain aktif.
+
+Yang berjalan di produksi:
+
+- `functions/api/[[path]].js` — API pengganti `server/` untuk Pages Functions.
+  Login/logout/refresh (cookie HttpOnly bertanda tangan `SESSION_SECRET`), state
+  per peran, pasien, booking, rekam medis, resep, tagihan + pembayaran, panggilan
+  antrean, stok, layanan, pengaturan, upload/media R2, log transaksi, riwayat
+  terapis, audit.
+- D1 `klinik-db` — binding `DB`. State disimpan sebagai satu dokumen JSON di tabel
+  `ClinicState` (migrasi `prisma/d1/0002_state_doc.sql`), audit di `ClinicAudit`
+  (`0003_audit.sql`). Tabel Prisma `0001_init.sql` juga sudah diterapkan.
+- R2 `klinik-media` — binding `MEDIA_BUCKET`; upload foto resep/avatar, media
+  hanya bisa dibaca staf, ada `X-Robots-Tag: noindex, nofollow, noarchive`.
+
+Keterbatasan sementara (belum setara `server/`):
+
+- PDF vector (`/api/pdf/*`) mengembalikan 503 karena butuh Chrome headless;
+  pakai Cetak dari browser.
+- SSE `/api/events` tidak ada; klien memakai polling tiap 4 detik.
+- Rate limit hanya di memori isolate (bukan D1/KV).
+- Validasi beberapa endpoint lebih ringkas daripada `server/api.js`.
+- Akun `admin`/`admin` masih wajib ganti password saat login pertama.
 
 Dokumen ini menjelaskan apa yang sudah dipasang, apa yang aman untuk sekarang,
 dan apa yang masih memblokir pemakaian produksi.
