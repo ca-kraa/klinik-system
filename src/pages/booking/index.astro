@@ -4,7 +4,12 @@ import SchedulePicker from '../../components/booking/react/SchedulePicker';
 import { CLINIC } from '../../stores/seed';
 ---
 
-<PublicLayout title={`Booking — ${CLINIC.name}`}>
+<PublicLayout
+  title={`Booking Online Dokter Kulit & Estetika Payakumbuh — ${CLINIC.name}`}
+  description={`Booking jadwal online di ${CLINIC.name}, praktik spesialis kulit, kelamin, dan estetika medis di Payakumbuh, Sumatera Barat. Pilih tanggal dan jam, isi data pasien, lalu simpan tiket. Terbuka untuk pasien Sumatera Barat, Sumatera, dan seluruh Indonesia.`}
+  keywords={`booking dokter kulit Payakumbuh, booking klinik kulit Sumatera Barat, jadwal dokter kulit Payakumbuh, booking online klinik estetika Payakumbuh, ${CLINIC.name}`}
+  breadcrumb={[{ name: 'Booking Jadwal', path: '/booking' }]}
+>
   <div class="relative mx-auto w-full max-w-[1200px] overflow-hidden px-5 pb-16 pt-10 sm:px-8 sm:pt-14">
     <img
       src="/images/clinic-detail.jpg"

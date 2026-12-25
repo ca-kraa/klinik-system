@@ -1,0 +1,113 @@
+---
+// Konten statis (server-rendered) untuk jangkauan wilayah, daftar layanan
+// lengkap, dan FAQ. Teks diambil dari kamus id.json agar tetap satu sumber.
+import { PUBLIC_SERVICE_GROUPS } from '../../lib/publicServices';
+import id from '../../lib/locales/id.json';
+
+const FAQS = [
+  { q: id['seo.faq1q'], a: id['seo.faq1a'] },
+  { q: id['seo.faq2q'], a: id['seo.faq2a'] },
+  { q: id['seo.faq3q'], a: id['seo.faq3a'] },
+  { q: id['seo.faq4q'], a: id['seo.faq4a'] },
+  { q: id['seo.faq5q'], a: id['seo.faq5a'] },
+  { q: id['seo.faq6q'], a: id['seo.faq6a'] },
+];
+---
+
+<section
+  id="jangkauan"
+  aria-labelledby="jangkauan-title"
+  class="mx-auto w-full max-w-[1200px] scroll-mt-24 px-5 pb-2 pt-10 sm:px-8"
+>
+  <div class="rounded-md border border-border bg-surface p-5 shadow-hairline sm:p-7">
+    <p class="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted">
+      {id['seo.areaEyebrow']}
+    </p>
+    <h2
+      id="jangkauan-title"
+      class="mt-1.5 max-w-[680px] text-[22px] font-semibold leading-tight tracking-[-0.01em] text-ink sm:text-[26px]"
+    >
+      {id['seo.areaTitle']}
+    </h2>
+    <p class="mt-3 max-w-[760px] text-[13px] leading-relaxed text-muted">
+      {id['seo.areaBody']}
+    </p>
+
+    <p class="mt-5 text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">
+      {id['seo.areaCitiesLabel']}
+    </p>
+    <p class="mt-1.5 text-[12px] leading-relaxed text-ink">{id['seo.areaCities']}</p>
+
+    <div class="mt-5 flex flex-wrap gap-2">
+      <a
+        href="/booking"
+        class="tap inline-flex h-10 items-center rounded-sm border border-brand bg-brand px-4 text-[12px] font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
+      >
+        {id['hero.book']}
+      </a>
+      <a
+        href="/cek-status"
+        class="tap inline-flex h-10 items-center rounded-sm border border-border bg-bg px-4 text-[12px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
+      >
+        {id['status.title']}
+      </a>
+      <a
+        href="/booking/resep"
+        class="tap inline-flex h-10 items-center rounded-sm border border-border bg-bg px-4 text-[12px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
+      >
+        {id['footer.quickRx']}
+      </a>
+    </div>
+  </div>
+
+  <div class="mt-4 grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+    <div class="rounded-md border border-border bg-surface p-5 shadow-hairline">
+      <h2 class="text-[18px] font-semibold leading-tight text-ink">{id['seo.servicesTitle']}</h2>
+      <p class="mt-1 text-[12px] leading-relaxed text-muted">{id['seo.servicesLead']}</p>
+      <details class="group mt-3 rounded-sm border border-border bg-bg">
+        <summary class="tap flex cursor-pointer list-none items-center justify-between gap-2 px-3 py-2.5 text-[12px] font-medium text-ink">
+          <span>{id['seo.servicesTitle']}</span>
+          <span class="font-mono text-[10px] tabular-nums text-muted group-open:hidden">+</span>
+          <span class="hidden font-mono text-[10px] tabular-nums text-muted group-open:inline">−</span>
+        </summary>
+        <div class="border-t border-border px-3 py-3">
+          {
+            PUBLIC_SERVICE_GROUPS.map((group) => (
+              <div class="mt-3 first:mt-0">
+                <h3 class="text-[12px] font-semibold text-ink">{group.category}</h3>
+                <ul class="mt-1.5 flex flex-wrap gap-1.5">
+                  {group.services.map((service) => (
+                    <li class="rounded-sm border border-border bg-surface px-2 py-1 text-[11px] leading-snug text-ink">
+                      {service.name}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))
+          }
+        </div>
+      </details>
+    </div>
+
+    <div class="rounded-md border border-border bg-surface p-5 shadow-hairline">
+      <p class="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted">
+        {id['seo.faqEyebrow']}
+      </p>
+      <h2 class="mt-1.5 text-[18px] font-semibold leading-tight text-ink">{id['seo.faqTitle']}</h2>
+      <div class="mt-3 divide-y divide-border border-t border-border">
+        {
+          FAQS.map((item) => (
+            <details class="group py-2.5">
+              <summary class="tap flex cursor-pointer list-none items-center justify-between gap-3 text-[12px] font-medium leading-snug text-ink">
+                <span>{item.q}</span>
+                <span class="shrink-0 font-mono text-[12px] tabular-nums text-muted group-open:hidden">+</span>
+                <span class="hidden shrink-0 font-mono text-[12px] tabular-nums text-muted group-open:inline">−</span>
+              </summary>
+              <p class="mt-2 text-[12px] leading-relaxed text-muted">{item.a}</p>
+            </details>
+          ))
+        }
+      </div>
+    </div>
+  </div>
+</section>

@@ -9,8 +9,18 @@ import OfflineIndicator from '../components/ui/react/OfflineIndicator';
 import ScrollReveal from '../components/public/react/ScrollReveal';
 import Analytics from '../components/ui/Analytics.astro';
 import { GTM_ID } from '../lib/analytics';
-import { CLINIC } from '../stores/seed';
-import { PUBLIC_SERVICE_NAMES } from '../lib/publicServices';
+import { CLINIC, DOCTOR } from '../stores/seed';
+import { PUBLIC_SERVICE_GROUPS } from '../lib/publicServices';
+
+export interface Crumb {
+  name: string;
+  path: string;
+}
+
+export interface FaqItem {
+  question: string;
+  answer: string;
+}
 
 interface Props {
   title?: string;
@@ -18,14 +28,20 @@ interface Props {
   description?: string;
   keywords?: string;
   image?: string;
+  breadcrumb?: Crumb[];
+  faq?: FaqItem[];
+  extraJsonLd?: Record<string, unknown>[];
 }
 
 const {
-  title = `${CLINIC.name} — Praktik Spesialis Kulit, Kelamin & Estetika di Payakumbuh`,
+  title = `${CLINIC.name} — Klinik Kulit, Kelamin & Estetika Medis Payakumbuh, Sumatera Barat`,
   noindex = false,
-  description = `${CLINIC.name} — praktik spesialis kulit, kelamin, dan estetika medis di Payakumbuh, Sumatera Barat. Dokter spesialis, privasi terjaga, booking online.`,
-  keywords = `praktik spesialis kulit Payakumbuh, dermatologi Payakumbuh, venereologi Payakumbuh, estetika medis Payakumbuh, ${CLINIC.name}`,
+  description = `${CLINIC.name} adalah praktik spesialis kulit, kelamin, dan estetika medis di Payakumbuh, Sumatera Barat. Melayani pasien Sumatera Barat, Sumatera, dan seluruh Indonesia dengan booking online.`,
+  keywords = `klinik kulit Payakumbuh, dokter kulit Payakumbuh, dokter spesialis kulit Sumatera Barat, klinik kulit Padang, klinik kulit Bukittinggi, praktik dermatologi Sumatera, klinik venereologi Sumatera, klinik estetika medis Payakumbuh, ${CLINIC.name}`,
   image = '/images/og-cover.jpg',
+  breadcrumb = [],
+  faq = [],
+  extraJsonLd = [],
 } = Astro.props;
 
 const configuredSiteUrl = (import.meta.env.PUBLIC_SITE_URL as string | undefined)
@@ -39,36 +55,131 @@ const pathname = Astro.url.pathname.startsWith('/') ? Astro.url.pathname : `/${A
 const analyticsEnabled = !/^\/(workspace|staff-portal)(\/|$)/.test(pathname);
 const canonical = `${siteUrl}${pathname}`;
 const socialImage = `${siteUrl}${image.startsWith('/') ? image : `/${image}`}`;
-const structuredData = [
+
+const DOCTOR_SCHEMA_ID = `${siteUrl}/#dokter`;
+const CLINIC_SCHEMA_ID = `${siteUrl}/#clinic`;
+const WEBSITE_SCHEMA_ID = `${siteUrl}/#website`;
+
+const CLINIC_GEO = { latitude: -0.2321052, longitude: 100.6178956 };
+const MAPS_URL =
+  'https://www.google.com/maps/place/DERMA+VE/@-0.2321052,100.6178956,17z/data=!4m2!3m1!1s0x2e2ab59ccdbc6e7f:0xc2fc64a858487508';
+
+// Wilayah layanan: kota/kabupaten di Sumatera Barat, lalu cakupan provinsi,
+// pulau Sumatera, dan nasional. Pasien luar kota memesan jadwal secara online.
+const AREA_CITIES = [
+  'Payakumbuh',
+  'Lima Puluh Kota',
+  'Padang',
+  'Bukittinggi',
+  'Tanah Datar',
+  'Padang Panjang',
+  'Solok',
+  'Sawahlunto',
+  'Pariaman',
+  'Padang Pariaman',
+  'Agam',
+  'Pasaman',
+  'Pasaman Barat',
+  'Sijunjung',
+  'Dharmasraya',
+  'Pesisir Selatan',
+  'Solok Selatan',
+  'Mentawai',
+];
+
+const hhmm = CLINIC.hours.split(/\s*[–-]\s*/);
+
+const structuredData: Record<string, unknown>[] = [
   {
     '@context': 'https://schema.org',
     '@type': ['MedicalClinic', 'HealthAndBeautyBusiness'],
-    '@id': `${siteUrl}/#clinic`,
+    '@id': CLINIC_SCHEMA_ID,
     name: CLINIC.name,
     alternateName: `${CLINIC.name} — Praktik Spesialis Kulit & Estetika Payakumbuh`,
     description,
     url: siteUrl,
     image: socialImage,
+    logo: `${siteUrl}/images/brand/derma-ve-logo-square.svg`,
     telephone: CLINIC.whatsapp,
     address: {
       '@type': 'PostalAddress',
+      streetAddress: 'Payakumbuh',
       addressLocality: CLINIC.city,
       addressRegion: CLINIC.province,
       addressCountry: CLINIC.country,
     },
+    geo: {
+      '@type': 'GeoCoordinates',
+      latitude: CLINIC_GEO.latitude,
+      longitude: CLINIC_GEO.longitude,
+    },
+    hasMap: MAPS_URL,
+    sameAs: [MAPS_URL],
     areaServed: [
-      { '@type': 'City', name: CLINIC.city },
+      ...AREA_CITIES.map((name) => ({ '@type': 'City', name })),
       { '@type': 'State', name: CLINIC.province },
+      { '@type': 'AdministrativeArea', name: 'Sumatera' },
+      { '@type': 'Country', name: 'Indonesia' },
     ],
-    openingHours: `Mo-Su ${CLINIC.hours.replace(/\s*–\s*/, '-')}`,
-    medicalSpecialty: ['Dermatology'],
-    availableService: PUBLIC_SERVICE_NAMES.map((name) => ({ '@type': 'MedicalProcedure', name })),
+    openingHours: `Mo-Su ${CLINIC.hours.replace(/\s*[–-]\s*/, '-')}`,
+    openingHoursSpecification: [
+      {
+        '@type': 'OpeningHoursSpecification',
+        dayOfWeek: [
+          'Monday',
+          'Tuesday',
+          'Wednesday',
+          'Thursday',
+          'Friday',
+          'Saturday',
+          'Sunday',
+        ],
+        opens: hhmm[0] ?? '09:00',
+        closes: hhmm[1] ?? '17:00',
+      },
+    ],
+    medicalSpecialty: 'Dermatology',
+    knowsAbout: [
+      'Dermatologi medis',
+      'Venereologi',
+      'Estetika medis',
+      'Jerawat dan bekas jerawat',
+      'Eksim dan dermatitis',
+      'Chemical peeling',
+      'Terapi laser',
+      'Pico laser',
+      'Laser CO2',
+      'IPL (Intense Pulsed Light)',
+      'Microneedling',
+      'PRP',
+      'Botox',
+      'Skin booster',
+      'Filler',
+      'Vaksinasi HPV',
+      'Skrining infeksi menular seksual',
+    ],
+    availableService: PUBLIC_SERVICE_GROUPS.flatMap((group) =>
+      group.services.map((service) => ({
+        '@type': 'MedicalProcedure',
+        name: service.name,
+        category: group.category,
+      })),
+    ),
+    employee: {
+      '@type': 'Physician',
+      '@id': DOCTOR_SCHEMA_ID,
+      name: DOCTOR.name,
+      jobTitle: DOCTOR.title,
+      description: DOCTOR.bio,
+      medicalSpecialty: 'Dermatology',
+      worksFor: { '@id': CLINIC_SCHEMA_ID },
+    },
     contactPoint: [
       {
         '@type': 'ContactPoint',
         telephone: CLINIC.whatsapp,
         contactType: 'customer service',
-        areaServed: CLINIC.country,
+        areaServed: 'ID',
         availableLanguage: ['id'],
       },
     ],
@@ -77,13 +188,54 @@ const structuredData = [
   {
     '@context': 'https://schema.org',
     '@type': 'WebSite',
-    '@id': `${siteUrl}/#website`,
+    '@id': WEBSITE_SCHEMA_ID,
     name: CLINIC.name,
+    alternateName: 'Klinik Kulit Payakumbuh',
     url: siteUrl,
     inLanguage: 'id-ID',
-    publisher: { '@id': `${siteUrl}/#clinic` },
+    publisher: { '@id': CLINIC_SCHEMA_ID },
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'WebPage',
+    '@id': `${canonical}#webpage`,
+    url: canonical,
+    name: title,
+    description,
+    inLanguage: 'id-ID',
+    isPartOf: { '@id': WEBSITE_SCHEMA_ID },
+    about: { '@id': CLINIC_SCHEMA_ID },
+    primaryImageOfPage: socialImage,
   },
 ];
+
+if (breadcrumb.length > 0) {
+  const items = [{ name: 'Beranda', path: '/' }, ...breadcrumb];
+  structuredData.push({
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: items.map((item, index) => ({
+      '@type': 'ListItem',
+      position: index + 1,
+      name: item.name,
+      item: `${siteUrl}${item.path.startsWith('/') ? item.path : `/${item.path}`}`,
+    })),
+  });
+}
+
+if (faq.length > 0) {
+  structuredData.push({
+    '@context': 'https://schema.org',
+    '@type': 'FAQPage',
+    mainEntity: faq.map((item) => ({
+      '@type': 'Question',
+      name: item.question,
+      acceptedAnswer: { '@type': 'Answer', text: item.answer },
+    })),
+  });
+}
+
+for (const extra of extraJsonLd) structuredData.push(extra);
 ---
 
 <!doctype html>
@@ -97,18 +249,21 @@ const structuredData = [
     {noindex ? (
       <meta name="robots" content="noindex, nofollow, noarchive" />
     ) : (
-      <meta name="robots" content="index, follow, max-image-preview:large" />
+      <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
     )}
     <meta name="author" content={CLINIC.name} />
     <meta name="geo.region" content="ID-SB" />
-    <meta name="geo.placename" content={CLINIC.city} />
+    <meta name="geo.placename" content={`${CLINIC.city}, ${CLINIC.province}`} />
+    <meta name="geo.position" content={`${CLINIC_GEO.latitude};${CLINIC_GEO.longitude}`} />
+    <meta name="ICBM" content={`${CLINIC_GEO.latitude}, ${CLINIC_GEO.longitude}`} />
     <meta name="theme-color" content="#1F1D1A" />
     <link rel="icon" href="/favicon.ico" sizes="any" />
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
     <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
     <link rel="canonical" href={canonical} />
-    <link rel="alternate" hreflang="id-ID" href={canonical} />
+    {!noindex && <link rel="alternate" hreflang="id-ID" href={canonical} />}
+    {!noindex && <link rel="alternate" hreflang="x-default" href={canonical} />}
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content={CLINIC.name} />
     <meta property="og:locale" content="id_ID" />
@@ -116,13 +271,21 @@ const structuredData = [
     <meta property="og:description" content={description} />
     <meta property="og:url" content={canonical} />
     <meta property="og:image" content={socialImage} />
+    <meta property="og:image:type" content="image/jpeg" />
     <meta property="og:image:width" content="1392" />
     <meta property="og:image:height" content="752" />
-    <meta property="og:image:alt" content={`${CLINIC.name} — praktik spesialis kulit, kelamin, dan estetika di Payakumbuh`} />
+    <meta
+      property="og:image:alt"
+      content={`${CLINIC.name} — klinik spesialis kulit, kelamin, dan estetika di Payakumbuh, Sumatera Barat`}
+    />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content={title} />
     <meta name="twitter:description" content={description} />
     <meta name="twitter:image" content={socialImage} />
+    <meta
+      name="twitter:image:alt"
+      content={`${CLINIC.name} — klinik spesialis kulit, kelamin, dan estetika di Payakumbuh, Sumatera Barat`}
+    />
     <script type="application/ld+json" set:html={JSON.stringify(structuredData)} />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -172,6 +335,5 @@ const structuredData = [
     <SiteFooter client:idle />
     <OfflineIndicator client:idle />
     <AccessibilityWidget client:idle />
-
   </body>
 </html>

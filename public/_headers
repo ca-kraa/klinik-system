@@ -20,6 +20,14 @@
   X-Robots-Tag: noindex, nofollow
 /workspace/*
   X-Robots-Tag: noindex, nofollow
+/booking/data
+  X-Robots-Tag: noindex, nofollow
+/booking/data/*
+  X-Robots-Tag: noindex, nofollow
+/booking/tiket
+  X-Robots-Tag: noindex, nofollow
+/booking/tiket/*
+  X-Robots-Tag: noindex, nofollow
 /bayar/*
   X-Robots-Tag: noindex, nofollow
 

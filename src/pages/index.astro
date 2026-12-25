@@ -6,11 +6,26 @@ import DoctorCard from '../components/public/react/DoctorCard';
 import ServicesSection from '../components/public/react/ServicesSection';
 import ClinicLocation from '../components/public/react/ClinicLocation';
 import HowItWorks from '../components/public/react/HowItWorks';
+import SeoContent from '../components/public/SeoContent.astro';
 import { CLINIC } from '../stores/seed';
+import id from '../lib/locales/id.json';
+
+const description = `${CLINIC.name} adalah klinik spesialis kulit, kelamin, dan estetika medis di Payakumbuh, Sumatera Barat. Melayani pasien Payakumbuh, Padang, Bukittinggi, seluruh Sumatera Barat, Sumatera, dan Indonesia. Konsultasi dermatologi, venereologi dengan privasi terjaga, dan perawatan estetika medis dengan booking online.`;
+
+const faq = [
+  { question: id['seo.faq1q'], answer: id['seo.faq1a'] },
+  { question: id['seo.faq2q'], answer: id['seo.faq2a'] },
+  { question: id['seo.faq3q'], answer: id['seo.faq3a'] },
+  { question: id['seo.faq4q'], answer: id['seo.faq4a'] },
+  { question: id['seo.faq5q'], answer: id['seo.faq5a'] },
+  { question: id['seo.faq6q'], answer: id['seo.faq6a'] },
+];
 ---
 
 <PublicLayout
-  description={`${CLINIC.name} adalah praktik spesialis kulit, kelamin, dan estetika medis di Payakumbuh, Sumatera Barat. Konsultasi dermatologi, venereologi, dan perawatan estetika dengan dokter spesialis, privasi terjaga, dan booking online tanpa antre.`}
+  title={`${CLINIC.name} — Klinik Kulit, Kelamin & Estetika Medis Payakumbuh, Sumatera Barat`}
+  description={description}
+  faq={faq}
 >
   <Hero client:load />
   <PulseStrip client:idle />
@@ -18,4 +33,5 @@ import { CLINIC } from '../stores/seed';
   <ServicesSection client:idle />
   <ClinicLocation client:idle />
   <HowItWorks client:idle />
+  <SeoContent />
 </PublicLayout>

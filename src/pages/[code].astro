@@ -16,6 +16,6 @@ const title = id[`error.${code}.title` as keyof typeof id];
 const lead = id[`error.${code}.lead` as keyof typeof id];
 ---
 
-<PublicLayout title={`${code} — ${title}`}>
+<PublicLayout title={`${code} — ${title}`} noindex={true}>
   <ErrorPage code={code} title={title} lead={lead} />
 </PublicLayout>
