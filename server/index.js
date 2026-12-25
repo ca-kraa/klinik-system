@@ -28,7 +28,9 @@ const DATA_DIR =
     ? path.join(process.env.APPDATA || os.homedir(), 'DermaVe', 'data')
     : path.join(APP_DIR, 'data'));
 const PORT = Number(process.env.PORT) || 3000;
-const HOST = process.env.HOST || '0.0.0.0';
+// Mode desktop (Tauri): LAN mati secara default, host dibaca dari ClinicSettings.
+const DESKTOP = process.env.DERMAVE_DESKTOP === '1';
+const DEFAULT_HOST = '0.0.0.0';
 const TRUST_PROXY = ['1', 'true', 'yes'].includes(
   String(process.env.TRUST_PROXY ?? '').toLowerCase(),
 );
@@ -50,10 +52,13 @@ const loadSecret = () => {
   return secret;
 };
 
-const { db, store, init, close } = openLocalDatabase({
+const { db, store, init, close, getSetting, setSetting } = openLocalDatabase({
   file: path.join(DATA_DIR, 'dermave.db'),
 });
 init(createSeedState, migrateState);
+const lanSettingOn = () => getSetting('lan') === '1';
+let currentHost = process.env.HOST || (DESKTOP ? (lanSettingOn() ? '0.0.0.0' : '127.0.0.1') : DEFAULT_HOST);
+let activePort = PORT;
 const audit = createSqliteAudit({ db });
 const auth = createStatelessAuth({ secret: loadSecret(), trustProxy: TRUST_PROXY });
 const keys = createKeyStore({ file: path.join(DATA_DIR, 'api-keys.json') });
@@ -74,6 +79,67 @@ app.use((req, res, next) => {
   next();
 });
 
+const localSession = (req, res) => {
+  const session = auth.get(req);
+  if (!session) {
+    res.status(401).json({ error: { code: 'unauthorized' } });
+    return null;
+  }
+  if (!['register', 'dokter', 'superadmin'].includes(session.role)) {
+    res.status(403).json({ error: { code: 'forbidden' } });
+    return null;
+  }
+  return session;
+};
+
+const lanUrlsFor = (port) => {
+  const urls = [];
+  for (const rows of Object.values(os.networkInterfaces())) {
+    for (const row of rows ?? []) {
+      if (row.family === 'IPv4' && !row.internal) urls.push(`http://${row.address}:${port}`);
+    }
+  }
+  return urls;
+};
+
+const localRouter = express.Router();
+localRouter.get('/settings', (req, res) => {
+  if (!localSession(req, res)) return;
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({
+    local: true,
+    desktop: DESKTOP,
+    lan: lanSettingOn(),
+    host: currentHost,
+    port: activePort,
+    lanUrls: lanUrlsFor(activePort),
+  });
+});
+localRouter.put('/settings', express.json({ limit: '1024' }), (req, res) => {
+  if (!localSession(req, res)) return;
+  const lan = req.body?.lan;
+  if (typeof lan !== 'boolean') {
+    res.status(400).json({ error: { code: 'invalid_lan', message: 'Nilai lan harus boolean.' } });
+    return;
+  }
+  setSetting('lan', lan ? '1' : '0');
+  const nextHost = lan ? '0.0.0.0' : '127.0.0.1';
+  res.json({
+    ok: true,
+    local: true,
+    desktop: DESKTOP,
+    lan,
+    host: nextHost,
+    port: activePort,
+    lanUrls: lanUrlsFor(activePort),
+    restartRequired: nextHost !== currentHost && !DESKTOP,
+  });
+  if (nextHost !== currentHost) {
+    setTimeout(() => rebindHost(nextHost), 150);
+  }
+});
+
+app.use('/api/local', localRouter);
 app.use('/api', createApiRouter({ store, auth, keys, audit, pdf }));
 
 const COMPRESSIBLE =
@@ -209,7 +275,7 @@ const requestOrigin = (req) => {
       .split(',')[0]
       .trim();
   if (HOST_PATTERN.test(host)) return `${proto}://${host}`;
-  return (process.env.APP_URL || `http://localhost:${PORT}`).replace(/\/$/, '');
+  return (process.env.APP_URL || `http://localhost:${activePort}`).replace(/\/$/, '');
 };
 
 const renderHtml = async (file, origin) => {
@@ -400,29 +466,74 @@ if (!fs.existsSync(path.join(DIST, 'index.html'))) {
   console.warn(`[peringatan] Frontend belum dibangun: ${DIST} (jalankan npm run build).`);
 }
 
-const server = app.listen(PORT, HOST, () => {
-  console.log(`DERMA VE lokal berjalan di http://localhost:${PORT}`);
-  const lan = [];
-  for (const rows of Object.values(os.networkInterfaces())) {
-    for (const row of rows ?? []) {
-      if (row.family === 'IPv4' && !row.internal) lan.push(`http://${row.address}:${PORT}`);
-    }
-  }
-  if (lan.length) console.log(`Akses dari perangkat LAN: ${lan.join('  ')}`);
-  console.log(`Database SQLite (WAL): ${path.join(DATA_DIR, 'dermave.db')}`);
-  console.log(`Media lokal: ${process.env.LOCAL_MEDIA_DIR}`);
-  void checkR2AtStartup();
-});
-
+let server = null;
 let shuttingDown = false;
+let announced = false;
+
+const announceListening = () => {
+  // Baris ini dibaca proses induk Tauri untuk mengetahui port yang dipakai.
+  console.log(`LISTENING_PORT=${activePort}`);
+  console.log(`DERMA VE lokal berjalan di http://localhost:${activePort}`);
+  if (currentHost === '0.0.0.0') {
+    const lan = lanUrlsFor(activePort);
+    if (lan.length) console.log(`Akses dari perangkat LAN: ${lan.join('  ')}`);
+  }
+  if (!announced) {
+    announced = true;
+    console.log(`Database SQLite (WAL): ${path.join(DATA_DIR, 'dermave.db')}`);
+    console.log(`Media lokal: ${process.env.LOCAL_MEDIA_DIR}`);
+    void checkR2AtStartup();
+  }
+};
+
+const listenWithRetry = (requestedPort, attempt = 0) => {
+  const srv = app.listen(requestedPort, currentHost);
+  server = srv;
+  srv.once('listening', () => {
+    activePort = requestedPort;
+    announceListening();
+  });
+  srv.once('error', (error) => {
+    if (error.code === 'EADDRINUSE' && attempt < 20) {
+      try {
+        srv.close();
+      } catch {
+        // Abaikan; server belum mendengarkan.
+      }
+      listenWithRetry(requestedPort + 1, attempt + 1);
+      return;
+    }
+    console.error(`[server] gagal mendengarkan di ${currentHost}:${requestedPort}: ${error.message}`);
+    process.exit(1);
+  });
+};
+
+const rebindHost = (nextHost) => {
+  if (!server || nextHost === currentHost) return;
+  const previous = server;
+  previous.closeAllConnections?.();
+  previous.close(() => {
+    currentHost = nextHost;
+    listenWithRetry(activePort);
+  });
+};
+
+listenWithRetry(PORT);
+
 const shutdown = (signal) => {
   if (shuttingDown) return;
   shuttingDown = true;
   console.log(`\n[${signal}] menutup server dan database...`);
-  server.close(() => {
+  try {
+    server?.close(() => {
+      close();
+      process.exit(0);
+    });
+    server?.closeAllConnections?.();
+  } catch {
     close();
     process.exit(0);
-  });
+  }
   setTimeout(() => {
     close();
     process.exit(0);

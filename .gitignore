@@ -49,3 +49,10 @@ Notification Sounds/
 
 # artefak tooling agent
 .freebuff/
+
+# Tauri + toolchain lokal
+src-tauri/target/
+src-tauri/gen/
+src-tauri/binaries/
+.tools/
+archive/old-server-exe/build/

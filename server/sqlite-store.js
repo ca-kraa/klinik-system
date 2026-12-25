@@ -34,7 +34,21 @@ export function openLocalDatabase({ file, logger = console } = {}) {
       status INTEGER
     );
     CREATE INDEX IF NOT EXISTS ClinicAudit_at_idx ON ClinicAudit (at DESC);
+    CREATE TABLE IF NOT EXISTS ClinicSettings (
+      key TEXT PRIMARY KEY,
+      value TEXT NOT NULL,
+      updatedAt TEXT NOT NULL
+    );
   `);
+
+  const selectSetting = db.prepare('SELECT value FROM ClinicSettings WHERE key = ?');
+  const upsertSetting = db.prepare(
+    `INSERT INTO ClinicSettings (key, value, updatedAt)
+     VALUES (?, ?, ?)
+     ON CONFLICT(key) DO UPDATE SET
+       value = excluded.value,
+       updatedAt = excluded.updatedAt`,
+  );
 
   const selectState = db.prepare('SELECT version, json FROM ClinicState WHERE id = 1');
   const upsertState = db.prepare(
@@ -104,6 +118,13 @@ export function openLocalDatabase({ file, logger = console } = {}) {
     init(seed, migrate) {
       load(seed, migrate);
     },
+    getSetting(key) {
+      const row = selectSetting.get(String(key));
+      return row ? row.value : null;
+    },
+    setSetting(key, value) {
+      upsertSetting.run(String(key), String(value), new Date().toISOString());
+    },
     close() {
       try {
         db.exec('PRAGMA wal_checkpoint(TRUNCATE);');
@@ -118,7 +139,14 @@ export function openLocalDatabase({ file, logger = console } = {}) {
     },
   };
 
-  return { db, store, init: store.init, close: store.close };
+  return {
+    db,
+    store,
+    init: store.init,
+    close: store.close,
+    getSetting: store.getSetting,
+    setSetting: store.setSetting,
+  };
 }
 
 /** Audit log di tabel ClinicAudit dengan antarmuka sama seperti createAuditLog. */

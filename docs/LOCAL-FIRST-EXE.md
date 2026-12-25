@@ -1,217 +1,176 @@
-# Local-First EXE — DERMA VE
+# Desktop App (Tauri) — Instalasi Lokal
 
-Status: **diimplementasikan (server lokal + `dermave.exe`)**. Aplikasi lokal
-memakai ulang API Express di `server/` dan frontend hasil build Astro (`dist/`),
-dengan penyimpanan SQLite lokal. Cloudflare Pages + D1 + R2 tetap menjadi
-deployment online terpisah (data tidak disinkronkan otomatis).
+Status: **aplikasi desktop Tauri v2 + sidecar Node.js**. Double-click ikon
+**DERMA VE** membuka jendela aplikasi langsung (tanpa terminal, tanpa browser).
+Data tetap di `%APPDATA%\DermaVe\data\` sehingga data dari mode server lama
+langsung terbaca.
 
-## 1. Tujuan
+> Mode server EXE lama (`dermave.exe`) diarsipkan di `archive/old-server-exe/`
+> dan tidak dipakai lagi. Windows Service (`install-service.ps1`) tidak
+> diperlukan karena aplikasi dibuka dari shortcut.
 
-Bangun satu aplikasi `.exe` yang berjalan di komputer utama klinik (Windows):
+## 1. Arsitektur
 
-- Semua data klinik tersimpan lokal di komputer utama dan selamat saat listrik
-  padam.
-- Perangkat lain di WiFi/LAN yang sama (HP, tablet, laptop) membuka aplikasi
-  lewat browser: `http://<IP-komputer-utama>:3000`.
-- Cloudflare (`https://dermave.id`) tetap bisa dipakai sebagai cadangan/online
-  (data terpisah, belum ada sinkronisasi).
-
-## 2. Arsitektur
-
-```text
-┌─────────────────────────────────────────────────────────────┐
-│  KOMPUTER UTAMA KLINIK (Windows)                            │
-│                                                             │
-│  ┌──────────────────────────────────────────────────┐       │
-│  │  dermave.exe  (Node 24 + Express)                │       │
-│  │  - Menyajikan frontend Astro (dist/ statis)     │       │
-│  │  - API lokal (server/api.js, sama dengan server) │       │
-│  │  - SQLite: %APPDATA%\DermaVe\data\dermave.db    │       │
-│  │    (mode WAL)                                    │       │
-│  │  - Media: %APPDATA%\DermaVe\data\media\          │       │
-│  │  - Auth: cookie HMAC stateless (dv_session)      │       │
-│  │  - Listen: 0.0.0.0:3000                          │       │
-│  └──────────────────────────────────────────────────┘       │
-│                                                             │
-│  Buka di browser PC ini: http://localhost:3000              │
-└─────────────────────────────────────────────────────────────┘
-        │
-        │  WiFi / LAN yang sama
-        ▼
-   HP / Tablet / Laptop lain → http://192.168.1.100:3000
+```
+DERMA VE (Tauri, Rust)                        WebView2 (jendela native)
+  └─ spawn sidecar dermave-server.exe  ──►  Express + SQLite (node:sqlite)
+       ├─ frontend statis: <install>\dist
+       ├─ data: %APPDATA%\DermaVe\data\dermave.db + media\
+       └─ HTTP 127.0.0.1:<port> (default port 3000, naik otomatis bila sibuk)
 ```
 
-Berkas utama:
+- **Rust shell** (`src-tauri/src/main.rs`): menjalankan sidecar, membaca baris
+  `LISTENING_PORT=<port>` dari stdout, menunggu `/api/ping` siap (maks. 15
+  detik), lalu mengarahkan jendela ke `http://127.0.0.1:<port>/`. Jendela
+  ditutup → sidecar dimatikan. Sidecar mati tak terduga → dialog error.
+- **Sidecar Node** (`server/index.js`): Express, SQLite WAL, media filesystem,
+  PDF Chrome/Edge headless, auth cookie HMAC stateless. Dibundel dengan esbuild
+  + `@yao-pkg/pkg --sea` (Node 24) menjadi satu `.exe`, tanpa modul native.
+- **Frontend**: Astro build (`dist/`) disalin ke folder instalasi dan disajikan
+  sidecar; berkas yang sama juga di-embed Tauri untuk halaman awal.
+- **Port**: `PORT` (default 3000). Bila terpakai, server mencoba 3001, 3002, …
+  sampai 20 kali dan mencetak `LISTENING_PORT=<port>`.
+- **WebView2**: memakai Microsoft Edge WebView2 yang sudah ada di Windows 11.
+  Di Windows 10 yang belum punya WebView2, installer Tauri memasangnya.
 
-| Berkas | Fungsi |
-| --- | --- |
-| `server/index.js` | Entry point lokal (Express, static `dist/`, LAN, graceful shutdown) |
-| `server/sqlite-store.js` | SQLite `ClinicState` + `ClinicAudit`, WAL mode |
-| `server/local-auth.js` | Cookie sesi/refresh/display HMAC stateless |
-| `server/local-image.js` | Konversi gambar via `sharp`; fallback validasi byte di `.exe` |
-| `server/r2.js` | Mode lokal `LOCAL_MEDIA_DIR` untuk media di filesystem |
-| `server/pdf.js` | PDF vector via Chrome/Edge headless + kunci izin qpdf |
-| `scripts/build-exe.sh` | Build frontend + bundle server + `pkg` → `build/dermave.exe` |
-| `scripts/set-exe-icon.mjs` | Pasang icon logo DERMA VE (dari favicon) ke `dermave.exe` |
-| `scripts/setup-firewall.ps1` | Aturan Windows Firewall port 3000 |
-| `scripts/install-service.ps1` | Windows Service auto-start via `nssm` |
-| `scripts/install-startup.ps1` | Alternatif shortcut folder Startup |
-| `scripts/backup.sh` / `scripts/backup.bat` | Backup `dermave.db` + media |
+## 2. Ikon & Shortcut
 
-### Catatan implementasi (beda dari rencana awal)
-
-- **SQLite memakai `node:sqlite` bawaan Node 24**, bukan `better-sqlite3` sebagai
-  modul native. Tujuannya agar `.exe` tidak bergantung pada binary native yang
-  sulit dikemas `pkg`.
-- **`dist/` tidak dibundel ke `.exe`**; folder `dist/` disalin di sebelah
-  `dermave.exe` (sudah disiapkan di folder `build/`).
-- **PDF memakai Chrome/Edge yang terpasang** di PC (Windows 10/11 sudah punya
-  Microsoft Edge). Chromium opsional bisa diletakkan di
-  `%LOCALAPPDATA%\DermaVe\chromium\chrome.exe`, atau atur env `PDF_CHROME_PATH`.
-  Tidak ada unduhan Chromium otomatis saat pertama dijalankan.
-- **Upload gambar di dalam `.exe`** tidak mengonversi ke WebP (modul native
-  `sharp` tidak tersedia di paket `pkg`). Byte asli JPG/PNG/WEBP disimpan dengan
-  nama `.webp`; `Content-Type` dideteksi dari isi berkas. Di server Node biasa
-  (`npm run start:local`) `sharp` tetap dipakai dan mengonversi ke WebP.
-- **Ukuran `.exe`** sekitar 130 MB (runtime Node 24 + dependensi).
+- Ikon aplikasi, installer, jendela, Start Menu, dan Desktop memakai logo
+  DERMA VE (sumber `public/apple-touch-icon.png`, di-generate ke
+  `src-tauri/icons/` lewat `npx tauri icon`).
+- Installer membuat shortcut **DERMA VE** di Start Menu dan Desktop.
 
 ## 3. Build
 
-Prasyarat: Node.js 24+, npm, dan Git Bash (di Windows).
+Prasyarat build:
+
+- Node.js 24+ dan npm
+- Rust (`rustup`) + Cargo
+- Toolchain C untuk Windows:
+  - Standar: Visual Studio Build Tools (MSVC) + Windows SDK
+  - Alternatif tanpa admin: Rust target `x86_64-pc-windows-gnu` + MinGW-w64
+    (mis. w64devkit di `.tools/w64devkit/`)
+- Git Bash di Windows
+- Tauri CLI sudah ada di devDependencies (`@tauri-apps/cli`)
 
 ```bash
 npm install
-bash scripts/build-exe.sh
+npm run tauri:build
 ```
+
+Perintah `npm run tauri:build` menjalankan:
+1. `npm run build` — build frontend Astro ke `dist/`
+2. `npm run build:sidecar` — bundle `server/index.js` + dependensi ke
+   `src-tauri/binaries/dermave-server-<target-triple>.exe`
+3. `npx tauri build` — build Rust + bundle installer
 
 Hasil:
 
-- `build/dermave.exe`
-- `build/dist/` (frontend Astro)
-- `build/scripts/` (script firewall/auto-start/backup)
+- `src-tauri/target/release/bundle/msi/DERMA VE_1.0.0_x64_en-US.msi` (~44 MB)
+- `src-tauri/target/release/bundle/nsis/DERMA VE_1.0.0_x64-setup.exe` (~31 MB)
+- `src-tauri/target/release/dermave.exe` — executable untuk uji lokal
 
-Langkah manual yang sama:
+Catatan toolchain:
 
-```bash
-npm run build
-npx esbuild server/index.js --bundle --platform=node --format=cjs \
-  --target=node24 --packages=external --outfile=build/server.cjs
-npx @yao-pkg/pkg build/server.cjs --targets node24-win-x64 \
-  --output dermave.exe --public
-node scripts/set-exe-icon.mjs dermave.exe
-```
+- Target triple sidecar mengikuti host `rustc` (`x86_64-pc-windows-msvc` pada
+  mesin dengan MSVC; `x86_64-pc-windows-gnu` pada mesin GNU).
+- Build GNU membutuhkan `libgcc_eh.a` di MinGW (w64devkit GCC 16 tidak
+  menyediakannya; buat arsip kosong dengan `ar rcs .../libgcc_eh.a`).
+- Build GNU di path yang mengandung spasi membutuhkan drive sementara
+  (`subst`); `scripts/build-tauri.sh` menanganinya otomatis.
+- Build GNU menyertakan `WebView2Loader.dll` di folder instalasi; installer
+  Tauri menyalinnya otomatis.
 
-Icon aplikasi memakai logo yang sama dengan favicon (`public/favicon-*.png` dan
-`public/apple-touch-icon.png`), dipasang ke resource icon Windows dalam ukuran
-16, 24, 32, 48, 64, 128, dan 256 px.
-
-Untuk menjalankan server tanpa `.exe` (mode pengembangan lokal):
+Menjalankan server tanpa GUI (mode pengembangan):
 
 ```bash
 npm run build
-npm run start:local        # http://localhost:3000
+npm run start:local        # http://localhost:3000 (LAN aktif seperti sebelumnya)
 ```
 
-Variabel env opsional: `PORT` (default 3000), `HOST` (default `0.0.0.0`),
-`DERMAVE_DATA_DIR` (default `%APPDATA%\DermaVe\data`), `SESSION_SECRET`,
-`PDF_CHROME_PATH`.
+Mode `start:local` biasa tetap bind `0.0.0.0`; mode desktop (`DERMAVE_DESKTOP=1`)
+default bind `127.0.0.1` sesuai pengaturan LAN.
 
 ## 4. Instalasi di PC klinik
 
-1. Salin seluruh isi folder `build/` (`dermave.exe`, `dist/`, `scripts/`) ke
-   `C:\DermaVe\`.
-2. (Disarankan) Jalankan PowerShell **as Administrator**:
-   ```powershell
-   powershell -ExecutionPolicy Bypass -File C:\DermaVe\scripts\setup-firewall.ps1
-   ```
-3. Pasang auto-start. Pilih salah satu:
-   - **Windows Service (disarankan)**: unduh `nssm.exe` dari
-     <https://nssm.cc/download>, taruh di `C:\DermaVe\scripts\`, lalu:
-     ```powershell
-     powershell -ExecutionPolicy Bypass -File C:\DermaVe\scripts\install-service.ps1
-     ```
-   - **Shortcut Startup** (tanpa nssm, jalan setelah user login):
-     ```powershell
-     powershell -ExecutionPolicy Bypass -File C:\DermaVe\scripts\install-startup.ps1
-     ```
-   - **Manual**: klik dua kali `dermave.exe`.
-4. Buka `http://localhost:3000` di browser PC utama.
-5. Login `admin` / `admin`, lalu ganti password saat diminta onboarding.
-6. Catat alamat LAN yang tampil di jendela/log (mis.
-   `http://192.168.1.100:3000`) dan bagikan ke staf. Disarankan memberi IP
-   statis/DHCP reservation untuk PC utama di router.
+1. Salin installer `.msi` atau `-setup.exe` ke PC klinik.
+2. Double-click installer → ikuti wizard → selesai. NSIS memakai mode
+   `currentUser` (tanpa UAC/admin).
+3. Klik ikon **DERMA VE** di Desktop atau Start Menu → jendela aplikasi terbuka.
+4. Login memakai Staff ID. Akun awal: `admin` / `admin`; aplikasi meminta ganti
+   password saat login pertama.
 
 Data tersimpan di `%APPDATA%\DermaVe\data\`:
+- `dermave.db` + `dermave.db-wal`, `dermave.db-shm` (SQLite WAL)
+- `media/` (foto, tanda tangan, berkas media lokal)
+- `session-secret`, `pdf-owner-secret`
 
-- `dermave.db` (+ `dermave.db-wal`, `dermave.db-shm`)
-- `media/` (`resep/`, `avatars/`)
-- `session-secret` (kunci HMAC, dibuat otomatis; jangan dibagikan)
-- `api-keys.json`, `pdf-owner-secret`
+Data ini tidak dihapus saat update atau uninstall.
 
-## 5. Backup & restore
+## 5. Akses LAN (opsional, default mati)
 
-Backup manual:
+- Default: sidecar bind `127.0.0.1` — hanya bisa dibuka dari komputer itu.
+- Buka **Pengaturan → Akses Jaringan (LAN)** di workspace, aktifkan toggle
+  **Izinkan akses dari perangkat lain di WiFi yang sama**.
+- Status disimpan di tabel SQLite `ClinicSettings` (key `lan`). Server langsung
+  bind ulang ke `0.0.0.0` tanpa restart aplikasi, dan menampilkan alamat LAN
+  (mis. `http://192.168.18.17:3000`).
+- Matikan toggle → server kembali bind `127.0.0.1`.
+- Jika perangkat lain tidak bisa terhubung, izinkan port di Windows Firewall
+  (PowerShell sebagai Admin):
 
-```bat
-scripts\backup.bat D:\Backups\DermaVe
+```powershell
+New-NetFirewallRule -DisplayName "DERMA VE" -Direction Inbound -LocalPort 3000 -Protocol TCP -Action Allow
 ```
 
-atau di Git Bash:
+- Saat LAN aktif, siapa pun di jaringan yang sama dapat membuka halaman publik
+  dan halaman login staf. Nyalakan hanya di jaringan tepercaya.
 
-```bash
-bash scripts/backup.sh /d/Backups/DermaVe
-```
+## 6. Update
 
-Script menyalin `dermave.db`, `dermave.db-wal`, `dermave.db-shm`, `media/`, dan
-`session-secret` ke folder bercap waktu. Jadwalkan harian (mis. jam 23:00) lewat
-Windows Task Scheduler:
+1. Build installer baru (`npm run tauri:build`).
+2. Jalankan installer baru di atas instalasi lama.
+3. Data di `%APPDATA%\DermaVe\data\` tetap dipakai (tidak ada migrasi data).
 
-```bat
-schtasks /Create /TN "Backup DermaVe" /TR "C:\DermaVe\scripts\backup.bat D:\Backups\DermaVe" /SC DAILY /ST 23:00 /RU SYSTEM
-```
+## 7. Uninstall
 
-Restore: hentikan service/aplikasi, salin isi folder backup kembali ke
-`%APPDATA%\DermaVe\data\`, lalu jalankan lagi `dermave.exe`.
+**Settings → Apps → DERMA VE → Uninstall** (atau Control Panel). Folder data
+`%APPDATA%\DermaVe\data\` tidak dihapus; hapus manual hanya bila data memang
+ingin dibuang.
 
-## 6. Pemulihan setelah listrik padam
+## 8. Backup & pemulihan
 
-- Database dibuka dengan `PRAGMA journal_mode=WAL`,
-  `PRAGMA synchronous=NORMAL`, `PRAGMA wal_autocheckpoint=1000`.
-- Transaksi yang sudah commit tersimpan di file WAL dan dipulihkan otomatis
-  saat SQLite dibuka lagi.
-- `dermave.exe` menangani `SIGINT`/`SIGTERM` dengan menutup server dan
-  melakukan checkpoint WAL sebelum keluar.
+Skrip `scripts/backup.sh` dan `scripts/backup.bat` tetap dipakai untuk menyalin
+`dermave.db` (termasuk WAL) dan folder `media/`. SQLite memakai
+`journal_mode=WAL` + `synchronous=NORMAL` + `wal_autocheckpoint`, sehingga aman
+untuk mati listrik mendadak.
 
-## 7. Update aplikasi
+## 9. Troubleshooting
 
-1. Hentikan service (`nssm stop DermaVeLocal`) atau tutup `dermave.exe`.
-2. Ganti `dermave.exe`, `dist/`, dan `scripts/` dengan versi baru.
-3. Jangan hapus `%APPDATA%\DermaVe\data\` (data & kunci sesi).
-4. Jalankan lagi service/aplikasi.
+- **Jendela kosong/putih**: tunggu 3–5 detik karena sidecar butuh ~2–3 detik
+  untuk start. Jika tetap kosong, tutup lalu buka lagi; cek port 3000 tidak
+  dipakai proses lain (server otomatis pindah ke 3001+).
+- **"WebView2 tidak ditemukan"**: pasang Microsoft Edge WebView2 Runtime
+  (Windows 11 sudah punya; Windows 10 diinstal otomatis oleh installer).
+- **Antivirus memblokir**: exe tidak ditandatangani (unsigned); tambahkan
+  pengecualian folder instalasi bila perlu.
+- **PDF gagal**: pastikan Microsoft Edge atau Chrome terpasang. Chromium
+  opsional di `%LOCALAPPDATA%\DermaVe\chromium\chrome.exe` atau env
+  `PDF_CHROME_PATH`.
+- **Upload gambar di desktop**: modul native `sharp` tidak tersedia di sidecar;
+  byte asli JPG/PNG/WEBP disimpan dengan nama `.webp` dan `Content-Type`
+  dideteksi dari isi berkas. Di server Node biasa (`npm run start:local`) `sharp`
+  tetap dipakai dan mengonversi ke WebP.
+- **Akses LAN dari HP/tablet gagal**: pastikan toggle LAN aktif, perangkat di
+  WiFi yang sama, dan firewall mengizinkan port yang ditampilkan.
+- **Data tidak muncul setelah install**: pastikan menjalankan aplikasi dengan
+  akun Windows yang sama (data ada di `%APPDATA%\DermaVe\data\` akun tersebut).
 
-## 8. Troubleshooting
+## 10. Catatan keamanan
 
-- **Port 3000 sudah dipakai**: jalankan dengan env `PORT=3001`, atau hentikan
-  proses lain yang memakai port 3000 (`netstat -ano | findstr :3000`).
-- **Tidak bisa dibuka dari HP/tablet**: pastikan `dermave.exe` dan perangkat
-  ada di WiFi yang sama, firewall mengizinkan TCP 3000
-  (`setup-firewall.ps1`), dan IP LAN benar (tampil di log startup).
-- **`.exe` tidak mau start**: jalankan dari Command Prompt agar pesan error
-  terlihat; pastikan folder `dist/` ada di sebelah `dermave.exe`; pastikan
-  Windows tidak memblokir berkas (Properties → Unblock).
-- **PDF gagal dibuat**: pastikan Chrome atau Edge terpasang, atau set
-  `PDF_CHROME_PATH` ke `chrome.exe`/`msedge.exe`. Chromium lokal opsional di
-  `%LOCALAPPDATA%\DermaVe\chromium\chrome.exe`.
-- **Login gagal setelah ganti password**: cookie sesi baru sudah dikeluarkan
-  oleh endpoint ganti password; muat ulang halaman. Bila masih gagal, hapus
-  cookie `dv_session`/`dv_refresh` situs lokal lalu login ulang.
-- **Lupa password admin**: hapus `%APPDATA%\DermaVe\data\dermave.db` hanya bila
-  data boleh hilang; seed baru akan membuat `admin`/`admin`. Untuk data asli,
-  restore dari backup.
-
-## 9. Batasan saat ini
-
-- Tidak ada sinkronisasi otomatis antara data lokal dan Cloudflare D1/R2.
-- SSE real-time tersedia di server lokal; klien tetap punya polling cadangan.
-- Migrasi data dari D1 ke SQLite lokal belum disediakan.
-- Cetak/PDF di `.exe` butuh Chrome/Edge terpasang di PC.
+- Cloudflare production (`https://dermave.id`) tidak diubah oleh build desktop;
+  `functions/api/*`, `wrangler.jsonc`, dan `astro.config.mjs` tidak disentuh.
+- Tidak ada secret yang di-commit; file `.exe`, installer, `src-tauri/target/`,
+  `src-tauri/binaries/`, `.tools/`, dan arsip build lama ada di `.gitignore`.
+- Login sidecar memakai cookie HttpOnly HMAC stateless; `Secure` hanya aktif di
+  HTTPS (false di HTTP lokal).

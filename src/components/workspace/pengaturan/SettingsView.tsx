@@ -7,6 +7,7 @@ import DateField from '../../ui/react/DateField';
 import Select from '../../ui/react/Select';
 import ToastHost, { pushToast } from '../../ui/react/Toast';
 import AccessDenied from '../AccessDenied';
+import LocalLanCard from './LocalLanCard';
 import { SessionCheck, useWorkspaceAccess } from '../WorkspaceGate';
 import { SLOT_CAPACITY } from '../../../stores/clinic';
 import {
@@ -716,6 +717,8 @@ export default function SettingsView() {
           })}
         </ul>
       </section>
+
+      <LocalLanCard />
         </>
       )}
 
