@@ -1,14 +1,19 @@
 # Cloudflare — Setup dan Audit Kesiapan
 
-Status: **konfigurasi siap, belum ada deploy**. Dokumen ini menjelaskan apa yang
-sudah dipasang, apa yang aman untuk sekarang, dan apa yang masih memblokir
-pemakaian produksi.
+Status: **situs statis sudah di-deploy** ke Pages project `klinik-system`
+(https://klinik-system.pages.dev), D1 `klinik-db` sudah dibuat dan skemanya
+diterapkan, bucket R2 `klinik-media` sudah di-bind sebagai `MEDIA_BUCKET`. API
+Express (`server/`) belum berjalan di Pages Functions, jadi login staf dan
+sinkronisasi masih belum aktif di produksi.
+
+Dokumen ini menjelaskan apa yang sudah dipasang, apa yang aman untuk sekarang,
+dan apa yang masih memblokir pemakaian produksi.
 
 ## 1. Yang sudah dikonfigurasi
 
 | Berkas | Fungsi |
 | --- | --- |
-| `wrangler.jsonc` | Proyek Pages `klinik-system`, output `dist/`, binding D1 disiapkan sebagai komentar |
+| `wrangler.jsonc` | Proyek Pages `klinik-system`, output `dist/`, binding D1 `DB` (`klinik-db`) dan R2 `MEDIA_BUCKET` (`klinik-media`) |
 | `public/_headers` | Header keamanan (CSP, HSTS, X-Frame-Options, dll.) dan aturan cache untuk Pages |
 | `public/_redirects` | Rewrite `/booking/tiket/:token` → `/booking/tiket/` agar tiket dengan token tetap bisa dibuka |
 | `src/pages/404.astro` | `dist/404.html`; tanpa ini Pages menyajikan `index.html` dengan status 200 untuk URL tak dikenal |

@@ -3,18 +3,27 @@
   "name": "klinik-system",
   "pages_build_output_dir": "./dist",
   "compatibility_date": "2026-12-06",
+  "compatibility_flags": ["nodejs_compat"],
 
-  // Binding D1 belum aktif karena runtime aplikasi masih memakai API Express
-  // (server/), bukan Pages Functions. Setelah Functions dibuat, buat database
-  // dengan `npx wrangler d1 create klinik-db`, lalu buka blok berikut dan isi
-  // database_id dari output perintah tersebut.
-  //
-  // "d1_databases": [
-  //   {
-  //     "binding": "DB",
-  //     "database_name": "klinik-db",
-  //     "database_id": "GANTI_DENGAN_DATABASE_ID",
-  //     "migrations_dir": "prisma/d1"
-  //   }
-  // ]
+  // Binding D1 dan R2 sudah dibuat di akun Cloudflare. Runtime API masih memakai
+  // Express lokal (server/) dan belum ada Pages Function yang membaca binding
+  // ini. Lihat docs/CLOUDFLARE.md bagian 2 dan 7.
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "klinik-db",
+      "database_id": "f043a4b2-4838-4575-ae72-d3188439db9b",
+      "migrations_dir": "prisma/d1"
+    }
+  ],
+  "r2_buckets": [
+    {
+      "binding": "MEDIA_BUCKET",
+      "bucket_name": "klinik-media"
+    }
+  ],
+  "vars": {
+    "PUBLIC_CLINIC_NAME": "DERMA VE",
+    "CLOUDFLARE_R2_BUCKET": "klinik-media"
+  }
 }
