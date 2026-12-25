@@ -1462,6 +1462,8 @@
   "booking.filterDoctor": "Doctor",
   "booking.filterTherapist": "Therapist",
   "booking.priceFrom": "Starting from {price}",
+  "booking.contactAdmin": "Contact admin",
+  "booking.selectedService": "Selected service",
   "booking.doctorWaMessage": "Hello {clinic}, I would like to confirm an arrival time for the doctor service {service}. Please let me know the available day and time. Thank you.",
   "booking.checkStatus": "Check Queue Status",
   "onboarding.username": "Username",

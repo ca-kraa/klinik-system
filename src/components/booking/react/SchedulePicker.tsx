@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArrowLeft,
   ArrowRight,
   CalendarDays,
   Check,
@@ -140,6 +141,17 @@ export default function SchedulePicker() {
     });
     return Array.from(groups.entries());
   }, [visibleServices, t]);
+  const categoryMinPrice = useMemo(() => {
+    const result = new Map<string, number>();
+    services.forEach((service) => {
+      const category = service.category?.trim() || t('booking.chooseService');
+      const price = Number(service.price) || 0;
+      if (price <= 0) return;
+      const current = result.get(category);
+      if (current === undefined || price < current) result.set(category, price);
+    });
+    return result;
+  }, [services, t]);
   const filterActive = serviceSearch.trim() !== '' || handlerFilter !== 'all';
   const categoryKey = useMemo(
     () => groupedServices.map(([category]) => category).join('\u0001'),
@@ -170,6 +182,31 @@ export default function SchedulePicker() {
     setStepDir(step > prevStepRef.current ? 'forward' : 'backward');
     prevStepRef.current = step;
   }, [step]);
+
+  // Layanan terapis: transisi otomatis ke langkah 2 dengan gulir halus ke atas.
+  useEffect(() => {
+    if (!selectedService || selectedService.handledBy !== 'therapist') return;
+    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const timer = window.setTimeout(() => {
+      window.scrollTo({ top: 0, behavior: reduce ? 'auto' : 'smooth' });
+    }, 60);
+    return () => window.clearTimeout(timer);
+    // selectedService.id cukup: layanan terpilih baru memicu transisi.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedService?.id]);
+
+  // Layanan dokter: gulir ke panel konfirmasi WhatsApp di dalam kartu layanan.
+  useEffect(() => {
+    if (!panelServiceId) return;
+    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const timer = window.setTimeout(() => {
+      document.getElementById('booking-doctor-panel')?.scrollIntoView({
+        behavior: reduce ? 'auto' : 'smooth',
+        block: 'center',
+      });
+    }, 100);
+    return () => window.clearTimeout(timer);
+  }, [panelServiceId]);
 
   useEffect(() => {
     let cancelled = false;
@@ -441,7 +478,10 @@ export default function SchedulePicker() {
           </a>
         </div>
         <div className="mt-5 max-w-[640px]">
-          <BookingSteps current={selectedService ? 2 : 1} />
+          <BookingSteps
+            current={selectedService ? 2 : 1}
+            doctorOnly={selectedService?.handledBy === 'doctor'}
+          />
         </div>
       </header>
   );
@@ -496,7 +536,15 @@ export default function SchedulePicker() {
     const service = services.find((row) => row.id === id);
     const nextId = serviceId === id ? '' : id;
     setServiceId(nextId);
-    if (service && (service.handledBy ?? 'doctor') !== 'therapist') setPanelServiceId(service.id);
+    setPanelServiceId(
+      service && (service.handledBy ?? 'doctor') !== 'therapist' && nextId ? service.id : '',
+    );
+    setTime(null);
+    setAvailability(null);
+  };
+  const clearService = () => {
+    setServiceId('');
+    setPanelServiceId('');
     setTime(null);
     setAvailability(null);
   };
@@ -512,6 +560,7 @@ export default function SchedulePicker() {
       <ToastHost />
       {header}
 
+      {selectedService?.handledBy !== 'therapist' && (
       <section className="anim-fade-up rounded-md border border-border bg-surface p-4 shadow-hairline">
         <div className="flex flex-wrap items-end justify-between gap-2">
           <div>
@@ -588,12 +637,20 @@ export default function SchedulePicker() {
                         aria-expanded={open}
                         className="flex w-full items-center justify-between gap-3 rounded-md px-3 py-2.5 text-left transition-colors duration-150 hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand motion-reduce:transition-none"
                       >
-                        <span className="flex min-w-0 items-center gap-2">
-                          <span className="truncate text-[11px] font-semibold uppercase tracking-[0.1em] text-ink">
+                        <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
+                          <span className="text-[11px] font-semibold uppercase tracking-[0.1em] text-ink">
                             {category}
                           </span>
                           <span className="shrink-0 rounded-sm border border-border bg-surface-alt px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-muted">
                             ({list.length})
+                          </span>
+                          <span className="text-[10px] font-medium text-muted">
+                            ·{' '}
+                            {categoryMinPrice.get(category) !== undefined
+                              ? t('booking.priceFrom', {
+                                  price: formatIDR(categoryMinPrice.get(category) as number),
+                                })
+                              : t('booking.contactAdmin')}
                           </span>
                         </span>
                         <ChevronDown
@@ -641,10 +698,7 @@ export default function SchedulePicker() {
                                       />
                                     )}
                                   </span>
-                                  <span className="mt-auto flex w-full items-center justify-between gap-2 pt-2">
-                                    <span className="font-mono text-[11px] font-semibold tabular-nums text-ink">
-                                      {t('booking.priceFrom', { price: formatIDR(service.price) })}
-                                    </span>
+                                  <span className="mt-auto flex w-full items-center justify-end gap-2 pt-2">
                                     <span className="rounded-sm border border-border bg-surface-alt px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-[0.06em] text-muted">
                                       {service.handledBy === 'therapist'
                                         ? t('booking.serviceTherapistBadge')
@@ -667,6 +721,7 @@ export default function SchedulePicker() {
                             >
                               <div className="min-h-0 overflow-hidden">
                                 <div
+                                  id="booking-doctor-panel"
                                   className={`mx-3 mb-3 rounded-md border border-brand bg-surface p-4 shadow-hairline transition-[transform,opacity] duration-200 ease-out motion-reduce:transition-none ${
                                     doctorPanelOpen ? 'translate-y-0' : 'translate-y-2'
                                   }`}
@@ -675,6 +730,9 @@ export default function SchedulePicker() {
                                     {t('booking.doctorTitle')}
                                   </p>
                                   <p className="mt-1 text-[13px] font-medium text-ink">{panelService.name}</p>
+                                  <p className="mt-0.5 text-[11px] text-muted">
+                                    {panelService.category?.trim() || t('booking.doctorCategoryFallback')}
+                                  </p>
                                   <p className="mt-1 max-w-[560px] text-[12px] leading-relaxed text-muted">
                                     {t('booking.doctorBody')}
                                   </p>
@@ -707,6 +765,14 @@ export default function SchedulePicker() {
                                         {t('booking.doctorWaNoNumber')}
                                       </p>
                                     )}
+                                    <button
+                                      type="button"
+                                      onClick={() => pickService(panelService.id)}
+                                      className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-sm border border-border bg-surface px-4 text-[12px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand sm:w-auto sm:self-start"
+                                    >
+                                      <ArrowLeft size={14} strokeWidth={1.9} aria-hidden="true" />
+                                      {t('common.cancel')}
+                                    </button>
                                   </div>
                                 </div>
                               </div>
@@ -725,15 +791,42 @@ export default function SchedulePicker() {
           <p className="mt-3 text-[11px] text-muted">{t('booking.servicePickHint')}</p>
         )}
       </section>
+      )}
 
+      {selectedService?.handledBy === 'therapist' && (
       <div
         key={`step-${step}`}
-        className={`${
-          selectedService?.handledBy === 'therapist'
-            ? 'grid items-start gap-4 lg:grid-cols-[272px_minmax(0,1fr)_288px]'
-            : 'hidden'
-        } ${stepDir === 'forward' ? 'anim-slide-right' : stepDir === 'backward' ? 'anim-slide-left' : ''}`}
+        id="booking-step-2"
+        className={`scroll-mt-24 space-y-4 ${stepDir === 'forward' ? 'anim-slide-right' : stepDir === 'backward' ? 'anim-slide-left' : ''}`}
       >
+        <div className="anim-fade-up flex flex-wrap items-center justify-between gap-3 rounded-md border border-brand bg-surface p-3 shadow-hairline">
+          <div className="min-w-0">
+            <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">
+              {t('booking.selectedService')}
+            </p>
+            <p className="mt-0.5 text-[11px] text-muted">
+              {selectedService.category?.trim() || t('booking.service')}
+            </p>
+            <p className="text-[13px] font-medium text-ink">{selectedService.name}</p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="font-mono text-[12px] font-semibold tabular-nums text-ink">
+              {formatIDR(selectedService.price)}
+            </span>
+            <span className="rounded-sm border border-border bg-surface-alt px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-[0.06em] text-muted">
+              {t('booking.serviceTherapistBadge')}
+            </span>
+            <button
+              type="button"
+              onClick={clearService}
+              className="inline-flex h-9 items-center justify-center gap-1.5 rounded-sm border border-border bg-surface px-3 text-[12px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand"
+            >
+              <ArrowLeft size={14} strokeWidth={1.9} aria-hidden="true" />
+              {t('booking.changeService')}
+            </button>
+          </div>
+        </div>
+        <div className="grid items-start gap-4 lg:grid-cols-[272px_minmax(0,1fr)_288px]">
         <div className="anim-fade-up anim-delay-1 lg:sticky lg:top-6">
           <Calendar
             month={month}
@@ -937,7 +1030,9 @@ export default function SchedulePicker() {
             <p className="mt-2 hidden text-center text-[11px] text-muted lg:block">{t('booking.noSlotHint')}</p>
           )}
         </section>
+        </div>
       </div>
+      )}
 
       {bookHref && (
         <div

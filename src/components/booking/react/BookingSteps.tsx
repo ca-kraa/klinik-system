@@ -8,12 +8,19 @@ const STEPS: TranslationKey[] = [
   'booking.step4',
 ];
 
-export default function BookingSteps({ current }: { current: 1 | 2 | 3 | 4 }) {
+export default function BookingSteps({
+  current,
+  doctorOnly = false,
+}: {
+  current: 1 | 2 | 3 | 4;
+  doctorOnly?: boolean;
+}) {
   const { t } = useI18n();
+  const steps = doctorOnly ? STEPS.slice(0, 1) : STEPS;
 
   return (
     <ol key={current} className="anim-fade-up flex items-center gap-1.5 sm:gap-2">
-      {STEPS.map((key, index) => {
+      {steps.map((key, index) => {
         const number = index + 1;
         const active = current === number;
         const done = current > number;
@@ -35,7 +42,7 @@ export default function BookingSteps({ current }: { current: 1 | 2 | 3 | 4 }) {
             >
               {t(key)}
             </span>
-            {index < STEPS.length - 1 && <span className="h-px flex-1 bg-border" aria-hidden="true" />}
+            {index < steps.length - 1 && <span className="h-px flex-1 bg-border" aria-hidden="true" />}
           </li>
         );
       })}

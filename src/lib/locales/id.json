@@ -1482,6 +1482,8 @@
   "booking.filterDoctor": "Dokter",
   "booking.filterTherapist": "Terapis",
   "booking.priceFrom": "Mulai dari {price}",
+  "booking.contactAdmin": "Hubungi admin",
+  "booking.selectedService": "Layanan dipilih",
   "booking.doctorWaMessage": "Halo {clinic}, saya ingin konfirmasi kedatangan untuk layanan dokter {service}. Mohon info hari dan jam yang tersedia. Terima kasih.",
   "booking.checkStatus": "Cek Status Antrean",
   "onboarding.username": "Username",
