@@ -53,7 +53,6 @@ import {
   type PublicService,
 } from '../../../lib/api';
 import { formatIDR } from '../../../lib/format';
-import { buildWhatsAppTemplateUrl } from '../../../lib/whatsapp';
 
 const primary =
   'flex h-11 w-full items-center justify-center gap-2 rounded-sm border border-brand bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg';
@@ -442,14 +441,18 @@ export default function SchedulePicker() {
     time && date <= maxDate && !isSlotPast(date, time, settings.timezone)
       ? `/booking/data?date=${date}&time=${time}&service=${encodeURIComponent(selectedService?.id ?? '')}&handledBy=${handledBy ?? 'doctor'}`
       : undefined;
-  const doctorWaHref = selectedService
-    ? buildWhatsAppTemplateUrl(
-        settings.whatsapp || CLINIC.whatsapp,
-        t('booking.doctorWaMessage', {
-          clinic: CLINIC.name,
-          service: selectedService.name,
-        }),
-      )
+  const doctorWaRaw = (settings.whatsapp ?? '').trim();
+  const doctorWaDigits = (doctorWaRaw || '6282378831977').replace(/\D/g, '');
+  const doctorWaValid = /^[0-9]{8,15}$/.test(doctorWaDigits);
+  const doctorWaMessage = selectedService
+    ? t('booking.doctorWaMessageFull', {
+        clinic: CLINIC.name,
+        service: selectedService.name,
+        category: selectedService.category?.trim() || t('booking.doctorCategoryFallback'),
+      })
+    : t('booking.doctorWaGenericMessage', { clinic: CLINIC.name });
+  const doctorWaHref = doctorWaValid
+    ? `https://wa.me/${doctorWaDigits}?text=${encodeURIComponent(doctorWaMessage)}`
     : '';
   const pickService = (id: string) => {
     setServiceId(id);
@@ -589,7 +592,7 @@ export default function SchedulePicker() {
         )}
       </section>
 
-      {selectedService?.handledBy === 'doctor' && (
+      {selectedService?.handledBy !== 'therapist' && (
         <section className="anim-fade-up rounded-md border border-border bg-surface p-4 shadow-hairline">
           <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">
             {t('booking.doctorTitle')}
@@ -597,17 +600,34 @@ export default function SchedulePicker() {
           <p className="mt-1 max-w-[560px] text-[12px] leading-relaxed text-muted">
             {t('booking.doctorBody')}
           </p>
-          <div className="mt-3 flex flex-wrap gap-2">
-            {doctorWaHref && (
+          <div className="mt-3 flex flex-col gap-1">
+            {doctorWaHref ? (
               <a
                 href={doctorWaHref}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex h-11 items-center justify-center gap-2 rounded-sm border border-brand bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
+                aria-label={t('booking.doctorWaCta')}
+                className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-sm border border-brand bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface sm:w-auto sm:self-start"
               >
                 <MessageCircle size={15} strokeWidth={1.9} aria-hidden="true" />
-                {t('booking.waConfirm')}
+                {t('booking.doctorWaCta')}
               </a>
+            ) : (
+              <button
+                type="button"
+                disabled
+                title={t('booking.doctorWaNoNumber')}
+                aria-label={t('booking.doctorWaCta')}
+                className="inline-flex h-11 w-full cursor-not-allowed items-center justify-center gap-2 rounded-sm border border-brand bg-brand px-4 text-sm font-medium text-white opacity-60 focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface sm:w-auto sm:self-start"
+              >
+                <MessageCircle size={15} strokeWidth={1.9} aria-hidden="true" />
+                {t('booking.doctorWaCta')}
+              </button>
+            )}
+            {!doctorWaValid && (
+              <p className="text-[11px] text-danger-ink" role="status">
+                {t('booking.doctorWaNoNumber')}
+              </p>
             )}
           </div>
         </section>
