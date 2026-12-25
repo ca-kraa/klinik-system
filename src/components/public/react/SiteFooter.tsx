@@ -34,7 +34,7 @@ export default function SiteFooter() {
 
   return (
     <footer className="mt-auto w-full shrink-0 border-t border-border bg-surface">
-      <div data-reveal className="mx-auto w-full max-w-[1200px] px-5 pb-10 pt-10 sm:px-8 sm:pb-12 sm:pt-12">
+      <div data-reveal className="mx-auto w-full max-w-[1200px] px-5 pb-4 pt-10 sm:px-8 sm:pb-5 sm:pt-12">
         <div className="grid gap-8 sm:grid-cols-2 lg:grid-cols-4">
           <div className="min-w-0">
             <button
@@ -112,7 +112,7 @@ export default function SiteFooter() {
           </div>
         </div>
 
-        <div className="mt-8 flex min-h-11 flex-wrap items-center justify-between gap-3 border-t border-border pt-5">
+        <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-border pb-1 pt-3">
           <p className="text-[12px] text-muted">{t('footer.rights', { clinic: CLINIC.name })}</p>
           <span className="font-mono text-[11px] tabular-nums text-muted">{settings.sip}</span>
           <a
