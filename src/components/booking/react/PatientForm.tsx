@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { navigate } from 'astro:transitions/client';
-import { ArrowLeft, ArrowRight, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, ArrowRight, MessageCircle, RotateCw, Search, ShieldCheck } from 'lucide-react';
 import Segmented from '../../ui/react/Segmented';
 import DateField from '../../ui/react/DateField';
 import PhoneInput from '../../forms/PhoneInput';
@@ -627,8 +627,9 @@ ${origin}/booking` : ''}`;
                   <button
                     type="button"
                     onClick={resetLookup}
-                    className="tap mt-[26px] inline-flex h-10 shrink-0 items-center justify-center rounded-sm border border-border bg-surface px-3 text-[12px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
+                    className="tap mt-[26px] inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-sm border border-border bg-surface px-3 text-[12px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
                   >
+                    <RotateCw size={13} strokeWidth={1.9} aria-hidden="true" />
                     {t('booking.lookupRetry')}
                   </button>
                 )}
@@ -686,8 +687,17 @@ ${origin}/booking` : ''}`;
                       startLookup();
                     }}
                     disabled={lookingUp || !identifier.trim()}
-                    className={`${primaryButton} w-full sm:w-auto sm:min-w-[120px]`}
+                    className={`${primaryButton} inline-flex w-full items-center justify-center gap-2 sm:w-auto sm:min-w-[120px]`}
                   >
+                    {lookingUp ? (
+                      <Spinner />
+                    ) : step === 'dob' ? (
+                      <ShieldCheck size={15} strokeWidth={1.9} aria-hidden="true" />
+                    ) : needsRelookup ? (
+                      <RotateCw size={14} strokeWidth={1.9} aria-hidden="true" />
+                    ) : (
+                      <Search size={14} strokeWidth={1.9} aria-hidden="true" />
+                    )}
                     {lookingUp
                       ? t('booking.lookupBusy')
                       : step === 'dob'
@@ -752,26 +762,26 @@ ${origin}/booking` : ''}`;
             </p>
           )}
 
-          <div className="flex flex-col gap-2 border-t border-border pt-4 sm:flex-row sm:items-center">
-            <a
-              href={`/booking?date=${slot.date}`}
-              className="btn btn-secondary w-full justify-center sm:w-auto"
-            >
-              <ArrowLeft size={14} strokeWidth={1.9} aria-hidden="true" />
-              {t('common.back')}
-            </a>
+          <div className="mt-6 flex flex-col gap-3 border-t border-border pt-4">
             {showBookingFields && (
               <button
                 type="submit"
                 disabled={submitting}
                 aria-busy={submitting}
-                className="btn btn-primary w-full flex-1 justify-center"
+                className="btn btn-primary inline-flex w-full items-center justify-center gap-2"
               >
                 {submitting && <Spinner />}
                 {t('booking.submit')}
                 {!submitting && <ArrowRight size={15} strokeWidth={1.9} aria-hidden="true" />}
               </button>
             )}
+            <a
+              href={`/booking?date=${slot.date}`}
+              className="btn btn-secondary inline-flex w-full items-center justify-center gap-2"
+            >
+              <ArrowLeft size={14} strokeWidth={1.9} aria-hidden="true" />
+              {t('common.back')}
+            </a>
           </div>
         </form>
 
@@ -839,8 +849,9 @@ ${origin}/booking` : ''}`;
               href={waUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="btn btn-secondary mt-3 w-full justify-center"
+              className="btn btn-secondary mt-3 inline-flex w-full items-center justify-center gap-2"
             >
+              <MessageCircle size={15} strokeWidth={1.9} aria-hidden="true" />
               {t('booking.waConfirm')}
             </a>
           )}
