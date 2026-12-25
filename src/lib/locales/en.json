@@ -804,6 +804,7 @@
   "booking.serviceHint": "Choose a service first. Therapist services use hourly slots; doctor services use queue numbers.",
   "booking.servicePickHint": "Pick one of the services above to continue.",
   "booking.serviceEmpty": "No active services are available for booking yet.",
+  "booking.serviceNoMatch": "No services match your search.",
   "booking.serviceDoctorBadge": "Doctor",
   "booking.serviceTherapistBadge": "Therapist",
   "booking.doctorTitle": "Doctor Service",

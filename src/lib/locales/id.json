@@ -933,6 +933,7 @@
   "booking.serviceHint": "Pilih layanan terlebih dahulu. Layanan terapis memakai slot per jam; layanan dokter memakai nomor antrean.",
   "booking.servicePickHint": "Pilih salah satu layanan di atas untuk melanjutkan.",
   "booking.serviceEmpty": "Belum ada layanan aktif yang dapat dipesan.",
+  "booking.serviceNoMatch": "Tidak ada layanan yang cocok dengan pencarian.",
   "booking.serviceDoctorBadge": "Dokter",
   "booking.serviceTherapistBadge": "Terapis",
   "booking.doctorTitle": "Layanan Dokter",

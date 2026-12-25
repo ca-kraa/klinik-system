@@ -1,9 +1,7 @@
 ---
 import PublicLayout from '../../layouts/PublicLayout.astro';
 import SchedulePicker from '../../components/booking/react/SchedulePicker';
-import SeoPageInfo from '../../components/public/SeoPageInfo.astro';
 import { CLINIC } from '../../stores/seed';
-import id from '../../lib/locales/id.json';
 ---
 
 <PublicLayout
@@ -21,15 +19,6 @@ import id from '../../lib/locales/id.json';
     />
     <div class="relative z-10">
       <SchedulePicker client:load />
-      <SeoPageInfo
-        title={id['seo.bookingInfoTitle']}
-        paragraphs={[id['seo.bookingInfoBody'], id['seo.bookingInfoBody2']]}
-        links={[
-          { href: '/', label: id['seo.homeLink'] },
-          { href: '/cek-status', label: id['status.title'] },
-          { href: '/booking/resep', label: id['footer.quickRx'] },
-        ]}
-      />
     </div>
   </div>
 </PublicLayout>

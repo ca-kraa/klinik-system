@@ -1,5 +1,5 @@
 import { useRef } from 'react';
-import { CalendarClock, CalendarPlus, Clock3, Link2, MapPin, MessageCircle, Pill, ShieldCheck } from 'lucide-react';
+import { CalendarClock, CalendarPlus, Clock3, Link2, MapPin, MessageCircle, Pill, Search, ShieldCheck } from 'lucide-react';
 import { CLINIC } from '../../../stores/seed';
 import { $settings, openDaysLabel } from '../../../stores/settings';
 import { useI18n, type TranslationKey } from '../../../lib/i18n';
@@ -11,6 +11,7 @@ const QUICK_LINKS: { href: string; label: TranslationKey; icon: typeof CalendarP
   { href: '/booking', label: 'footer.quickBooking', icon: CalendarPlus },
   { href: '/booking/reschedule', label: 'footer.quickReschedule', icon: CalendarClock },
   { href: '/booking/resep', label: 'footer.quickRx', icon: Pill },
+  { href: '/cek-status', label: 'status.title', icon: Search },
   { href: '/privasi', label: 'footer.quickPrivacy', icon: ShieldCheck },
 ];
 
