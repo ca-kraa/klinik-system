@@ -9,7 +9,7 @@ export const GET: APIRoute = () => {
   const configured = (import.meta.env.PUBLIC_SITE_URL as string | undefined)
     ?.trim()
     .replace(/\/$/, '');
-  const origin = configured && !/localhost/i.test(configured) ? configured : 'https://klinik-system.pages.dev';
+  const origin = configured && !/localhost/i.test(configured) ? configured : 'https://dermave.id';
   const whatsappDigits = CLINIC.whatsapp.replace(/[^\d]/g, '');
   const updated = new Date().toISOString().slice(0, 10);
   const body = `# ${CLINIC.name}

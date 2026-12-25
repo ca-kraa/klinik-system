@@ -1,6 +1,6 @@
 // Kirim URL publik dari sitemap ke IndexNow (Bing, Yandex, Seznam, Naver, dll).
 // Key bersifat publik; file verifikasi ada di public/<key>.txt.
-const ORIGIN = (process.env.INDEXNOW_ORIGIN || 'https://klinik-system.pages.dev').replace(/\/$/, '');
+const ORIGIN = (process.env.INDEXNOW_ORIGIN || 'https://dermave.id').replace(/\/$/, '');
 const KEY = process.env.INDEXNOW_KEY || '4d020a1c187f5b02d0ba5f49f823f7ee';
 const KEY_LOCATION = `${ORIGIN}/${KEY}.txt`;
 const SITEMAP = `${ORIGIN}/sitemap.xml`;

@@ -12,8 +12,8 @@ Preview) serta syarat Browser Rendering untuk PDF vector.
 | `CLOUDFLARE_ACCOUNT_ID` | Dashboard Cloudflare | Untuk upload R2 via server lokal/wrangler | Upload foto resep/avatar |
 | `CLOUDFLARE_API_TOKEN` | Token R2 edit + bucket admin | Untuk wrangler/CLI; Pages Functions memakai binding `MEDIA_BUCKET` | Upload/deploy |
 | `CLOUDFLARE_R2_BUCKET` | `klinik-media` | Ya bila memakai R2 lewat API | Binding R2 |
-| `APP_BASE_URL` | `https://klinik-system.pages.dev` | Opsional (default origin request) | Tautan absolut |
-| `PUBLIC_SITE_URL` | `https://klinik-system.pages.dev` | Opsional | URL canonical/OG |
+| `APP_BASE_URL` | `https://dermave.id` | Opsional (default origin request) | Tautan absolut |
+| `PUBLIC_SITE_URL` | `https://dermave.id` | Opsional | URL canonical/OG |
 | `PUBLIC_GTM_ID` | `GTM-...` | Opsional | Analitik |
 | `PUBLIC_CLARITY_PROJECT_ID` | id Clarity | Opsional | Analitik |
 | `PDF_OWNER_PASSWORD` | `openssl rand -hex 32` | Disarankan (Production & Preview) | Mengunci izin edit PDF vector di Pages Functions (`functions/api/_pdf-lock.js`) |
@@ -39,7 +39,7 @@ dashboard.
    - `CLOUDFLARE_ACCOUNT_ID` = account ID Cloudflare.
    - `CLOUDFLARE_R2_BUCKET` = `klinik-media`.
    - `PDF_OWNER_PASSWORD` = `openssl rand -hex 32` (owner password kunci izin PDF).
-   - `APP_BASE_URL` = `https://<branch>.klinik-system.pages.dev` (opsional).
+   - `APP_BASE_URL` = `https://<branch>.dermave.id` atau URL preview Pages (opsional).
 4. Centang **Secret** untuk `SESSION_SECRET` dan `CLOUDFLARE_API_TOKEN`.
 5. Simpan, lalu trigger deploy preview baru (push ke branch atau retry deploy
    di tab Deployments).
@@ -97,8 +97,8 @@ Preview:
 Production (setelah merge ke `main`):
 
 ```bash
-curl -i https://klinik-system.pages.dev/api/ping
-curl -i https://klinik-system.pages.dev/api/state   # 401 tanpa sesi
+curl -i https://dermave.id/api/ping
+curl -i https://dermave.id/api/state   # 401 tanpa sesi
 ```
 
 Lalu login sebagai dokter/superadmin dan unduh PDF Rekam Medis, Nota, Tiket,

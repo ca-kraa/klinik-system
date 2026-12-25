@@ -51,7 +51,7 @@ const PRIVATE_PATHS = [
   '/*.pdf$',
 ];
 
-const PRODUCTION_ORIGIN = 'https://klinik-system.pages.dev';
+const PRODUCTION_ORIGIN = 'https://dermave.id';
 
 export const GET: APIRoute = () => {
   const configured = (import.meta.env.PUBLIC_SITE_URL as string | undefined)
