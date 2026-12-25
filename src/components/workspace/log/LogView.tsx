@@ -10,7 +10,7 @@ import { ROLE_LABEL, type StaffRole } from '../../../stores/seed';
 
 const ROLE_FILTERS: { value: string; label: string }[] = [
   { value: '', label: 'Semua peran' },
-  ...(['register', 'dokter', 'apoteker', 'superadmin'] as StaffRole[]).map((role) => ({
+  ...(['register', 'dokter', 'apoteker', 'terapis', 'superadmin'] as StaffRole[]).map((role) => ({
     value: role,
     label: ROLE_LABEL[role],
   })),

@@ -14,6 +14,7 @@ import { buildKartuStokDocumentHtml } from '../src/lib/kartuStokDoc.ts';
 import { escapeHtml } from '../src/lib/escapeHtml.ts';
 import { uniqueTicketId } from './ticket.js';
 import { recordPdfFilename, safePdfFilename } from '../src/lib/pdfFilename.ts';
+import { buildTransactionPage } from '../src/lib/transactions.ts';
 import { CLINIC, DOCTOR } from '../src/lib/clinicConfig.ts';
 
 const PAYMENT_METHODS = ['Cash (Tunai)', 'QRIS', 'Debit / Credit Card'];
@@ -84,13 +85,15 @@ const frontDeskPatientError = (patient) => {
 };
 
 /** Validasi booking yang dibuat Front Desk; Tebus Obat mandiri hanya butuh nama & HP. */
-const frontDeskBookingError = (booking) => {
+  const frontDeskBookingError = (booking) => {
   const value = booking && typeof booking === 'object' ? booking : {};
   const name = String(value.name ?? '').trim();
   if (name.length < 3 || name.length > 120) return 'Nama pasien harus 3–120 karakter.';
   const phone = normalizePhone(value.phone);
   if (!phone || !ID_PHONE.test(phone)) return 'Nomor HP harus berupa nomor Indonesia yang valid (+62).';
   if (!VISIT_CATEGORIES.has(value.category)) return 'Tujuan kunjungan wajib dipilih.';
+  // Layanan terapis memakai ID Member, bukan No. RM: NIK/No. RM tidak wajib.
+  if (value.handledBy === 'therapist') return null;
   if (value.category === 'Resep' && !String(value.rm ?? '').trim()) return null;
   if (!String(value.rm ?? '').trim()) return 'No. RM wajib diisi.';
   if (nikKey(value.nik).length !== 16) return 'NIK harus 16 digit angka.';
@@ -873,6 +876,22 @@ export function createApiRouter({ store, auth, keys, audit, pdf }) {
       'settings',
       'displayCode',
     ],
+    terapis: [
+      'bookings',
+      'slots',
+      'patients',
+      'invoices',
+      'services',
+      'stock',
+      'stockMovements',
+      'catalog',
+      'staff',
+      'activeCall',
+      'callHistory',
+      'calledCodes',
+      'settings',
+      'displayCode',
+    ],
     dokter: [
       'bookings',
       'slots',
@@ -919,10 +938,15 @@ export function createApiRouter({ store, auth, keys, audit, pdf }) {
     const safe = sanitizeState(state);
     const keys = STATE_KEYS_BY_ROLE[role];
     if (!keys) return safe;
-    return keys.reduce((acc, key) => {
+    const scoped = keys.reduce((acc, key) => {
       if (key in safe) acc[key] = safe[key];
       return acc;
     }, {});
+    // Antrean dokter tidak memuat kunjungan layanan terapis.
+    if (role === 'dokter' && Array.isArray(scoped.bookings)) {
+      scoped.bookings = scoped.bookings.filter((row) => row?.handledBy !== 'therapist');
+    }
+    return scoped;
   };
 
   const buckets = new Map();
@@ -1006,6 +1030,49 @@ export function createApiRouter({ store, auth, keys, audit, pdf }) {
   };
 
   const readState = async () => normalize((await store.get()).state);
+
+  /** Tagihan terbuka untuk kunjungan terapis; dibuat bila belum ada. */
+  const therapistInvoiceFor = (state, booking, staffMember, stage) => {
+    if (!Array.isArray(state.invoices)) state.invoices = [];
+    const invoices = state.invoices;
+    const existing = invoices.find((row) => row.code === booking.code && row.status === 'Open');
+    const therapistId = booking.therapistId || staffMember?.staffId;
+    const therapistName = booking.therapistName || staffMember?.name;
+    if (existing) {
+      existing.stage = stage;
+      if (!existing.therapistId) existing.therapistId = therapistId;
+      if (!existing.therapistName) existing.therapistName = therapistName;
+      return existing;
+    }
+    const serviceName = String(booking.serviceName ?? '').trim() || 'Layanan Terapis';
+    const service = (state.services ?? []).find(
+      (row) => row.id === booking.serviceId || row.name === serviceName,
+    );
+    const unit = Number(service?.price ?? 0);
+    const year = new Date().getFullYear();
+    const created = {
+      id: `in-${Date.now()}-${randomBytes(3).toString('hex')}`,
+      invoiceNo: `DV-INV-${year}-${String(invoices.length + 1).padStart(4, '0')}`,
+      code: booking.code,
+      patient: booking.name,
+      items: [
+        {
+          label: serviceName,
+          qty: 1,
+          unit,
+          createdBy: staffMember?.name,
+          therapistId,
+          therapistName,
+        },
+      ],
+      stage,
+      status: 'Open',
+      therapistId,
+      therapistName,
+    };
+    invoices.unshift(created);
+    return created;
+  };
 
   // Staf yang masih memakai password awal hanya boleh membaca sesi, mengganti
   // password, atau logout. Klien hanya pertahanan berlapis; server sumber aturan.
@@ -1774,7 +1841,7 @@ export function createApiRouter({ store, auth, keys, audit, pdf }) {
     }
   });
 
-  router.get('/bootstrap', authGate, mustChangePasswordGate, allow('register', 'dokter', 'apoteker', 'superadmin'), async (req, res, next) => {
+  router.get('/bootstrap', authGate, mustChangePasswordGate, allow('register', 'dokter', 'apoteker', 'terapis', 'superadmin'), async (req, res, next) => {
     try {
       const data = await store.get();
       res.json({ version: data.version, state: stateForRole(normalize(data.state), req.staff.role) });
@@ -1891,6 +1958,8 @@ export function createApiRouter({ store, auth, keys, audit, pdf }) {
   router.post('/auth/login', async (req, res, next) => {
     try {
       const { staffId = '', username = '', password = '' } = req.body ?? {};
+      // Default remember aktif: sesi staf (khususnya terapis) bertahan di perangkat.
+      const remember = req.body?.remember !== false;
       const identifier = String(staffId || username).trim();
       const id = identifier.toUpperCase();
       if (loginBlocked(req, res, id)) return;
@@ -1933,7 +2002,7 @@ export function createApiRouter({ store, auth, keys, audit, pdf }) {
       res.locals.auditDetail = `Staff ID ${member.id} · ${clientSummary(req)}`;
       res.setHeader('Set-Cookie', [
         auth.cookie(token, req),
-        auth.refreshCookie(auth.createRefresh(member), req),
+        auth.refreshCookie(auth.createRefresh(member, remember), req, remember),
       ]);
       res.json({
         ok: true,
@@ -1961,14 +2030,20 @@ export function createApiRouter({ store, auth, keys, audit, pdf }) {
       }
       const state = await readState();
       const member = state.staff.find((row) => String(row.id) === String(data.sub));
-      if (!member || !member.active || auth.refreshVersion(member) !== data.pv) {
+      if (
+        !member ||
+        !member.active ||
+        auth.refreshVersion(member) !== data.pv ||
+        data.role !== member.role
+      ) {
         res.status(401).json({ ok: false });
         return;
       }
+      const remember = data.remember !== false;
       const token = auth.create(member);
       res.setHeader('Set-Cookie', [
         auth.cookie(token, req),
-        auth.refreshCookie(auth.createRefresh(member), req),
+        auth.refreshCookie(auth.createRefresh(member, remember), req, remember),
       ]);
       res.json({
         ok: true,
@@ -2428,6 +2503,11 @@ export function createApiRouter({ store, auth, keys, audit, pdf }) {
     const discount = Math.max(0, subtotal - total);
     const code = String(payment?.code ?? invoice?.code ?? '').trim();
     const booking = code ? (state.bookings ?? []).find((row) => row.code === code) : undefined;
+    const patient = booking?.rm
+      ? (state.patients ?? []).find((row) => row.rm === booking.rm)
+      : undefined;
+    const handledBy = booking?.handledBy === 'therapist' ? 'therapist' : 'doctor';
+    const memberNo = patient?.memberNo ?? booking?.memberNo;
     return {
       invoiceNo,
       ref:
@@ -2437,6 +2517,11 @@ export function createApiRouter({ store, auth, keys, audit, pdf }) {
       patient:
         String(payment?.patient ?? invoice?.patient ?? '—').trim() || '—',
       rm: booking?.rm,
+      identifierLabel: handledBy === 'therapist' ? 'ID Member' : 'No. RM',
+      identifier:
+        handledBy === 'therapist'
+          ? memberNo || booking?.rm || invoice?.invoiceNo || '—'
+          : booking?.rm || memberNo || '—',
       doctor: DOCTOR.name,
       code: code || '—',
       method:
@@ -2457,6 +2542,7 @@ export function createApiRouter({ store, auth, keys, audit, pdf }) {
       total,
       tendered: Number.isFinite(Number(invoice?.tendered)) ? Number(invoice.tendered) : total,
       cashier: String(cashier ?? 'Kasir').trim() || 'Kasir',
+      edcReference: String(invoice?.edcReference ?? '').trim() || undefined,
       sip: state.settings?.sip,
     };
   };
@@ -2887,7 +2973,7 @@ export function createApiRouter({ store, auth, keys, audit, pdf }) {
         const token = auth.create(updatedMember);
         res.setHeader('Set-Cookie', [
           auth.cookie(token, req),
-          auth.refreshCookie(auth.createRefresh(updatedMember), req),
+          auth.refreshCookie(auth.createRefresh(updatedMember, true), req, true),
         ]);
         res.locals.auditActor = updatedMember;
       }
@@ -3532,6 +3618,80 @@ export function createApiRouter({ store, auth, keys, audit, pdf }) {
     };
   };
 
+  router.post('/bookings/:code/therapist/start', allow('terapis', 'superadmin'), async (req, res, next) => {
+    try {
+      const code = String(req.params.code ?? '').trim();
+      const bodyBooking = req.body?.booking;
+      let updated = null;
+      await apply((state) => {
+        if (!Array.isArray(state.bookings)) state.bookings = [];
+        let booking = state.bookings.find((row) => row.code === code);
+        if (!booking) {
+          if (!bodyBooking || bodyBooking.code !== code || bodyBooking.handledBy !== 'therapist') {
+            throw reject(404, 'Kunjungan terapis tidak ditemukan.', 'not_found');
+          }
+          booking = { ...bodyBooking, code, handledBy: 'therapist' };
+          state.bookings.push(booking);
+        }
+        if (booking.handledBy !== 'therapist') {
+          throw reject(422, 'Kunjungan ini bukan layanan terapis.', 'not_therapist');
+        }
+        booking.rm = undefined;
+        booking.therapistId = req.staff.staffId;
+        booking.therapistName = req.staff.name;
+        booking.therapistStartedAt = booking.therapistStartedAt || new Date().toISOString();
+        if (booking.status !== 'Completed') booking.status = 'In Room';
+        therapistInvoiceFor(state, booking, req.staff, 'Waiting Pharmacy');
+        updated = booking;
+      });
+      res.json({ booking: updated });
+    } catch (error) {
+      if (error?.status) {
+        res.status(error.status).json({ error: { code: error.code ?? 'rejected', message: error.message } });
+        return;
+      }
+      next(error);
+    }
+  });
+
+  router.post('/bookings/:code/therapist/finish', allow('terapis', 'superadmin'), async (req, res, next) => {
+    try {
+      const code = String(req.params.code ?? '').trim();
+      const bodyBooking = req.body?.booking;
+      let updated = null;
+      let invoice = null;
+      await apply((state) => {
+        if (!Array.isArray(state.bookings)) state.bookings = [];
+        let booking = state.bookings.find((row) => row.code === code);
+        if (!booking) {
+          if (!bodyBooking || bodyBooking.code !== code || bodyBooking.handledBy !== 'therapist') {
+            throw reject(404, 'Kunjungan terapis tidak ditemukan.', 'not_found');
+          }
+          booking = { ...bodyBooking, code, handledBy: 'therapist' };
+          state.bookings.push(booking);
+        }
+        if (booking.handledBy !== 'therapist') {
+          throw reject(422, 'Kunjungan ini bukan layanan terapis.', 'not_therapist');
+        }
+        booking.rm = undefined;
+        if (!booking.therapistId) booking.therapistId = req.staff.staffId;
+        if (!booking.therapistName) booking.therapistName = req.staff.name;
+        if (!booking.therapistStartedAt) booking.therapistStartedAt = new Date().toISOString();
+        booking.therapistCompletedAt = new Date().toISOString();
+        if (booking.status !== 'Completed') booking.status = 'In Room';
+        invoice = therapistInvoiceFor(state, booking, req.staff, 'Ready');
+        updated = booking;
+      });
+      res.json({ booking: updated, invoice });
+    } catch (error) {
+      if (error?.status) {
+        res.status(error.status).json({ error: { code: error.code ?? 'rejected', message: error.message } });
+        return;
+      }
+      next(error);
+    }
+  });
+
   router.post('/bookings', allow('register', 'dokter', 'apoteker', 'superadmin'), async (req, res, next) => {
     try {
       const booking = req.body?.booking;
@@ -3578,8 +3738,13 @@ export function createApiRouter({ store, auth, keys, audit, pdf }) {
         }
         booking.phone = normalized;
       }
+      if (booking.handledBy === 'therapist') {
+        // Layanan terapis memakai ID Member, bukan No. RM.
+        delete booking.rm;
+      }
       await apply((state) => {
         const existing = state.bookings.find((row) => row.code === booking.code);
+        if (booking.handledBy === 'therapist') booking.rm = undefined;
         // Satu pasien hanya boleh punya satu antrean aktif. Nomor antrean baru
         // ditolak selama kunjungan sebelumnya belum selesai (menunggu dokter,
         // di ruang konsultasi, menunggu obat, atau menunggu pembayaran).
@@ -3854,6 +4019,17 @@ export function createApiRouter({ store, auth, keys, audit, pdf }) {
         bad(res, 'record wajib berupa objek');
         return;
       }
+      const before = await readState();
+      const targetBooking = (before.bookings ?? []).find((row) => row.code === req.params.code);
+      if (targetBooking?.handledBy === 'therapist') {
+        res.status(422).json({
+          error: {
+            code: 'therapist_no_medical_record',
+            message: 'Layanan terapis tidak menggunakan rekam medis.',
+          },
+        });
+        return;
+      }
       await apply((state) => {
         state.medicalRecords = {
           ...state.medicalRecords,
@@ -3871,6 +4047,17 @@ export function createApiRouter({ store, auth, keys, audit, pdf }) {
       const soap = req.body?.soap;
       if (!soap || typeof soap !== 'object' || Array.isArray(soap)) {
         bad(res, 'soap wajib berupa objek');
+        return;
+      }
+      const beforeSoap = await readState();
+      const soapBooking = (beforeSoap.bookings ?? []).find((row) => row.code === req.params.code);
+      if (soapBooking?.handledBy === 'therapist') {
+        res.status(422).json({
+          error: {
+            code: 'therapist_no_medical_record',
+            message: 'Layanan terapis tidak menggunakan rekam medis.',
+          },
+        });
         return;
       }
       await apply((state) => {
@@ -4015,6 +4202,140 @@ export function createApiRouter({ store, auth, keys, audit, pdf }) {
     }
   });
 
+  // Log transaksi: hanya transaksi LUNAS, terfilter dan terpaginasi. Akses
+  // dibatasi ke Front Desk dan Super Admin.
+  router.get('/transactions', allow('register', 'superadmin'), async (req, res, next) => {
+    try {
+      const from = String(req.query.from ?? '').trim();
+      const to = String(req.query.to ?? '').trim();
+      if (from && !/^\d{4}-\d{2}-\d{2}$/.test(from)) {
+        bad(res, 'from harus YYYY-MM-DD');
+        return;
+      }
+      if (to && !/^\d{4}-\d{2}-\d{2}$/.test(to)) {
+        bad(res, 'to harus YYYY-MM-DD');
+        return;
+      }
+      const state = await readState();
+      const result = buildTransactionPage({
+        invoices: state.invoices ?? [],
+        bookings: state.bookings ?? [],
+        patients: state.patients ?? [],
+        staff: state.staff ?? [],
+        catalog: state.catalog ?? [],
+        prescriptions: state.prescriptions ?? [],
+        from,
+        to,
+        method: String(req.query.method ?? '').trim(),
+        q: String(req.query.q ?? '').trim(),
+        page: Number(req.query.page ?? 1),
+        pageSize: Number(req.query.pageSize ?? 25),
+        timezone: String(state.settings?.timezone ?? 'Asia/Jakarta'),
+      });
+      res.json(result);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Riwayat tindakan terapis: terapis hanya melihat miliknya sendiri (dipaksa
+  // dari sesi), Super Admin melihat semua dengan filter per terapis.
+  router.get('/therapist-history', allow('terapis', 'superadmin'), async (req, res, next) => {
+    try {
+      const from = String(req.query.from ?? '').trim();
+      const to = String(req.query.to ?? '').trim();
+      if (from && !/^\d{4}-\d{2}-\d{2}$/.test(from)) return bad(res, 'from harus YYYY-MM-DD');
+      if (to && !/^\d{4}-\d{2}-\d{2}$/.test(to)) return bad(res, 'to harus YYYY-MM-DD');
+      const state = await readState();
+      const q = String(req.query.q ?? '').trim().toLowerCase();
+      const isTherapist = req.staff.role === 'terapis';
+      const therapistId = isTherapist
+        ? String(req.staff.staffId ?? '')
+        : String(req.query.therapistId ?? '').trim();
+      const pageSize = Math.min(100, Math.max(1, Number(req.query.pageSize) || 25));
+      const invoices = state.invoices ?? [];
+      const patients = state.patients ?? [];
+      const staffList = state.staff ?? [];
+      const therapistsMap = new Map();
+      for (const row of state.bookings ?? []) {
+        if (row?.handledBy !== 'therapist' || !row.therapistId) continue;
+        if (!therapistsMap.has(row.therapistId)) {
+          therapistsMap.set(row.therapistId, {
+            id: row.therapistId,
+            name: row.therapistName || staffList.find((m) => m.id === row.therapistId)?.name || row.therapistId,
+          });
+        }
+      }
+      const rows = (state.bookings ?? [])
+        .filter((row) => row?.handledBy === 'therapist' && row.therapistId)
+        .map((booking) => {
+          const invoice =
+            invoices.find((inv) => inv.code === booking.code && inv.status === 'Paid') ??
+            invoices.find((inv) => inv.code === booking.code) ??
+            null;
+          const patient = patients.find((p) => p.rm === booking.rm || p.memberNo === booking.memberNo);
+          const memberId = booking.memberNo || patient?.memberNo || booking.rm || '—';
+          const items = Array.isArray(invoice?.items) ? invoice.items : [];
+          const mainService =
+            String(booking.serviceName ?? '').trim() ||
+            items.find((item) => !item?.visitService)?.label ||
+            '—';
+          const addOns = items
+            .filter((item) => item?.visitService)
+            .map((item) => (Number(item.qty) > 1 ? `${item.label} ×${item.qty}` : item.label));
+          let status = 'in_progress';
+          if (invoice?.status === 'Paid') status = 'paid';
+          else if (booking.status === 'Completed') status = 'done';
+          else if (booking.therapistCompletedAt || invoice?.stage === 'Ready') status = 'waiting';
+          const serviceDate = booking.date || '';
+          return {
+            code: booking.code,
+            serviceDate,
+            serviceTime: booking.time || '',
+            memberName: booking.name || invoice?.patient || '—',
+            memberId,
+            mainService,
+            addOns,
+            status,
+            therapistId: booking.therapistId,
+            therapistName: booking.therapistName || booking.therapistId,
+            createdAt: booking.therapistStartedAt || booking.createdAt || '',
+          };
+        })
+        .filter((row) => {
+          if (therapistId && row.therapistId !== therapistId) return false;
+          if (from && (!row.serviceDate || row.serviceDate < from)) return false;
+          if (to && (!row.serviceDate || row.serviceDate > to)) return false;
+          if (q) {
+            const hay = `${row.memberName} ${row.memberId} ${row.code} ${row.mainService}`.toLowerCase();
+            if (!hay.includes(q)) return false;
+          }
+          return true;
+        })
+        .sort((a, b) => {
+          const dateDiff = String(b.serviceDate).localeCompare(String(a.serviceDate));
+          if (dateDiff !== 0) return dateDiff;
+          const timeDiff = String(b.serviceTime).localeCompare(String(a.serviceTime));
+          if (timeDiff !== 0) return timeDiff;
+          return String(b.createdAt).localeCompare(String(a.createdAt));
+        });
+      const totalCount = rows.length;
+      const pageCount = Math.max(1, Math.ceil(totalCount / pageSize));
+      const page = Math.min(pageCount, Math.max(1, parseInt(String(req.query.page ?? '1'), 10) || 1));
+      const start = (page - 1) * pageSize;
+      res.json({
+        items: rows.slice(start, start + pageSize),
+        totalCount,
+        page,
+        pageSize,
+        pageCount,
+        therapists: Array.from(therapistsMap.values()),
+      });
+    } catch (error) {
+      next(error);
+    }
+  });
+
   router.get('/invoices', allow('register', 'dokter', 'apoteker', 'superadmin'), async (req, res, next) => {
     try {
       const { status, stage } = req.query;
@@ -4106,10 +4427,22 @@ export function createApiRouter({ store, auth, keys, audit, pdf }) {
         }
       }
       if ('items' in patch) {
-        const items = normalizeInvoiceItems(patch.items);
+        let items = normalizeInvoiceItems(patch.items);
         if (!items) {
           bad(res, 'items invoice tidak valid');
           return;
+        }
+        if (req.staff?.role === 'terapis') {
+          // Baris layanan terapis selalu membawa identitas dari sesi aktif.
+          items = items.map((item) =>
+            item?.visitService
+              ? {
+                  ...item,
+                  therapistId: req.staff.staffId,
+                  therapistName: req.staff.name,
+                }
+              : item,
+          );
         }
         patch = { ...patch, items };
       }
@@ -4293,6 +4626,13 @@ export function createApiRouter({ store, auth, keys, audit, pdf }) {
             : nextTransactionId(draft.invoices);
         if (!merged.paidAt) merged.paidAt = new Date().toISOString();
         if (!merged.cashier && req.staff?.name) merged.cashier = req.staff.name;
+        const linkedBooking = (draft.bookings ?? []).find((row) => row.code === merged.code);
+        if (linkedBooking?.handledBy === 'therapist') {
+          // Identitas terapis pada transaksi diambil dari kunjungan (yang dicatat
+          // dari sesi terapis), bukan dari input klien.
+          merged.therapistId = linkedBooking.therapistId ?? merged.therapistId;
+          merged.therapistName = linkedBooking.therapistName ?? merged.therapistName;
+        }
         draft.invoices[index] = merged;
       });
       const settled = state.invoices.find((row) => row.id === req.params.id);

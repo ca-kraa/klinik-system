@@ -18,6 +18,7 @@ const ROLE_KEYS: Record<StaffRole, TranslationKey> = {
   register: 'role.register',
   dokter: 'role.dokter',
   apoteker: 'role.apoteker',
+  terapis: 'role.therapist',
   superadmin: 'role.superadmin',
 };
 

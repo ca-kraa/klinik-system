@@ -64,6 +64,13 @@ export interface Booking {
   code: string;
   publicId?: string;
   rm?: string;
+  /** ID Member untuk layanan terapis (tanpa No. RM). */
+  memberNo?: string;
+  /** Terapis yang memulai layanan; diisi dari sesi staf aktif. */
+  therapistId?: string;
+  therapistName?: string;
+  therapistStartedAt?: string;
+  therapistCompletedAt?: string;
   name: string;
   phone: string;
   category: VisitCategory;
@@ -271,6 +278,9 @@ export interface InvoiceItem {
   visitService?: boolean;
   note?: string;
   createdBy?: string;
+  /** Terapis yang menambahkan baris layanan (dari sesi aktif). */
+  therapistId?: string;
+  therapistName?: string;
   createdAt?: string;
 }
 
@@ -296,6 +306,9 @@ export interface Invoice {
   paidAt?: string;
   transactionId?: string;
   cashier?: string;
+  /** Terapis yang menangani kunjungan (layanan terapis). */
+  therapistId?: string;
+  therapistName?: string;
   /** Kode transaksi / approval code EDC untuk QRIS atau kartu. */
   edcReference?: string;
   /** Nomor rujukan untuk respon gateway lama (dipertahankan untuk data historis). */
@@ -353,7 +366,7 @@ export const SEED_UI: UiState = { day: 'today' };
 
 export const DEFAULT_HISTORY: PastVisit[] = [];
 
-export type StaffRole = 'register' | 'dokter' | 'apoteker' | 'superadmin';
+export type StaffRole = 'register' | 'dokter' | 'apoteker' | 'terapis' | 'superadmin';
 
 export interface StaffMember {
   id: string;
@@ -373,6 +386,7 @@ export const ROLE_LABEL: Record<StaffRole, string> = {
   register: 'Register / Front Desk',
   dokter: 'Dokter Utama',
   apoteker: 'Apoteker & Kasir',
+  terapis: 'Terapis',
   superadmin: 'Super Admin',
 };
 
@@ -380,18 +394,22 @@ export const ROLE_HOME: Record<StaffRole, string> = {
   register: '/workspace/register',
   dokter: '/workspace/dokter',
   apoteker: '/workspace/apoteker',
+  terapis: '/workspace/terapis',
   superadmin: '/workspace/staf',
 };
 
 export const ROLE_ACCESS: Record<StaffRole, string[]> = {
-  register: ['/workspace/register', '/workspace/siap-bayar', '/workspace/pengaturan'],
+  register: ['/workspace/register', '/workspace/siap-bayar', '/workspace/log-transaksi', '/workspace/pengaturan'],
   dokter: ['/workspace/register', '/workspace/siap-bayar', '/workspace/dokter', '/workspace/apoteker'],
   apoteker: ['/workspace/apoteker'],
+  terapis: ['/workspace/terapis'],
   superadmin: [
     '/workspace/register',
     '/workspace/siap-bayar',
+    '/workspace/log-transaksi',
     '/workspace/dokter',
     '/workspace/apoteker',
+    '/workspace/terapis',
     '/workspace/staf',
   ],
 };

@@ -406,6 +406,8 @@ export default function RegisterView() {
           booking.code,
           booking.name,
           booking.rm ?? '',
+          booking.memberNo ?? '',
+          booking.serviceName ?? '',
           booking.phone,
           booking.category,
           booking.status,
@@ -1468,7 +1470,9 @@ export default function RegisterView() {
                   <td className="px-4 py-3">
                     <span className="block font-semibold text-[13px] text-ink">{booking.name}</span>
                     <span className="mt-0.5 block font-mono text-[11px] tabular-nums text-muted">
-                      {t('register.labelRm')}: {booking.rm ?? '—'}
+                      {booking.handledBy === 'therapist'
+                        ? `${t('terapis.colMemberId')}: ${booking.memberNo ?? '—'}`
+                        : `${t('register.labelRm')}: ${booking.rm ?? '—'}`}
                     </span>
                     {auditLines(booking).map((line) => (
                       <span key={line} className="mt-0.5 block text-[10px] text-muted">
@@ -1479,8 +1483,13 @@ export default function RegisterView() {
                   <td className="px-4 py-3 font-mono text-[12px] tabular-nums text-ink">{booking.phone}</td>
                   <td className="px-4 py-3">
                     <span className="rounded-sm border border-border bg-bg px-2 py-0.5 text-[11px] text-ink">
-                      {t(visitKey(booking.category))}
+                      {booking.handledBy === 'therapist'
+                        ? t('booking.serviceTherapistBadge')
+                        : t(visitKey(booking.category))}
                     </span>
+                    {booking.handledBy === 'therapist' && booking.serviceName && (
+                      <span className="mt-1 block text-[10px] text-muted">{booking.serviceName}</span>
+                    )}
                   </td>
                   <td className="px-4 py-3 font-mono text-[12px] tabular-nums text-ink">{booking.time}</td>
                   <td className="px-4 py-3">
@@ -1648,13 +1657,22 @@ export default function RegisterView() {
                 <div className="mt-1.5">
                   <span className="block font-semibold text-[13px] text-ink">{booking.name}</span>
                   <span className="mt-0.5 block font-mono text-[11px] tabular-nums text-muted">
-                    {t('register.labelRm')}: {booking.rm ?? '—'}
+                    {booking.handledBy === 'therapist'
+                      ? `${t('terapis.colMemberId')}: ${booking.memberNo ?? '—'}`
+                      : `${t('register.labelRm')}: ${booking.rm ?? '—'}`}
                   </span>
                 </div>
                 <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-muted">
                   <span className="font-mono tabular-nums">{booking.phone}</span>
                   <span aria-hidden="true">·</span>
-                  <span>{t(visitKey(booking.category))}</span>
+                  <span>
+                    {booking.handledBy === 'therapist'
+                      ? t('booking.serviceTherapistBadge')
+                      : t(visitKey(booking.category))}
+                    {booking.handledBy === 'therapist' && booking.serviceName
+                      ? ` · ${booking.serviceName}`
+                      : ''}
+                  </span>
                   <span aria-hidden="true">·</span>
                   <span className="font-mono tabular-nums">{booking.time}</span>
                 </p>
@@ -2790,13 +2808,15 @@ export default function RegisterView() {
                       type="button"
                       onClick={() => {
                         setTherapistPatient(patient);
-                        setTherapistQuery(`${patient.name} · ${patient.rm}`);
+                        setTherapistQuery(`${patient.name} · ${patient.memberNo ?? patient.rm}`);
                         setTherapistError('');
                       }}
                       className="flex w-full items-center justify-between gap-2 border-b border-border px-3 py-2 text-left text-[12px] text-ink last:border-b-0 hover:bg-surface-alt"
                     >
                       <span>{patient.name}</span>
-                      <span className="font-mono text-[11px] tabular-nums text-muted">{patient.rm}</span>
+                      <span className="font-mono text-[11px] tabular-nums text-muted">
+                        {patient.memberNo ?? '—'}
+                      </span>
                     </button>
                   </li>
                 ))}
@@ -2805,7 +2825,9 @@ export default function RegisterView() {
             {therapistPatient && (
               <p className="mt-1.5 rounded-sm bg-surface-alt px-2.5 py-1.5 text-[11px] text-muted">
                 {therapistPatient.name} ·{' '}
-                <span className="font-mono tabular-nums">{therapistPatient.rm}</span>
+                <span className="font-mono tabular-nums">
+                  {therapistPatient.memberNo ?? t('register.memberNoAuto')}
+                </span>
               </p>
             )}
           </div>

@@ -7,9 +7,11 @@ import {
   ClipboardList,
   ExternalLink,
   FlaskConical,
+  History,
   IdCard,
   Images,
   Layers3,
+  Sparkles,
   LogIn,
   LogOut,
   Megaphone,
@@ -30,8 +32,10 @@ import { useI18n, type TranslationKey } from '../../lib/i18n';
 type NavKey =
   | 'register'
   | 'siap-bayar'
+  | 'log-transaksi'
   | 'panggilan'
   | 'dokter'
+  | 'terapis'
   | 'pasien'
   | 'apoteker'
   | 'arsip-resep'
@@ -80,6 +84,13 @@ const GROUPS: NavGroup[] = [
         icon: Banknote,
       },
       {
+        key: 'log-transaksi',
+        label: 'Log Transaksi',
+        href: '/workspace/log-transaksi',
+        roles: ['register', 'superadmin'],
+        icon: History,
+      },
+      {
         key: 'pasien',
         label: 'Data Pasien',
         href: '/workspace/pasien',
@@ -106,6 +117,13 @@ const GROUPS: NavGroup[] = [
         href: '/workspace/dokter',
         roles: ['dokter', 'superadmin'],
         icon: Stethoscope,
+      },
+      {
+        key: 'terapis',
+        label: 'Terapis',
+        href: '/workspace/terapis',
+        roles: ['terapis', 'superadmin'],
+        icon: Sparkles,
       },
     ],
   },
@@ -205,8 +223,10 @@ const GROUP_LABEL_KEYS: Record<string, TranslationKey> = {
 const NAV_LABEL_KEYS: Record<NavKey, TranslationKey> = {
   register: 'nav.register',
   'siap-bayar': 'nav.siapBayar',
+  'log-transaksi': 'nav.logTransaksi',
   panggilan: 'nav.panggilan',
   dokter: 'nav.dokter',
+  terapis: 'nav.terapis',
   pasien: 'nav.pasien',
   apoteker: 'nav.apoteker',
   'arsip-resep': 'nav.arsipResep',
@@ -225,6 +245,7 @@ const ROLE_KEYS: Record<StaffRole, TranslationKey> = {
   register: 'role.register',
   dokter: 'role.dokter',
   apoteker: 'role.apoteker',
+  terapis: 'role.therapist',
   superadmin: 'role.superadmin',
 };
 

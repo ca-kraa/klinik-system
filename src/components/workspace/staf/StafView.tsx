@@ -30,12 +30,13 @@ import {
   type ApiKeyMeta,
 } from '../../../lib/api';
 
-const ROLES: StaffRole[] = ['register', 'dokter', 'apoteker', 'superadmin'];
+const ROLES: StaffRole[] = ['register', 'dokter', 'apoteker', 'terapis', 'superadmin'];
 
 const ACCESS_MATRIX: { role: StaffRole; menus: TranslationKey }[] = [
   { role: 'register', menus: 'staff.menusRegister' },
   { role: 'dokter', menus: 'staff.menusDokter' },
   { role: 'apoteker', menus: 'staff.menusApoteker' },
+  { role: 'terapis', menus: 'staff.menusTerapis' },
   { role: 'superadmin', menus: 'staff.menusSuperadmin' },
 ];
 
@@ -93,7 +94,9 @@ export default function StafView() {
           ? 'role.dokter'
           : value === 'apoteker'
             ? 'role.apoteker'
-            : 'role.superadmin',
+            : value === 'terapis'
+              ? 'role.therapist'
+              : 'role.superadmin',
     );
 
   useEffect(() => {

@@ -66,7 +66,7 @@ import {
   type ClinicSettings,
 } from './settings';
 import { generateQueueCode, newTicketId, newTransactionId, nextMemberNo } from '../lib/queue';
-import { api } from '../lib/api';
+import { api, apiFetch } from '../lib/api';
 
 const codec = {
   encode: JSON.stringify,
@@ -862,16 +862,22 @@ const uniqueTicketId = (bookings: Booking[]): string => {
 export const createBooking = (input: NewBookingInput): Booking => {
   const bookings = $bookings.get();
   const date = input.date ?? DATE_BY_DAY[input.day].iso;
+  const isTherapist = input.handledBy === 'therapist';
   const matchedPatients = input.skipPatient
     ? []
     : [
         findPatientByPhone(input.phone),
         input.nik ? findPatientByNik(input.nik) : undefined,
       ].filter((row): row is Patient => Boolean(row));
-  const patient = input.skipPatient
+  // Layanan terapis tidak membuat No. RM / data pasien baru. Member yang
+  // sudah ada dipakai untuk membaca atau melengkapi ID Member.
+  const existingPatient = input.skipPatient
     ? undefined
     : ((input.rm ? findPatientByRm(input.rm) : undefined) ??
-      latestPatientRecord(matchedPatients) ??
+      latestPatientRecord(matchedPatients));
+  const patient = isTherapist
+    ? existingPatient
+    : (existingPatient ??
       addPatient({
         name: input.name,
         phone: input.phone,
@@ -879,7 +885,7 @@ export const createBooking = (input: NewBookingInput): Booking => {
         birthDate: input.dob,
         sex: input.sex,
       }));
-  if (patient && input.category === 'Estetika' && !patient.memberNo) {
+  if (!isTherapist && patient && input.category === 'Estetika' && !patient.memberNo) {
     const memberNo = nextMemberNo($patients.get());
     $patients.set(
       $patients.get().map((row) => (row.rm === patient.rm ? { ...row, memberNo } : row)),
@@ -887,15 +893,39 @@ export const createBooking = (input: NewBookingInput): Booking => {
     patient.memberNo = memberNo;
     void api.updatePatient(patient.rm, { memberNo });
   }
+  if (isTherapist && patient && !patient.memberNo) {
+    const memberNo = nextMemberNo($patients.get());
+    $patients.set(
+      $patients.get().map((row) => (row.rm === patient.rm ? { ...row, memberNo } : row)),
+    );
+    patient.memberNo = memberNo;
+    void api.updatePatient(patient.rm, { memberNo });
+  }
+  const phoneKey = asE164(patient?.phone ?? input.phone) ?? input.phone;
+  const memberNoForTherapist = isTherapist
+    ? patient?.memberNo ??
+      (phoneKey
+        ? [...bookings]
+            .reverse()
+            .find(
+              (row) =>
+                row.handledBy === 'therapist' &&
+                row.memberNo &&
+                (asE164(row.phone) ?? row.phone) === phoneKey,
+            )?.memberNo
+        : undefined) ??
+      nextMemberNo($patients.get())
+    : undefined;
   const actorName = $staff.get().find((row) => row.id === $sessionId.get())?.name;
   const booking: Booking = {
     code: generateQueueCode(bookings, input.category, date),
     createdAt: new Date().toISOString(),
     createdBy: input.online ? undefined : actorName,
     publicId: input.publicId ?? uniqueTicketId(bookings),
-    rm: patient?.rm,
+    rm: isTherapist ? undefined : patient?.rm,
+    ...(memberNoForTherapist ? { memberNo: memberNoForTherapist } : {}),
     name: patient?.name ?? input.name,
-    phone: asE164(patient?.phone ?? input.phone) ?? input.phone,
+    phone: phoneKey,
     category: input.category,
     time: input.time,
     status: 'Booked',
@@ -1407,8 +1437,16 @@ export const payInvoice = (
   const percent =
     subtotal > 0 ? Math.round((amount / subtotal) * 10000) / 100 : 0;
   const total = Math.max(0, subtotal - amount);
+  const booking = $bookings.get().find((row) => row.code === invoice.code);
+  const therapist = booking?.handledBy === 'therapist' ? booking : undefined;
   const paid: Invoice = {
     ...invoice,
+    ...(therapist
+      ? {
+          therapistId: invoice.therapistId ?? therapist.therapistId,
+          therapistName: invoice.therapistName ?? therapist.therapistName,
+        }
+      : {}),
     status: 'Paid',
     method,
     tendered,
@@ -1519,6 +1557,9 @@ export const addVisitServices = (inputs: VisitServiceInput[]): Invoice | null =>
   const invoices = $invoices.get();
   const existingInvoice = invoices.find((row) => row.code === code && row.status === 'Open');
   const nextItems = existingInvoice ? [...existingInvoice.items] : [];
+  const actor = currentStaff();
+  const therapistFields =
+    actor?.role === 'terapis' ? { therapistId: actor.id, therapistName: actor.name } : {};
   for (const input of valid) {
     const id = visitServiceId();
     const index = nextItems.findIndex(
@@ -1540,6 +1581,8 @@ export const addVisitServices = (inputs: VisitServiceInput[]): Invoice | null =>
         qty: input.qty,
         unit: input.unit,
         visitService: true,
+        ...therapistFields,
+        ...(input.createdBy ? { createdBy: input.createdBy } : {}),
         ...(input.serviceId ? { serviceId: input.serviceId } : {}),
         ...(input.note?.trim() ? { note: input.note.trim() } : {}),
         ...(input.createdBy ? { createdBy: input.createdBy } : {}),
@@ -1605,6 +1648,106 @@ export const removeVisitService = (code: string, itemId: string): Invoice | null
   $invoices.set(invoices.map((row) => (row.id === invoice.id ? updated : row)));
   void api.updateInvoice(invoice.id, { items: nextItems });
   return updated;
+};
+
+/** Pastikan kunjungan terapis punya tagihan terbuka (layanan utama + add-on). */
+const ensureTherapistInvoice = (
+  booking: Booking,
+  actor: StaffMember,
+  stage: Invoice['stage'],
+): Invoice => {
+  const invoices = $invoices.get();
+  const existing = invoices.find((row) => row.code === booking.code && row.status === 'Open');
+  if (existing) {
+    const needsTherapist = !existing.therapistId || !existing.therapistName;
+    if (needsTherapist || existing.stage !== stage) {
+      const updated: Invoice = {
+        ...existing,
+        stage,
+        ...(needsTherapist
+          ? { therapistId: booking.therapistId ?? actor.id, therapistName: booking.therapistName ?? actor.name }
+          : {}),
+      };
+      $invoices.set(invoices.map((row) => (row.id === existing.id ? updated : row)));
+      return updated;
+    }
+    return existing;
+  }
+  const serviceName = booking.serviceName?.trim() || 'Layanan Terapis';
+  const service = $services.get().find((row) => row.id === booking.serviceId || row.name === serviceName);
+  const unit = service?.price ?? servicePriceOf(serviceName);
+  const year = new Date().getFullYear();
+  const created: Invoice = {
+    id: `in-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    invoiceNo: `DV-INV-${year}-${String(invoices.length + 1).padStart(4, '0')}`,
+    code: booking.code,
+    patient: booking.name,
+    items: [
+      {
+        label: serviceName,
+        qty: 1,
+        unit,
+        createdBy: actor.name,
+        therapistId: booking.therapistId ?? actor.id,
+        therapistName: booking.therapistName ?? actor.name,
+      },
+    ],
+    stage,
+    status: 'Open',
+    therapistId: booking.therapistId ?? actor.id,
+    therapistName: booking.therapistName ?? actor.name,
+  };
+  $invoices.set([created, ...invoices]);
+  return created;
+};
+
+/** Terapis memulai layanan; identitas diambil dari sesi staf aktif. */
+export const startTherapistService = (code: string): Booking | null => {
+  const actor = currentStaff();
+  if (!actor) return null;
+  const bookings = $bookings.get();
+  const target = bookings.find((row) => row.code === code);
+  if (!target || target.handledBy !== 'therapist') return null;
+  const next: Booking = {
+    ...target,
+    therapistId: actor.id,
+    therapistName: actor.name,
+    therapistStartedAt: target.therapistStartedAt ?? new Date().toISOString(),
+    status: target.status === 'Completed' ? target.status : 'In Room',
+  };
+  $bookings.set(bookings.map((row) => (row.code === code ? next : row)));
+  const invoice = ensureTherapistInvoice(next, actor, 'Waiting Pharmacy');
+  if (invoice) void api.updateInvoice(invoice.id, { stage: 'Waiting Pharmacy', therapistId: invoice.therapistId, therapistName: invoice.therapistName });
+  void apiFetch(`/api/bookings/${encodeURIComponent(code)}/therapist/start`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ booking: next }),
+  }).catch(() => undefined);
+  return next;
+};
+
+/** Terapis menyelesaikan layanan dan mengirim tagihan ke kasir (Siap Bayar). */
+export const finishTherapistService = (code: string): Booking | null => {
+  const actor = currentStaff();
+  if (!actor) return null;
+  const bookings = $bookings.get();
+  const target = bookings.find((row) => row.code === code);
+  if (!target || target.handledBy !== 'therapist' || !target.therapistStartedAt) return null;
+  const next: Booking = {
+    ...target,
+    therapistId: target.therapistId ?? actor.id,
+    therapistName: target.therapistName ?? actor.name,
+    therapistCompletedAt: new Date().toISOString(),
+  };
+  $bookings.set(bookings.map((row) => (row.code === code ? next : row)));
+  const invoice = ensureTherapistInvoice(next, actor, 'Ready');
+  if (invoice) void api.updateInvoice(invoice.id, { stage: 'Ready', therapistId: invoice.therapistId, therapistName: invoice.therapistName });
+  void apiFetch(`/api/bookings/${encodeURIComponent(code)}/therapist/finish`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ booking: next }),
+  }).catch(() => undefined);
+  return next;
 };
 
 export const invoiceTotal = (invoice: Invoice, discount: boolean): number => {
@@ -2020,6 +2163,7 @@ const STAFF_PREFIX: Record<StaffRole, string> = {
   register: 'RG',
   dokter: 'DK',
   apoteker: 'AP',
+  terapis: 'TR',
   superadmin: 'SA',
 };
 

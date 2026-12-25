@@ -6,6 +6,8 @@ export const REFRESH_COOKIE = 'dv_refresh';
 export const SESSION_TTL_MS = 2 * 60 * 60 * 1000;
 export const DISPLAY_TTL_MS = 12 * 60 * 60 * 1000;
 export const REFRESH_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+/** Sesi "remember me" untuk staf (khususnya terapis) bertahan 90 hari. */
+export const REMEMBER_TTL_MS = 90 * 24 * 60 * 60 * 1000;
 
 /** Sidik versi kredensial; ganti password membuat refresh token lama gugur. */
 const credentialVersion = (member) =>
@@ -115,11 +117,14 @@ export function createAuth({ trustProxy = false, refreshSecret } = {}) {
     },
 
     /** Token refresh berumur panjang, ditandatangani, dan terikat versi kredensial. */
-    createRefresh(member) {
+    createRefresh(member, remember = false) {
+      const ttl = remember ? REMEMBER_TTL_MS : REFRESH_TTL_MS;
       const payload = Buffer.from(
         JSON.stringify({
           sub: member.id,
-          exp: Date.now() + REFRESH_TTL_MS,
+          role: member.role,
+          remember: !!remember,
+          exp: Date.now() + ttl,
           pv: credentialVersion(member),
         }),
       ).toString('base64url');
@@ -147,10 +152,11 @@ export function createAuth({ trustProxy = false, refreshSecret } = {}) {
       return credentialVersion(member);
     },
 
-    refreshCookie(token, req) {
+    refreshCookie(token, req, remember = false) {
       const secure = isSecure(req, trustProxy) ? '; Secure' : '';
+      const ttl = remember ? REMEMBER_TTL_MS : REFRESH_TTL_MS;
       return `${REFRESH_COOKIE}=${token}; HttpOnly; Path=/; SameSite=Strict; Max-Age=${
-        REFRESH_TTL_MS / 1000
+        ttl / 1000
       }${secure}`;
     },
 

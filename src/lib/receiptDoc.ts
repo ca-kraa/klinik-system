@@ -29,6 +29,9 @@ export interface ReceiptPdfData {
   total: number;
   tendered?: number;
   cashier?: string;
+  edcReference?: string;
+  identifierLabel?: string;
+  identifier?: string;
   sip?: string;
 }
 
@@ -123,6 +126,12 @@ export const buildReceiptBody = (data: ReceiptPdfData): string => {
   const rm = String(data?.rm ?? '').trim() || '—';
   const code = String(data?.code ?? '').trim() || '—';
   const method = String(data?.method ?? '').trim() || '—';
+  const edcReference = String(data?.edcReference ?? '').trim();
+  const identifierLabel = String(data?.identifierLabel ?? '').trim() || 'No. RM';
+  const identifier = String(data?.identifier ?? '').trim() || rm;
+  const tenderedRaw = Number(data?.tendered);
+  const hasTendered = data?.tendered !== undefined && data?.tendered !== null && Number.isFinite(tenderedRaw);
+  const change = hasTendered ? Math.max(0, tenderedRaw - total) : 0;
   const items = Array.isArray(data?.items) ? data.items : [];
 
   const rows = items.length
@@ -167,13 +176,14 @@ export const buildReceiptBody = (data: ReceiptPdfData): string => {
       <div class="nota-grid">
         <div class="nota-col">
           ${field('Nama Pasien', patient)}
-          ${field('No. RM', rm)}
-          ${field('Dokter Pemeriksa', doctor)}
+          ${field(identifierLabel, identifier)}
+          ${field(data?.identifierLabel === 'ID Member' ? 'Terapis' : 'Dokter Pemeriksa', doctor)}
         </div>
         <div class="nota-col">
           ${field('Tanggal Lunas', paid)}
           ${field('Kode Kunjungan', code)}
           ${field('Metode Pembayaran', method)}
+          ${edcReference ? field('Kode EDC', edcReference) : ''}
           ${field('Ref. Pembayaran', ref)}
         </div>
       </div>
@@ -214,6 +224,7 @@ export const buildReceiptBody = (data: ReceiptPdfData): string => {
             : ''
         }
         <div class="nota-total-row grand"><span>Total Dibayar</span><span class="val">${escapeHtml(formatIDR(total))}</span></div>
+        ${hasTendered ? `<div class="nota-total-row"><span>Uang Diterima</span><span class="val">${escapeHtml(formatIDR(tenderedRaw))}</span></div><div class="nota-total-row"><span>Kembalian</span><span class="val">${escapeHtml(formatIDR(change))}</span></div>` : ''}
       </div>
     </div>
 

@@ -1,4 +1,5 @@
 import type { ActiveCall, MedicalRecord, Soap } from '../stores/clinic';
+import type { TransactionPage } from './transactions';
 import { doneProgress, startProgress } from './progress';
 import type {
   Booking,
@@ -221,7 +222,7 @@ export const loginRemote = async (
     const response = await fetchWithTimeout(`${ENDPOINT}/auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ staffId, password }),
+      body: JSON.stringify({ staffId, password, remember: true }),
       cache: 'no-store',
       credentials: 'same-origin',
     });
@@ -532,6 +533,53 @@ export const fetchAuditLog = async (limit = 200): Promise<AuditEntry[] | null> =
     return Array.isArray(data.items) ? data.items : [];
   } catch {
     return null;
+  }
+};
+
+export interface TransactionQuery {
+  from?: string;
+  to?: string;
+  method?: string;
+  q?: string;
+  page?: number;
+  pageSize?: number;
+}
+
+/** Daftar transaksi LUNAS dari server (terfilter, terpaginasi). Null bila gagal. */
+export const fetchTransactions = async (
+  query: TransactionQuery,
+): Promise<TransactionPage | null> => {
+  try {
+    const params = new URLSearchParams();
+    if (query.from) params.set('from', query.from);
+    if (query.to) params.set('to', query.to);
+    if (query.method) params.set('method', query.method);
+    if (query.q) params.set('q', query.q);
+    if (query.page) params.set('page', String(query.page));
+    if (query.pageSize) params.set('pageSize', String(query.pageSize));
+    const response = await apiFetch(`${ENDPOINT}/transactions?${params.toString()}`, {
+      headers: { Accept: 'application/json' },
+    });
+    if (!response.ok) return null;
+    return (await response.json()) as TransactionPage;
+  } catch {
+    return null;
+  }
+};
+
+/** Tautan unduh nota PDF bertanda tangan (signed, kedaluwarsa singkat) memakai host aktif. */
+export const fetchSignedReceiptLink = async (invoiceId: string): Promise<string> => {
+  try {
+    const response = await apiFetch(`/api/invoices/${encodeURIComponent(invoiceId)}/receipt-link`, {
+      method: 'POST',
+    });
+    if (!response.ok) return '';
+    const data = (await response.json()) as { url?: string };
+    if (typeof data.url !== 'string' || !data.url) return '';
+    const origin = typeof window !== 'undefined' ? window.location.origin.replace(/\/$/, '') : '';
+    return `${origin}${data.url}`;
+  } catch {
+    return '';
   }
 };
 

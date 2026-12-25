@@ -199,6 +199,7 @@ export default function DokterView() {
 
   // Antrean dokter terbaru di atas (DESC), sama dengan Register.
   const todayQueue = queueOf(bookings, 'today')
+    .filter((booking) => booking.handledBy !== 'therapist')
     .slice()
     .sort(
       (a, b) =>
