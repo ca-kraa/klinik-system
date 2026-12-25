@@ -1,0 +1,19 @@
+name: IndexNow
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  submit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Tunggu deployment produksi
+        run: sleep 30
+      - name: Kirim URL sitemap ke IndexNow
+        run: node scripts/indexnow.mjs
