@@ -2258,7 +2258,7 @@ export function createApiRouter({ store, auth, keys, audit, pdf }) {
       })).replace(/^<\?xml[^>]*\?>\s*/i, '');
       const html = buildTicketDocumentHtml(booking, qrSvg, rescheduleUrl);
       const result = await pdf.renderPdf(html, { title: `Tiket ${booking.code}` });
-      sendPdfResponse(res, result.bytes, `Tiket_${booking.publicId}.pdf`);
+      sendPdfResponse(res, result.bytes, `Tiket-${booking.publicId}.pdf`);
     } catch (error) {
       if (error?.code === 'pdf_browser_unavailable') {
         res.status(503).json({ error: { code: 'pdf_unavailable', message: error.message } });

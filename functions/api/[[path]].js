@@ -6,6 +6,15 @@ import * as S from './_store.js';
 import { createSeedState } from './_seed.js';
 import { buildTransactionPage } from '../../src/lib/transactions.ts';
 import { buildLocalTherapistHistory } from '../../src/lib/therapistHistory.ts';
+import puppeteer from '@cloudflare/puppeteer';
+import QRCode from 'qrcode';
+import { buildReceiptDocumentHtml } from '../../src/lib/receiptDoc.ts';
+import { buildMedicalRecordDocumentHtml } from '../../src/lib/medicalRecordDoc.ts';
+import { buildTicketDocumentHtml } from '../../src/lib/ticketDoc.ts';
+import { buildKartuStokDocumentHtml } from '../../src/lib/kartuStokDoc.ts';
+import { escapeHtml } from '../../src/lib/escapeHtml.ts';
+import { recordPdfFilename, safePdfFilename } from '../../src/lib/pdfFilename.ts';
+import { CLINIC, DOCTOR } from '../../src/lib/clinicConfig.ts';
 
 const PAYMENT_METHODS = ['Cash (Tunai)', 'QRIS', 'Debit / Credit Card'];
 const USERNAME_PATTERN = /^[a-z0-9._-]{3,32}$/;
@@ -1637,12 +1646,422 @@ add('GET', '/recipe-photos', { roles: ['apoteker', 'superadmin'] }, async ({ env
   return S.json({ items });
 });
 
-// ── PDF tidak tersedia di Workers (butuh Chrome headless) ─────────────────────
-for (const pattern of ['/pdf/ticket/:id', '/pdf/nota/:id', '/pdf/nota-link/:id', '/pdf/kartu-stok/:id', '/pdf/medical-record/:id']) {
-  add('GET', pattern, { public: true }, () =>
-    S.apiError(503, 'pdf_unavailable', 'Layanan PDF belum tersedia di server Cloudflare. Gunakan Cetak dari browser.'),
-  );
-}
+// ── PDF vector (Cloudflare Browser Rendering, template sama dengan Cetak) ────
+const PHOTO_MIME_BY_EXT = { webp: 'image/webp', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png' };
+
+const paymentMethodLabel = (method) =>
+  method === 'qris' ? 'QRIS' : method === 'card' ? 'Debit / Credit Card' : method === 'cash' ? 'Cash (Tunai)' : String(method || '—');
+
+const recordFooterTemplate = ({ footer, footerNote }) => {
+  const note = escapeHtml(footerNote || 'Dokumen rahasia medis — jaga kerahasiaan dan akses sesuai ketentuan.');
+  const meta = footer ? ` · ${escapeHtml(footer)}` : '';
+  return `<div style="width:100%;padding:0 15mm;font-family:'Segoe UI',system-ui,-apple-system,sans-serif;font-size:7px;line-height:1.35;color:#6E5D4F;display:flex;justify-content:space-between;align-items:flex-start;gap:4mm;"><span>${note}</span><span style="flex-shrink:0;text-align:right;">Halaman <span class="pageNumber"></span> dari <span class="totalPages"></span>${meta}</span></div>`;
+};
+
+const sendPdfResponse = (bytes, filename) => {
+  const safe = safePdfFilename(filename);
+  return new Response(bytes, {
+    status: 200,
+    headers: {
+      'Content-Type': 'application/pdf',
+      'Content-Disposition': `attachment; filename="${safe}"`,
+      'Content-Length': String(bytes.length),
+      'Cache-Control': 'no-store',
+      'X-Robots-Tag': 'noindex, nofollow, noarchive',
+    },
+  });
+};
+
+const renderPdf = async (
+  env,
+  html,
+  {
+    footerTemplate = '',
+    displayHeaderFooter = Boolean(footerTemplate),
+    margin = { top: '0mm', bottom: '0mm', left: '0mm', right: '0mm' },
+  } = {},
+) => {
+  if (!env.BROWSER)
+    return {
+      error: S.apiError(
+        503,
+        'pdf_unavailable',
+        'Layanan PDF butuh Cloudflare Browser Rendering. Aktifkan binding BROWSER atau gunakan Cetak dari browser.',
+      ),
+    };
+  let browser;
+  try {
+    browser = await puppeteer.launch(env.BROWSER);
+    const page = await browser.newPage();
+    try {
+      await page.setViewport({ width: 794, height: 1123, deviceScaleFactor: 1 });
+      await page.setContent(html, { waitUntil: 'load', timeout: 30_000 });
+      await page.emulateMediaType('print');
+      await page.evaluate(async () => {
+        try {
+          await document.fonts?.ready;
+        } catch {
+          // Lanjutkan dengan font yang tersedia.
+        }
+        await Promise.all(
+          Array.from(document.images).map(async (image) => {
+            if (!image.complete) {
+              await new Promise((resolve) => {
+                image.addEventListener('load', () => resolve(null), { once: true });
+                image.addEventListener('error', () => resolve(null), { once: true });
+              });
+            }
+            try {
+              await image.decode?.();
+            } catch {
+              // Gambar gagal didekode; lanjutkan agar dokumen lain tetap dibuat.
+            }
+          }),
+        );
+        await new Promise((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve(null))),
+        );
+      });
+      await page.waitForNetworkIdle({ idleTime: 500, timeout: 5_000 }).catch(() => undefined);
+      const pdfBytes = await page.pdf({
+        format: 'A4',
+        printBackground: true,
+        preferCSSPageSize: true,
+        displayHeaderFooter,
+        headerTemplate: '<div style="font-size:0"></div>',
+        footerTemplate: footerTemplate || '<div></div>',
+        margin,
+        timeout: 30_000,
+      });
+      return { bytes: Buffer.from(pdfBytes) };
+    } finally {
+      await page.close().catch(() => undefined);
+    }
+  } catch (error) {
+    console.error('[pdf] render gagal', error?.stack || error);
+    return { error: S.apiError(500, 'pdf_render_failed', 'PDF gagal dibuat di server. Coba lagi atau gunakan Cetak.') };
+  } finally {
+    await browser?.close().catch(() => undefined);
+  }
+};
+
+const embedPhotoSource = async (env, src) => {
+  const value = String(src ?? '').trim();
+  if (!value) return '';
+  if (/^data:image\//i.test(value)) return value;
+  if (value.startsWith('/api/media/')) {
+    let key = value.slice('/api/media/'.length).split('?')[0];
+    try {
+      key = decodeURIComponent(key);
+    } catch {
+      // Key mentah akan ditolak oleh validasi di bawah.
+    }
+    if (!/^(resep|avatars|klinis|clinical)\/[A-Za-z0-9-]+\.(webp|jpe?g|png)$/i.test(key)) return '';
+    const object = await env.MEDIA_BUCKET?.get(key);
+    if (!object) return '';
+    const bytes = Buffer.from(await object.arrayBuffer());
+    const ext = key.split('.').pop()?.toLowerCase() ?? '';
+    const mime = object.httpMetadata?.contentType || PHOTO_MIME_BY_EXT[ext] || 'image/webp';
+    return `data:${mime};base64,${bytes.toString('base64')}`;
+  }
+  if (/^https?:\/\//i.test(value)) {
+    try {
+      const response = await fetch(value, { signal: AbortSignal.timeout(10_000) });
+      if (!response.ok) return '';
+      const mime = String(response.headers.get('content-type') ?? '').split(';')[0].trim();
+      if (!/^image\//i.test(mime)) return '';
+      const buffer = Buffer.from(await response.arrayBuffer());
+      return `data:${mime};base64,${buffer.toString('base64')}`;
+    } catch {
+      return '';
+    }
+  }
+  return '';
+};
+
+const embedClinicalRecordPhotos = async (env, record) => {
+  if (!record || !Array.isArray(record.clinicalPhotos) || record.clinicalPhotos.length === 0) return record;
+  const photos = [];
+  const names = [];
+  for (let index = 0; index < record.clinicalPhotos.length; index += 1) {
+    const embedded = await embedPhotoSource(env, record.clinicalPhotos[index]);
+    if (!embedded) continue;
+    photos.push(embedded);
+    names.push(String(record.clinicalPhotoNames?.[index] ?? '').trim() || `Foto klinis ${photos.length}`);
+  }
+  return { ...record, clinicalPhotos: photos, clinicalPhotoNames: names };
+};
+
+const buildNotaData = ({ invoice, payment, state, cashier }) => {
+  const invoiceItems = Array.isArray(invoice?.items) ? invoice.items : [];
+  const items = invoiceItems.map((item) => ({
+    label: String(item?.label ?? 'Layanan').trim() || 'Layanan',
+    qty: Number.isFinite(Number(item?.qty)) ? Number(item.qty) : 0,
+    unit: Number.isFinite(Number(item?.unit)) ? Number(item.unit) : 0,
+  }));
+  const paymentAmount = Number(payment?.amount);
+  if (items.length === 0 && payment && Number.isFinite(paymentAmount)) {
+    items.push({
+      label: `Pembayaran ${String(payment.invoiceNo ?? payment.id ?? '').trim() || payment.id}`,
+      qty: 1,
+      unit: paymentAmount,
+    });
+  }
+  const invoiceNo = String(payment?.invoiceNo ?? invoice?.invoiceNo ?? payment?.id ?? invoice?.id ?? '').trim() || '—';
+  const invoiceSubtotal = invoice ? invoiceSubtotalOf(invoice) : NaN;
+  const subtotal =
+    Number.isFinite(invoiceSubtotal) && (invoiceItems.length > 0 || !payment)
+      ? invoiceSubtotal
+      : Number.isFinite(paymentAmount)
+        ? paymentAmount
+        : 0;
+  const invoiceTotal = invoice ? Number(invoice.total) : NaN;
+  const total = Number.isFinite(invoiceTotal) ? invoiceTotal : subtotal;
+  const discount = Math.max(0, subtotal - total);
+  const code = String(payment?.code ?? invoice?.code ?? '').trim();
+  const booking = code ? (state.bookings ?? []).find((row) => row.code === code) : undefined;
+  const patient = booking?.rm ? (state.patients ?? []).find((row) => row.rm === booking.rm) : undefined;
+  const handledBy = booking?.handledBy === 'therapist' ? 'therapist' : 'doctor';
+  const memberNo = patient?.memberNo ?? booking?.memberNo;
+  return {
+    invoiceNo,
+    ref: String(payment?.gatewayInvoiceNo?.trim() || invoice?.invoiceNo?.trim() || invoiceNo).trim() || invoiceNo,
+    patient: String(payment?.patient ?? invoice?.patient ?? '—').trim() || '—',
+    rm: booking?.rm,
+    identifierLabel: handledBy === 'therapist' ? 'ID Member' : 'No. RM',
+    identifier: handledBy === 'therapist' ? memberNo || booking?.rm || invoice?.invoiceNo || '—' : booking?.rm || memberNo || '—',
+    doctor: DOCTOR.name,
+    code: code || '—',
+    method: String(invoice?.method ?? '').trim() || (payment ? paymentMethodLabel(payment.method) : '') || '—',
+    paidAt: invoice?.paidAt ?? payment?.paidAt ?? null,
+    items,
+    subtotal,
+    discount,
+    discountType: invoice?.discountType ?? 'percent',
+    discountValue:
+      invoice?.discountValue ?? (invoice?.discountType === 'nominal' ? discount : invoice?.discountPercent ?? 0),
+    discountAmount: discount,
+    total,
+    tendered: Number.isFinite(Number(invoice?.tendered)) ? Number(invoice.tendered) : total,
+    cashier: String(cashier ?? 'Kasir').trim() || 'Kasir',
+    edcReference: String(invoice?.edcReference ?? '').trim() || undefined,
+    sip: state.settings?.sip,
+  };
+};
+
+const sendNotaPdf = async (env, state, invoiceId, cashierFallback) => {
+  let id = String(invoiceId ?? '').trim();
+  try {
+    id = decodeURIComponent(id);
+  } catch {
+    // Nilai mentah akan ditolak saat pencarian.
+  }
+  const wanted = id.toUpperCase();
+  const upper = (value) => String(value ?? '').trim().toUpperCase();
+  const invoices = Array.isArray(state.invoices) ? state.invoices : [];
+  const invoice =
+    invoices.find((row) => upper(row.id) === wanted) ?? invoices.find((row) => upper(row.invoiceNo) === wanted) ?? null;
+  if (!invoice) return S.apiError(404, 'not_found', 'Invoice tidak ditemukan.');
+  if (invoice.status !== 'Paid')
+    return S.apiError(409, 'not_paid', 'Nota hanya tersedia untuk invoice yang sudah lunas.');
+  const data = buildNotaData({ invoice, state, cashier: invoice.cashier || cashierFallback || 'Kasir' });
+  const html = buildReceiptDocumentHtml(data);
+  const result = await renderPdf(env, html);
+  if (result.error) return result.error;
+  return sendPdfResponse(result.bytes, `Nota-${data.invoiceNo}.pdf`);
+};
+
+add('GET', '/pdf/ticket/:id', { public: true }, async ({ env, params, request, origin }) => {
+  if (!hit(`pdf-ticket:${clientIp(request)}`, 30, 15 * 60 * 1000))
+    return S.apiError(429, 'rate_limited', 'Terlalu banyak permintaan. Coba lagi nanti.');
+  let id = String(params.id ?? '').trim();
+  try {
+    id = decodeURIComponent(id);
+  } catch {
+    // Biarkan nilai mentah; pencocokan di bawah akan menolak bila tidak cocok.
+  }
+  const wanted = id.toUpperCase();
+  if (!wanted || wanted.length > 60) return S.apiError(404, 'not_found', 'Tiket tidak ditemukan.');
+  const { state } = await S.getDoc(env);
+  const booking = (state.bookings ?? []).find((row) => String(row.publicId ?? '').toUpperCase() === wanted);
+  if (!booking) return S.apiError(404, 'not_found', 'Tiket tidak ditemukan.');
+  const rescheduleUrl = `${origin}/booking/reschedule?ticket=${encodeURIComponent(booking.publicId)}`;
+  const qrPayload = [
+    `TVS|${CLINIC.name}`,
+    `KODE|${booking.code}`,
+    `RM|${booking.rm ?? '-'}`,
+    `NAMA|${booking.name}`,
+    `HP|${booking.phone}`,
+    `JADWAL|${booking.date ?? ''} ${booking.time}`,
+    `DOKTER|${DOCTOR.name}`,
+  ].join('\n');
+  let qrSvg;
+  try {
+    qrSvg = (
+      await QRCode.toString(qrPayload, {
+        type: 'svg',
+        margin: 1,
+        width: 420,
+        errorCorrectionLevel: 'Q',
+        color: { dark: '#1F1D1A', light: '#FFFFFF' },
+      })
+    ).replace(/^<\?xml[^>]*\?>\s*/i, '');
+  } catch (error) {
+    console.error('[pdf/ticket] qr gagal', error?.stack || error);
+    return S.apiError(500, 'pdf_render_failed', 'Tiket PDF gagal dibuat di server.');
+  }
+  const html = buildTicketDocumentHtml(booking, qrSvg, rescheduleUrl);
+  const result = await renderPdf(env, html);
+  if (result.error) return result.error;
+  return sendPdfResponse(result.bytes, `Tiket-${booking.publicId}.pdf`);
+});
+
+add('GET', '/pdf/nota-link/:id', { public: true }, async ({ env, params, query }) => {
+  const tokenData = S.openJson(env, String(query.get('token') ?? ''));
+  const exp = Number(query.get('exp'));
+  const id = String(params.id ?? '').trim();
+  const valid =
+    tokenData?.kind === 'receipt' &&
+    String(tokenData.id) === id &&
+    Number.isFinite(exp) &&
+    exp === Number(tokenData.exp) &&
+    exp > Date.now() &&
+    exp <= Date.now() + S.PDF_LINK_TTL_MS + 60_000;
+  if (!valid) return S.apiError(403, 'invalid_link', 'Tautan nota tidak valid atau kedaluwarsa.');
+  const { state } = await S.getDoc(env);
+  return sendNotaPdf(env, state, id, 'Kasir');
+});
+
+add('GET', '/pdf/nota/:id', { roles: ['apoteker', 'register', 'superadmin'] }, async ({ env, params, staff }) => {
+  const { state } = await S.getDoc(env);
+  return sendNotaPdf(env, state, params.id, staff?.name || 'Kasir');
+});
+
+add('GET', '/pdf/kartu-stok/:name', { roles: ['apoteker', 'superadmin'] }, async ({ env, params, query }) => {
+  let name = String(params.name ?? '').trim();
+  try {
+    name = decodeURIComponent(name);
+  } catch {
+    // Nilai mentah dipakai apa adanya.
+  }
+  const { state } = await S.getDoc(env);
+  const stockItem = (state.stock ?? []).find((row) => row.name === name);
+  const catalogItem = (state.catalog ?? []).find((row) => row.name === name);
+  if (!stockItem && !catalogItem) return S.apiError(404, 'not_found', 'Obat tidak ditemukan.');
+  const from = String(query.get('from') ?? '').trim();
+  const to = String(query.get('to') ?? '').trim();
+  const fromTime = from ? Date.parse(`${from}T00:00:00+07:00`) : NaN;
+  const toTime = to ? Date.parse(`${to}T23:59:59+07:00`) : NaN;
+  const rows = (state.stockMovements ?? [])
+    .filter((row) => row.medicineName === name || (row.code && row.code === (stockItem?.code ?? catalogItem?.code)))
+    .filter((row) => {
+      const time = Date.parse(row.date);
+      if (!Number.isFinite(time)) return true;
+      if (Number.isFinite(fromTime) && time < fromTime) return false;
+      if (Number.isFinite(toTime) && time > toTime) return false;
+      return true;
+    })
+    .slice()
+    .sort((a, b) => String(a.date).localeCompare(String(b.date)));
+  const lang = String(query.get('lang') ?? '') === 'en' ? 'en' : 'id';
+  const html = buildKartuStokDocumentHtml({
+    medicineName: name,
+    packaging: stockItem?.unit ? `${stockItem.unit} · ${stockItem.code ?? catalogItem?.code ?? ''}`.trim() : catalogItem?.code,
+    code: stockItem?.code ?? catalogItem?.code,
+    from,
+    to,
+    lang,
+    rows,
+  });
+  const result = await renderPdf(env, html, {
+    footerTemplate: recordFooterTemplate({
+      footer: `${lang === 'en' ? 'Stock Card' : 'Kartu Stok'} ${name}`,
+      footerNote: `${CLINIC.name} · Apotek — ${lang === 'en' ? 'printed' : 'dicetak'} ${new Date().toLocaleDateString(lang === 'en' ? 'en-GB' : 'id-ID')}`,
+    }),
+    margin: { top: '15mm', bottom: '18mm', left: '12mm', right: '12mm' },
+  });
+  if (result.error) return result.error;
+  const safeName = safePdfFilename(name);
+  const stamp = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' }).replace(/-/g, '');
+  return sendPdfResponse(result.bytes, `Kartu-Stok-${safeName}-${stamp}.pdf`);
+});
+
+add('GET', '/pdf/medical-record/:id', { roles: ['dokter', 'superadmin'] }, async ({ env, params }) => {
+  let id = String(params.id ?? '').trim();
+  try {
+    id = decodeURIComponent(id);
+  } catch {
+    // Nilai mentah akan ditolak saat pencarian.
+  }
+  const wanted = id.toUpperCase();
+  if (!wanted) return S.apiError(404, 'not_found', 'Rekam medis tidak ditemukan.');
+  const { state } = await S.getDoc(env);
+  let booking = (state.bookings ?? []).find((row) => String(row.code ?? '').toUpperCase() === wanted);
+  let historyVisit = null;
+  if (!booking) {
+    booking = (state.bookings ?? []).find((row) =>
+      (row.history ?? []).some((visit) => String(visit.code ?? '').toUpperCase() === wanted),
+    );
+    if (booking) {
+      historyVisit =
+        (booking.history ?? []).find((visit) => String(visit.code ?? '').toUpperCase() === wanted) ?? null;
+    }
+  }
+  let record;
+  let visit;
+  const records = state.medicalRecords ?? {};
+  if (booking) {
+    const visitCode = historyVisit?.code ?? booking.code;
+    record = records[visitCode] ?? records[booking.code];
+    visit = {
+      date: historyVisit?.date ?? '',
+      diagnosis: record?.primaryDiagnosis || historyVisit?.diagnosis || booking.concern || '—',
+      note: record?.therapy || historyVisit?.note || '',
+      code: visitCode,
+    };
+  } else {
+    const patient = (state.patients ?? []).find((row) => String(row.rm ?? '').toUpperCase() === wanted);
+    if (!patient) return S.apiError(404, 'not_found', 'Rekam medis tidak ditemukan.');
+    const date = patient.createdAt ? String(patient.createdAt).slice(0, 10) : '';
+    record = records[patient.rm];
+    booking = {
+      code: patient.rm,
+      rm: patient.rm,
+      name: patient.name,
+      phone: patient.phone,
+      category: 'Kulit',
+      time: '—',
+      status: 'Completed',
+      day: 'today',
+      date,
+      online: false,
+    };
+    visit = {
+      date: date || 'Belum ada kunjungan',
+      diagnosis: record?.primaryDiagnosis || 'Belum ada rekam medis',
+      note: record?.therapy || '',
+    };
+  }
+  const patient = booking.rm
+    ? (state.patients ?? []).find((row) => String(row.rm ?? '').toUpperCase() === String(booking.rm).toUpperCase())
+    : undefined;
+  const footer = booking.rm ?? booking.code;
+  const footerNote = 'Dokumen rahasia medis — jaga kerahasiaan dan akses sesuai ketentuan.';
+  const pdfRecord = await embedClinicalRecordPhotos(env, record);
+  const html = buildMedicalRecordDocumentHtml(booking, visit, pdfRecord, {
+    patient,
+    footer,
+    footerNote,
+    title: `${booking.name} - Rekam Medis`,
+    sip: state.settings?.sip || DOCTOR.sip,
+  });
+  const result = await renderPdf(env, html, {
+    footerTemplate: recordFooterTemplate({ footer, footerNote }),
+    margin: { top: '15mm', bottom: '18mm', left: '15mm', right: '15mm' },
+  });
+  if (result.error) return result.error;
+  return sendPdfResponse(result.bytes, recordPdfFilename(booking.rm ?? booking.code, booking.name));
+});
 
 // ── Pintu masuk Pages Function ────────────────────────────────────────────────
 const MUST_CHANGE_ALLOWED = new Set([

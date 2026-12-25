@@ -22,6 +22,11 @@
       "bucket_name": "klinik-media"
     }
   ],
+  // Browser Rendering (headless Chrome) untuk PDF vector /api/pdf/*.
+  // Butuh paket Workers Paid; tanpa binding ini endpoint PDF membalas 503.
+  "browser": {
+    "binding": "BROWSER"
+  },
   "vars": {
     "PUBLIC_CLINIC_NAME": "DERMA VE",
     "CLOUDFLARE_R2_BUCKET": "klinik-media"

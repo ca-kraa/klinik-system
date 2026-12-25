@@ -128,10 +128,9 @@ export default function TicketCard() {
     setDownloading(true);
     setPdfError('');
     try {
-      const stamp = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '');
       const result = await downloadPdfFromEndpoint(
         `/api/pdf/ticket/${encodeURIComponent(booking.publicId ?? booking.code)}`,
-        `Tiket_${booking.publicId ?? booking.code}_${stamp}.pdf`,
+        `Tiket-${booking.publicId ?? booking.code}.pdf`,
       );
       if (result !== 'downloaded') setPdfError(t('booking.pdfError'));
     } catch {
