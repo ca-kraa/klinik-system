@@ -52,6 +52,7 @@ Berkas utama:
 | `server/r2.js` | Mode lokal `LOCAL_MEDIA_DIR` untuk media di filesystem |
 | `server/pdf.js` | PDF vector via Chrome/Edge headless + kunci izin qpdf |
 | `scripts/build-exe.sh` | Build frontend + bundle server + `pkg` → `build/dermave.exe` |
+| `scripts/set-exe-icon.mjs` | Pasang icon logo DERMA VE (dari favicon) ke `dermave.exe` |
 | `scripts/setup-firewall.ps1` | Aturan Windows Firewall port 3000 |
 | `scripts/install-service.ps1` | Windows Service auto-start via `nssm` |
 | `scripts/install-startup.ps1` | Alternatif shortcut folder Startup |
@@ -97,7 +98,12 @@ npx esbuild server/index.js --bundle --platform=node --format=cjs \
   --target=node24 --packages=external --outfile=build/server.cjs
 npx @yao-pkg/pkg build/server.cjs --targets node24-win-x64 \
   --output dermave.exe --public
+node scripts/set-exe-icon.mjs dermave.exe
 ```
+
+Icon aplikasi memakai logo yang sama dengan favicon (`public/favicon-*.png` dan
+`public/apple-touch-icon.png`), dipasang ke resource icon Windows dalam ukuran
+16, 24, 32, 48, 64, 128, dan 256 px.
 
 Untuk menjalankan server tanpa `.exe` (mode pengembangan lokal):
 
