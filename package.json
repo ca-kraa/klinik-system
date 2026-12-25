@@ -7,6 +7,8 @@
     "dev": "astro dev",
     "build": "astro build",
     "start": "node server.js",
+    "start:local": "node server/index.js",
+    "build:exe": "bash scripts/build-exe.sh",
     "preview": "node server.js",
     "cf:dev": "wrangler pages dev dist",
     "cf:deploy": "wrangler pages deploy dist",
@@ -39,6 +41,7 @@
     "tailwindcss": "^4.3.5"
   },
   "devDependencies": {
+    "@yao-pkg/pkg": "^6.9.0",
     "@astrojs/check": "^0.9.12",
     "@types/qrcode": "^1.5.6",
     "@types/react": "^19.3.3",

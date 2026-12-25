@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import servicesSeed from '../src/stores/services.seed.json' with { type: 'json' };
 import { hashPassword, verifyPassword } from './auth.js';
 import { normalizePhone } from './phone.js';
 import { uniqueTicketId } from './ticket.js';
@@ -19,11 +19,8 @@ const defaultHandledBy = (name) =>
 
 const loadServiceSeed = () => {
   try {
-    const rows = JSON.parse(
-      readFileSync(new URL('../src/stores/services.seed.json', import.meta.url), 'utf8'),
-    );
-    return Array.isArray(rows)
-      ? rows.map((row) => ({
+    return Array.isArray(servicesSeed)
+      ? servicesSeed.map((row) => ({
           ...row,
           handledBy: row.handledBy === 'therapist' ? 'therapist' : defaultHandledBy(row.name),
           active: row.active !== false,

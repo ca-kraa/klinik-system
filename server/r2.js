@@ -1,6 +1,20 @@
+import fs from 'node:fs';
+import fsp from 'node:fs/promises';
+import path from 'node:path';
 import { envValue } from './env.js';
 
 const CF_API = 'https://api.cloudflare.com/client/v4';
+
+// Mode local-first (EXE): media disimpan di filesystem lokal, bukan R2.
+const localMediaDir = () => String(process.env.LOCAL_MEDIA_DIR ?? '').trim();
+const localMode = () => Boolean(localMediaDir());
+const localPathOf = (key) => {
+  const base = path.resolve(localMediaDir());
+  const full = path.resolve(base, String(key ?? ''));
+  if (full !== base && !full.startsWith(base + path.sep)) return null;
+  return full;
+};
+const LOCAL_FRIENDLY = 'Gagal mengunggah foto. Coba lagi atau hubungi admin.';
 const USER_FRIENDLY = 'Gagal mengunggah foto resep. Coba lagi atau hubungi admin.';
 
 const accountId = () => envValue('CLOUDFLARE_ACCOUNT_ID');
@@ -9,7 +23,7 @@ const apiToken = () => envValue('CLOUDFLARE_API_TOKEN');
 export const r2Bucket = () => envValue('CLOUDFLARE_R2_BUCKET', 'klinik-media');
 
 /** Konfigurasi R2 dianggap siap bila account ID dan API token tersedia. */
-export const r2Configured = () => Boolean(accountId() && apiToken());
+export const r2Configured = () => localMode() || Boolean(accountId() && apiToken());
 
 /**
  * Laporan env yang aman dicetak ke log: hanya status dan panjang nilai,
@@ -166,6 +180,10 @@ const createBucketIfNeeded = async (bucket) => {
 
 /** Pastikan bucket ada; buat otomatis lewat API Cloudflare bila belum ada. */
 export const ensureR2Bucket = async () => {
+  if (localMode()) {
+    await fsp.mkdir(localMediaDir(), { recursive: true });
+    return { ok: true };
+  }
   if (!r2Configured()) {
     console.error('[r2] upload belum dikonfigurasi:', r2EnvReport());
     return {
@@ -211,6 +229,19 @@ const uploadFailure = (status, data, fallback) => {
 
 /** Unggah objek ke R2 memakai REST API Cloudflare (Bearer API token). */
 export const uploadR2Object = async (key, body, contentType = 'image/webp') => {
+  if (localMode()) {
+    const target = localPathOf(key);
+    if (!target) return { ok: false, code: 'upload_failed', message: LOCAL_FRIENDLY, developerMessage: 'Key media tidak valid.' };
+    try {
+      await fsp.mkdir(path.dirname(target), { recursive: true });
+      await fsp.writeFile(target, Buffer.from(body));
+      void contentType;
+      return { ok: true, url: `/api/media/${key}` };
+    } catch (error) {
+      console.error('[media] gagal menulis', key, error.message);
+      return { ok: false, code: 'upload_failed', message: LOCAL_FRIENDLY, developerMessage: error.message };
+    }
+  }
   const ready = await ensureR2Bucket();
   if (!ready.ok) return ready;
   try {
@@ -247,6 +278,36 @@ export const uploadR2Object = async (key, body, contentType = 'image/webp') => {
 
 /** Daftar objek di R2 untuk arsip foto (mis. prefix `resep/`). */
 export const listR2Objects = async (prefix = 'resep/') => {
+  if (localMode()) {
+    try {
+      const base = path.resolve(localMediaDir());
+      const items = [];
+      const walk = async (dir) => {
+        let entries = [];
+        try {
+          entries = await fsp.readdir(dir, { withFileTypes: true });
+        } catch {
+          return;
+        }
+        for (const entry of entries) {
+          const full = path.join(dir, entry.name);
+          if (entry.isDirectory()) {
+            await walk(full);
+            continue;
+          }
+          const key = path.relative(base, full).split(path.sep).join('/');
+          if (!key.startsWith(prefix)) continue;
+          const stat = await fsp.stat(full);
+          items.push({ key, size: stat.size, uploaded: stat.mtime.toISOString() });
+        }
+      };
+      await walk(base);
+      items.sort((a, b) => String(b.uploaded).localeCompare(String(a.uploaded)));
+      return { ok: true, items };
+    } catch (error) {
+      return { ok: false, code: 'list_failed', message: 'Gagal memuat arsip foto.', developerMessage: error.message };
+    }
+  }
   if (!r2Configured()) {
     return {
       ok: false,
@@ -313,6 +374,18 @@ export const listR2Objects = async (prefix = 'resep/') => {
 
 /** Hapus objek R2 secara permanen (404 dianggap sudah terhapus). */
 export const deleteR2Object = async (key) => {
+  if (localMode()) {
+    const target = localPathOf(key);
+    if (!target) return { ok: true };
+    try {
+      await fsp.unlink(target);
+    } catch (error) {
+      if (error.code !== 'ENOENT') {
+        return { ok: false, code: 'delete_failed', message: 'Foto gagal dihapus. Coba lagi.', developerMessage: error.message };
+      }
+    }
+    return { ok: true };
+  }
   if (!r2Configured()) {
     return {
       ok: false,
@@ -359,6 +432,20 @@ export const deleteR2Object = async (key) => {
 
 /** Ambil objek dari R2 untuk endpoint media internal. */
 export const getR2Object = async (key) => {
+  if (localMode()) {
+    const target = localPathOf(key);
+    if (!target) return { ok: false, code: 'not_found', message: 'Foto tidak ditemukan.' };
+    try {
+      const buffer = await fsp.readFile(target);
+      let mime = 'image/webp';
+      if (buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) mime = 'image/jpeg';
+      else if (buffer[0] === 0x89 && buffer[1] === 0x50 && buffer[2] === 0x4e && buffer[3] === 0x47) mime = 'image/png';
+      return { ok: true, body: buffer, contentType: mime };
+    } catch (error) {
+      if (error.code === 'ENOENT') return { ok: false, code: 'not_found', message: 'Foto tidak ditemukan.' };
+      return { ok: false, code: 'upload_failed', message: 'Gagal memuat foto.', developerMessage: error.message };
+    }
+  }
   if (!r2Configured()) {
     return {
       ok: false,
@@ -417,6 +504,11 @@ export const getR2Object = async (key) => {
  * hasilnya hanya laporan status, bukan error fatal.
  */
 export const checkR2AtStartup = async () => {
+  if (localMode()) {
+    fs.mkdirSync(localMediaDir(), { recursive: true });
+    console.log(`Media lokal siap: ${localMediaDir()}`);
+    return { ok: true };
+  }
   const report = r2EnvReport();
   console.log('R2 ENV CHECK:', report);
   if (report.issues.length) console.error('[r2] masalah env:', report.issues);

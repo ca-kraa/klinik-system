@@ -27,6 +27,13 @@ Thumbs.db
 # state backend lokal
 .data/
 
+# data & artefak local-first (EXE)
+data/
+build/
+*.exe
+*.db-wal
+*.db-shm
+
 # kunci & token pembayaran sensitif (private.pem, token otomatis)
 keys/*
 !keys/.gitkeep

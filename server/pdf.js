@@ -10,6 +10,19 @@ const browserCandidates = () => {
     env.PDF_CHROME_PATH,
     env.CHROME_PATH,
     env.PUPPETEER_EXECUTABLE_PATH,
+    // Chromium lokal (opsional) di %LOCALAPPDATA%\DermaVe\chromium.
+    process.platform === 'win32' && env.LOCALAPPDATA
+      ? path.join(env.LOCALAPPDATA, 'DermaVe', 'chromium', 'chrome-win64', 'chrome.exe')
+      : '',
+    process.platform === 'win32' && env.LOCALAPPDATA
+      ? path.join(env.LOCALAPPDATA, 'DermaVe', 'chromium', 'chrome-win', 'chrome.exe')
+      : '',
+    process.platform === 'win32' && env.LOCALAPPDATA
+      ? path.join(env.LOCALAPPDATA, 'DermaVe', 'chromium', 'chrome.exe')
+      : '',
+    // Chromium yang dibundel di folder aplikasi.
+    path.join(path.dirname(process.execPath), 'chromium', 'chrome-win64', 'chrome.exe'),
+    path.join(path.dirname(process.execPath), 'chromium', 'chrome.exe'),
     process.platform === 'win32' && env.PROGRAMFILES
       ? path.join(env.PROGRAMFILES, 'Google', 'Chrome', 'Application', 'chrome.exe')
       : '',

@@ -3,7 +3,7 @@ import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from
 import { hashPassword, sanitizeStaff, sanitizeState, verifyPassword } from './auth.js';
 import { nikTaken, normalizePhone, phoneTaken } from './phone.js';
 import multer from 'multer';
-import sharp from 'sharp';
+import { processImage } from './local-image.js';
 import { deleteR2Object, getR2Object, listR2Objects, r2Configured, uploadR2Object } from './r2.js';
 import { notifyCashPayment } from './discord.js';
 import QRCode from 'qrcode';
@@ -194,7 +194,6 @@ const normalizeInvoiceItems = (value) => {
 // Foto resep disimpan di R2 dan disajikan lewat endpoint media internal.
 const PHOTO_VALUE = /^\/api\/media\/resep\/[A-Za-z0-9-]+\.webp$/;
 const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
-const ALLOWED_IMAGE_FORMATS = new Set(['jpeg', 'png', 'webp', 'heif']);
 
 const isIsoDate = (value) => {
   const text = String(value ?? '');
@@ -2180,27 +2179,14 @@ export function createApiRouter({ store, auth, keys, audit, pdf }) {
         return;
       }
       // Verifikasi tipe asli dari isi file, bukan sekadar MIME/ekstensi klien.
-      let pipeline;
-      try {
-        const probe = sharp(file.buffer, { failOn: 'none' });
-        const meta = await probe.metadata();
-        if (!ALLOWED_IMAGE_FORMATS.has(String(meta.format ?? '').toLowerCase())) {
-          res.status(415).json({
-            error: {
-              code: 'invalid_image',
-              message: 'Format foto harus JPG, PNG, WEBP, atau HEIC.',
-            },
-          });
-          return;
-        }
-        pipeline = probe.rotate().resize({ width: 1600, withoutEnlargement: true });
-      } catch {
+      const processed = await processImage(file.buffer, { width: 1600, quality: 84 });
+      if (!processed.ok) {
         res.status(415).json({
-          error: { code: 'invalid_image', message: 'File yang dipilih bukan gambar yang valid.' },
+          error: { code: 'invalid_image', message: processed.message },
         });
         return;
       }
-      const webp = await pipeline.webp({ quality: 84 }).toBuffer();
+      const webp = processed.buffer;
       const filename = `${Date.now()}-${randomBytes(6).toString('hex')}.webp`;
       const key = `resep/${filename}`;
       const uploaded = await uploadR2Object(key, webp, 'image/webp');
@@ -2327,30 +2313,19 @@ export function createApiRouter({ store, auth, keys, audit, pdf }) {
           });
           return;
         }
-        let webp;
-        try {
-          const probe = sharp(file.buffer, { failOn: 'none' });
-          const meta = await probe.metadata();
-          if (!ALLOWED_IMAGE_FORMATS.has(String(meta.format ?? '').toLowerCase())) {
-            res.status(415).json({
-              error: {
-                code: 'invalid_image',
-                message: 'Format foto harus JPG, PNG, WEBP, atau HEIC.',
-              },
-            });
-            return;
-          }
-          webp = await probe
-            .rotate()
-            .resize({ width: 512, height: 512, fit: 'cover', withoutEnlargement: true })
-            .webp({ quality: 82 })
-            .toBuffer();
-        } catch {
+        const processed = await processImage(file.buffer, {
+          width: 512,
+          height: 512,
+          fit: 'cover',
+          quality: 82,
+        });
+        if (!processed.ok) {
           res.status(415).json({
-            error: { code: 'invalid_image', message: 'File yang dipilih bukan gambar yang valid.' },
+            error: { code: 'invalid_image', message: processed.message },
           });
           return;
         }
+        const webp = processed.buffer;
         const filename = `${Date.now()}-${randomBytes(6).toString('hex')}.webp`;
         const uploaded = await uploadR2Object(`avatars/${filename}`, webp, 'image/webp');
         if (!uploaded.ok) {
@@ -2466,7 +2441,7 @@ export function createApiRouter({ store, auth, keys, audit, pdf }) {
         return;
       }
       res.setHeader('X-Robots-Tag', 'noindex, nofollow, noarchive');
-      res.setHeader('Content-Type', 'image/webp');
+      res.setHeader('Content-Type', object.contentType || 'image/webp');
       res.setHeader('Cache-Control', 'private, max-age=3600');
       res.send(object.body);
     } catch (error) {
