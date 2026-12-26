@@ -511,7 +511,7 @@
   "login.staffId": "Username atau Staff ID",
   "login.password": "Kata sandi",
   "login.rememberMe": "Ingat saya",
-  "login.rememberHint": "Sesi Anda akan tetap aktif di perangkat ini selama 30 hari.",
+  "login.rememberHint": "Tetap masuk di perangkat ini",
   "login.submit": "Masuk",
   "login.hidePassword": "Sembunyikan kata sandi",
   "login.showPassword": "Tampilkan kata sandi",

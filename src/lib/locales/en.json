@@ -495,7 +495,7 @@
   "login.staffId": "Username or Staff ID",
   "login.password": "Password",
   "login.rememberMe": "Remember me",
-  "login.rememberHint": "Your session will remain active on this device for 30 days.",
+  "login.rememberHint": "Stay logged in on this device",
   "login.submit": "Sign in",
   "login.hidePassword": "Hide password",
   "login.showPassword": "Show password",
