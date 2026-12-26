@@ -8,7 +8,7 @@ export interface ConsultationDay {
   active: boolean;
   start: string;
   end: string;
-  /** Durasi slot konsultasi (menit); null = ikuti durasi klinik. */
+  /** Durasi slot konsultasi (menit); null = ikuti durasi praktik. */
   slotMinutes: number | null;
   /** Kuota pasien per slot; null = pakai kuota bawaan. */
   quota: number | null;
@@ -32,9 +32,9 @@ export interface ClinicSettings {
   sip: string;
   /** Tanggal libur khusus (ISO), di luar hari tutup rutin. */
   holidays: string[];
-  /** Zona waktu klinik (IANA), dipakai untuk menentukan "sekarang" di jadwal. */
+  /** Zona waktu praktik (IANA), dipakai untuk menentukan "sekarang" di jadwal. */
   timezone: string;
-  /** Jam konsultasi dokter, terpisah dari jam operasional klinik. */
+  /** Jam konsultasi dokter, terpisah dari jam operasional praktik. */
   consultation: ConsultationSettings;
 }
 
@@ -275,7 +275,7 @@ const slotsBetween = (start: string, end: string, stepMinutes: number): string[]
   return slots;
 };
 
-/** Slot jam operasional klinik (dipakai untuk layanan resep / non-konsultasi). */
+/** Slot jam operasional praktik (dipakai untuk layanan resep / non-konsultasi). */
 export const timeSlotsOf = (settings: ClinicSettings): string[] => {
   const slots = slotsBetween(settings.openTime, settings.closeTime, settings.slotMinutes);
   return slots.length > 0 ? slots : [toTimeLabel(minutesOf(settings.openTime))];
@@ -294,7 +294,7 @@ export const consultationDayForWeekday = (
   return day ? { ...fallback, ...day } : fallback;
 };
 
-/** Jam konsultasi dokter untuk satu tanggal (ISO). Kosong bila klinik tutup atau hari Libur. */
+/** Jam konsultasi dokter untuk satu tanggal (ISO). Kosong bila praktik tutup atau hari Libur. */
 export const consultationSlotsOn = (settings: ClinicSettings, iso: string): string[] => {
   if (isClosedOn(settings, iso)) return [];
   const day = consultationDayForWeekday(settings, parseIso(iso).getDay());

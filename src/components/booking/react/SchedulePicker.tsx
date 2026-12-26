@@ -98,7 +98,7 @@ export default function SchedulePicker() {
   const bookings = useHydratedStore($bookings);
   const slots = useHydratedStore($slots);
   const settings = useHydratedStore($settings);
-  // Jam dinding klinik hanya diambil ulang tiap menit; daftar slot yang lewat
+  // Jam dinding praktik hanya diambil ulang tiap menit; daftar slot yang lewat
   // ikut menyusut tanpa perlu re-render terus-menerus.
   const [clockTick, setClockTick] = useState(0);
 
@@ -391,7 +391,7 @@ export default function SchedulePicker() {
   }, [settings]);
 
   // Kelompokkan jam praktik agar daftar tetap terbaca di layar sempit. Slot
-  // yang sudah lewat (zona waktu klinik + buffer) disembunyikan, bukan sekadar
+  // yang sudah lewat (zona waktu praktik + buffer) disembunyikan, bukan sekadar
   // dinonaktifkan; sumber data `slotTimes` tidak diubah.
   const sessions = useMemo(() => {
     if (!date) return [];

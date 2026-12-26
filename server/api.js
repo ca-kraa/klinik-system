@@ -225,7 +225,7 @@ const CONSULTATION_QUOTA_MIN = 1;
 const CONSULTATION_QUOTA_MAX = 200;
 const weekdaysOf = [0, 1, 2, 3, 4, 5, 6];
 
-/** Jam konsultasi bawaan mengikuti jam operasional klinik. */
+/** Jam konsultasi bawaan mengikuti jam operasional praktik. */
 const defaultConsultationDays = (openTime, closeTime, closedDays = [0]) => {
   const days = {};
   for (const day of weekdaysOf) {
@@ -291,7 +291,7 @@ const normalizeConsultationSettings = (input, fallback) => {
   return { days };
 };
 
-/** Bersihkan & validasi objek pengaturan klinik; null bila ada isian tidak sah. */
+/** Bersihkan & validasi objek pengaturan praktik; null bila ada isian tidak sah. */
 const normalizeClinicSettings = (input) => {
   if (!input || typeof input !== 'object' || Array.isArray(input)) return null;
   const openTime = input.openTime ?? '09:00';
@@ -563,7 +563,7 @@ const minutesOf = (time) => {
   return hour * 60 + minute;
 };
 
-// Jam dinding "sekarang" di zona waktu klinik (bukan zona waktu server/pasien).
+// Jam dinding "sekarang" di zona waktu praktik (bukan zona waktu server/pasien).
 const clinicClockOf = (settings) => {
   const timeZone = settings.timezone || 'Asia/Jakarta';
   try {

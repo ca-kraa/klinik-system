@@ -1,7 +1,7 @@
 /**
  * Lapisan tabel ternormalisasi untuk DERMA VE.
  *
- * Semua koleksi state klinik (staff, layanan, pasien, booking, resep, tagihan,
+ * Semua koleksi state praktik (staff, layanan, pasien, booking, resep, tagihan,
  * stok, pengaturan, dll.) disimpan sebagai baris di tabel SQLite/D1, bukan lagi
  * satu dokumen JSON di ClinicState. Modul ini murni (tanpa dependensi Node)
  * supaya bisa dipakai oleh Pages Functions (D1) dan server lokal (node:sqlite).

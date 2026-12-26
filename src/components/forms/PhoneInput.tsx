@@ -29,7 +29,7 @@ interface Props {
   error?: string;
   disabled?: boolean;
   /**
-   * Negara bawaan klinik. Kosongkan ("") hanya bila klinik tidak punya
+   * Negara bawaan praktik. Kosongkan ("") hanya bila praktik tidak punya
    * negara bawaan, agar locale perangkat dipakai lalu jatuh ke `id`.
    */
   defaultCountry?: Iso2 | '';
@@ -43,7 +43,7 @@ interface Props {
 /**
  * Input telepon internasional berbasis intl-tel-input. Nilai yang dikirim ke
  * pemanggil selalu E.164; negara terdeteksi otomatis (nomor tersimpan → default
- * klinik → locale perangkat → Indonesia) sehingga pengguna tidak perlu memilih
+ * praktik → locale perangkat → Indonesia) sehingga pengguna tidak perlu memilih
  * negara untuk nomor lokal.
  *
  * Catatan performa: komponen ini wajib dirender sekali per field form. Jangan
@@ -75,7 +75,7 @@ export default function PhoneInput({
   // `defaultCountry` hanya dipakai bila nomor belum ada.
   const initialCountry = useMemo<Iso2>(() => {
     // 1) Nomor tersimpan: intl-tel-input membaca awalannya saat init.
-    // 2) Negara bawaan klinik.
+    // 2) Negara bawaan praktik.
     if (defaultCountry) return defaultCountry;
     // 3) Locale perangkat, lalu 4) Indonesia.
     if (typeof navigator === 'undefined') return 'id';

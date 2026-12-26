@@ -380,8 +380,8 @@ export const DOC_PAGES: DocPage[] = [
             'info',
             l('Format umur lengkap', 'Full age format'),
             l(
-              'Di header dokter, Data Pasien, dan dokumen rekam medis, umur selalu ditampilkan lengkap: X tahun Y bulan Z hari, dihitung dari tanggal lahir memakai zona waktu klinik.',
-              'In the doctor header, Patient Data, and medical record documents, age is always shown in full: X years Y months Z days, calculated from the date of birth using the clinic timezone.',
+              'Di header dokter, Data Pasien, dan dokumen rekam medis, umur selalu ditampilkan lengkap: X tahun Y bulan Z hari, dihitung dari tanggal lahir memakai zona waktu praktik.',
+              'In the doctor header, Patient Data, and medical record documents, age is always shown in full: X years Y months Z days, calculated from the date of birth using the practice timezone.',
             ),
           ),
         ],

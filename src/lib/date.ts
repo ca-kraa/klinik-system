@@ -17,7 +17,7 @@ export const nowWib = (): Date => {
   return new Date(now.getTime() + (WIB_OFFSET_MINUTES + now.getTimezoneOffset()) * 60000);
 };
 
-/** Zona waktu klinik bila pengaturan belum menyediakan nilainya. */
+/** Zona waktu praktik bila pengaturan belum menyediakan nilainya. */
 export const CLINIC_TIMEZONE = 'Asia/Jakarta';
 
 /**
@@ -28,12 +28,12 @@ export const SLOT_PAST_BUFFER_MINUTES = 15;
 
 export interface ClinicClock {
   iso: string;
-  /** Menit sejak tengah malam waktu klinik. */
+  /** Menit sejak tengah malam waktu praktik. */
   minutes: number;
 }
 
 /**
- * Jam dinding "sekarang" di zona waktu klinik. Memakai Intl, bukan
+ * Jam dinding "sekarang" di zona waktu praktik. Memakai Intl, bukan
  * `getHours()`, supaya hasilnya sama di perangkat dengan zona waktu apa pun.
  */
 export const clinicClock = (

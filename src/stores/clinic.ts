@@ -529,7 +529,7 @@ export const seatsTaken = (
   quota: number = SLOT_CAPACITY,
 ): number => quota - seatsLeft(slots, bookings, iso, time, quota);
 
-/** Jam yang boleh dipesan untuk kategori kunjungan; resep memakai jam klinik. */
+/** Jam yang boleh dipesan untuk kategori kunjungan; resep memakai jam praktik. */
 export const slotTimesFor = (
   settings: ClinicSettings,
   iso: string,

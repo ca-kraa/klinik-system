@@ -1919,7 +1919,7 @@ add('POST', '/stock/:name/restore', { roles: ['superadmin'] }, async ({ env, par
   return S.json({ ok: true, item: result });
 });
 
-// ── Layanan klinik ────────────────────────────────────────────────────────────
+// ── Layanan praktik ────────────────────────────────────────────────────────────
 add('GET', '/services', { roles: ['dokter', 'apoteker', 'superadmin', 'register', 'terapis'] }, async ({ env }) => {
   const { state } = await S.getDoc(env);
   return S.json({ items: state.services ?? [], total: (state.services ?? []).length });

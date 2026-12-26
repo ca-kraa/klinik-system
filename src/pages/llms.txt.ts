@@ -20,7 +20,7 @@ Situs resmi: ${origin}/
 Diperbarui: ${updated}
 
 ## Ringkasan
-${CLINIC.name} adalah praktik privat dokter spesialis kulit, kelamin, dan estetika medis di Payakumbuh. Pelayanan mencakup konsultasi dermatologi, venereologi, dan tindakan estetika medis dengan protokol privasi pasien serta booking online. Nama lain yang sering dipakai: Klinik Kulit Payakumbuh.
+${CLINIC.name} adalah praktik privat dokter spesialis kulit, kelamin, dan estetika medis di Payakumbuh. Pelayanan mencakup konsultasi dermatologi, venereologi, dan tindakan estetika medis dengan protokol privasi pasien serta booking online. Nama lain yang sering dipakai: Praktik Dokter Kulit Payakumbuh.
 
 ## Area Layanan
 - Payakumbuh, Limapuluh Kota, Tanah Datar, Bukittinggi, Padang Panjang, Padang, Pariaman, Padang Pariaman, Solok, Sawahlunto, Pasaman, Pasaman Barat, Agam, Sijunjung, Dharmasraya, Pesisir Selatan, Solok Selatan, Kepulauan Mentawai (Sumatera Barat)

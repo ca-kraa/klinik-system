@@ -34,10 +34,10 @@ interface Props {
 }
 
 const {
-  title = `${CLINIC.name} — Klinik Kulit, Kelamin & Estetika Medis Payakumbuh, Sumatera Barat`,
+  title = `${CLINIC.name} — Praktik Dokter Spesialis Kulit, Kelamin & Estetika Payakumbuh, Sumatera Barat`,
   noindex = false,
   description = `${CLINIC.name} adalah praktik spesialis kulit, kelamin, dan estetika medis di Payakumbuh, Sumatera Barat. Melayani pasien Sumatera Barat, Sumatera, dan seluruh Indonesia dengan booking online.`,
-  keywords = `klinik kulit Payakumbuh, dokter kulit Payakumbuh, dokter spesialis kulit Sumatera Barat, klinik kulit Padang, klinik kulit Bukittinggi, praktik dermatologi Sumatera, klinik venereologi Sumatera, klinik estetika medis Payakumbuh, ${CLINIC.name}`,
+  keywords = `praktik dokter kulit Payakumbuh, dokter kulit Payakumbuh, dokter spesialis kulit Sumatera Barat, praktik dokter kulit Padang, praktik dokter kulit Bukittinggi, praktik dermatologi Sumatera, praktik dokter venereologi Sumatera, praktik estetika medis Payakumbuh, ${CLINIC.name}`,
   image = '/images/og-cover.jpg',
   breadcrumb = [],
   faq = [],
@@ -97,9 +97,9 @@ const structuredData: Record<string, unknown>[] = [
     name: CLINIC.name,
     alternateName: [
       `${CLINIC.name} — Praktik Spesialis Kulit & Estetika Payakumbuh`,
-      'Klinik Kulit Payakumbuh',
-      'Klinik Kulit dan Kelamin Payakumbuh',
-      'Klinik Estetika Medis Payakumbuh',
+      'Praktik Dokter Kulit Payakumbuh',
+      'Praktik Dokter Kulit dan Kelamin Payakumbuh',
+      'Praktik Estetika Medis Payakumbuh',
     ],
     description,
     url: siteUrl,
@@ -195,7 +195,7 @@ const structuredData: Record<string, unknown>[] = [
     '@type': 'WebSite',
     '@id': WEBSITE_SCHEMA_ID,
     name: CLINIC.name,
-    alternateName: ['Klinik Kulit Payakumbuh', `${CLINIC.name} Payakumbuh`],
+    alternateName: ['Praktik Dokter Kulit Payakumbuh', `${CLINIC.name} Payakumbuh`],
     url: siteUrl,
     inLanguage: 'id-ID',
     publisher: { '@id': CLINIC_SCHEMA_ID },
@@ -281,7 +281,7 @@ for (const extra of extraJsonLd) structuredData.push(extra);
     <meta property="og:image:height" content="752" />
     <meta
       property="og:image:alt"
-      content={`${CLINIC.name} — klinik spesialis kulit, kelamin, dan estetika di Payakumbuh, Sumatera Barat`}
+      content={`${CLINIC.name} — praktik dokter spesialis kulit, kelamin, dan estetika di Payakumbuh, Sumatera Barat`}
     />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content={title} />
@@ -289,7 +289,7 @@ for (const extra of extraJsonLd) structuredData.push(extra);
     <meta name="twitter:image" content={socialImage} />
     <meta
       name="twitter:image:alt"
-      content={`${CLINIC.name} — klinik spesialis kulit, kelamin, dan estetika di Payakumbuh, Sumatera Barat`}
+      content={`${CLINIC.name} — praktik dokter spesialis kulit, kelamin, dan estetika di Payakumbuh, Sumatera Barat`}
     />
     <script type="application/ld+json" set:html={JSON.stringify(structuredData)} />
     <link rel="preconnect" href="https://fonts.googleapis.com" />

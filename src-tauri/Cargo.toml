@@ -1,7 +1,7 @@
 [package]
 name = "dermave"
 version = "1.0.0"
-description = "DERMA VE — Clinic Desktop App"
+description = "DERMA VE — Praktik Dokter Desktop App"
 authors = ["DERMA VE"]
 edition = "2021"
 
