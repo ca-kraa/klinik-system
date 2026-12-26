@@ -2,7 +2,7 @@ import express from 'express';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { randomBytes } from 'node:crypto';
+import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto';
 import { brotliCompressSync, gzipSync, constants } from 'node:zlib';
 import { openLocalDatabase, createSqliteAudit } from './sqlite-store.js';
 import { createApiRouter } from './api.js';
@@ -95,6 +95,89 @@ const localSession = (req, res) => {
   return session;
 };
 
+// ── Konfigurasi pembaruan aplikasi (SQLite, khusus Super Admin + desktop) ──
+const APP_CONFIG_KEYS = {
+  endpoint: 'update_endpoint',
+  secret: 'update_api_secret',
+  header: 'update_api_header',
+  headerFormat: 'update_api_header_format',
+  autoCheck: 'update_auto_check',
+  lastCheck: 'update_last_check',
+};
+const updateSecretKey = createHash('sha256').update(loadSecret()).digest();
+
+const encryptSecret = (plain) => {
+  if (!plain) return '';
+  const iv = randomBytes(12);
+  const cipher = createCipheriv('aes-256-gcm', updateSecretKey, iv);
+  const data = Buffer.concat([cipher.update(String(plain), 'utf8'), cipher.final()]);
+  return `enc:v1:${iv.toString('base64url')}:${cipher.getAuthTag().toString('base64url')}:${data.toString('base64url')}`;
+};
+
+const decryptSecret = (token) => {
+  const parts = String(token ?? '').split(':');
+  if (parts.length !== 5 || parts[0] !== 'enc' || parts[1] !== 'v1') return '';
+  try {
+    const decipher = createDecipheriv(
+      'aes-256-gcm',
+      updateSecretKey,
+      Buffer.from(parts[2], 'base64url'),
+    );
+    decipher.setAuthTag(Buffer.from(parts[3], 'base64url'));
+    return Buffer.concat([
+      decipher.update(Buffer.from(parts[4], 'base64url')),
+      decipher.final(),
+    ]).toString('utf8');
+  } catch {
+    return '';
+  }
+};
+
+const readUpdateConfig = () => {
+  const endpoint = String(getSetting(APP_CONFIG_KEYS.endpoint) ?? '').trim();
+  const secretStored = String(getSetting(APP_CONFIG_KEYS.secret) ?? '');
+  const header = String(getSetting(APP_CONFIG_KEYS.header) ?? 'Authorization').trim() || 'Authorization';
+  const headerFormat =
+    String(getSetting(APP_CONFIG_KEYS.headerFormat) ?? 'Bearer {{secret}}').trim() || 'Bearer {{secret}}';
+  return {
+    endpoint,
+    secretStored,
+    header,
+    headerFormat,
+    autoCheck: getSetting(APP_CONFIG_KEYS.autoCheck) === '1',
+    lastCheck: Number(getSetting(APP_CONFIG_KEYS.lastCheck) || 0) || 0,
+  };
+};
+
+const publicUpdateConfig = (cfg) => ({
+  configured: Boolean(cfg.endpoint),
+  endpoint: cfg.endpoint,
+  hasSecret: Boolean(cfg.secretStored),
+  header: cfg.header,
+  headerFormat: cfg.headerFormat,
+  autoCheck: cfg.autoCheck,
+  lastCheck: cfg.lastCheck,
+});
+
+/** Hanya Super Admin + aplikasi desktop (header X-Derma-App). */
+const appConfigSession = (req, res) => {
+  const session = localSession(req, res);
+  if (!session) return null;
+  if (session.role !== 'superadmin') {
+    res.status(403).json({
+      error: { code: 'forbidden', message: 'Hanya Super Admin yang dapat mengelola pembaruan aplikasi.' },
+    });
+    return null;
+  }
+  if (String(req.get('x-derma-app') ?? '') !== 'tauri-desktop') {
+    res.status(403).json({
+      error: { code: 'app_only', message: 'Fitur ini hanya tersedia di aplikasi desktop DERMA VE.' },
+    });
+    return null;
+  }
+  return session;
+};
+
 const lanUrlsFor = (port) => {
   const urls = [];
   for (const rows of Object.values(os.networkInterfaces())) {
@@ -118,6 +201,93 @@ localRouter.get('/settings', (req, res) => {
     lanUrls: lanUrlsFor(activePort),
   });
 });
+localRouter.get('/app-config/update', (req, res) => {
+  if (!appConfigSession(req, res)) return;
+  res.setHeader('Cache-Control', 'no-store');
+  res.json(publicUpdateConfig(readUpdateConfig()));
+});
+
+localRouter.put('/app-config/update', express.json({ limit: '4096' }), (req, res) => {
+  if (!appConfigSession(req, res)) return;
+  const body = req.body ?? {};
+  const endpoint = typeof body.endpoint === 'string' ? body.endpoint.trim() : '';
+  if (endpoint) {
+    try {
+      const parsed = new URL(endpoint);
+      if (!/^https?:$/.test(parsed.protocol)) throw new Error('protocol');
+    } catch {
+      res.status(400).json({
+        error: { code: 'invalid_endpoint', message: 'Endpoint harus berupa URL http/https yang valid.' },
+      });
+      return;
+    }
+  }
+  const rawHeader = typeof body.header === 'string' ? body.header.trim() : '';
+  const header = (rawHeader || 'Authorization').replace(/[^A-Za-z0-9-]/g, '').slice(0, 64) || 'Authorization';
+  const rawFormat = typeof body.headerFormat === 'string' ? body.headerFormat.trim() : '';
+  const headerFormat = (rawFormat || 'Bearer {{secret}}').slice(0, 200);
+  const autoCheck = body.autoCheck === true || body.autoCheck === 'true';
+  setSetting(APP_CONFIG_KEYS.endpoint, endpoint);
+  setSetting(APP_CONFIG_KEYS.header, header);
+  setSetting(APP_CONFIG_KEYS.headerFormat, headerFormat);
+  setSetting(APP_CONFIG_KEYS.autoCheck, autoCheck ? '1' : '0');
+  if (body.clearSecret === true) {
+    setSetting(APP_CONFIG_KEYS.secret, '');
+  } else if (typeof body.secret === 'string' && body.secret.trim()) {
+    setSetting(APP_CONFIG_KEYS.secret, encryptSecret(body.secret.trim()));
+  }
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ ok: true, ...publicUpdateConfig(readUpdateConfig()) });
+});
+
+localRouter.post('/app-config/update/check', async (req, res) => {
+  if (!appConfigSession(req, res)) return;
+  const cfg = readUpdateConfig();
+  if (!cfg.endpoint) {
+    res.json({ ok: false, error: 'not_configured' });
+    return;
+  }
+  const secret = decryptSecret(cfg.secretStored);
+  const headers = { Accept: 'application/json' };
+  if (secret) headers[cfg.header] = cfg.headerFormat.replaceAll('{{secret}}', secret);
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 10_000);
+  try {
+    let response;
+    try {
+      response = await fetch(cfg.endpoint, { headers, signal: controller.signal, cache: 'no-store' });
+    } finally {
+      clearTimeout(timer);
+    }
+    if (!response.ok) {
+      res.json({ ok: false, error: 'http_error', status: response.status });
+      return;
+    }
+    let manifest;
+    try {
+      manifest = await response.json();
+    } catch {
+      res.json({ ok: false, error: 'invalid_manifest' });
+      return;
+    }
+    if (!manifest || typeof manifest.version !== 'string') {
+      res.json({ ok: false, error: 'invalid_manifest' });
+      return;
+    }
+    setSetting(APP_CONFIG_KEYS.lastCheck, String(Date.now()));
+    res.json({
+      ok: true,
+      manifest: {
+        version: manifest.version,
+        notes: typeof manifest.notes === 'string' ? manifest.notes : '',
+        pub_date: manifest.pub_date ?? null,
+      },
+    });
+  } catch {
+    res.json({ ok: false, error: 'network' });
+  }
+});
+
 localRouter.put('/settings', express.json({ limit: '1024' }), (req, res) => {
   if (!localSession(req, res)) return;
   const lan = req.body?.lan;

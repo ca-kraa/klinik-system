@@ -46,6 +46,7 @@ export default function Splash() {
   const [visible, setVisible] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const [step, setStep] = useState<SplashStep>('preparing');
+  const [logoFailed, setLogoFailed] = useState(false);
   const startedRef = useRef(false);
 
   useEffect(() => {
@@ -116,11 +117,20 @@ export default function Splash() {
         leaving ? 'opacity-0' : 'opacity-100'
       }`}
     >
-      <img
-        src="/images/brand/derma-ve-logo-horizontal.svg"
-        alt={CLINIC.name}
-        className="h-12 w-auto"
-      />
+      {logoFailed ? (
+        <p className="anim-fade-up text-[22px] font-semibold tracking-[0.08em] text-ink motion-reduce:animate-none">
+          {CLINIC.name}
+        </p>
+      ) : (
+        <img
+          src="/images/brand/derma-ve-logo-square.svg"
+          alt={CLINIC.name}
+          width={120}
+          height={120}
+          onError={() => setLogoFailed(true)}
+          className="anim-fade-up h-[120px] w-[120px] object-contain motion-reduce:animate-none"
+        />
+      )}
       {step !== 'error' && (
         <div
           aria-hidden="true"

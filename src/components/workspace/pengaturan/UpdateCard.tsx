@@ -1,16 +1,68 @@
 import { useEffect, useRef, useState } from 'react';
-import { AlertCircle, CheckCircle2, Download, RefreshCw } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Download, RefreshCw, Save } from 'lucide-react';
+import { apiFetch } from '../../../lib/api';
 import { useI18n } from '../../../lib/i18n';
 import { isDesktopApp } from '../../../lib/platform';
+import Select from '../../ui/react/Select';
 import type { Update } from '@tauri-apps/plugin-updater';
+
+interface Props {
+  canManage?: boolean;
+}
+
+interface UpdateConfig {
+  configured: boolean;
+  endpoint: string;
+  hasSecret: boolean;
+  header: string;
+  headerFormat: string;
+  autoCheck: boolean;
+  lastCheck: number;
+}
 
 type UpdateInfo = { version: string; notes: string };
 
-/** Kartu pembaruan aplikasi desktop (Tauri Updater). */
-export default function UpdateCard() {
+const inputClass =
+  'h-10 w-full rounded-sm border border-border bg-surface px-3 text-sm text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface';
+
+const isNewerVersion = (candidate: string, current: string): boolean => {
+  const parse = (value: string) =>
+    value
+      .replace(/^v/i, '')
+      .split(/[.\-+]/)
+      .map((part) => Number.parseInt(part, 10) || 0);
+  const a = parse(candidate);
+  const b = parse(current);
+  const length = Math.max(a.length, b.length);
+  for (let index = 0; index < length; index += 1) {
+    const left = a[index] ?? 0;
+    const right = b[index] ?? 0;
+    if (left !== right) return left > right;
+  }
+  return false;
+};
+
+/**
+ * Kartu pembaruan aplikasi desktop (Tauri Updater).
+ * Konfigurasi (endpoint, secret terenkripsi, header) disimpan di SQLite lewat
+ * server lokal dan hanya bisa dikelola Super Admin di aplikasi desktop.
+ */
+export default function UpdateCard({ canManage = false }: Props) {
   const { t } = useI18n();
   const desktop = isDesktopApp();
+  const visible = desktop && canManage;
+
   const [version, setVersion] = useState('');
+  const [endpoint, setEndpoint] = useState('');
+  const [secret, setSecret] = useState('');
+  const [hasSecret, setHasSecret] = useState(false);
+  const [headerMode, setHeaderMode] = useState<'Authorization' | 'X-API-Key' | 'custom'>('Authorization');
+  const [headerCustom, setHeaderCustom] = useState('');
+  const [headerFormat, setHeaderFormat] = useState('Bearer {{secret}}');
+  const [autoCheck, setAutoCheck] = useState(false);
+  const [lastCheck, setLastCheck] = useState(0);
+  const [configLoaded, setConfigLoaded] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [checking, setChecking] = useState(false);
   const [installing, setInstalling] = useState(false);
   const [update, setUpdate] = useState<UpdateInfo | null>(null);
@@ -20,8 +72,25 @@ export default function UpdateCard() {
   const [installed, setInstalled] = useState(false);
   const updateRef = useRef<Update | null>(null);
 
+  const applyConfig = (data: Partial<UpdateConfig>) => {
+    setEndpoint(String(data.endpoint ?? ''));
+    setHasSecret(Boolean(data.hasSecret));
+    const header = String(data.header ?? 'Authorization');
+    if (header === 'Authorization' || header === 'X-API-Key') {
+      setHeaderMode(header);
+      setHeaderCustom('');
+    } else {
+      setHeaderMode('custom');
+      setHeaderCustom(header);
+    }
+    setHeaderFormat(String(data.headerFormat ?? 'Bearer {{secret}}'));
+    setAutoCheck(Boolean(data.autoCheck));
+    setLastCheck(Number(data.lastCheck ?? 0) || 0);
+    setConfigLoaded(true);
+  };
+
   useEffect(() => {
-    if (!desktop) return;
+    if (!visible) return;
     let cancelled = false;
     void (async () => {
       try {
@@ -31,11 +100,55 @@ export default function UpdateCard() {
       } catch {
         // Versi tidak tersedia; tampilan tetap berjalan tanpa nomor versi.
       }
+      try {
+        const response = await apiFetch('/api/local/app-config/update');
+        if (response.ok) {
+          const data = (await response.json()) as Partial<UpdateConfig>;
+          if (!cancelled) applyConfig(data);
+        }
+      } catch {
+        // Gagal memuat konfigurasi; form tetap bisa diisi manual.
+      }
     })();
     return () => {
       cancelled = true;
     };
-  }, [desktop]);
+  }, [visible]);
+
+  if (!visible) return null;
+
+  const effectiveHeader =
+    headerMode === 'custom' ? headerCustom.trim().replace(/[^A-Za-z0-9-]/g, '') || 'Authorization' : headerMode;
+
+  const saveConfig = async () => {
+    if (saving) return;
+    setSaving(true);
+    setError('');
+    setMessage('');
+    try {
+      const payload: Record<string, unknown> = {
+        endpoint: endpoint.trim(),
+        header: effectiveHeader,
+        headerFormat: headerFormat.trim(),
+        autoCheck,
+      };
+      if (secret.trim()) payload.secret = secret.trim();
+      const response = await apiFetch('/api/local/app-config/update', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      if (!response.ok) throw new Error('save');
+      const data = (await response.json()) as Partial<UpdateConfig>;
+      applyConfig(data);
+      setSecret('');
+      setMessage(t('update.saved'));
+    } catch {
+      setError(t('update.saveError'));
+    } finally {
+      setSaving(false);
+    }
+  };
 
   const checkUpdate = async () => {
     if (checking || installing) return;
@@ -46,28 +159,49 @@ export default function UpdateCard() {
     setInstalled(false);
     updateRef.current = null;
     try {
-      const { check } = await import('@tauri-apps/plugin-updater');
-      const result = await check();
-      if (result) {
-        updateRef.current = result;
-        setUpdate({ version: result.version, notes: result.body ?? '' });
+      const response = await apiFetch('/api/local/app-config/update/check', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: '{}',
+      });
+      const data = (await response.json()) as {
+        ok?: boolean;
+        error?: string;
+        manifest?: { version?: string; notes?: string };
+      };
+      if (!response.ok) throw new Error('request');
+      if (!data.ok) {
+        if (data.error === 'not_configured') setMessage(t('update.notConfigured'));
+        else setError(t('update.endpointError'));
+        return;
+      }
+      const newVersion = String(data.manifest?.version ?? '');
+      if (newVersion && isNewerVersion(newVersion, version)) {
+        setUpdate({ version: newVersion, notes: String(data.manifest?.notes ?? '') });
       } else {
         setMessage(t('update.upToDate', { version: version ? `v${version}` : '' }));
       }
     } catch {
-      setError(t('update.error'));
+      setError(t('update.endpointError'));
     } finally {
       setChecking(false);
     }
   };
 
   const downloadAndInstall = async () => {
-    const pending = updateRef.current;
-    if (!pending || installing) return;
+    if (!updateRef.current && !update) return;
+    if (installing) return;
     setInstalling(true);
     setError('');
     setProgress(0);
     try {
+      const { check } = await import('@tauri-apps/plugin-updater');
+      const pending = await check();
+      if (!pending) {
+        setError(t('update.installMismatch'));
+        setInstalling(false);
+        return;
+      }
       let total = 0;
       let downloaded = 0;
       await pending.downloadAndInstall((event) => {
@@ -90,6 +224,12 @@ export default function UpdateCard() {
     }
   };
 
+  const headerOptions = [
+    { value: 'Authorization', label: t('update.headerAuthorization') },
+    { value: 'X-API-Key', label: t('update.headerApiKey') },
+    { value: 'custom', label: t('update.headerCustom') },
+  ];
+
   return (
     <section className="anim-fade-up anim-delay-2 rounded-md border border-border bg-surface p-4 shadow-hairline">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
@@ -105,32 +245,136 @@ export default function UpdateCard() {
               {t('update.title')}
             </p>
             <p className="mt-1 text-[12px] text-muted">{t('update.desc')}</p>
-            {desktop && version && (
+            {version && (
               <p className="mt-1 text-[12px] text-ink">
                 {t('update.version')}: <span className="font-mono">v{version}</span>
               </p>
             )}
           </div>
         </div>
-        {desktop && (
-          <button
-            type="button"
-            onClick={() => void checkUpdate()}
-            disabled={checking || installing}
-            className="tap inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-sm border border-border bg-surface px-3 text-[12px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface disabled:opacity-60"
-          >
-            <RefreshCw
-              size={13}
-              strokeWidth={1.9}
-              aria-hidden="true"
-              className={checking ? 'animate-spin motion-reduce:animate-none' : ''}
-            />
-            {checking ? t('update.checking') : t('update.check')}
-          </button>
-        )}
+        <button
+          type="button"
+          onClick={() => void checkUpdate()}
+          disabled={checking || installing || !configLoaded}
+          className="tap inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-sm border border-border bg-surface px-3 text-[12px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface disabled:opacity-60"
+        >
+          <RefreshCw
+            size={13}
+            strokeWidth={1.9}
+            aria-hidden="true"
+            className={checking ? 'animate-spin motion-reduce:animate-none' : ''}
+          />
+          {checking ? t('update.checking') : t('update.check')}
+        </button>
       </div>
 
-      {!desktop && <p className="mt-3 text-[12px] text-muted">{t('update.appOnly')}</p>}
+      {!endpoint && configLoaded && (
+        <p className="mt-3 text-[12px] text-muted">{t('update.notConfigured')}</p>
+      )}
+
+      <div className="mt-4 grid gap-3 sm:grid-cols-2">
+        <label className="block sm:col-span-2">
+          <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted">
+            {t('update.endpoint')}
+          </span>
+          <input
+            type="url"
+            value={endpoint}
+            onChange={(event) => setEndpoint(event.target.value)}
+            placeholder="https://dermave.id/updates/latest.json"
+            className={`${inputClass} mt-1`}
+            autoComplete="off"
+            spellCheck={false}
+          />
+        </label>
+        <label className="block">
+          <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted">
+            {t('update.secret')}
+          </span>
+          <input
+            type="password"
+            value={secret}
+            onChange={(event) => setSecret(event.target.value)}
+            placeholder={hasSecret ? t('update.secretPlaceholder') : ''}
+            className={`${inputClass} mt-1`}
+            autoComplete="new-password"
+          />
+          {hasSecret && (
+            <span className="mt-1 block text-[11px] text-muted">{t('update.secretSaved')}</span>
+          )}
+        </label>
+        <label className="block">
+          <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted">
+            {t('update.header')}
+          </span>
+          <div className="mt-1">
+            <Select
+              value={headerMode}
+              options={headerOptions}
+              onChange={(value) => setHeaderMode(value as 'Authorization' | 'X-API-Key' | 'custom')}
+              ariaLabel={t('update.header')}
+              className="w-full"
+              size="md"
+            />
+          </div>
+        </label>
+        {headerMode === 'custom' && (
+          <label className="block">
+            <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted">
+              {t('update.headerCustom')}
+            </span>
+            <input
+              type="text"
+              value={headerCustom}
+              onChange={(event) => setHeaderCustom(event.target.value)}
+              placeholder="X-Custom-Key"
+              className={`${inputClass} mt-1`}
+              autoComplete="off"
+              spellCheck={false}
+            />
+          </label>
+        )}
+        <label className="block">
+          <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted">
+            {t('update.headerFormat')}
+          </span>
+          <input
+            type="text"
+            value={headerFormat}
+            onChange={(event) => setHeaderFormat(event.target.value)}
+            placeholder="Bearer {{secret}}"
+            className={`${inputClass} mt-1 font-mono text-[12px]`}
+            autoComplete="off"
+            spellCheck={false}
+          />
+        </label>
+        <label className="mt-1 inline-flex items-center gap-2 text-[12px] text-ink sm:col-span-2">
+          <input
+            type="checkbox"
+            checked={autoCheck}
+            onChange={(event) => setAutoCheck(event.target.checked)}
+            className="h-4 w-4 accent-brand"
+          />
+          {t('update.autoCheck')}
+        </label>
+      </div>
+
+      <div className="mt-3 flex flex-wrap items-center gap-3">
+        <button
+          type="button"
+          onClick={() => void saveConfig()}
+          disabled={saving}
+          className="tap inline-flex h-9 items-center justify-center gap-1.5 rounded-sm bg-brand px-3 text-[12px] font-medium text-white hover:opacity-90 focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface disabled:opacity-60"
+        >
+          <Save size={13} strokeWidth={1.9} aria-hidden="true" />
+          {saving ? t('update.saving') : t('update.save')}
+        </button>
+        {lastCheck > 0 && (
+          <span className="text-[11px] text-muted">
+            {t('update.lastCheck')}: {new Date(lastCheck).toLocaleString('id-ID')}
+          </span>
+        )}
+      </div>
 
       {message && (
         <p className="mt-3 flex items-center gap-1.5 text-[12px] text-ink">

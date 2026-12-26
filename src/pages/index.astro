@@ -26,12 +26,13 @@ const faq = [
   title={`${CLINIC.name} — Praktik Dokter Spesialis Kulit, Kelamin & Estetika Payakumbuh, Sumatera Barat`}
   description={description}
   faq={faq}
+  preloadImage="/images/clinic-hallway.jpg"
 >
   <Hero client:load />
   <PulseStrip client:idle />
-  <DoctorCard client:idle />
-  <ServicesSection client:idle />
-  <ClinicLocation client:idle />
-  <HowItWorks client:idle />
+  <DoctorCard client:visible />
+  <ServicesSection client:visible />
+  <ClinicLocation client:visible />
+  <HowItWorks client:visible />
   <SeoContent />
 </PublicLayout>

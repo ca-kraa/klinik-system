@@ -63,7 +63,10 @@ export default function Hero() {
         src="/images/clinic-hallway.jpg"
         alt=""
         aria-hidden="true"
-        loading="lazy"
+        width={1392}
+        height={752}
+        fetchPriority="high"
+        decoding="async"
         className="pointer-events-none absolute right-0 top-0 hidden h-[420px] w-[38%] rounded-bl-md object-cover opacity-[0.14] lg:block"
       />
       <div className="relative z-10 grid gap-8 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start lg:gap-12">

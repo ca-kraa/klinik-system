@@ -32,6 +32,8 @@ interface Props {
   breadcrumb?: Crumb[];
   faq?: FaqItem[];
   extraJsonLd?: Record<string, unknown>[];
+  /** Gambar LCP yang perlu dipreload (mis. gambar hero beranda). */
+  preloadImage?: string;
 }
 
 const {
@@ -43,6 +45,7 @@ const {
   breadcrumb = [],
   faq = [],
   extraJsonLd = [],
+  preloadImage,
 } = Astro.props;
 
 const configuredSiteUrl = (import.meta.env.PUBLIC_SITE_URL as string | undefined)
@@ -293,6 +296,9 @@ for (const extra of extraJsonLd) structuredData.push(extra);
       content={`${CLINIC.name} — praktik dokter spesialis kulit, kelamin, dan estetika di Payakumbuh, Sumatera Barat`}
     />
     <script type="application/ld+json" set:html={JSON.stringify(structuredData)} />
+    {preloadImage && (
+      <link rel="preload" as="image" href={preloadImage} media="(min-width: 1024px)" fetchpriority="high" />
+    )}
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link

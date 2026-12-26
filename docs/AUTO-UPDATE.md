@@ -16,16 +16,28 @@ npx tauri signer generate --ci -w .keys/tauri-updater.key
 
 Kunci yang sudah dibuat untuk repo ini ada di `.keys/` (lokal, tidak di-commit).
 
-## 2. Endpoint Update
+## 2. Konfigurasi Update (SQLite, Super Admin, desktop saja)
 
-Manifest update dibaca dari:
+Endpoint, secret, header, dan opsi cek otomatis disimpan di tabel SQLite
+`ClinicSettings` (key `update_*`) di `%APPDATA%\DermaVe\data\dermave.db`.
+Super Admin mengubahnya dari **Pengaturan → Pembaruan Aplikasi** di aplikasi
+desktop:
 
-```
-https://dermave.id/updates/latest.json
-```
+- Endpoint manifest (`latest.json`)
+- Secret API (disimpan terenkripsi AES-256-GCM dengan kunci turunan
+  `session-secret`; tidak pernah dikirim balik ke frontend)
+- Header (`Authorization` / `X-API-Key` / kustom) dan format (`Bearer {{secret}}`)
+- Cek pembaruan otomatis saat aplikasi dibuka
 
-Ubah di `src-tauri/tauri.conf.json` → `plugins.updater.endpoints`, lalu build
-ulang. Lihat juga `docs/CONFIG.md`.
+Endpoint dan secret juga dipakai server lokal untuk `POST
+/api/local/app-config/update/check`. Endpoint ini hanya bisa diakses Super Admin
+lewat aplikasi desktop (`X-Derma-App: tauri-desktop`); role lain dan web
+mendapat `403`.
+
+`plugins.updater.endpoints` di `src-tauri/tauri.conf.json` tetap dipakai plugin
+Tauri sebagai endpoint unduh/instal. Samakan endpoint di SQLite dengan endpoint
+fallback itu (`https://dermave.id/updates/latest.json`) agar **Unduh & Pasang**
+berhasil. Lihat juga `docs/CONFIG.md`.
 
 ## 3. Menerbitkan Rilis
 

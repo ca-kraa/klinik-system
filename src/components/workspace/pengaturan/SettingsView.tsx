@@ -720,7 +720,7 @@ export default function SettingsView() {
       </section>
 
       <LocalLanCard />
-      <UpdateCard />
+      {me?.role === 'superadmin' && <UpdateCard canManage />}
         </>
       )}
 
