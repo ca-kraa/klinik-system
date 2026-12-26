@@ -1,6 +1,5 @@
 import { useStore } from '@nanostores/react';
 import { Menu } from 'lucide-react';
-import NetworkPing from '../ui/react/NetworkPing';
 import LangSwitcher from '../ui/react/LangSwitcher';
 import { $sidebarOpen } from '../../stores/ui';
 import { useI18n, type TranslationKey } from '../../lib/i18n';
@@ -72,9 +71,6 @@ export default function Topbar({ title, subtitle }: Props) {
         </div>
         <div className="flex min-w-0 flex-wrap items-center justify-end gap-1.5 sm:gap-3">
           <div id="topbar-actions" className="flex items-center gap-2 empty:hidden"></div>
-          <span className="max-[420px]:hidden">
-            <NetworkPing compact />
-          </span>
           <LangSwitcher />
           <span className="hidden items-center gap-1 font-mono text-[12px] tabular-nums text-muted sm:inline-flex">
             <span data-live-clock>--:--:--</span>

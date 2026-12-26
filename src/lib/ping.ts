@@ -67,15 +67,12 @@ const connectionInfo = (): NetworkInformationLike | null => {
 const measure = async (signal: AbortSignal): Promise<number | null> => {
   const startedAt = performance.now();
   try {
-    let response = await fetch('/api/ping', {
+    const response = await fetch('/', {
+      method: 'HEAD',
       cache: 'no-store',
       credentials: 'same-origin',
       signal,
     });
-    // Deployment statis tanpa API tetap bisa diukur lewat dokumen root.
-    if (response.status === 404 || response.status === 405) {
-      response = await fetch('/', { method: 'HEAD', cache: 'no-store', signal });
-    }
     if (!response.ok) return null;
     return Math.max(0, Math.round(performance.now() - startedAt));
   } catch {
