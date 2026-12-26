@@ -11,6 +11,7 @@ import EmergencyBanner from '../components/workspace/EmergencyBanner';
 import Splash from '../components/workspace/Splash';
 import RouteProgress from '../components/ui/react/RouteProgress';
 import OfflineIndicator from '../components/ui/react/OfflineIndicator';
+import DesktopShell from '../components/ui/DesktopShell.astro';
 import { CLINIC } from '../stores/seed';
 
 interface Props {
@@ -59,6 +60,7 @@ const { title, active, subtitle } = Astro.props;
       rel="stylesheet"
     />
     <ClientRouter />
+    <DesktopShell />
   </head>
   <body class="min-h-screen bg-bg" data-clarity-mask="true">
     <Splash client:load />

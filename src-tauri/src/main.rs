@@ -1,17 +1,25 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+use std::fs;
+use std::io::{BufRead, BufReader};
 use std::net::TcpStream;
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Mutex;
+use std::sync::{mpsc, Mutex};
 use std::time::Duration;
 use tauri::{Manager, RunEvent, Url, WindowEvent};
 use tauri_plugin_deep_link::DeepLinkExt;
 use tauri_plugin_dialog::DialogExt;
-use tauri_plugin_shell::process::{CommandChild, CommandEvent};
-use tauri_plugin_shell::ShellExt;
+
+/// Backend Express + SQLite dibundel ke dalam satu executable. Saat mulai,
+/// binary diekstrak ke folder runtime lokal (versi-hash) lalu dijalankan.
+static EMBEDDED_SERVER: &[u8] = include_bytes!(env!("DERMAVE_SERVER_BIN"));
+
+const DEFAULT_ENTRY_ROUTE: &str = "/staff-portal";
 
 struct ServerState {
-    child: Mutex<Option<CommandChild>>,
+    child: Mutex<Option<Child>>,
     closing: AtomicBool,
     ready: AtomicBool,
     pending_route: Mutex<Option<String>>,
@@ -74,17 +82,126 @@ fn wait_for_server(port: u16) -> bool {
     false
 }
 
-fn stop_sidecar(state: &ServerState) {
-    if let Some(child) = state.child.lock().unwrap().take() {
+fn fnv1a(bytes: &[u8]) -> u64 {
+    let mut hash: u64 = 0xcbf29ce484222325;
+    for byte in bytes {
+        hash ^= *byte as u64;
+        hash = hash.wrapping_mul(0x100000001b3);
+    }
+    hash
+}
+
+fn runtime_dir() -> PathBuf {
+    #[cfg(windows)]
+    {
+        if let Ok(local) = std::env::var("LOCALAPPDATA") {
+            if !local.trim().is_empty() {
+                return Path::new(&local).join("DermaVe").join("runtime");
+            }
+        }
+    }
+    std::env::temp_dir().join("dermave-runtime")
+}
+
+/// Ekstrak backend dari executable (sekali per versi build) dan kembalikan path-nya.
+fn ensure_server_binary() -> Result<PathBuf, String> {
+    let dir = runtime_dir();
+    fs::create_dir_all(&dir).map_err(|error| format!("Folder runtime gagal dibuat: {error}"))?;
+    let hash = format!("{:016x}", fnv1a(EMBEDDED_SERVER));
+    let file_name = if cfg!(windows) {
+        format!("dermave-server-{}.exe", &hash[..12])
+    } else {
+        format!("dermave-server-{}", &hash[..12])
+    };
+    let target = dir.join(&file_name);
+    let stamp = dir.join(format!("{file_name}.stamp"));
+    if target.exists() {
+        if let Ok(saved) = fs::read_to_string(&stamp) {
+            if saved.trim() == hash
+                && fs::metadata(&target).map(|meta| meta.len()).unwrap_or(0)
+                    == EMBEDDED_SERVER.len() as u64
+            {
+                return Ok(target);
+            }
+        }
+    }
+    let temp = dir.join(format!("{file_name}.tmp"));
+    fs::write(&temp, EMBEDDED_SERVER)
+        .map_err(|error| format!("Backend DERMA VE gagal diekstrak: {error}"))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = fs::set_permissions(&temp, fs::Permissions::from_mode(0o755));
+    }
+    if fs::rename(&temp, &target).is_err() {
+        // Windows: berkas lama mungkin masih terkunci oleh instance sebelumnya.
+        fs::copy(&temp, &target)
+            .map_err(|error| format!("Backend DERMA VE gagal disalin: {error}"))?;
+        let _ = fs::remove_file(&temp);
+    }
+    let _ = fs::write(&stamp, hash);
+    Ok(target)
+}
+
+fn spawn_server(bin: &Path, dist: &Path) -> Result<(Child, mpsc::Receiver<u16>), String> {
+    let mut command = Command::new(bin);
+    command
+        .env("DERMAVE_DESKTOP", "1")
+        .env("DERMAVE_DIST", dist)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        command.creation_flags(CREATE_NO_WINDOW);
+    }
+    let mut child = command
+        .spawn()
+        .map_err(|error| format!("Server DERMA VE gagal dijalankan: {error}"))?;
+    let stdout = child
+        .stdout
+        .take()
+        .ok_or_else(|| "Stdout server tidak tersedia.".to_string())?;
+    if let Some(stderr) = child.stderr.take() {
+        std::thread::spawn(move || {
+            for line in BufReader::new(stderr).lines().map_while(Result::ok) {
+                eprintln!("[server] {line}");
+            }
+        });
+    }
+    let (tx, rx) = mpsc::channel::<u16>();
+    std::thread::spawn(move || {
+        let reader = BufReader::new(stdout);
+        let mut sent = false;
+        for line in reader.lines().map_while(Result::ok) {
+            if let Some(port) = line.trim().strip_prefix("LISTENING_PORT=") {
+                if let Ok(port) = port.trim().parse::<u16>() {
+                    let _ = tx.send(port);
+                    sent = true;
+                }
+            } else if !sent {
+                eprintln!("[server] {}", line.trim());
+            }
+        }
+    });
+    Ok((child, rx))
+}
+
+fn stop_server(state: &ServerState) {
+    if let Some(mut child) = state.child.lock().unwrap().take() {
         let _ = child.kill();
+        let _ = child.wait();
     }
 }
 
 fn main() {
     tauri::Builder::default()
-        .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_deep_link::init())
+        .plugin(tauri_plugin_process::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_window_state::Builder::default().build())
         .setup(|app| {
             let handle = app.handle().clone();
 
@@ -103,117 +220,115 @@ fn main() {
                     }
                 }
             });
-            let resource_dir = app.path().resource_dir()?;
-            let dist = resource_dir.join("dist");
-            println!("[dermave] resource_dir={}", resource_dir.display());
-
-            std::env::set_var("DERMAVE_DESKTOP", "1");
-            std::env::set_var("DERMAVE_DIST", dist.to_string_lossy().to_string());
-
-            let sidecar = match app.shell().sidecar("dermave-server") {
-                Ok(command) => command,
-                Err(error) => {
-                    handle
-                        .dialog()
-                        .message(format!("Server DERMA VE tidak ditemukan: {error}"))
-                        .title("DERMA VE")
-                        .blocking_show();
-                    return Err(error.into());
-                }
-            };
-
-            let (mut rx, child) = match sidecar.spawn() {
-                Ok(pair) => pair,
-                Err(error) => {
-                    handle
-                        .dialog()
-                        .message(format!("Server DERMA VE gagal dijalankan: {error}"))
-                        .title("DERMA VE")
-                        .blocking_show();
-                    return Err(error.into());
-                }
-            };
 
             app.manage(ServerState {
-                child: Mutex::new(Some(child)),
+                child: Mutex::new(None),
                 closing: AtomicBool::new(false),
                 ready: AtomicBool::new(false),
                 pending_route: Mutex::new(None),
             });
 
-            tauri::async_runtime::spawn(async move {
-                let mut buffer = String::new();
-                let mut ready = false;
-                while let Some(event) = rx.recv().await {
-                    match event {
-                        CommandEvent::Stdout(bytes) => {
-                            buffer.push_str(&String::from_utf8_lossy(&bytes));
-                            while let Some(index) = buffer.find('\n') {
-                                let line = buffer[..index].trim().to_string();
-                                buffer.drain(..=index);
-                                if let Some(port) = line.strip_prefix("LISTENING_PORT=") {
-                                    let port = port.trim().parse::<u16>().ok();
-                                    if let (Some(port), false) = (port, ready) {
-                                        ready = true;
-                                        let handle = handle.clone();
-                                        tauri::async_runtime::spawn_blocking(move || {
-                                            let ok = wait_for_server(port);
-                                            if let Some(window) =
-                                                handle.get_webview_window("main")
-                                            {
-                                                if ok {
-                                                    let pending = handle
-                                                        .try_state::<ServerState>()
-                                                        .and_then(|state| state.pending_route.lock().unwrap().take());
-                                                    let path = pending.unwrap_or_else(|| "/".to_string());
-                                                    if let Ok(url) = Url::parse(&format!(
-                                                        "http://127.0.0.1:{port}{path}"
-                                                    )) {
-                                                        let _ = window.navigate(url);
-                                                    }
-                                                    if let Some(state) = handle.try_state::<ServerState>() {
-                                                        state.ready.store(true, Ordering::SeqCst);
-                                                    }
-                                                    let _ = window.show();
-                                                    let _ = window.set_focus();
-                                                } else {
-                                                    let _ = window.show();
-                                                    handle
-                                                        .dialog()
-                                                        .message(
-                                                            "Server DERMA VE tidak merespons dalam 15 detik.",
-                                                        )
-                                                        .title("DERMA VE")
-                                                        .blocking_show();
-                                                }
-                                            }
-                                        });
-                                    }
-                                }
-                            }
-                        }
-                        CommandEvent::Stderr(bytes) => {
-                            eprintln!("[sidecar] {}", String::from_utf8_lossy(&bytes).trim());
-                        }
-                        CommandEvent::Terminated(payload) => {
-                            let closing = handle
-                                .try_state::<ServerState>()
-                                .map(|state| state.closing.load(Ordering::SeqCst))
-                                .unwrap_or(true);
-                            if !closing && !ready {
-                                handle
-                                    .dialog()
-                                    .message(format!(
-                                        "Server DERMA VE berhenti tak terduga (kode {:?}).",
-                                        payload.code
-                                    ))
-                                    .title("DERMA VE")
-                                    .blocking_show();
-                            }
-                            break;
-                        }
-                        _ => {}
+            let resource_dir = app.path().resource_dir()?;
+            let dist = resource_dir.join("dist");
+            let server_bin = ensure_server_binary().map_err(|message| {
+                handle
+                    .dialog()
+                    .message(message.clone())
+                    .title("DERMA VE")
+                    .blocking_show();
+                std::io::Error::new(std::io::ErrorKind::Other, message)
+            })?;
+
+            let (child, port_rx) = spawn_server(&server_bin, &dist).map_err(|message| {
+                handle
+                    .dialog()
+                    .message(message.clone())
+                    .title("DERMA VE")
+                    .blocking_show();
+                std::io::Error::new(std::io::ErrorKind::Other, message)
+            })?;
+
+            if let Some(state) = handle.try_state::<ServerState>() {
+                *state.child.lock().unwrap() = Some(child);
+            }
+
+            // Pantau backend: bila berhenti tak terduga, tampilkan dialog.
+            let monitor_handle = app.handle().clone();
+            std::thread::spawn(move || loop {
+                std::thread::sleep(Duration::from_secs(2));
+                let Some(state) = monitor_handle.try_state::<ServerState>() else {
+                    break;
+                };
+                if state.closing.load(Ordering::SeqCst) {
+                    break;
+                }
+                let exited = {
+                    let mut guard = state.child.lock().unwrap();
+                    match guard.as_mut() {
+                        Some(child) => match child.try_wait() {
+                            Ok(Some(status)) => Some(status.code()),
+                            _ => None,
+                        },
+                        None => None,
                     }
+                };
+                if let Some(code) = exited {
+                    if !state.closing.load(Ordering::SeqCst) {
+                        if let Some(window) = monitor_handle.get_webview_window("main") {
+                            let _ = window.show();
+                        }
+                        monitor_handle
+                            .dialog()
+                            .message(format!(
+                                "Server DERMA VE berhenti tak terduga (kode {:?}).",
+                                code
+                            ))
+                            .title("DERMA VE")
+                            .blocking_show();
+                    }
+                    break;
+                }
+            });
+
+            let ready_handle = app.handle().clone();
+            std::thread::spawn(move || {
+                let port = port_rx.recv_timeout(Duration::from_secs(20)).ok();
+                let Some(port) = port else {
+                    if let Some(window) = ready_handle.get_webview_window("main") {
+                        let _ = window.show();
+                    }
+                    ready_handle
+                        .dialog()
+                        .message("Server DERMA VE tidak merespons dalam 20 detik.")
+                        .title("DERMA VE")
+                        .blocking_show();
+                    return;
+                };
+                let ok = wait_for_server(port);
+                if let Some(window) = ready_handle.get_webview_window("main") {
+                    if !ok {
+                        let _ = window.show();
+                        ready_handle
+                            .dialog()
+                            .message("Server DERMA VE tidak merespons dalam 15 detik.")
+                            .title("DERMA VE")
+                            .blocking_show();
+                        return;
+                    }
+                    let pending = ready_handle
+                        .try_state::<ServerState>()
+                        .and_then(|state| state.pending_route.lock().unwrap().take());
+                    // Langsung ke login (atau workspace bila sesi masih aktif):
+                    // server mengarahkan /staff-portal sesuai sesi.
+                    let path = pending.unwrap_or_else(|| DEFAULT_ENTRY_ROUTE.to_string());
+                    if let Ok(url) = Url::parse(&format!("http://127.0.0.1:{port}{path}")) {
+                        let _ = window.navigate(url);
+                    }
+                    if let Some(state) = ready_handle.try_state::<ServerState>() {
+                        state.ready.store(true, Ordering::SeqCst);
+                    }
+                    let _ = window.show();
+                    let _ = window.set_focus();
                 }
             });
 
@@ -223,7 +338,7 @@ fn main() {
             if let WindowEvent::CloseRequested { .. } = event {
                 if let Some(state) = window.try_state::<ServerState>() {
                     state.closing.store(true, Ordering::SeqCst);
-                    stop_sidecar(&state);
+                    stop_server(&state);
                 }
             }
         })
@@ -233,7 +348,7 @@ fn main() {
             if let RunEvent::Exit = event {
                 if let Some(state) = app.try_state::<ServerState>() {
                     state.closing.store(true, Ordering::SeqCst);
-                    stop_sidecar(&state);
+                    stop_server(&state);
                 }
             }
         });

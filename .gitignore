@@ -38,6 +38,7 @@ build/
 keys/*
 !keys/.gitkeep
 *.key
+.keys/
 public.pem
 
 # cloudflare (wrangler & variabel rahasia lokal)

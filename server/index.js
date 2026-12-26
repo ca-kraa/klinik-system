@@ -287,9 +287,16 @@ const renderHtml = async (file, origin) => {
     template = await fs.promises.readFile(file, 'utf8');
     htmlCache.set(file, template);
   }
-  return template.includes(SITE_ORIGIN_PLACEHOLDER)
+  let html = template.includes(SITE_ORIGIN_PLACEHOLDER)
     ? template.split(SITE_ORIGIN_PLACEHOLDER).join(origin)
     : template;
+  // Aplikasi desktop: tandai halaman agar frontend tahu berjalan di Tauri
+  // (dipakai untuk mode native dan deteksi aplikasi tanpa IPC).
+  if (DESKTOP && file.endsWith('.html') && !html.includes('__DERMAVE_DESKTOP__')) {
+    const flag = '<script>window.__DERMAVE_DESKTOP__=true;</script>';
+    html = html.includes('</head>') ? html.replace('</head>', `${flag}</head>`) : `${flag}${html}`;
+  }
+  return html;
 };
 
 const sendOriginText = (route, file, contentType) => {

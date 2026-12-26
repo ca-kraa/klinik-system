@@ -6,6 +6,7 @@ export const APP_ONLY_MESSAGE = 'Gunakan aplikasi desktop DERMA VE untuk fitur i
 export const isDesktopApp = (): boolean => {
   if (typeof window === 'undefined') return false;
   const candidate = window as unknown as Record<string, unknown>;
+  if (candidate.__DERMAVE_DESKTOP__ === true) return true;
   if (candidate.__TAURI__ || candidate.__TAURI_INTERNALS__) return true;
   try {
     return /tauri/i.test(navigator.userAgent ?? '');

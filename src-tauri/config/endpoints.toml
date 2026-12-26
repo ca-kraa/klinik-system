@@ -1,0 +1,19 @@
+# Konfigurasi endpoint & port DERMA VE Desktop.
+# Ubah nilai di sini bila alamat server atau kanal pembaruan berubah.
+# Catatan: updater Tauri membaca blok "plugins.updater" di
+# src-tauri/tauri.conf.json; samakan update_endpoint & update_pubkey di sana.
+# Panduan lengkap: docs/CONFIG.md dan docs/AUTO-UPDATE.md.
+
+# Basis API server (web / LAN; aplikasi desktop memakai server lokal).
+api_base_url = "https://dermave.id/api"
+
+# Manifest pembaruan Tauri Updater (format latest.json).
+update_endpoint = "https://dermave.id/updates/latest.json"
+
+# Kunci publik minisign untuk memverifikasi paket pembaruan.
+# Kunci privat TIDAK boleh di-commit (.keys/ diabaikan git).
+update_pubkey = "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDA4QTQxODNFNzUwODg1ODIKUldTQ2hRaDFQaGlrQ0dRTVRsOThMaWEyMmtvdm1uUU15a1N6b2w5OXY2UGNsdHpXRFl5SEQ5blUK"
+
+# LAN chat: UDP discovery dan WebSocket server (port naik otomatis bila sibuk).
+chat_udp_port = 45454
+chat_ws_port = 8090

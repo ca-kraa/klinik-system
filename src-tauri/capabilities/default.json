@@ -3,5 +3,12 @@
   "identifier": "default",
   "description": "Default capability for the DERMA VE desktop window",
   "windows": ["main"],
-  "permissions": ["core:default"]
+  "remote": {
+    "urls": ["http://127.0.0.1:*", "http://localhost:*"]
+  },
+  "permissions": [
+    "core:default",
+    "updater:default",
+    "process:default"
+  ]
 }

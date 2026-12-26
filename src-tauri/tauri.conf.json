@@ -11,6 +11,12 @@
       "desktop": {
         "schemes": ["dermave"]
       }
+    },
+    "updater": {
+      "active": true,
+      "endpoints": ["https://dermave.id/updates/latest.json"],
+      "dialog": false,
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDA4QTQxODNFNzUwODg1ODIKUldTQ2hRaDFQaGlrQ0dRTVRsOThMaWEyMmtvdm1uUU15a1N6b2w5OXY2UGNsdHpXRFl5SEQ5blUK"
     }
   },
   "app": {
@@ -24,6 +30,7 @@
         "minHeight": 700,
         "resizable": true,
         "fullscreen": false,
+        "center": true,
         "visible": false
       }
     ],
@@ -40,10 +47,13 @@
       "icons/128x128@2x.png",
       "icons/icon.ico"
     ],
-    "externalBin": ["binaries/dermave-server"],
     "resources": {
       "../dist": "dist"
     },
+    "publisher": "DERMA VE",
+    "copyright": "© 2026 DERMA VE",
+    "shortDescription": "DERMA VE — Praktik Dokter Spesialis Kulit, Kelamin & Estetika",
+    "longDescription": "Aplikasi desktop DERMA VE untuk operasional praktik dokter spesialis kulit, kelamin, dan estetika.",
     "windows": {
       "wix": {
         "language": "en-US"

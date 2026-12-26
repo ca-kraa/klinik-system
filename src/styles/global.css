@@ -655,3 +655,28 @@ html {
   font-family: var(--font-mono);
   font-size: 11px;
 }
+
+/* Aplikasi desktop (Tauri): rasa native — teks tombol/label tidak tersorot,
+   teks input & pesan tetap bisa disalin, gambar/tautan tidak bisa di-drag. */
+html.dv-desktop button,
+html.dv-desktop label,
+html.dv-desktop [role='button'],
+html.dv-desktop .dv-no-select {
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+html.dv-desktop input,
+html.dv-desktop textarea,
+html.dv-desktop select,
+html.dv-desktop [contenteditable='true'],
+html.dv-desktop .select-text {
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+html.dv-desktop img,
+html.dv-desktop a {
+  -webkit-user-drag: none;
+  user-drag: none;
+}

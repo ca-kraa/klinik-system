@@ -1823,5 +1823,18 @@
   "register.therapistOffline": "Offline",
   "register.therapistQueueCount": "{count} patients waiting",
   "register.therapistExpand": "Show therapist patient list",
-  "register.therapistNoPatients": "No patients waiting yet."
+  "register.therapistNoPatients": "No patients waiting yet.",
+  "update.title": "Application Update",
+  "update.desc": "Check for the latest DERMA VE version and install updates without downloading the installer manually.",
+  "update.version": "Installed version",
+  "update.check": "Check for Updates",
+  "update.checking": "Checking for updates...",
+  "update.upToDate": "The app is up to date ({version}).",
+  "update.available": "Update available: v{version}",
+  "update.notes": "Release notes",
+  "update.download": "Download & Install",
+  "update.downloading": "Downloading... {percent}%",
+  "update.installed": "Update installed. The app will restart.",
+  "update.error": "Could not check or install the update. Try again later.",
+  "update.appOnly": "App updates are only available in the DERMA VE desktop app."
 }

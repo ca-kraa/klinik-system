@@ -1,0 +1,66 @@
+---
+// Perilaku native khusus aplikasi desktop Tauri: nonaktifkan menu klik kanan di
+// luar input, blokir zoom/reload/F12, dan blokir drag gambar/tautan. Kelas
+// `dv-desktop` di <html> mengaktifkan aturan user-select di global.css.
+---
+<script>
+  (() => {
+    const win = window;
+    const isDesktop =
+      win.__DERMAVE_DESKTOP__ === true ||
+      Boolean(win.__TAURI__ || win.__TAURI_INTERNALS__) ||
+      /tauri/i.test(navigator.userAgent || '');
+    if (!isDesktop) return;
+    const root = document.documentElement;
+    root.classList.add('dv-desktop');
+
+    window.addEventListener(
+      'contextmenu',
+      (event) => {
+        const target = event.target;
+        if (target && target.closest && target.closest('input, textarea, [contenteditable="true"]')) {
+          return;
+        }
+        event.preventDefault();
+      },
+      { capture: true },
+    );
+
+    window.addEventListener(
+      'keydown',
+      (event) => {
+        const key = (event.key || '').toLowerCase();
+        const mod = event.ctrlKey || event.metaKey;
+        if (mod && ['+', '=', '-', '_', '0'].includes(key)) {
+          event.preventDefault();
+          return;
+        }
+        if (event.key === 'F5' || (mod && key === 'r')) {
+          event.preventDefault();
+          return;
+        }
+        if (event.key === 'F12' || (event.ctrlKey && event.shiftKey && key === 'i')) {
+          event.preventDefault();
+        }
+      },
+      { capture: true },
+    );
+
+    window.addEventListener(
+      'wheel',
+      (event) => {
+        if (event.ctrlKey) event.preventDefault();
+      },
+      { passive: false },
+    );
+
+    document.addEventListener(
+      'dragstart',
+      (event) => {
+        const target = event.target;
+        if (target && target.closest && target.closest('img, a')) event.preventDefault();
+      },
+      { capture: true },
+    );
+  })();
+</script>

@@ -3,6 +3,7 @@ import '../styles/global.css';
 import { ClientRouter } from 'astro:transitions';
 import RouteProgress from '../components/ui/react/RouteProgress';
 import OfflineIndicator from '../components/ui/react/OfflineIndicator';
+import DesktopShell from '../components/ui/DesktopShell.astro';
 import { CLINIC } from '../stores/seed';
 
 interface Props {
@@ -37,6 +38,7 @@ const { title = `Internal Clinical Operations — ${CLINIC.name}` } = Astro.prop
       />
     </noscript>
     <ClientRouter />
+    <DesktopShell />
   </head>
   <body class="arch-grid relative min-h-screen bg-bg" data-clarity-mask="true">
     <RouteProgress client:load />

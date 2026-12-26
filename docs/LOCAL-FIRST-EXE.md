@@ -1,6 +1,8 @@
 # Desktop App (Tauri) — Instalasi Lokal
 
-Status: **aplikasi desktop Tauri v2 + sidecar Node.js**. Double-click ikon
+Status: **aplikasi desktop Tauri v2 satu executable** (backend Express + SQLite
+di-embed ke dalam `dermave.exe` dan diekstrak ke folder runtime lokal saat
+mulai). Double-click ikon
 **DERMA VE** membuka jendela aplikasi langsung (tanpa terminal, tanpa browser).
 Data tetap di `%APPDATA%\DermaVe\data\` sehingga data dari mode server lama
 langsung terbaca.
@@ -12,12 +14,18 @@ langsung terbaca.
 ## 1. Arsitektur
 
 ```
-DERMA VE (Tauri, Rust)                        WebView2 (jendela native)
-  └─ spawn sidecar dermave-server.exe  ──►  Express + SQLite (node:sqlite)
+DERMA VE (dermave.exe, Tauri Rust)            WebView2 (jendela native)
+  ├─ embed backend server (satu executable)
+  ├─ ekstrak ke %LOCALAPPDATA%\DermaVe\runtime\ saat mulai
+  └─ jalankan server lokal  ──►  Express + SQLite (node:sqlite)
        ├─ frontend statis: <install>\dist
        ├─ data: %APPDATA%\DermaVe\data\dermave.db + media\
        └─ HTTP 127.0.0.1:<port> (default port 3000, naik otomatis bila sibuk)
 ```
+
+Aplikasi langsung membuka `/staff-portal`: tanpa sesi tampil halaman login,
+bila sesi masih aktif langsung ke workspace sesuai peran. Pembaruan aplikasi
+memakai Tauri Updater (lihat `docs/AUTO-UPDATE.md`).
 
 - **Rust shell** (`src-tauri/src/main.rs`): menjalankan sidecar, membaca baris
   `LISTENING_PORT=<port>` dari stdout, menunggu `/api/ping` siap (maks. 15

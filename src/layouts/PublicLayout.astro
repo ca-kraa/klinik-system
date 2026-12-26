@@ -8,6 +8,7 @@ import AccessibilityWidget from '../components/ui/react/AccessibilityWidget';
 import OfflineIndicator from '../components/ui/react/OfflineIndicator';
 import ScrollReveal from '../components/public/react/ScrollReveal';
 import Analytics from '../components/ui/Analytics.astro';
+import DesktopShell from '../components/ui/DesktopShell.astro';
 import { GTM_ID } from '../lib/analytics';
 import { CLINIC, DOCTOR } from '../stores/seed';
 import { PUBLIC_SERVICE_GROUPS } from '../lib/publicServices';
@@ -316,6 +317,7 @@ for (const extra of extraJsonLd) structuredData.push(extra);
     </script>
     <ClientRouter />
     {analyticsEnabled && <Analytics />}
+    <DesktopShell />
   </head>
   <body class="flex min-h-dvh flex-col bg-bg">
     {analyticsEnabled && (
