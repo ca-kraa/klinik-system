@@ -1,6 +1,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import {
+  SCHEMA_SQL,
+  TABLE_NAMES,
+  assembleState,
+  buildWriteStatements,
+  stableStringify,
+} from './normalized-tables.js';
 
 /**
  * Penyimpanan lokal SQLite untuk mode local-first (EXE).
@@ -50,23 +57,75 @@ export function openLocalDatabase({ file, logger = console } = {}) {
        updatedAt = excluded.updatedAt`,
   );
 
+  // Tabel ternormalisasi (pengganti dokumen tunggal ClinicState.json).
+  db.exec(SCHEMA_SQL);
+
   const selectState = db.prepare('SELECT version, json FROM ClinicState WHERE id = 1');
-  const upsertState = db.prepare(
-    `INSERT INTO ClinicState (id, version, json, updatedAt)
-     VALUES (1, ?, ?, ?)
-     ON CONFLICT(id) DO UPDATE SET
-       version = excluded.version,
-       json = excluded.json,
-       updatedAt = excluded.updatedAt`,
-  );
 
   let loaded = false;
   let state = null;
   let version = 0;
+  let meta = {};
+
+  const readTablesState = () => {
+    const rowsByTable = {};
+    for (const table of TABLE_NAMES) {
+      rowsByTable[table] = db.prepare(`SELECT * FROM "${table}"`).all();
+    }
+    return assembleState(rowsByTable);
+  };
+
+  const persist = () => {
+    if (state === null) return;
+    const statements = buildWriteStatements(state, version, meta);
+    db.exec('BEGIN');
+    try {
+      for (const { sql, params } of statements) db.prepare(sql).run(...params);
+      db.exec('COMMIT');
+    } catch (error) {
+      try {
+        db.exec('ROLLBACK');
+      } catch {
+        // Transaksi mungkin sudah dibatalkan.
+      }
+      throw error;
+    }
+  };
 
   const load = (seed, migrate) => {
     if (loaded) return;
     loaded = true;
+    let assembled = { state: {}, version: 0 };
+    try {
+      assembled = readTablesState();
+    } catch (error) {
+      logger.warn(`[sqlite] gagal membaca tabel state: ${error.message}`);
+    }
+    const hasRows =
+      assembled.version > 0 ||
+      (assembled.state.staff?.length ?? 0) > 0 ||
+      (assembled.state.services?.length ?? 0) > 0 ||
+      Object.keys(assembled.state.settings ?? {}).length > 0;
+
+    if (hasRows) {
+      state = assembled.state;
+      version = assembled.version || 1;
+      meta = assembled.meta ?? {};
+      if (typeof migrate === 'function') {
+        const before = stableStringify(state);
+        const next = migrate(state);
+        if (stableStringify(next) !== before) {
+          state = next;
+          version += 1;
+          persist();
+        } else {
+          state = next;
+        }
+      }
+      return;
+    }
+
+    // Tabel kosong: migrasikan ClinicState.json lama, atau buat seed baru.
     let row = null;
     try {
       row = selectState.get();
@@ -75,31 +134,25 @@ export function openLocalDatabase({ file, logger = console } = {}) {
     }
     if (row?.json) {
       try {
-        const parsed = JSON.parse(row.json);
-        state = parsed;
+        state = JSON.parse(row.json);
         version = Number(row.version) || 0;
+        meta = { legacyVersion: version };
       } catch {
         state = null;
       }
     }
     if (state === null && typeof seed === 'function') {
       state = seed();
-      version = 1;
+      version = 0;
     }
     if (state !== null && typeof migrate === 'function') {
       const next = migrate(state);
-      if (next !== state) {
-        state = next;
-        version += 1;
-      }
+      if (next !== state) state = next;
     }
-    if (state !== null && (!row || version !== (Number(row.version) || 0))) {
+    if (state !== null) {
+      version = version || 1;
       persist();
     }
-  };
-
-  const persist = () => {
-    upsertState.run(version, JSON.stringify(state), new Date().toISOString());
   };
 
   const store = {

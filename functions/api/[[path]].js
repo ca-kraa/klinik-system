@@ -279,8 +279,6 @@ const add = (method, pattern, opts, handler) => {
 };
 
 // ── Publik ────────────────────────────────────────────────────────────────────
-add('GET', '/ping', { public: true }, () => S.json({ ok: true, t: Date.now() }));
-
 add('GET', '/public/settings', { public: true }, async ({ env, request }) => {
   if (!hit(`public-settings:${clientIp(request)}`, 120, 60 * 1000))
     return S.apiError(429, 'rate_limited', 'Terlalu banyak permintaan. Coba lagi nanti.');
@@ -818,9 +816,8 @@ add('GET', '/events', { public: true }, () => S.apiError(404, 'not_found', 'SSE 
 
 // ── Integrasi API key (hanya baca) ────────────────────────────────────────────
 const apiKeys = async (env) => {
-  const row = await env.DB.prepare('SELECT json FROM ClinicState WHERE id = 1').first();
   try {
-    const state = JSON.parse(row?.json ?? '{}');
+    const { state } = await S.getDoc(env);
     return Array.isArray(state.__keys) ? state.__keys : [];
   } catch {
     return [];

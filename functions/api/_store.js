@@ -1,6 +1,13 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { sanitizeState } from '../../server/auth.js';
 import { createSeedState, migrateState } from './_seed.js';
+import {
+  SCHEMA_SQL,
+  TABLE_NAMES,
+  assembleState,
+  buildWriteStatements,
+  stableStringify,
+} from '../../server/normalized-tables.js';
 
 export const SLOT_CAPACITY = 4;
 export const SLOT_PAST_BUFFER_MINUTES = 15;
@@ -102,36 +109,121 @@ export const normalizeState = (state) => ({
   ...(state && typeof state === 'object' && !Array.isArray(state) ? state : {}),
 });
 
-export async function getDoc(env) {
-  const row = await env.DB.prepare('SELECT version, json FROM ClinicState WHERE id = 1').first();
-  if (row?.json) {
-    try {
-      const parsed = JSON.parse(row.json);
-      const migrated = migrateState(parsed, env);
-      const state = normalizeState(migrated);
-      if (migrated !== parsed) await putDoc(env, state);
-      return { version: Number(row.version) || 0, state };
-    } catch {
-      // Baris rusak: biarkan jatuh ke seed baru di bawah.
+// ── Penyimpanan tabel ternormalisasi (pengganti ClinicState.json) ─────────────
+let schemaReady = false;
+
+const ensureSchema = async (env) => {
+  if (schemaReady) return;
+  try {
+    await env.DB.exec(SCHEMA_SQL);
+  } catch {
+    // Cadangan bila exec() tidak tersedia: jalankan DDL satu per satu.
+    for (const statement of SCHEMA_SQL.split(';').map((part) => part.trim()).filter(Boolean)) {
+      await env.DB.prepare(statement).run();
     }
   }
-  const state = normalizeState(createSeedState(env));
-  await env.DB.prepare(
-    'INSERT INTO ClinicState (id, version, json, updatedAt) VALUES (1, 1, ?, ?) ON CONFLICT(id) DO UPDATE SET version = 1, json = excluded.json, updatedAt = excluded.updatedAt',
-  )
-    .bind(JSON.stringify(state), new Date().toISOString())
-    .run();
-  return { version: 1, state };
+  schemaReady = true;
+};
+
+const readAllRows = async (env) => {
+  const results = await env.DB.batch(
+    TABLE_NAMES.map((table) => env.DB.prepare(`SELECT * FROM "${table}"`)),
+  );
+  const rowsByTable = {};
+  TABLE_NAMES.forEach((table, index) => {
+    rowsByTable[table] = results?.[index]?.results ?? [];
+  });
+  return rowsByTable;
+};
+
+const writeState = async (env, state, version, meta = {}) => {
+  const statements = buildWriteStatements(state, version, meta).map(({ sql, params }) =>
+    env.DB.prepare(sql).bind(...params),
+  );
+  // Batch D1 dibatasi; kirim per 100 statement agar aman untuk data besar.
+  for (let index = 0; index < statements.length; index += 100) {
+    await env.DB.batch(statements.slice(index, index + 100));
+  }
+};
+
+const loadLegacyOrSeed = async (env) => {
+  let version = 0;
+  let next = null;
+  let legacyVersion;
+  try {
+    const row = await env.DB.prepare('SELECT version, json FROM ClinicState WHERE id = 1').first();
+    if (row?.json) {
+      const parsed = JSON.parse(row.json);
+      next = migrateState(parsed, env);
+      version = Number(row.version) || 0;
+      legacyVersion = version;
+    }
+  } catch {
+    // Baris lama rusak: pakai seed baru di bawah.
+  }
+  if (!next) {
+    next = createSeedState(env);
+    version = 0;
+  }
+  return {
+    version: version || 1,
+    state: normalizeState(next),
+    meta: legacyVersion === undefined ? {} : { legacyVersion },
+  };
+};
+
+export async function getDoc(env) {
+  await ensureSchema(env);
+  const rowsByTable = await readAllRows(env);
+  const loaded = assembleState(rowsByTable);
+  const hasRows =
+    loaded.version > 0 ||
+    (loaded.state.staff?.length ?? 0) > 0 ||
+    (loaded.state.services?.length ?? 0) > 0 ||
+    Object.keys(loaded.state.settings ?? {}).length > 0;
+  if (!hasRows) {
+    // Tabel masih kosong: migrasikan ClinicState.json lama atau buat seed awal.
+    const seeded = await loadLegacyOrSeed(env);
+    await writeState(env, seeded.state, seeded.version, seeded.meta);
+    return seeded;
+  }
+  // Pengaman transisi: bila kode lama masih menulis ke ClinicState.json,
+  // versinya berubah. Impor ulang agar tidak ada perubahan yang hilang.
+  if (loaded.meta?.legacyVersion !== undefined) {
+    try {
+      const legacy = await env.DB.prepare('SELECT version, json FROM ClinicState WHERE id = 1').first();
+      if (legacy && Number(legacy.version) !== Number(loaded.meta.legacyVersion) && legacy.json) {
+        const migrated = normalizeState(migrateState(JSON.parse(legacy.json), env));
+        const version = loaded.version + 1;
+        const meta = { legacyVersion: Number(legacy.version) || 0 };
+        await writeState(env, migrated, version, meta);
+        return { version, state: migrated, meta };
+      }
+    } catch {
+      // ClinicState rusak/tidak ada: lanjutkan dari tabel.
+    }
+  }
+  const before = normalizeState(loaded.state);
+  const after = normalizeState(migrateState(before, env));
+  if (stableStringify(before) !== stableStringify(after)) {
+    const version = loaded.version + 1;
+    await writeState(env, after, version, loaded.meta);
+    return { version, state: after };
+  }
+  return { version: loaded.version, state: after };
 }
 
 export async function putDoc(env, state) {
-  const row = await env.DB.prepare('SELECT version FROM ClinicState WHERE id = 1').first();
-  const version = (Number(row?.version) || 0) + 1;
-  await env.DB.prepare(
-    'INSERT INTO ClinicState (id, version, json, updatedAt) VALUES (1, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET version = excluded.version, json = excluded.json, updatedAt = excluded.updatedAt',
-  )
-    .bind(version, JSON.stringify(normalizeState(state)), new Date().toISOString())
-    .run();
+  await ensureSchema(env);
+  const row = await env.DB.prepare("SELECT value FROM ClinicMeta WHERE key = 'version'").first();
+  let current = 0;
+  try {
+    current = row?.value ? Number(JSON.parse(row.value)) || 0 : 0;
+  } catch {
+    current = 0;
+  }
+  const version = current + 1;
+  await writeState(env, normalizeState(state), version);
   return version;
 }
 
