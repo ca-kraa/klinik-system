@@ -793,6 +793,9 @@ add('PUT', '/state', { roles: ['superadmin'] }, async ({ env, request }) => {
   await applyState(env, (draft) => {
     const current = draft;
     const nextState = S.normalizeState(body.state);
+    // Snapshot klien tidak menyertakan dataRevision. Tanpa ini migrateState
+    // menganggap state lama dan mereset seluruh data, termasuk password admin.
+    if (current.dataRevision !== undefined) nextState.dataRevision = current.dataRevision;
     const previous = new Map((current.staff ?? []).map((member) => [member.id, member]));
     nextState.staff = (nextState.staff ?? []).map((member) => {
       const before = previous.get(member.id);

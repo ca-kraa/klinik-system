@@ -1898,6 +1898,9 @@ export function createApiRouter({ store, auth, keys, audit, pdf }) {
       }
       const nextState = normalize(req.body?.state);
       const current = await readState();
+      // Snapshot klien tidak menyertakan dataRevision. Tanpa ini migrateState
+      // menganggap state lama dan mereset seluruh data, termasuk password admin.
+      if (current.dataRevision !== undefined) nextState.dataRevision = current.dataRevision;
       const previous = new Map(current.staff.map((member) => [member.id, member]));
       nextState.staff = (nextState.staff ?? []).map((member) => {
         const before = previous.get(member.id);
