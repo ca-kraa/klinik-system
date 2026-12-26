@@ -14,6 +14,7 @@ import { useStore } from '@nanostores/react';
 import { useI18n } from '../../../lib/i18n';
 import RecordPreviewFrame from './RecordPreviewFrame';
 import { clinicalPhotoItems } from '../../../lib/clinicalPhotos';
+import { isDesktopApp } from '../../../lib/platform';
 
 interface Props {
   open: boolean;
@@ -106,10 +107,12 @@ export default function RecordDocumentModal({
                 <Printer size={13} strokeWidth={1.8} aria-hidden="true" />
                 {t('record.print')}
               </button>
-              <button type="button" onClick={() => void download()} className="btn btn-primary btn-sm">
-                <Download size={13} strokeWidth={1.8} aria-hidden="true" />
-                {t('record.downloadPdf')}
-              </button>
+              {typeof window !== 'undefined' && isDesktopApp() && (
+                <button type="button" onClick={() => void download()} className="btn btn-primary btn-sm">
+                  <Download size={13} strokeWidth={1.8} aria-hidden="true" />
+                  {t('record.downloadPdf')}
+                </button>
+              )}
             </>
           ) : (
             <span className="rounded-sm border border-border bg-surface-alt px-2 py-1 text-[10.5px] text-muted">

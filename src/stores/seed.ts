@@ -185,6 +185,28 @@ export const nextMedicineCodeFrom = (usedCodes: Iterable<string>): string => {
 export const etiketOf = (route: DrugRoute): string =>
   route === 'oral' ? 'Etiket Putih (Obat Dalam)' : 'Etiket Biru (Obat Luar)';
 
+export const MEDICINE_UNITS = ['tube', 'tablet', 'kapsul', 'botol', 'sachet', 'box', 'strip', 'pcs'] as const;
+export type MedicineUnit = (typeof MEDICINE_UNITS)[number];
+
+/** Opsi dosis bawaan mengikuti satuan obat. */
+export const defaultDosageOptionsFor = (unit?: string): string[] => {
+  const value = String(unit ?? '').trim().toLowerCase();
+  if (value === 'tube' || value === 'botol') {
+    return ['Oles 2x sehari', 'Oles malam hari', 'Oles tipis'];
+  }
+  if (value === 'tablet' || value === 'kapsul') {
+    return ['1x sehari', '2x sehari', '3x sehari', '1x malam'];
+  }
+  return ['1x sehari', '2x sehari', '3x sehari'];
+};
+
+export interface CompoundIngredient {
+  /** Kode atau nama obat bahan. */
+  medicineId: string;
+  /** Jumlah bahan per 1 unit racikan. */
+  qty: number;
+}
+
 export interface StockItem {
   /** Kode unik obat, sejajar dengan katalog. */
   code?: string;
@@ -192,6 +214,11 @@ export interface StockItem {
   /** null = stok tidak terbatas (tidak dilacak); number = stok terbatas. */
   count: number | null;
   unit: string;
+  /** Opsi dosis preset untuk obat ini (bisa dipilih dokter). */
+  dosageOptions?: string[];
+  /** true = obat racikan yang dibuat dari bahan obat lain. */
+  isCompound?: boolean;
+  compoundIngredients?: CompoundIngredient[];
   deletedAt?: string;
   deletedBy?: string;
   deletedReason?: string;
@@ -202,7 +229,9 @@ export interface StockMovement {
   medicineId: string;
   medicineName: string;
   date: string;
+  unit?: string;
   referenceId?: string;
+  referenceType?: 'prescription' | 'manual' | 'restock' | 'delete' | 'restore';
   patientId?: string;
   patientName?: string;
   inQty: number;
@@ -240,6 +269,8 @@ export interface RxItem {
   application: string;
   qty: number;
   notes?: string;
+  /** Kode obat katalog (bila dipilih dari katalog) untuk penelusuran racikan/stok. */
+  medicineId?: string;
   /** Harga satuan (Rp) bila diisi apoteker; kosong = pakai harga katalog. */
   price?: number;
   /** `therapy` = baris otomatis dari Terapi & Tatalaksana; `manual` = input apoteker/dokter. */
@@ -262,6 +293,9 @@ export interface Prescription {
   expiryDate?: string;
   checked?: string[];
   calledAt?: string;
+  /** Waktu dan petugas yang menyerahkan obat (resep keluar). */
+  dispensedAt?: string;
+  dispensedBy?: string;
 }
 
 export const SEED_PRESCRIPTIONS: Prescription[] = [];

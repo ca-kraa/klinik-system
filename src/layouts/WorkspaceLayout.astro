@@ -7,6 +7,7 @@ import SessionTimeout from '../components/workspace/SessionTimeout';
 import NotificationGate from '../components/workspace/NotificationGate';
 import NotificationWatcher from '../components/workspace/NotificationWatcher';
 import Topbar from '../components/workspace/Topbar';
+import EmergencyBanner from '../components/workspace/EmergencyBanner';
 import RouteProgress from '../components/ui/react/RouteProgress';
 import OfflineIndicator from '../components/ui/react/OfflineIndicator';
 import { CLINIC } from '../stores/seed';
@@ -63,6 +64,7 @@ const { title, active, subtitle } = Astro.props;
       <Topbar title={title} subtitle={subtitle} client:load />
       <RouteProgress client:load />
       <main class="anim-fade mx-auto w-full min-w-0 max-w-7xl flex-1 p-3 pb-6 sm:p-6 sm:pb-8 lg:p-8">
+        <EmergencyBanner client:load />
         <slot />
       </main>
     </div>

@@ -11,6 +11,7 @@ import {
   SEED_STAFF,
   SEED_STOCK_MOVEMENTS,
   STOCK_WATCHLIST,
+  defaultDosageOptionsFor,
   defaultHandledByOf,
   DOCTOR,
   DRUG_CATALOG,
@@ -22,6 +23,7 @@ import {
   DATE_BY_DAY,
   dateOfBooking,
   dayKeyOfIso,
+  type CompoundIngredient,
   type Booking,
   type BookingStatus,
   type ClinicService,
@@ -1373,52 +1375,84 @@ export const toggleRxCheck = (
   const wasChecked = checked.includes(itemName);
   const rxItem = target.items.find((item) => item.name === itemName);
   const qty = Math.max(1, Math.round(Number(rxItem?.qty) || 1));
-  const stockItem = $stock.get().find((item) => item.name === itemName);
+  const currentStock = $stock.get();
+  const stockItem = currentStock.find((item) => item.name === itemName);
+  const booking = $bookings.get().find((row) => row.code === target.code);
 
-  // Stok terbatas divalidasi dan dikurangi/dikembalikan saat item dicentang.
-  // Stok tidak terbatas (null) tidak pernah memblokir atau berkurang.
-  let stockUpdated: StockItem | null = null;
-  if (stockItem && stockItem.count !== null) {
-    if (!wasChecked) {
-      if (stockItem.count < qty) {
+  // Rencana perubahan stok: racikan mengurangi stok racikan sendiri dan stok
+  // tiap bahan sesuai komposisi per unit. Stok tidak terbatas (null) tidak
+  // pernah memblokir, tetapi pemakaiannya tetap dicatat di riwayat.
+  type Change = { stock: StockItem; delta: number };
+  const changes: Change[] = [];
+  const movements: { stock: StockItem; qty: number; note: string }[] = [];
+  const seen = new Set<string>();
+
+  if (stockItem) {
+    if (stockItem.count !== null && !wasChecked && stockItem.count < qty) {
+      return {
+        ok: false,
+        error: `Stok ${itemName} tidak mencukupi (tersisa ${stockItem.count} ${stockItem.unit}).`,
+      };
+    }
+    changes.push({ stock: stockItem, delta: wasChecked ? qty : -qty });
+    movements.push({
+      stock: stockItem,
+      qty,
+      note: wasChecked ? 'Batal serah obat' : 'Penyerahan obat',
+    });
+    seen.add(stockItem.name);
+
+    const ingredients =
+      stockItem.isCompound && Array.isArray(stockItem.compoundIngredients)
+        ? stockItem.compoundIngredients
+        : [];
+    for (const ingredient of ingredients) {
+      const need = Math.max(0, Math.round(Number(ingredient.qty) || 0)) * qty;
+      if (need <= 0) continue;
+      const ingredientStock =
+        currentStock.find((item) => item.code === ingredient.medicineId) ||
+        currentStock.find((item) => item.name === ingredient.medicineId);
+      if (!ingredientStock || seen.has(ingredientStock.name)) continue;
+      if (ingredientStock.count !== null && !wasChecked && ingredientStock.count < need) {
         return {
           ok: false,
-          error: `Stok ${itemName} tidak mencukupi (tersisa ${stockItem.count} ${stockItem.unit}).`,
+          error: `Stok bahan ${ingredientStock.name} tidak mencukupi (butuh ${need} ${ingredientStock.unit}, tersisa ${ingredientStock.count}).`,
         };
       }
-      stockUpdated = { ...stockItem, count: stockItem.count - qty };
-    } else {
-      stockUpdated = { ...stockItem, count: stockItem.count + qty };
+      changes.push({ stock: ingredientStock, delta: wasChecked ? need : -need });
+      movements.push({
+        stock: ingredientStock,
+        qty: need,
+        note: `${wasChecked ? 'Batal serah obat' : 'Penyerahan obat'} · bahan racikan ${itemName}`,
+      });
+      seen.add(ingredientStock.name);
     }
-    $stock.set($stock.get().map((item) => (item.name === itemName ? stockUpdated! : item)));
-    // Persistensi stok dilakukan server saat PATCH /prescriptions/:id agar
-    // validasi dan pengurangan tidak berjalan dua kali.
-    const booking = $bookings.get().find((row) => row.code === target.code);
-    recordStockMovement({
-      medicineName: itemName,
-      code: stockUpdated.code,
-      inQty: wasChecked ? qty : 0,
-      outQty: wasChecked ? 0 : qty,
-      remainingStock: stockUpdated.count,
-      referenceId: target.id,
-      patientId: booking?.rm,
-      patientName: target.patient,
-      note: wasChecked ? 'Batal serah obat' : 'Penyerahan obat',
-    });
-  } else if (stockItem && stockItem.count === null) {
-    // Stok tidak terbatas tetap dicatat pemakaiannya dengan sisa ∞.
-    const booking = $bookings.get().find((row) => row.code === target.code);
-    recordStockMovement({
-      medicineName: itemName,
-      code: stockItem.code,
-      inQty: wasChecked ? qty : 0,
-      outQty: wasChecked ? 0 : qty,
-      remainingStock: null,
-      referenceId: target.id,
-      patientId: booking?.rm,
-      patientName: target.patient,
-      note: wasChecked ? 'Batal serah obat' : 'Penyerahan obat',
-    });
+  }
+
+  if (changes.length > 0) {
+    const nextByName = new Map(currentStock.map((item) => [item.name, item]));
+    for (const change of changes) {
+      const base = nextByName.get(change.stock.name) ?? change.stock;
+      const nextCount = base.count === null ? null : Math.max(0, (base.count ?? 0) + change.delta);
+      nextByName.set(base.name, { ...base, count: nextCount });
+    }
+    $stock.set(currentStock.map((item) => nextByName.get(item.name) ?? item));
+    for (const movement of movements) {
+      const updated = nextByName.get(movement.stock.name);
+      recordStockMovement({
+        medicineName: movement.stock.name,
+        code: movement.stock.code,
+        unit: movement.stock.unit,
+        inQty: wasChecked ? movement.qty : 0,
+        outQty: wasChecked ? 0 : movement.qty,
+        remainingStock: updated?.count ?? null,
+        referenceId: target.id,
+        referenceType: 'prescription',
+        patientId: booking?.rm,
+        patientName: target.patient,
+        note: movement.note,
+      });
+    }
   }
 
   const nextChecked = wasChecked
@@ -1920,6 +1954,7 @@ export const restorePatient = (rm: string): void => {
 export const softDeleteMedicine = (name: string, reason?: string): void => {
   const actor = actorNow();
   const stamp = new Date().toISOString();
+  const target = $stock.get().find((item) => item.name === name);
   $stock.set(
     $stock.get().map((item) =>
       item.name === name
@@ -1932,10 +1967,23 @@ export const softDeleteMedicine = (name: string, reason?: string): void => {
       drug.name === name ? { ...drug, deletedAt: stamp, deletedBy: actor.id } : drug,
     ),
   );
+  if (target) {
+    recordStockMovement({
+      medicineName: name,
+      code: target.code,
+      unit: target.unit,
+      inQty: 0,
+      outQty: 0,
+      remainingStock: target.count,
+      referenceType: 'delete',
+      note: reason?.trim() ? `Obat diarsipkan: ${reason.trim()}` : 'Obat diarsipkan',
+    });
+  }
   void api.deleteMedicine(name, reason);
 };
 
 export const restoreMedicine = (name: string): void => {
+  const target = $stock.get().find((item) => item.name === name);
   $stock.set(
     $stock.get().map((item) => {
       if (item.name !== name) return item;
@@ -1950,6 +1998,18 @@ export const restoreMedicine = (name: string): void => {
       return rest;
     }),
   );
+  if (target) {
+    recordStockMovement({
+      medicineName: name,
+      code: target.code,
+      unit: target.unit,
+      inQty: 0,
+      outQty: 0,
+      remainingStock: target.count,
+      referenceType: 'restore',
+      note: 'Obat dipulihkan dari arsip',
+    });
+  }
   void api.restoreMedicine(name);
 };
 
@@ -1957,10 +2017,12 @@ export const restoreMedicine = (name: string): void => {
 export const recordStockMovement = (input: {
   medicineName: string;
   code?: string;
+  unit?: string;
   inQty?: number;
   outQty?: number;
   remainingStock: number | null;
   referenceId?: string;
+  referenceType?: StockMovement['referenceType'];
   patientId?: string;
   patientName?: string;
   batchNo?: string;
@@ -1972,7 +2034,9 @@ export const recordStockMovement = (input: {
     medicineId: input.code || input.medicineName,
     medicineName: input.medicineName,
     date: new Date().toISOString(),
+    unit: input.unit,
     referenceId: input.referenceId,
+    referenceType: input.referenceType,
     patientId: input.patientId,
     patientName: input.patientName,
     inQty: Math.max(0, Math.round(input.inQty ?? 0)),
@@ -2385,8 +2449,10 @@ export const addStock = (name: string, amount: number, unit?: string): boolean =
       recordStockMovement({
         medicineName: name,
         code: updated.code,
+        unit: updated.unit,
         inQty: amount,
         remainingStock: updated.count,
+        referenceType: 'restock',
         note: 'Penambahan stok',
       });
     }
@@ -2397,15 +2463,17 @@ export const addStock = (name: string, amount: number, unit?: string): boolean =
     ...(catalogCode ? { code: catalogCode } : {}),
     name,
     count: Math.max(0, amount),
-    unit: unit ?? 'unit',
+    unit: unit ?? 'pcs',
   };
   $stock.set([...stock, nextStock]);
   void api.addStock(nextStock);
   recordStockMovement({
     medicineName: name,
     code: nextStock.code,
+    unit: nextStock.unit,
     inQty: amount,
     remainingStock: nextStock.count,
+    referenceType: 'restock',
     note: 'Stok awal',
   });
   return true;
@@ -2418,6 +2486,9 @@ export interface StockEntryInput {
   count: number | null;
   unit: string;
   price: number;
+  dosageOptions?: string[];
+  isCompound?: boolean;
+  compoundIngredients?: CompoundIngredient[];
 }
 
 export const saveStockEntry = (originalName: string, input: StockEntryInput): void => {
@@ -2426,7 +2497,7 @@ export const saveStockEntry = (originalName: string, input: StockEntryInput): vo
   const code = normalizeMedicineCode(input.code) || undefined;
   const count = input.count === null ? null : Math.max(0, Math.round(input.count));
   const price = Math.max(0, Math.round(input.price));
-  const unit = input.unit.trim() || 'unit';
+  const unit = input.unit.trim() || 'pcs';
 
   $catalog.set(
     $catalog.get().map((drug) =>
@@ -2434,19 +2505,29 @@ export const saveStockEntry = (originalName: string, input: StockEntryInput): vo
     ),
   );
   const previousStock = $stock.get().find((item) => item.name === originalName);
+  const dosageOptions =
+    input.dosageOptions && input.dosageOptions.length
+      ? input.dosageOptions
+      : defaultDosageOptionsFor(unit);
+  const isCompound = input.isCompound === true;
+  const compoundIngredients = isCompound ? (input.compoundIngredients ?? []) : [];
   $stock.set(
     $stock.get().map((item) =>
-      item.name === originalName ? { ...item, code, name, count, unit } : item,
+      item.name === originalName
+        ? { ...item, code, name, count, unit, dosageOptions, isCompound, compoundIngredients }
+        : item,
     ),
   );
-  if (previousStock && previousStock.count !== count) {
+  if (previousStock && (previousStock.count !== count || previousStock.unit !== unit)) {
     const delta = count === null ? 0 : count - (previousStock.count ?? 0);
     recordStockMovement({
       medicineName: name,
       code,
+      unit,
       inQty: delta > 0 ? delta : 0,
       outQty: delta < 0 ? -delta : 0,
       remainingStock: count,
+      referenceType: 'manual',
       note: 'Penyesuaian stok',
     });
   }
@@ -2475,6 +2556,9 @@ export interface DrugEntryInput {
   /** null = stok tidak terbatas. */
   count: number | null;
   unit: string;
+  dosageOptions?: string[];
+  isCompound?: boolean;
+  compoundIngredients?: CompoundIngredient[];
 }
 
 export const addDrugEntry = (input: DrugEntryInput): { ok: boolean; error?: string; field?: string } => {
@@ -2504,7 +2588,13 @@ export const addDrugEntry = (input: DrugEntryInput): { ok: boolean; error?: stri
 
   const price = Math.round(input.price);
   const count = input.count === null ? null : Math.round(input.count);
-  const unit = input.unit.trim() || 'unit';
+  const unit = input.unit.trim() || 'pcs';
+  const dosageOptions =
+    input.dosageOptions && input.dosageOptions.length
+      ? input.dosageOptions
+      : defaultDosageOptionsFor(unit);
+  const isCompound = input.isCompound === true;
+  const compoundIngredients = isCompound ? (input.compoundIngredients ?? []) : [];
 
   $catalog.set([
     ...$catalog.get(),
@@ -2512,20 +2602,25 @@ export const addDrugEntry = (input: DrugEntryInput): { ok: boolean; error?: stri
       code,
       name,
       route: input.route,
-      dosage: input.dosage.trim() || 'Sesuai instruksi dokter.',
+      dosage: input.dosage.trim() || dosageOptions[0] || 'Sesuai instruksi dokter.',
       application: input.application.trim() || 'Sesuai instruksi dokter.',
       price,
     },
   ]);
-  $stock.set([...$stock.get(), { code, name, count, unit }]);
+  $stock.set([
+    ...$stock.get(),
+    { code, name, count, unit, dosageOptions, isCompound, compoundIngredients },
+  ]);
   const drug = $catalog.get().find((entry) => entry.name === name);
   const item = $stock.get().find((entry) => entry.name === name);
   if (drug && item) void api.addDrug(drug, item);
   recordStockMovement({
     medicineName: name,
     code,
+    unit,
     inQty: count ?? 0,
     remainingStock: count,
+    referenceType: 'manual',
     note: count === null ? 'Obat baru (stok tidak terbatas)' : 'Stok awal',
   });
   return { ok: true };

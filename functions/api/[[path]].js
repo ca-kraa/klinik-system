@@ -1429,7 +1429,7 @@ add('POST', '/prescriptions', { roles: ['dokter', 'apoteker', 'superadmin'] }, a
   return S.json({ prescription: saved }, 201);
 });
 
-add('PATCH', '/prescriptions/:id', { roles: ['dokter', 'apoteker', 'superadmin'] }, async ({ env, request, params }) => {
+add('PATCH', '/prescriptions/:id', { roles: ['dokter', 'apoteker', 'superadmin'] }, async ({ env, request, params, staff }) => {
   const body = await request.json().catch(() => ({}));
   const patch = body.patch ?? {};
   if (!patch || typeof patch !== 'object' || Array.isArray(patch)) return bad('patch resep tidak valid.');
@@ -1441,17 +1441,66 @@ add('PATCH', '/prescriptions/:id', { roles: ['dokter', 'apoteker', 'superadmin']
       const previous = Array.isArray(current.checked) ? current.checked : [];
       const next = patch.checked;
       const itemsByName = new Map((Array.isArray(current.items) ? current.items : []).map((item) => [item.name, item]));
-      const adjustStock = (name, delta) => {
-        const stockItem = (draft.stock ?? []).find((row) => row.name === name);
-        if (!stockItem || stockItem.count === null || stockItem.count === undefined) return true;
+      const stockRows = Array.isArray(draft.stock) ? draft.stock : [];
+      const stockByName = (name) => stockRows.find((row) => row.name === name);
+      const booking = (draft.bookings ?? []).find((row) => row.code === current.code);
+      const plan = [];
+      const addPlan = (name, direction) => {
+        const main = stockByName(name);
+        if (!main) return;
         const qty = Math.max(1, Math.round(Number(itemsByName.get(name)?.qty) || 1));
-        const nextCount = Number(stockItem.count) + delta * qty;
-        if (nextCount < 0) return false;
-        stockItem.count = nextCount;
-        return true;
+        plan.push({
+          item: main,
+          delta: direction * qty,
+          note: direction < 0 ? 'Penyerahan obat' : 'Batal serah obat',
+        });
+        const ingredients = main.isCompound && Array.isArray(main.compoundIngredients) ? main.compoundIngredients : [];
+        for (const ingredient of ingredients) {
+          const need = Math.max(0, Math.round(Number(ingredient.qty) || 0)) * qty;
+          if (need <= 0) continue;
+          const ingredientStock =
+            stockRows.find((row) => row.code === ingredient.medicineId) || stockByName(ingredient.medicineId);
+          if (!ingredientStock || ingredientStock === main) continue;
+          plan.push({
+            item: ingredientStock,
+            delta: direction * need,
+            note: `${direction < 0 ? 'Penyerahan obat' : 'Batal serah obat'} · bahan racikan ${name}`,
+          });
+        }
       };
-      for (const name of next) if (!previous.includes(name) && !adjustStock(name, -1)) return 'stock_insufficient';
-      for (const name of previous) if (!next.includes(name)) adjustStock(name, 1);
+      for (const name of next) if (!previous.includes(name)) addPlan(name, -1);
+      for (const name of previous) if (!next.includes(name)) addPlan(name, 1);
+      for (const step of plan) {
+        if (step.item.count === null || step.item.count === undefined) continue;
+        if (Number(step.item.count) + step.delta < 0) return 'stock_insufficient';
+      }
+      if (!Array.isArray(draft.stockMovements)) draft.stockMovements = [];
+      for (const step of plan) {
+        if (step.item.count !== null && step.item.count !== undefined) {
+          step.item.count = Number(step.item.count) + step.delta;
+        }
+        // Super Admin menyimpan mutasi lewat sinkronisasi PUT /state; peran lain
+        // dicatat server di sini agar riwayat stok tetap masuk.
+        if (staff?.role !== 'superadmin') {
+          draft.stockMovements.push({
+            id: `sm-${Date.now()}-${randomBytes(3).toString('hex')}`,
+            medicineId: step.item.code || step.item.name,
+            medicineName: step.item.name,
+            date: new Date().toISOString(),
+            unit: step.item.unit,
+            referenceId: current.id,
+            referenceType: 'prescription',
+            patientId: booking?.rm,
+            patientName: current.patient,
+            inQty: step.delta > 0 ? step.delta : 0,
+            outQty: step.delta < 0 ? -step.delta : 0,
+            remainingStock: step.item.count ?? null,
+            staffId: staff?.staffId,
+            staffName: staff?.name,
+            note: step.note,
+          });
+        }
+      }
     }
     draft.prescriptions[index] = { ...current, ...patch, id: current.id };
     return draft.prescriptions[index];
@@ -2473,6 +2522,24 @@ const MUST_CHANGE_ALLOWED = new Set([
   'POST /upload/avatar',
 ]);
 
+const isAppRequest = (request) =>
+  String(request.headers.get('X-Derma-App') ?? '').trim().toLowerCase() === 'tauri-desktop';
+
+/** Endpoint yang tetap boleh dipanggil dari web (login, publik, panggilan antrean). */
+const WEB_ALLOWED_MUTATIONS = ['/auth/', '/public/', '/booking/', '/upload/resep', '/calls'];
+
+/**
+ * Web (tanpa header aplikasi) bersifat darurat: PDF dan semua mutasi workspace
+ * ditolak agar Worker tidak kena limit resource. Permintaan GET tetap boleh.
+ */
+const isWebBlocked = (method, path, request) => {
+  if (isAppRequest(request)) return false;
+  if (path.startsWith('/pdf/')) return true;
+  if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS') return false;
+  if (WEB_ALLOWED_MUTATIONS.some((prefix) => path === prefix || path.startsWith(prefix))) return false;
+  return true;
+};
+
 export async function onRequest(context) {
   const { request, env } = context;
   const url = new URL(request.url);
@@ -2484,9 +2551,19 @@ export async function onRequest(context) {
       status: 204,
       headers: {
         'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
-        'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-API-Key',
+        'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-API-Key, X-Derma-App',
       },
     });
+  }
+
+  // Mode darurat web: browser biasa hanya boleh membaca data. Aplikasi desktop
+  // Tauri mengirim header X-Derma-App: tauri-desktop dan mendapat akses penuh.
+  if (isWebBlocked(method, path, request)) {
+    return S.apiError(
+      403,
+      'app_only',
+      'Gunakan aplikasi desktop DERMA VE untuk fitur ini.',
+    );
   }
 
   try {

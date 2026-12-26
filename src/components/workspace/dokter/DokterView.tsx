@@ -264,6 +264,7 @@ export default function DokterView() {
       ...items,
       {
         name: drug.name,
+        medicineId: drug.code,
         route: drug.route,
         dosage: drug.dosage,
         application: drug.application,
@@ -285,6 +286,7 @@ export default function DokterView() {
         const drug = catalog.find((entry) => entry.name.toLowerCase() === name.toLowerCase());
         return {
           name: drug?.name ?? name,
+          medicineId: drug?.code,
           route: drug?.route ?? 'oral',
           dosage: item.instruction || drug?.dosage || '1 × sehari',
           application: drug?.application ?? 'Sesuai instruksi dokter.',

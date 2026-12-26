@@ -14,10 +14,18 @@ import {
   $services,
   $sessionId,
   $staff,
+  $stock,
   findPatientByRm,
 } from '../../../stores/clinic';
 import type { CurrentMedication, MedicalRecord, TherapyItem } from '../../../stores/clinic';
-import { etiketOf, type Booking, type Drug, type PastVisit } from '../../../stores/seed';
+import {
+  defaultDosageOptionsFor,
+  etiketOf,
+  type Booking,
+  type Drug,
+  type PastVisit,
+} from '../../../stores/seed';
+import { isDesktopApp } from '../../../lib/platform';
 import { formatIDR } from '../../../lib/format';
 import { buildMedicalRecordDocumentHtml } from '../../../lib/medicalRecordDoc';
 import { api } from '../../../lib/api';
@@ -873,9 +881,11 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
   const sessionId = useStore($sessionId);
   const { t } = useI18n();
   const catalog = useStore($catalog);
+  const stock = useStore($stock);
   const services = useStore($services);
   const bookings = useStore($bookings);
   const medicalRecords = useStore($medicalRecords);
+  const desktop = typeof window !== 'undefined' && isDesktopApp();
   const draftKeyOfVisit = draftKey({ sessionId, bookingCode: booking.code, rm: booking.rm });
 
   useEffect(() => {
@@ -1889,12 +1899,19 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
                           catalog={catalog}
                           ariaLabel={`Nama terapi ${index + 1}`}
                           onChange={(next) => updateTherapy(index, { name: next })}
-                          onSelect={(drug) =>
+                          onSelect={(drug) => {
+                            const matchedStock = stock.find(
+                              (row) => row.name.toLowerCase() === drug.name.toLowerCase(),
+                            );
+                            const doses =
+                              matchedStock?.dosageOptions?.length
+                                ? matchedStock.dosageOptions
+                                : defaultDosageOptionsFor(matchedStock?.unit);
                             updateTherapy(index, {
                               name: drug.name,
-                              instruction: item.instruction.trim() || drug.dosage,
-                            })
-                          }
+                              instruction: item.instruction.trim() || doses[0] || drug.dosage,
+                            });
+                          }}
                         />
                       ) : (
                         <input
@@ -1916,13 +1933,43 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
                         aria-label={`Jumlah terapi ${index + 1}`}
                         className={`${smallInput} font-mono tabular-nums`}
                       />
-                      <input
-                        value={item.instruction}
-                        onChange={(event) => updateTherapy(index, { instruction: event.target.value })}
-                        placeholder="Dosis / aturan pakai"
-                        aria-label={`Aturan terapi ${index + 1}`}
-                        className={smallInput}
-                      />
+                      {(() => {
+                        const matchedStock =
+                          item.kind === 'Obat'
+                            ? stock.find(
+                                (row) => row.name.toLowerCase() === item.name.trim().toLowerCase(),
+                              )
+                            : undefined;
+                        const doses = matchedStock?.dosageOptions?.length
+                          ? matchedStock.dosageOptions
+                          : item.kind === 'Obat'
+                            ? defaultDosageOptionsFor(matchedStock?.unit)
+                            : [];
+                        const listId = `therapy-dose-${item.id}`;
+                        return (
+                          <>
+                            <input
+                              value={item.instruction}
+                              list={doses.length > 0 ? listId : undefined}
+                              onChange={(event) =>
+                                updateTherapy(index, { instruction: event.target.value })
+                              }
+                              placeholder={
+                                doses.length > 0 ? doses[0] : 'Dosis / aturan pakai'
+                              }
+                              aria-label={`Aturan terapi ${index + 1}`}
+                              className={smallInput}
+                            />
+                            {doses.length > 0 && (
+                              <datalist id={listId}>
+                                {doses.map((dose) => (
+                                  <option key={dose} value={dose} />
+                                ))}
+                              </datalist>
+                            )}
+                          </>
+                        );
+                      })()}
                       <button
                         type="button"
                         onClick={() => removeTherapy(index)}
@@ -2101,14 +2148,16 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
                     <Printer size={13} strokeWidth={1.8} aria-hidden="true" />
                     Cetak
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => void downloadRecordPdf()}
-                    className="btn btn-secondary btn-sm"
-                  >
-                    <Save size={13} strokeWidth={1.8} aria-hidden="true" />
-                    Unduh PDF
-                  </button>
+                  {desktop && (
+                    <button
+                      type="button"
+                      onClick={() => void downloadRecordPdf()}
+                      className="btn btn-secondary btn-sm"
+                    >
+                      <Save size={13} strokeWidth={1.8} aria-hidden="true" />
+                      Unduh PDF
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => setViewOpen(false)}

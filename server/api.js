@@ -3138,7 +3138,7 @@ export function createApiRouter({ store, auth, keys, audit, pdf }) {
     }
   });
 
-  router.get('/staff/username-check', allow('register', 'dokter', 'apoteker', 'superadmin'), async (req, res, next) => {
+  router.get('/staff/username-check', allow('register', 'dokter', 'apoteker', 'terapis', 'superadmin'), async (req, res, next) => {
     try {
       const username = normalizeUsername(req.query?.username);
       const ignore = String(req.query?.ignore ?? '').trim();
@@ -3177,8 +3177,8 @@ export function createApiRouter({ store, auth, keys, audit, pdf }) {
         return;
       }
       incoming.id = staffId;
-      if (!['register', 'dokter', 'apoteker', 'superadmin'].includes(incoming.role)) {
-        bad(res, 'Peran staf harus register, dokter, apoteker, atau superadmin.');
+      if (!['register', 'dokter', 'apoteker', 'terapis', 'superadmin'].includes(incoming.role)) {
+        bad(res, 'Peran staf tidak dikenal.');
         return;
       }
       const staffName = String(incoming.name ?? '').trim();
@@ -3257,7 +3257,7 @@ export function createApiRouter({ store, auth, keys, audit, pdf }) {
         bad(res, 'patch staf tidak valid.');
         return;
       }
-      if (patch.role !== undefined && !['register', 'dokter', 'apoteker', 'superadmin'].includes(patch.role)) {
+      if (patch.role !== undefined && !['register', 'dokter', 'apoteker', 'terapis', 'superadmin'].includes(patch.role)) {
         bad(res, 'Peran staf harus register, dokter, apoteker, atau superadmin.');
         return;
       }
@@ -4192,26 +4192,70 @@ export function createApiRouter({ store, auth, keys, audit, pdf }) {
           const itemsByName = new Map(
             (Array.isArray(current.items) ? current.items : []).map((item) => [item.name, item]),
           );
-          const adjustStock = (name, delta) => {
-            const stockItem = draft.stock.find((row) => row.name === name);
+          const stockRows = Array.isArray(draft.stock) ? draft.stock : [];
+          const stockByName = (name) => stockRows.find((row) => row.name === name);
+          const booking = (draft.bookings ?? []).find((row) => row.code === current.code);
+          const plan = [];
+          const addPlan = (name, direction) => {
+            const main = stockByName(name);
+            if (!main) return;
+            const qty = Math.max(1, Math.round(Number(itemsByName.get(name)?.qty) || 1));
+            plan.push({
+              item: main,
+              delta: direction * qty,
+              note: direction < 0 ? 'Penyerahan obat' : 'Batal serah obat',
+            });
+            const ingredients =
+              main.isCompound && Array.isArray(main.compoundIngredients) ? main.compoundIngredients : [];
+            for (const ingredient of ingredients) {
+              const need = Math.max(0, Math.round(Number(ingredient.qty) || 0)) * qty;
+              if (need <= 0) continue;
+              const ingredientStock =
+                stockRows.find((row) => row.code === ingredient.medicineId) || stockByName(ingredient.medicineId);
+              if (!ingredientStock || ingredientStock === main) continue;
+              plan.push({
+                item: ingredientStock,
+                delta: direction * need,
+                note: `${direction < 0 ? 'Penyerahan obat' : 'Batal serah obat'} · bahan racikan ${name}`,
+              });
+            }
+          };
+          for (const name of next) if (!previous.includes(name)) addPlan(name, -1);
+          for (const name of previous) if (!next.includes(name)) addPlan(name, 1);
+          for (const step of plan) {
             // Stok tidak terbatas (null) tidak pernah dikurangi atau diblokir.
-            if (!stockItem || stockItem.count === null || stockItem.count === undefined) return;
-            const rxItem = itemsByName.get(name);
-            const qty = Math.max(1, Math.round(Number(rxItem?.qty) || 1));
-            const nextCount = stockItem.count + delta * qty;
-            if (nextCount < 0) {
+            if (step.item.count === null || step.item.count === undefined) continue;
+            if (Number(step.item.count) + step.delta < 0) {
               throw reject(
                 409,
-                `Stok ${name} tidak mencukupi (tersisa ${stockItem.count} ${stockItem.unit}).`,
+                `Stok ${step.item.name} tidak mencukupi (tersisa ${step.item.count} ${step.item.unit ?? 'unit'}).`,
               );
             }
-            stockItem.count = nextCount;
-          };
-          for (const name of next) {
-            if (!previous.includes(name)) adjustStock(name, -1);
           }
-          for (const name of previous) {
-            if (!next.includes(name)) adjustStock(name, 1);
+          if (!Array.isArray(draft.stockMovements)) draft.stockMovements = [];
+          for (const step of plan) {
+            if (step.item.count !== null && step.item.count !== undefined) {
+              step.item.count = Number(step.item.count) + step.delta;
+            }
+            if (req.staff?.role !== 'superadmin') {
+              draft.stockMovements.push({
+                id: `sm-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+                medicineId: step.item.code || step.item.name,
+                medicineName: step.item.name,
+                date: new Date().toISOString(),
+                unit: step.item.unit,
+                referenceId: current.id,
+                referenceType: 'prescription',
+                patientId: booking?.rm,
+                patientName: current.patient,
+                inQty: step.delta > 0 ? step.delta : 0,
+                outQty: step.delta < 0 ? -step.delta : 0,
+                remainingStock: step.item.count ?? null,
+                staffId: req.staff?.staffId,
+                staffName: req.staff?.name,
+                note: step.note,
+              });
+            }
           }
         }
         draft.prescriptions[index] = {
@@ -4771,7 +4815,7 @@ export function createApiRouter({ store, auth, keys, audit, pdf }) {
     }
   });
 
-  router.get('/settings', allow('register', 'dokter', 'apoteker', 'superadmin'), async (_req, res, next) => {
+  router.get('/settings', allow('register', 'dokter', 'apoteker', 'terapis', 'superadmin'), async (_req, res, next) => {
     try {
       const state = await readState();
       res.json({ settings: state.settings, displayCode: state.displayCode });
@@ -5070,7 +5114,7 @@ export function createApiRouter({ store, auth, keys, audit, pdf }) {
     }
   });
 
-  router.get('/services', allow('dokter', 'apoteker', 'superadmin', 'register'), async (req, res, next) => {
+  router.get('/services', allow('dokter', 'apoteker', 'superadmin', 'register', 'terapis'), async (req, res, next) => {
     try {
       const includeDeleted = req.query.includeDeleted === '1' && req.staff?.role === 'superadmin';
       const items = (await readState()).services ?? [];

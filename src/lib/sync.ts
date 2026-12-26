@@ -22,6 +22,7 @@ import {
 } from '../stores/clinic';
 import { $displayCode, $settings, normalizeClinicSettings } from '../stores/settings';
 import { apiFetch } from './api';
+import { isDesktopApp } from './platform';
 
 type SyncAtom = {
   get: () => unknown;
@@ -60,6 +61,7 @@ const MIN_PUSH_INTERVAL_MS = 1_000;
  * berjalan saat tab terlihat; selama SSE sehat timer ini tidak dipasang.
  */
 const SAFETY_POLL_MS = 4_000;
+const WEB_SAFETY_POLL_MS = 30_000;
 const MAX_BACKOFF_MS = 60_000;
 const BASE_BACKOFF_MS = 5_000;
 
@@ -175,8 +177,12 @@ export function startSync(): void {
   let failureCount = 0;
   let unsubscribers: (() => void)[] = [];
   let events: EventSource | null = null;
+  // Web darurat: tanpa SSE dan tanpa push state; poll jarang (30 detik).
+  const webEmergency = !isDesktopApp();
+  const pollInterval = webEmergency ? WEB_SAFETY_POLL_MS : SAFETY_POLL_MS;
 
   const canPush = () => {
+    if (webEmergency) return false;
     const id = $sessionId.get();
     if (!id) return false;
     return $staff.get().find((member) => member.id === id)?.role === 'superadmin';
@@ -232,7 +238,7 @@ export function startSync(): void {
       if (document.visibilityState !== 'visible') return;
       await pull();
       scheduleSafetyPoll();
-    }, SAFETY_POLL_MS);
+    }, pollInterval);
   };
 
   const pushNow = async (): Promise<void> => {
@@ -467,8 +473,13 @@ export function startSync(): void {
     document.addEventListener('visibilitychange', handleVisibility);
     window.addEventListener('online', handleOnline);
     window.addEventListener('offline', handleOffline);
-    connectEvents();
-    scheduleSafetyPoll();
+    if (webEmergency) {
+      $syncStatus.set('reconnecting');
+      scheduleSafetyPoll();
+    } else {
+      connectEvents();
+      scheduleSafetyPoll();
+    }
   };
 
   void boot();

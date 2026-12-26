@@ -9,6 +9,7 @@ import { findPatientByRm, type MedicalRecord } from '../../../stores/clinic';
 import { DOCTOR, type Booking, type PastVisit } from '../../../stores/seed';
 import RecordPreviewFrame from './RecordPreviewFrame';
 import { clinicalPhotoItems } from '../../../lib/clinicalPhotos';
+import { isDesktopApp } from '../../../lib/platform';
 
 interface VisitRecordModalProps {
   open: boolean;
@@ -148,14 +149,16 @@ export default function VisitRecordModal({ open, onClose, booking, visit, record
             >
               Tutup
             </button>
-            <button
-              type="button"
-              onClick={view}
-              className="inline-flex h-9 items-center gap-1.5 rounded-sm border border-border bg-surface px-3 text-[12px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
-            >
-              <Eye size={13} strokeWidth={1.8} aria-hidden="true" />
-              Lihat
-            </button>
+            {typeof window !== 'undefined' && isDesktopApp() && (
+              <button
+                type="button"
+                onClick={view}
+                className="inline-flex h-9 items-center gap-1.5 rounded-sm border border-border bg-surface px-3 text-[12px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
+              >
+                <Eye size={13} strokeWidth={1.8} aria-hidden="true" />
+                Lihat
+              </button>
+            )}
             <button
               type="button"
               onClick={print}

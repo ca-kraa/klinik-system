@@ -415,6 +415,26 @@ export function assembleState(rowsByTable) {
     }
   }
 
+  const defaultDosages = (unit) => {
+    const value = String(unit ?? '').trim().toLowerCase();
+    if (value === 'tube' || value === 'botol') return ['Oles 2x sehari', 'Oles malam hari', 'Oles tipis'];
+    if (value === 'tablet' || value === 'kapsul') return ['1x sehari', '2x sehari', '3x sehari', '1x malam'];
+    return ['1x sehari', '2x sehari', '3x sehari'];
+  };
+  state.stock = (state.stock ?? []).map((item) => {
+    const unit = String(item.unit ?? '').trim() || 'pcs';
+    return {
+      ...item,
+      unit,
+      dosageOptions:
+        Array.isArray(item.dosageOptions) && item.dosageOptions.length
+          ? item.dosageOptions
+          : defaultDosages(unit),
+      isCompound: item.isCompound === true,
+      compoundIngredients: Array.isArray(item.compoundIngredients) ? item.compoundIngredients : [],
+    };
+  });
+
   const slots = {};
   for (const row of rowsByTable.PracticeSlots ?? []) {
     const date = String(row.date ?? '');

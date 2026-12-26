@@ -35,6 +35,7 @@ import { CLINIC, DOCTOR, type InvoiceItem } from '../../../stores/seed';
 import { addDays, formatDmy, todayIso } from '../../../lib/date';
 import { formatIDR } from '../../../lib/format';
 import { localeOf, useI18n } from '../../../lib/i18n';
+import { isDesktopApp } from '../../../lib/platform';
 import {
   buildTransactionPage,
   transactionMethodBucket,
@@ -459,15 +460,17 @@ export default function LogTransaksiView() {
       icon: <Printer size={13} strokeWidth={1.7} aria-hidden="true" />,
       onSelect: () => printThermal(trx),
     },
-    {
-      key: 'pdf',
-      label: pdfBusyId === trx.id ? t('logTx.preparingPdf') : t('logTx.downloadPdf'),
-      icon: (
-        <FileDown size={13} strokeWidth={1.7} aria-hidden="true" />
-      ),
-      disabled: pdfBusyId === trx.id,
-      onSelect: () => void downloadPdf(trx),
-    },
+    ...(typeof window !== 'undefined' && isDesktopApp()
+      ? [
+          {
+            key: 'pdf',
+            label: pdfBusyId === trx.id ? t('logTx.preparingPdf') : t('logTx.downloadPdf'),
+            icon: <FileDown size={13} strokeWidth={1.7} aria-hidden="true" />,
+            disabled: pdfBusyId === trx.id,
+            onSelect: () => void downloadPdf(trx),
+          },
+        ]
+      : []),
     {
       key: 'wa',
       label: t('logTx.sendWhatsApp'),

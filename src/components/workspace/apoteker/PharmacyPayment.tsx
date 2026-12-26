@@ -43,6 +43,7 @@ import {
   downloadReceiptPdfDetailed,
 } from '../../../lib/receiptPdf';
 import { buildWhatsAppTemplateUrl } from '../../../lib/whatsapp';
+import { isDesktopApp } from '../../../lib/platform';
 
 const METHOD_ICONS: Record<PaymentMethod, typeof Banknote> = {
   'Cash (Tunai)': Banknote,
@@ -1046,20 +1047,22 @@ export default function PharmacyPayment({
                 <MessageCircle size={14} strokeWidth={1.7} aria-hidden="true" />
                 {t('payment.sendWhatsApp')}
               </button>
-              <button
-                type="button"
-                onClick={() => void downloadReceiptPdf()}
-                disabled={pdfBusy}
-                aria-busy={pdfBusy}
-                className="inline-flex h-10 min-w-[120px] flex-1 items-center justify-center gap-2 rounded-sm border border-border bg-surface px-3 text-sm font-medium text-ink hover:bg-sand disabled:cursor-not-allowed disabled:opacity-60"
-              >
-                {pdfBusy ? (
-                  <RefreshCw size={14} strokeWidth={1.7} className="animate-spin" aria-hidden="true" />
-                ) : (
-                  <FileDown size={14} strokeWidth={1.7} aria-hidden="true" />
-                )}
-                {pdfBusy ? t('payment.preparingPdf') : 'Unduh PDF'}
-              </button>
+              {typeof window !== 'undefined' && isDesktopApp() && (
+                <button
+                  type="button"
+                  onClick={() => void downloadReceiptPdf()}
+                  disabled={pdfBusy}
+                  aria-busy={pdfBusy}
+                  className="inline-flex h-10 min-w-[120px] flex-1 items-center justify-center gap-2 rounded-sm border border-border bg-surface px-3 text-sm font-medium text-ink hover:bg-sand disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  {pdfBusy ? (
+                    <RefreshCw size={14} strokeWidth={1.7} className="animate-spin" aria-hidden="true" />
+                  ) : (
+                    <FileDown size={14} strokeWidth={1.7} aria-hidden="true" />
+                  )}
+                  {pdfBusy ? t('payment.preparingPdf') : 'Unduh PDF'}
+                </button>
+              )}
               <button
                 type="button"
                 onClick={emailReceipt}

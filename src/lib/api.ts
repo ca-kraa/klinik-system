@@ -1,6 +1,7 @@
 import type { ActiveCall, MedicalRecord, Soap } from '../stores/clinic';
 import type { TransactionPage } from './transactions';
 import { doneProgress, startProgress } from './progress';
+import { withAppHeaders } from './platform';
 import type {
   Booking,
   ClinicService,
@@ -42,7 +43,7 @@ const fetchWithTimeout = async (
     else external.addEventListener('abort', forwardAbort, { once: true });
   }
   try {
-    return await fetch(input, { ...init, signal: controller.signal });
+    return await fetch(input, { ...init, headers: withAppHeaders(init.headers), signal: controller.signal });
   } finally {
     clearTimeout(timer);
     external?.removeEventListener('abort', forwardAbort);
@@ -96,6 +97,7 @@ export const apiFetch = async (
           method: 'POST',
           credentials: 'include',
           cache: 'no-store',
+          headers: withAppHeaders(),
         });
         if (refreshed.ok) response = await run();
       } catch {
@@ -176,6 +178,7 @@ export const fetchActiveSession = async (): Promise<ActiveSessionResult> => {
     const me = await fetch(`${ENDPOINT}/auth/me`, {
       credentials: 'same-origin',
       cache: 'no-store',
+      headers: withAppHeaders(),
       signal: controller.signal,
     });
     if (me.ok) {
@@ -189,6 +192,7 @@ export const fetchActiveSession = async (): Promise<ActiveSessionResult> => {
       method: 'POST',
       credentials: 'same-origin',
       cache: 'no-store',
+      headers: withAppHeaders(),
       signal: controller.signal,
     });
     if (!refreshed.ok) return { status: 'none' };

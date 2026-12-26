@@ -83,6 +83,11 @@ export default function ApotekerView() {
   const medicalRecords = useStore($medicalRecords);
   const priceOf = (name: string) => catalog.find((drug) => drug.name === name)?.price ?? 0;
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [tab, setTab] = useState<'incoming' | 'archive'>('incoming');
+  const [archiveQuery, setArchiveQuery] = useState('');
+  const [archiveFrom, setArchiveFrom] = useState('');
+  const [archiveTo, setArchiveTo] = useState('');
+  const [archiveDetailId, setArchiveDetailId] = useState<string | null>(null);
   const [recordOpen, setRecordOpen] = useState(false);
   const [onlineCode, setOnlineCode] = useState<string | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -104,6 +109,47 @@ export default function ApotekerView() {
   });
 
   const stockOf = (name: string) => stock.find((item) => item.name === name);
+  const stockByRef = (ref: string) =>
+    stock.find((item) => item.name === ref) ?? stock.find((item) => item.code === ref);
+  const dispensedPrescriptions = prescriptions
+    .filter((rx) => rx.status === 'Completed')
+    .slice()
+    .sort((a, b) =>
+      String(b.dispensedAt ?? b.calledAt ?? '').localeCompare(String(a.dispensedAt ?? a.calledAt ?? '')),
+    );
+  const archiveRows = dispensedPrescriptions.filter((rx) => {
+    const when = String(rx.dispensedAt ?? '').slice(0, 10);
+    if (archiveFrom && when && when < archiveFrom) return false;
+    if (archiveTo && when && when > archiveTo) return false;
+    const q = archiveQuery.trim().toLowerCase();
+    if (!q) return true;
+    const booking = bookings.find((row) => row.code === rx.code);
+    return [
+      rx.patient,
+      rx.doctor,
+      rx.code,
+      rx.id,
+      booking?.concern ?? '',
+      ...rx.items.map((item) => item.name),
+    ]
+      .join(' ')
+      .toLowerCase()
+      .includes(q);
+  });
+  const archiveDetail = archiveDetailId
+    ? prescriptions.find((rx) => rx.id === archiveDetailId) ?? null
+    : null;
+  const archiveDetailBooking = archiveDetail
+    ? bookings.find((row) => row.code === archiveDetail.code)
+    : undefined;
+  const archiveHistory = archiveDetail
+    ? prescriptions
+        .filter((rx) => rx.id !== archiveDetail.id && rx.patient === archiveDetail.patient)
+        .slice()
+        .sort((a, b) => String(b.arrival).localeCompare(String(a.arrival)))
+    : [];
+  const totalOf = (rx: (typeof prescriptions)[number]) =>
+    rx.items.reduce((sum, item) => sum + Math.max(0, Number(item.qty) || 0) * priceFor(item), 0);
   // Resep selesai tidak lagi tampil di antrean Resep Masuk.
   // Antrean obat FIFO: resep yang lebih dulu masuk dilayani lebih dulu.
   const activePrescriptions = prescriptions
@@ -191,7 +237,11 @@ export default function ApotekerView() {
       }
       return;
     }
-    updatePrescription(selected.id, { status: 'Completed' });
+    updatePrescription(selected.id, {
+      status: 'Completed',
+      dispensedAt: new Date().toISOString(),
+      dispensedBy: me?.name || me?.id || undefined,
+    });
     updateBookingStatus(selected.code, 'Completed');
     setSelectedId(null);
     pushToast(`${selected.code} selesai · obat sudah diserahkan.`);
@@ -326,6 +376,31 @@ export default function ApotekerView() {
 
   return (
     <div className="space-y-4">
+      <div className="inline-flex items-center gap-1 rounded-sm border border-border bg-surface p-0.5" role="tablist">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'incoming'}
+          onClick={() => setTab('incoming')}
+          className={`h-8 rounded-sm px-3 text-[11.5px] font-medium ${
+            tab === 'incoming' ? 'bg-sand text-sand-ink' : 'text-muted hover:text-ink'
+          }`}
+        >
+          {t('pharmacy.tabIncoming')}
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'archive'}
+          onClick={() => setTab('archive')}
+          className={`h-8 rounded-sm px-3 text-[11.5px] font-medium ${
+            tab === 'archive' ? 'bg-sand text-sand-ink' : 'text-muted hover:text-ink'
+          }`}
+        >
+          {t('pharmacy.archiveTitle')} ({dispensedPrescriptions.length})
+        </button>
+      </div>
+      {tab === 'incoming' ? (
     <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[300px_minmax(0,1fr)]">
       <section className="anim-fade-up flex max-h-[calc(100vh-140px)] flex-col rounded-md border border-border bg-surface shadow-hairline">
         <div className="border-b border-border px-3 py-2.5">
@@ -498,6 +573,10 @@ export default function ApotekerView() {
                 <p className="mt-0.5 truncate text-[10.5px] text-muted">
                   {selected.doctor} · {selected.type} · <span className="font-mono">Ref: {selected.id}</span>
                 </p>
+                <p className="mt-0.5 text-[10.5px] text-muted">
+                  <span className="font-medium text-ink">{t('pharmacy.complaint')}:</span>{' '}
+                  {selectedBooking?.concern?.trim() || t('pharmacy.noComplaint')}
+                </p>
                 <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                   <button
                     type="button"
@@ -553,6 +632,9 @@ export default function ApotekerView() {
                   {selected.items.map((item, itemIndex) => {
                     const checked = (selected.checked ?? []).includes(item.name);
                     const itemStock = stockOf(item.name);
+                    const isCompound = Boolean(
+                      itemStock?.isCompound && (itemStock.compoundIngredients?.length ?? 0) > 0,
+                    );
                     const status = stockStatusOf(itemStock?.count);
                     const blocked = status === 'out';
                     const low = status === 'low' || status === 'out';
@@ -568,8 +650,15 @@ export default function ApotekerView() {
                         ? t('stock.lowBadge')
                         : t('stock.availableBadge');
                     return (
-                      <li key={`${item.name}-${itemIndex}`} className="rounded-sm border border-border">
-                        <div className="flex items-start gap-2 px-2.5 py-2">
+                      <li
+                        key={`${item.name}-${itemIndex}`}
+                        className={`rounded-md border p-3 transition-colors ${
+                          checked
+                            ? 'border-brand bg-ok-bg'
+                            : 'border-border-strong bg-surface hover:border-brand/60'
+                        }`}
+                      >
+                        <div className="flex items-start gap-2.5">
                           <button
                             type="button"
                             role="checkbox"
@@ -660,6 +749,27 @@ export default function ApotekerView() {
                                 {stockText} · {formatIDR(priceFor(item))}
                               </span>
                             </span>
+                            {isCompound && itemStock && (
+                              <span className="mt-1.5 block rounded-sm border border-border bg-surface-alt px-2 py-1.5 text-[10.5px] leading-relaxed text-muted">
+                                <span className="block font-medium text-ink">
+                                  {t('pharmacy.ingredientBreakdown')}
+                                </span>
+                                {(itemStock.compoundIngredients ?? []).map((ingredient, ingIndex) => {
+                                  const source = stockByRef(ingredient.medicineId);
+                                  const per = Math.max(0, Math.round(Number(ingredient.qty) || 0));
+                                  const units = Math.max(1, Math.round(Number(item.qty) || 1));
+                                  return (
+                                    <span key={`${ingredient.medicineId}-${ingIndex}`} className="block">
+                                      {source?.name ?? ingredient.medicineId} · {per}{' '}
+                                      {source?.unit ?? 'unit'} {t('pharmacy.ingredientPerUnit')} × {units} ={' '}
+                                      <span className="font-medium text-ink">
+                                        {per * units} {source?.unit ?? 'unit'}
+                                      </span>
+                                    </span>
+                                  );
+                                })}
+                              </span>
+                            )}
                           </span>
                         </div>
                       </li>
@@ -825,6 +935,100 @@ export default function ApotekerView() {
         )}
       </section>
     </div>
+      ) : (
+        <section className="anim-fade-up rounded-md border border-border bg-surface shadow-hairline">
+          <div className="flex flex-col gap-3 border-b border-border p-4 lg:flex-row lg:items-end lg:justify-between">
+            <div>
+              <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">
+                {t('pharmacy.archiveTitle')}
+              </p>
+              <p className="mt-0.5 text-[13px] font-semibold text-ink">
+                {t('pharmacy.archiveDesc')}
+              </p>
+            </div>
+            <div className="flex flex-wrap items-end gap-2">
+              <div className="relative min-w-0 flex-1 sm:w-[240px]">
+                <Search
+                  size={14}
+                  strokeWidth={1.7}
+                  className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-muted"
+                  aria-hidden="true"
+                />
+                <input
+                  value={archiveQuery}
+                  onChange={(event) => setArchiveQuery(event.target.value)}
+                  placeholder={t('pharmacy.archiveSearch')}
+                  aria-label={t('pharmacy.archiveSearch')}
+                  className="h-9 w-full rounded-sm border border-border bg-surface pl-8 pr-3 text-[12px] text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand"
+                />
+              </div>
+              <label className="flex items-center gap-1.5 text-[10.5px] text-muted">
+                {t('pharmacy.archiveFrom')}
+                <input
+                  type="date"
+                  value={archiveFrom}
+                  onChange={(event) => setArchiveFrom(event.target.value)}
+                  className="h-9 rounded-sm border border-border bg-surface px-2 text-[11px] text-ink focus:border-brand focus-visible:ring-2 focus-visible:ring-brand"
+                />
+              </label>
+              <label className="flex items-center gap-1.5 text-[10.5px] text-muted">
+                {t('pharmacy.archiveTo')}
+                <input
+                  type="date"
+                  value={archiveTo}
+                  onChange={(event) => setArchiveTo(event.target.value)}
+                  className="h-9 rounded-sm border border-border bg-surface px-2 text-[11px] text-ink focus:border-brand focus-visible:ring-2 focus-visible:ring-brand"
+                />
+              </label>
+            </div>
+          </div>
+          {archiveRows.length === 0 ? (
+            <p className="px-4 py-12 text-center text-[12px] text-muted">
+              {t('pharmacy.archiveEmpty')}
+            </p>
+          ) : (
+            <ul className="divide-y divide-border">
+              {archiveRows.map((rx) => (
+                <li key={rx.id}>
+                  <button
+                    type="button"
+                    onClick={() => setArchiveDetailId(rx.id)}
+                    className="block w-full px-4 py-3 text-left transition-colors hover:bg-surface-alt focus-visible:bg-surface-alt focus-visible:outline-none"
+                  >
+                    <span className="flex flex-wrap items-start justify-between gap-2">
+                      <span className="min-w-0">
+                        <span className="block text-[12.5px] font-medium text-ink">
+                          {rx.patient}
+                          <span className="ml-2 font-mono text-[10.5px] tabular-nums text-muted">
+                            {rx.code} · {rx.id}
+                          </span>
+                        </span>
+                        <span className="mt-0.5 block text-[10.5px] text-muted">
+                          {rx.doctor} ·{' '}
+                          {rx.dispensedAt
+                            ? new Date(rx.dispensedAt).toLocaleString('id-ID')
+                            : rx.arrival}
+                        </span>
+                        <span className="mt-1 block truncate text-[11px] text-ink">
+                          {rx.items.map((item) => `${item.name} ×${item.qty}`).join(', ') || '—'}
+                        </span>
+                      </span>
+                      <span className="shrink-0 text-right">
+                        <span className="block font-mono text-[11.5px] tabular-nums text-ink">
+                          {formatIDR(totalOf(rx))}
+                        </span>
+                        <span className="mt-0.5 block text-[10px] text-muted">
+                          {t('pharmacy.dispensedBy')}: {rx.dispensedBy ?? '—'}
+                        </span>
+                      </span>
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
 
       <Drawer
         open={onlineBooking !== null}
@@ -1133,6 +1337,133 @@ export default function ApotekerView() {
           record={selected ? medicalRecords[selected.code] : undefined}
         />
       )}
+
+      <Drawer
+        open={archiveDetail !== null}
+        onClose={() => setArchiveDetailId(null)}
+        eyebrow={t('pharmacy.archiveTitle')}
+        title={archiveDetail?.patient ?? t('pharmacy.archiveDetail')}
+        widthClass="sm:w-[560px]"
+        footer={
+          <div className="flex justify-end">
+            <button
+              type="button"
+              onClick={() => setArchiveDetailId(null)}
+              className="h-10 rounded-sm border border-brand bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover"
+            >
+              {t('common.close')}
+            </button>
+          </div>
+        }
+      >
+        {archiveDetail && (
+          <div className="space-y-4">
+            <dl className="grid grid-cols-2 gap-2 rounded-sm border border-border bg-surface-alt p-3 text-[12px]">
+              <div>
+                <dt className="text-[10px] uppercase tracking-[0.08em] text-muted">
+                  {t('pharmacy.queueNo')}
+                </dt>
+                <dd className="mt-0.5 font-mono tabular-nums text-ink">
+                  {archiveDetail.code} · {archiveDetail.id}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-[10px] uppercase tracking-[0.08em] text-muted">
+                  {t('pharmacy.doctor')}
+                </dt>
+                <dd className="mt-0.5 text-ink">{archiveDetail.doctor}</dd>
+              </div>
+              <div>
+                <dt className="text-[10px] uppercase tracking-[0.08em] text-muted">
+                  {t('pharmacy.dispensedAt')}
+                </dt>
+                <dd className="mt-0.5 text-ink">
+                  {archiveDetail.dispensedAt
+                    ? new Date(archiveDetail.dispensedAt).toLocaleString('id-ID')
+                    : archiveDetail.arrival}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-[10px] uppercase tracking-[0.08em] text-muted">
+                  {t('pharmacy.dispensedBy')}
+                </dt>
+                <dd className="mt-0.5 text-ink">{archiveDetail.dispensedBy ?? '—'}</dd>
+              </div>
+              <div className="col-span-2">
+                <dt className="text-[10px] uppercase tracking-[0.08em] text-muted">
+                  {t('pharmacy.complaint')}
+                </dt>
+                <dd className="mt-0.5 text-ink">
+                  {archiveDetailBooking?.concern?.trim() || t('pharmacy.noComplaint')}
+                </dd>
+              </div>
+            </dl>
+
+            <div>
+              <p className="text-[10px] font-semibold uppercase tracking-[0.1em] text-muted">
+                {t('pharmacy.checklist')}
+              </p>
+              <ul className="mt-1.5 divide-y divide-border rounded-sm border border-border">
+                {archiveDetail.items.map((item, index) => (
+                  <li key={`${item.name}-${index}`} className="px-3 py-2">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="text-[12px] font-medium text-ink">{item.name}</p>
+                        <p className="mt-0.5 text-[10.5px] text-muted">
+                          {etiketOf(item.route)} · {item.dosage} · {item.application || '—'}
+                        </p>
+                      </div>
+                      <div className="shrink-0 text-right">
+                        <p className="font-mono text-[10.5px] tabular-nums text-muted">qty {item.qty}</p>
+                        <p className="font-mono text-[10.5px] tabular-nums text-muted">
+                          {formatIDR(priceFor(item))}
+                        </p>
+                      </div>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-2 flex items-center justify-between rounded-sm bg-surface-alt px-3 py-2 text-[12px]">
+                <span className="font-medium text-ink">{t('pharmacy.total')}</span>
+                <span className="font-mono tabular-nums text-ink">
+                  {formatIDR(totalOf(archiveDetail))}
+                </span>
+              </p>
+            </div>
+
+            <div>
+              <p className="text-[10px] font-semibold uppercase tracking-[0.1em] text-muted">
+                {t('pharmacy.rxHistory')}
+              </p>
+              {archiveHistory.length === 0 ? (
+                <p className="mt-1.5 rounded-sm border border-dashed border-border px-3 py-3 text-[11px] text-muted">
+                  {t('pharmacy.rxHistoryEmpty')}
+                </p>
+              ) : (
+                <ul className="mt-1.5 space-y-1.5">
+                  {archiveHistory.map((rx) => (
+                    <li key={rx.id} className="rounded-sm border border-border px-3 py-2">
+                      <p className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                        <span className="font-mono tabular-nums text-muted">
+                          {rx.dispensedAt
+                            ? new Date(rx.dispensedAt).toLocaleDateString('id-ID')
+                            : rx.arrival}{' '}
+                          · {rx.code}
+                        </span>
+                        <RxStatusPill status={rx.status} />
+                      </p>
+                      <p className="mt-1 text-[11px] text-ink">
+                        {rx.items.map((item) => `${item.name} ×${item.qty}`).join(', ') || '—'}
+                      </p>
+                      <p className="mt-0.5 text-[10px] text-muted">{rx.doctor}</p>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </div>
+        )}
+      </Drawer>
 
       <ToastHost />
     </div>
