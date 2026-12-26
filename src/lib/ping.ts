@@ -1,6 +1,7 @@
 import { atom } from 'nanostores';
 import { pushToast } from '../components/ui/react/Toast';
 import { translateNow } from './i18n';
+import { isDesktopApp } from './platform';
 
 export type NetworkQuality = 'excellent' | 'good' | 'fair' | 'poor' | 'offline';
 export type NetworkStatus = 'online' | 'reconnecting' | 'offline';
@@ -24,7 +25,8 @@ export const $network = atom<NetworkState>(INITIAL);
 
 // Pengukuran berkala agar angka di topbar ikut berubah, bukan nilai statis
 // dari Network Information API. 10 detik cukup responsif tanpa membebani.
-const HEARTBEAT_MS = 10_000;
+const HEARTBEAT_MS = 30_000;
+const WEB_HEARTBEAT_MS = 60_000;
 const TIMEOUT_MS = 5000;
 
 export const qualityOf = (latency: number): NetworkQuality => {
@@ -67,8 +69,8 @@ const connectionInfo = (): NetworkInformationLike | null => {
 const measure = async (signal: AbortSignal): Promise<number | null> => {
   const startedAt = performance.now();
   try {
-    const response = await fetch('/', {
-      method: 'HEAD',
+    const response = await fetch('/api/ping', {
+      method: 'GET',
       cache: 'no-store',
       credentials: 'same-origin',
       signal,
@@ -113,10 +115,14 @@ export function startPing(): void {
     $network.set(next);
   };
 
+  const heartbeatMs = isDesktopApp() ? HEARTBEAT_MS : WEB_HEARTBEAT_MS;
+
   const schedule = () => {
     if (stopped) return;
     window.clearTimeout(timer);
-    timer = window.setTimeout(() => void check(), HEARTBEAT_MS);
+    // Tab tersembunyi tidak perlu heartbeat agar hemat kuota Worker.
+    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+    timer = window.setTimeout(() => void check(), heartbeatMs);
   };
 
   const check = async () => {

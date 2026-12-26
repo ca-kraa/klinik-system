@@ -773,10 +773,24 @@ add('GET', '/auth/sessions', { staff: true }, async ({ env, query, staff }) => {
 });
 
 // ── State ─────────────────────────────────────────────────────────────────────
+// Ping ringan tanpa akses D1 sama sekali.
+add('GET', '/ping', { public: true }, () => S.json({ ok: true }));
+
 add('GET', '/state', { staffOrDisplay: true }, async ({ env, session }) => {
   const doc = await S.getDoc(env);
   if (!session.staff) return S.json({ version: doc.version, state: S.publicDisplayStateOf(doc.state) });
   return S.json({ version: doc.version, state: S.stateForRole(doc.state, session.staff.role) });
+});
+
+// Delta sync: kirim state hanya bila versi berubah.
+add('GET', '/sync', { staffOrDisplay: true }, async ({ env, session, query }) => {
+  const since = Number(query.get('since') ?? NaN);
+  const doc = await S.getDoc(env);
+  if (Number.isFinite(since) && since >= doc.version) return S.json({ version: doc.version, changed: {} });
+  const scoped = !session.staff
+    ? S.publicDisplayStateOf(doc.state)
+    : S.stateForRole(doc.state, session.staff.role);
+  return S.json({ version: doc.version, changed: scoped });
 });
 
 add('GET', '/bootstrap', { roles: ['register', 'dokter', 'apoteker', 'terapis', 'superadmin'] }, async ({ env, staff }) => {

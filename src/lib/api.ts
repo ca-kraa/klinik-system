@@ -2,6 +2,8 @@ import type { ActiveCall, MedicalRecord, Soap } from '../stores/clinic';
 import type { TransactionPage } from './transactions';
 import { doneProgress, startProgress } from './progress';
 import { withAppHeaders } from './platform';
+import { pushToast } from '../components/ui/react/Toast';
+import { translateNow } from './i18n';
 import type {
   Booking,
   ClinicService,
@@ -111,7 +113,94 @@ export const apiFetch = async (
   }
 };
 
+interface OfflineQueueItem {
+  id: string;
+  method: string;
+  path: string;
+  body?: JsonObject;
+  timestamp: number;
+}
+
+const OFFLINE_QUEUE_KEY = 'dv_clinic:offline-queue';
+
+const readQueue = (): OfflineQueueItem[] => {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = window.localStorage.getItem(OFFLINE_QUEUE_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? (parsed as OfflineQueueItem[]) : [];
+  } catch {
+    return [];
+  }
+};
+
+const writeQueue = (items: OfflineQueueItem[]): void => {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(OFFLINE_QUEUE_KEY, JSON.stringify(items));
+  } catch {
+    // localStorage penuh/tidak tersedia: abaikan.
+  }
+};
+
+const queueOffline = (method: string, path: string, body?: JsonObject): void => {
+  const items = readQueue();
+  items.push({
+    id: `oq-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    method,
+    path,
+    body,
+    timestamp: Date.now(),
+  });
+  writeQueue(items);
+};
+
+export const offlineQueueSize = (): number => readQueue().length;
+
+let flushingQueue = false;
+
+/** Kirim ulang antrean aksi offline berurutan saat koneksi kembali. */
+export const flushOfflineQueue = async (): Promise<void> => {
+  if (flushingQueue || typeof window === 'undefined') return;
+  let items = readQueue();
+  if (items.length === 0) return;
+  flushingQueue = true;
+  try {
+    while (items.length > 0) {
+      const item = items[0];
+      let response: Response;
+      try {
+        response = await apiFetch(`${ENDPOINT}${item.path}`, {
+          method: item.method,
+          headers: item.body === undefined ? undefined : { 'Content-Type': 'application/json' },
+          body: item.body === undefined ? undefined : JSON.stringify(item.body),
+        });
+      } catch {
+        // Masih offline: hentikan replay, sisa antrean disimpan.
+        break;
+      }
+      if (response.status === 401) break;
+      items = items.slice(1);
+      writeQueue(items);
+      if (!response.ok && response.status !== 403) {
+        pushToast(translateNow('offline.replayFailed'), 'warning');
+      }
+    }
+  } finally {
+    flushingQueue = false;
+  }
+};
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('online', () => void flushOfflineQueue());
+}
+
 const send = async (method: string, path: string, body?: JsonObject): Promise<unknown | null> => {
+  const mutating = method !== 'GET' && method !== 'HEAD';
+  if (mutating && typeof navigator !== 'undefined' && navigator.onLine === false) {
+    queueOffline(method, path, body);
+    return { queued: true };
+  }
   try {
     const response = await apiFetch(`${ENDPOINT}${path}`, {
       method,
@@ -121,6 +210,10 @@ const send = async (method: string, path: string, body?: JsonObject): Promise<un
     if (!response.ok) return null;
     return (await response.json().catch(() => ({}))) as unknown;
   } catch {
+    if (mutating) {
+      queueOffline(method, path, body);
+      return { queued: true };
+    }
     return null;
   }
 };

@@ -73,9 +73,12 @@ export default function NotificationWatcher() {
       nextBookings.set(booking.code, booking.status);
       if (baseline) continue;
       const isTherapist = booking.handledBy === 'therapist';
+      // Notifikasi terapis hanya untuk perangkat terapis yang ditugaskan.
+      const assignedTherapist = !isTherapist || !booking.therapistId || booking.therapistId === sessionId;
       if (previous === undefined) {
         if (booking.online || booking.status === 'Checked-In') {
-          fire(
+          if (assignedTherapist)
+            fire(
             isTherapist ? 'therapist' : 'booking',
             translateNow(isTherapist ? 'notif.therapistTitle' : 'notif.newPatientTitle', {
               clinic: CLINIC.name,
@@ -88,7 +91,8 @@ export default function NotificationWatcher() {
           );
         }
       } else if (previous === 'Booked' && booking.status === 'Checked-In') {
-        fire(
+        if (assignedTherapist)
+          fire(
           isTherapist ? 'therapist' : 'doctor',
           translateNow(isTherapist ? 'notif.therapistTitle' : 'notif.queueTitle', {
             clinic: CLINIC.name,

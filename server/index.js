@@ -11,6 +11,7 @@ import { createKeyStore } from './keys.js';
 import { createSeedState, migrateState } from './seed.js';
 import { checkR2AtStartup } from './r2.js';
 import { createPdfService } from './pdf.js';
+import { createChatService } from './chat.js';
 
 /**
  * Entry point local-first (dermave.exe / `node server/index.js`).
@@ -63,6 +64,8 @@ const audit = createSqliteAudit({ db });
 const auth = createStatelessAuth({ secret: loadSecret(), trustProxy: TRUST_PROXY });
 const keys = createKeyStore({ file: path.join(DATA_DIR, 'api-keys.json') });
 const pdf = createPdfService({ dataDir: DATA_DIR });
+const chat = createChatService({ db });
+void chat.start();
 
 const app = express();
 app.disable('x-powered-by');
@@ -140,7 +143,7 @@ localRouter.put('/settings', express.json({ limit: '1024' }), (req, res) => {
 });
 
 app.use('/api/local', localRouter);
-app.use('/api', createApiRouter({ store, auth, keys, audit, pdf }));
+app.use('/api', createApiRouter({ store, auth, keys, audit, pdf, chat }));
 
 const COMPRESSIBLE =
   /^(text\/|application\/(javascript|json|xml|manifest)|image\/svg)/i;
@@ -525,6 +528,7 @@ const shutdown = (signal) => {
   shuttingDown = true;
   console.log(`\n[${signal}] menutup server dan database...`);
   try {
+    chat.stop();
     server?.close(() => {
       close();
       process.exit(0);

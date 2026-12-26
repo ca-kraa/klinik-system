@@ -53,6 +53,7 @@ const ATOMS: Record<string, SyncAtom> = {
 
 const KEYS = Object.keys(ATOMS);
 const ENDPOINT = '/api/state';
+const SYNC_ENDPOINT = '/api/sync';
 const EVENTS_ENDPOINT = '/api/events';
 const PUSH_DELAY_MS = 220;
 const MIN_PUSH_INTERVAL_MS = 1_000;
@@ -60,8 +61,9 @@ const MIN_PUSH_INTERVAL_MS = 1_000;
  * Cadangan saat SSE putus. Tidak pernah lebih sering dari 1 menit dan hanya
  * berjalan saat tab terlihat; selama SSE sehat timer ini tidak dipasang.
  */
-const SAFETY_POLL_MS = 4_000;
-const WEB_SAFETY_POLL_MS = 30_000;
+// Aplikasi desktop: poll cadangan 25 detik saat jendela aktif.
+const SAFETY_POLL_MS = 25_000;
+const WEB_SAFETY_POLL_MS = 0;
 const MAX_BACKOFF_MS = 60_000;
 const BASE_BACKOFF_MS = 5_000;
 
@@ -227,15 +229,19 @@ export function startSync(): void {
   };
 
   const scheduleSafetyPoll = () => {
-    // Jangan reset timer saat SSE gagal berulang kali; satu pull per menit.
+    // Web darurat: tidak ada polling latar belakang; sinkron hanya saat muat
+    // halaman atau tombol Refresh ditekan.
+    if (webEmergency || pollInterval <= 0) return;
     if (safetyTimer !== 0) return;
     if (disposed || $syncStatus.get() === 'online') return;
     if (document.visibilityState !== 'visible') return;
+    if (navigator.onLine === false) return;
     // Tidak ada interval: satu timer, satu pull, lalu dijadwalkan lagi.
     safetyTimer = window.setTimeout(async () => {
       safetyTimer = 0;
       if (disposed || $syncStatus.get() === 'online') return;
       if (document.visibilityState !== 'visible') return;
+      if (navigator.onLine === false) return;
       await pull();
       scheduleSafetyPoll();
     }, pollInterval);
@@ -322,9 +328,10 @@ export function startSync(): void {
     if (pullInFlight) return false;
     pullInFlight = true;
     const startedAt = performance.now();
+    const url = `${SYNC_ENDPOINT}?since=${lastVersion}`;
     try {
-      const response = await apiFetch(ENDPOINT);
-      logRequest('GET', ENDPOINT, response.status, startedAt);
+      const response = await apiFetch(url);
+      logRequest('GET', url, response.status, startedAt);
       if (response.status === 401) {
         markFailure();
         expireSession();
@@ -344,12 +351,17 @@ export function startSync(): void {
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const data = (await response.json()) as {
         version?: number;
-        state?: Record<string, unknown> | null;
+        changed?: Record<string, unknown> | null;
       };
-      if (!data.state || typeof data.version !== 'number') throw new Error('invalid payload');
+      if (!data.changed || typeof data.version !== 'number') throw new Error('invalid payload');
       metrics.pulls += 1;
       resetBackoff();
       if (data.version <= lastVersion) return true;
+      // changed kosong = tidak ada perubahan; payload tetap kecil.
+      if (Object.keys(data.changed).length === 0) {
+        lastVersion = data.version;
+        return true;
+      }
       // Jangan pernah menimpa state lokal saat masih ada perubahan tertunda
       // atau PUT sedang berjalan: respons polling/SSE bisa berasal dari versi
       // server yang lebih lama daripada checklist yang baru dicentang.
@@ -357,7 +369,7 @@ export function startSync(): void {
         void pushNow();
         return true;
       }
-      applyRemote(data.state);
+      applyRemote(data.changed);
       lastVersion = data.version;
       return true;
     } catch {
@@ -435,9 +447,10 @@ export function startSync(): void {
 
   const boot = async () => {
     const startedAt = performance.now();
+    const url = `${SYNC_ENDPOINT}?since=0`;
     try {
-      const response = await apiFetch(ENDPOINT);
-      logRequest('GET', ENDPOINT, response.status, startedAt);
+      const response = await apiFetch(url);
+      logRequest('GET', url, response.status, startedAt);
       if (response.status === 401) {
         expireSession();
         stopTimers();
@@ -452,10 +465,10 @@ export function startSync(): void {
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const data = (await response.json()) as {
         version?: number;
-        state?: Record<string, unknown> | null;
+        changed?: Record<string, unknown> | null;
       };
-      if (data.state) {
-        applyRemote(data.state);
+      if (data.changed && Object.keys(data.changed).length > 0) {
+        applyRemote(data.changed);
         lastVersion = typeof data.version === 'number' ? data.version : 0;
       }
       metrics.pulls += 1;
@@ -474,8 +487,8 @@ export function startSync(): void {
     window.addEventListener('online', handleOnline);
     window.addEventListener('offline', handleOffline);
     if (webEmergency) {
-      $syncStatus.set('reconnecting');
-      scheduleSafetyPoll();
+      // Web darurat: tanpa SSE dan tanpa poll latar belakang.
+      $syncStatus.set('online');
     } else {
       connectEvents();
       scheduleSafetyPoll();

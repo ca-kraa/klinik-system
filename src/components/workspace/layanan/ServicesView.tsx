@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { useStore } from '@nanostores/react';
 import { Archive, Layers3, Pencil, Plus, RotateCcw, Search, Trash2 } from 'lucide-react';
 import Drawer from '../../ui/react/Drawer';
+import Select from '../../ui/react/Select';
 import CurrencyInput from '../../ui/react/CurrencyInput';
 import ToastHost, { pushToast } from '../../ui/react/Toast';
 import AccessDenied from '../AccessDenied';
@@ -380,16 +381,17 @@ export default function ServicesView() {
               <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
                 {t('services.handledBy')}
               </span>
-              <select
+              <Select
                 value={editor.handledBy}
-                onChange={(event) =>
-                  setEditor({ ...editor, handledBy: event.target.value as ServiceHandler })
+                ariaLabel={t('services.handledBy')}
+                onChange={(value) =>
+                  setEditor({ ...editor, handledBy: value as ServiceHandler })
                 }
-                className="h-10 w-full rounded-sm border border-border bg-surface px-3 text-[12px] text-ink focus:border-brand focus-visible:ring-2 focus-visible:ring-brand"
-              >
-                <option value="doctor">{t('services.handlerDoctor')}</option>
-                <option value="therapist">{t('services.handlerTherapist')}</option>
-              </select>
+                options={[
+                  { value: 'doctor', label: t('services.handlerDoctor') },
+                  { value: 'therapist', label: t('services.handlerTherapist') },
+                ]}
+              />
             </label>
             <label className="block">
               <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">

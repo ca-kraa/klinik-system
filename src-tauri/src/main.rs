@@ -5,6 +5,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::time::Duration;
 use tauri::{Manager, RunEvent, Url, WindowEvent};
+use tauri_plugin_deep_link::DeepLinkExt;
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_shell::process::{CommandChild, CommandEvent};
 use tauri_plugin_shell::ShellExt;
@@ -12,6 +13,50 @@ use tauri_plugin_shell::ShellExt;
 struct ServerState {
     child: Mutex<Option<CommandChild>>,
     closing: AtomicBool,
+    ready: AtomicBool,
+    pending_route: Mutex<Option<String>>,
+}
+
+fn sanitize_route(route: &str) -> Option<String> {
+    let trimmed = route.trim();
+    if !trimmed.starts_with('/') || trimmed.starts_with("//") || trimmed.len() > 200 {
+        return None;
+    }
+    if trimmed.chars().any(|c| c.is_whitespace() || c == '\\') {
+        return None;
+    }
+    let allowed = ["/workspace/", "/booking", "/staff-portal", "/"];
+    if !allowed.iter().any(|prefix| trimmed.starts_with(prefix)) {
+        return None;
+    }
+    Some(trimmed.to_string())
+}
+
+/// dermave://open?route=%2Fworkspace%2Fregister -> /workspace/register (fallback "/").
+fn route_from_deep_link(url: &Url) -> Option<String> {
+    if url.scheme() != "dermave" {
+        return None;
+    }
+    for (key, value) in url.query_pairs() {
+        if key == "route" {
+            if let Some(route) = sanitize_route(&value) {
+                return Some(route);
+            }
+        }
+    }
+    Some("/".to_string())
+}
+
+fn navigate_route(handle: &tauri::AppHandle, route: &str) {
+    if let Some(window) = handle.get_webview_window("main") {
+        let script = format!(
+            "window.location.assign({})",
+            serde_json::to_string(route).unwrap_or_else(|_| "\"/\"".to_string())
+        );
+        let _ = window.eval(&script);
+        let _ = window.show();
+        let _ = window.set_focus();
+    }
 }
 
 fn wait_for_server(port: u16) -> bool {
@@ -39,8 +84,25 @@ fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_deep_link::init())
         .setup(|app| {
             let handle = app.handle().clone();
+
+            let deep_link_handle = app.handle().clone();
+            app.deep_link().on_open_url(move |event| {
+                for url in event.urls() {
+                    let Some(route) = route_from_deep_link(&url) else {
+                        continue;
+                    };
+                    if let Some(state) = deep_link_handle.try_state::<ServerState>() {
+                        if state.ready.load(Ordering::SeqCst) {
+                            navigate_route(&deep_link_handle, &route);
+                        } else {
+                            *state.pending_route.lock().unwrap() = Some(route);
+                        }
+                    }
+                }
+            });
             let resource_dir = app.path().resource_dir()?;
             let dist = resource_dir.join("dist");
             println!("[dermave] resource_dir={}", resource_dir.display());
@@ -75,6 +137,8 @@ fn main() {
             app.manage(ServerState {
                 child: Mutex::new(Some(child)),
                 closing: AtomicBool::new(false),
+                ready: AtomicBool::new(false),
+                pending_route: Mutex::new(None),
             });
 
             tauri::async_runtime::spawn(async move {
@@ -98,10 +162,17 @@ fn main() {
                                                 handle.get_webview_window("main")
                                             {
                                                 if ok {
+                                                    let pending = handle
+                                                        .try_state::<ServerState>()
+                                                        .and_then(|state| state.pending_route.lock().unwrap().take());
+                                                    let path = pending.unwrap_or_else(|| "/".to_string());
                                                     if let Ok(url) = Url::parse(&format!(
-                                                        "http://127.0.0.1:{port}/"
+                                                        "http://127.0.0.1:{port}{path}"
                                                     )) {
                                                         let _ = window.navigate(url);
+                                                    }
+                                                    if let Some(state) = handle.try_state::<ServerState>() {
+                                                        state.ready.store(true, Ordering::SeqCst);
                                                     }
                                                     let _ = window.show();
                                                     let _ = window.set_focus();

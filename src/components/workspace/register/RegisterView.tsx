@@ -6,6 +6,10 @@ import {
   CalendarClock,
   Check,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  Sparkles,
+  Stethoscope,
   FileImage,
   FlaskConical,
   ListOrdered,
@@ -69,6 +73,15 @@ interface PatientStage {
   labelKey: TranslationKey;
   tone: string;
 }
+
+const initialsOf = (name: string) =>
+  name
+    .replace(/^dr\.\s*/i, '')
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((word) => word.charAt(0))
+    .join('')
+    .toUpperCase();
 
 /** Posisi pasien di alur layanan, diturunkan dari status + tahap kunjungan. */
 const stageOf = (booking: Booking): PatientStage => {
@@ -369,6 +382,8 @@ export default function RegisterView() {
   const [therapistPhone, setTherapistPhone] = useState('');
   const [therapistNik, setTherapistNik] = useState('');
   const [therapistAssignId, setTherapistAssignId] = useState('');
+  const [therapistAssignMode, setTherapistAssignMode] = useState<'auto' | 'manual'>('auto');
+  const [expandedTherapistId, setExpandedTherapistId] = useState('');
   const [therapistQuery, setTherapistQuery] = useState('');
   const [therapistPatient, setTherapistPatient] = useState<Patient | null>(null);
   const [therapistServiceId, setTherapistServiceId] = useState('');
@@ -650,9 +665,9 @@ export default function RegisterView() {
     setTherapistName('');
     setTherapistPhone('');
     setTherapistNik('');
-    setTherapistAssignId(
-      staff.find((member) => member.active !== false && member.role === 'terapis')?.id ?? '',
-    );
+    setTherapistAssignMode('auto');
+    setTherapistAssignId('');
+    setExpandedTherapistId('');
     setTherapistQuery('');
     setTherapistPatient(null);
     setTherapistServiceId('');
@@ -663,15 +678,37 @@ export default function RegisterView() {
     setTherapistOpen(true);
   };
 
-  const activeTherapists = staff.filter(
-    (member) => member.active !== false && member.role === 'terapis',
-  );
+  const allTherapists = staff.filter((member) => member.role === 'terapis');
+  const activeTherapists = allTherapists.filter((member) => member.active !== false);
+  /** Pasien aktif (belum selesai) yang sedang ditangani seorang terapis hari ini. */
+  const therapistQueueOf = (memberId: string) =>
+    bookings.filter(
+      (booking) =>
+        booking.handledBy === 'therapist' &&
+        booking.therapistId === memberId &&
+        booking.status !== 'Completed' &&
+        dateOfBooking(booking) === todayDate,
+    );
+  // Otomatis: terapis aktif dengan antrean paling sedikit, lalu alfabetis.
+  const autoTherapist =
+    [...activeTherapists].sort(
+      (a, b) =>
+        therapistQueueOf(a.id).length - therapistQueueOf(b.id).length ||
+        a.name.localeCompare(b.name),
+    )[0] ?? null;
 
   const createTherapistBooking = () => {
     const service = therapistServices.find((row) => row.id === therapistServiceId);
-    const assigned = activeTherapists.find((member) => member.id === therapistAssignId);
+    const assigned =
+      therapistAssignMode === 'auto'
+        ? autoTherapist
+        : allTherapists.find((member) => member.id === therapistAssignId && member.active !== false);
     if (!assigned) {
-      setTherapistError(t('register.errTherapistAssign'));
+      setTherapistError(
+        therapistAssignMode === 'auto'
+          ? t('register.therapistNoStaff')
+          : t('register.errTherapistAssign'),
+      );
       return;
     }
     if (therapistMode === 'new') {
@@ -1324,6 +1361,42 @@ export default function RegisterView() {
           <span>{t('register.closedBanner')}</span>
         </div>
       )}
+
+      <section aria-label={t('register.flowTitle')} className="rounded-md border border-border bg-surface p-3 shadow-hairline">
+        <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
+          {t('register.flowTitle')}
+        </p>
+        <div className="grid gap-2 sm:grid-cols-2">
+          <button
+            type="button"
+            onClick={openWalkIn}
+            disabled={clinicClosedToday}
+            className="tap flex items-center gap-3 rounded-md border border-border bg-surface-alt px-3 py-2.5 text-left transition-colors hover:border-brand hover:bg-surface disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-brand/10 text-brand">
+              <Stethoscope size={17} strokeWidth={1.7} aria-hidden="true" />
+            </span>
+            <span className="min-w-0">
+              <span className="block text-[13px] font-semibold text-ink">{t('register.flowDoctor')}</span>
+              <span className="block text-[11px] text-muted">{t('register.flowDoctorHint')}</span>
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={openTherapistBooking}
+            disabled={clinicClosedToday}
+            className="tap flex items-center gap-3 rounded-md border border-border bg-surface-alt px-3 py-2.5 text-left transition-colors hover:border-brand hover:bg-surface disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-brand/10 text-brand">
+              <Sparkles size={17} strokeWidth={1.7} aria-hidden="true" />
+            </span>
+            <span className="min-w-0">
+              <span className="block text-[13px] font-semibold text-ink">{t('register.flowTherapist')}</span>
+              <span className="block text-[11px] text-muted">{t('register.flowTherapistHint')}</span>
+            </span>
+          </button>
+        </div>
+      </section>
 
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         <Kpi
@@ -2948,30 +3021,152 @@ export default function RegisterView() {
             </div>
           )}
 
-          <label className="block">
+          <div className="block">
             <span className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
               {t('register.therapistAssign')}
             </span>
-            <Select
-              value={therapistAssignId}
+            <Segmented
+              ariaLabel={t('register.assignMode')}
+              value={therapistAssignMode}
               onChange={(value) => {
-                setTherapistAssignId(value);
+                setTherapistAssignMode(value === 'manual' ? 'manual' : 'auto');
                 setTherapistError('');
               }}
               options={[
-                { value: '', label: t('register.therapistAssignPlaceholder') },
-                ...activeTherapists.map((member) => ({
-                  value: member.id,
-                  label: `${member.name} · ${member.id}`,
-                })),
+                { value: 'auto', label: t('register.assignAuto') },
+                { value: 'manual', label: t('register.assignManual') },
               ]}
+              className="w-full"
             />
-            {activeTherapists.length === 0 && (
-              <p className="mt-1 text-[11px] text-danger-ink">
-                {t('register.therapistNoStaff')}
-              </p>
+            {therapistAssignMode === 'auto' ? (
+              <div className="mt-2">
+                {autoTherapist ? (
+                  <div className="flex items-center gap-2 rounded-md border border-border bg-surface-alt p-2.5">
+                    <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand/10 text-[11px] font-semibold text-brand">
+                      {initialsOf(autoTherapist.name)}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-[13px] font-semibold text-ink">
+                        {autoTherapist.name}
+                      </p>
+                      <p className="text-[11px] text-muted">
+                        {t('register.therapistQueueCount', {
+                          count: therapistQueueOf(autoTherapist.id).length,
+                        })}
+                      </p>
+                    </div>
+                  </div>
+                ) : (
+                  <p className="text-[11px] text-danger-ink">
+                    {t('register.therapistNoStaff')}
+                  </p>
+                )}
+                <p className="mt-1 text-[11px] text-muted">{t('register.assignAutoHint')}</p>
+              </div>
+            ) : (
+              <div className="mt-2 space-y-1.5">
+                {allTherapists.length === 0 && (
+                  <p className="text-[11px] text-danger-ink">{t('register.therapistNoStaff')}</p>
+                )}
+                {allTherapists.map((member) => {
+                  const queue = therapistQueueOf(member.id);
+                  const offline = member.active === false;
+                  const busy = queue.some((booking) => booking.status === 'In Room');
+                  const statusKey = offline
+                    ? 'register.therapistOffline'
+                    : busy
+                      ? 'register.therapistBusy'
+                      : 'register.therapistAvailable';
+                  const statusTone = offline
+                    ? 'bg-sand text-muted'
+                    : busy
+                      ? 'bg-warn-bg text-warn-ink'
+                      : 'bg-ok-bg text-ok-ink';
+                  const selected = therapistAssignId === member.id;
+                  const expanded = expandedTherapistId === member.id;
+                  return (
+                    <div
+                      key={member.id}
+                      className={`rounded-md border bg-surface transition-colors ${
+                        selected ? 'border-brand' : 'border-border'
+                      } ${offline ? 'opacity-60' : ''}`}
+                    >
+                      <div className="flex items-center gap-2 p-2">
+                        <button
+                          type="button"
+                          disabled={offline}
+                          onClick={() => {
+                            setTherapistAssignId(member.id);
+                            setTherapistError('');
+                          }}
+                          className="flex min-w-0 flex-1 items-center gap-2 text-left disabled:cursor-not-allowed"
+                        >
+                          <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand/10 text-[11px] font-semibold text-brand">
+                            {initialsOf(member.name)}
+                          </span>
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate text-[13px] font-semibold text-ink">
+                              {member.name}
+                            </span>
+                            <span className="mt-0.5 flex flex-wrap items-center gap-1.5">
+                              <span className={`rounded-sm px-1.5 py-0.5 text-[10px] font-medium ${statusTone}`}>
+                                {t(statusKey)}
+                              </span>
+                              <span className="text-[11px] text-muted">
+                                {t('register.therapistQueueCount', { count: queue.length })}
+                              </span>
+                            </span>
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setExpandedTherapistId(expanded ? '' : member.id)}
+                          aria-expanded={expanded}
+                          aria-label={t('register.therapistExpand')}
+                          className="tap inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-border text-ink hover:bg-surface-alt"
+                        >
+                          {expanded ? (
+                            <ChevronUp size={15} strokeWidth={1.7} aria-hidden="true" />
+                          ) : (
+                            <ChevronDown size={15} strokeWidth={1.7} aria-hidden="true" />
+                          )}
+                        </button>
+                      </div>
+                      {expanded && (
+                        <ul className="border-t border-border px-2.5 py-1.5">
+                          {queue.length === 0 ? (
+                            <li className="py-1 text-[11px] text-muted">
+                              {t('register.therapistNoPatients')}
+                            </li>
+                          ) : (
+                            queue.map((booking) => (
+                              <li
+                                key={booking.code}
+                                className="flex items-start justify-between gap-2 border-b border-border py-1.5 text-[11px] last:border-b-0"
+                              >
+                                <span className="min-w-0">
+                                  <span className="block truncate font-medium text-ink">
+                                    {booking.name}
+                                  </span>
+                                  <span className="block truncate text-[10px] text-muted">
+                                    {booking.memberNo ?? booking.rm ?? '—'} ·{' '}
+                                    {booking.serviceName ?? '—'} · {booking.time}
+                                  </span>
+                                </span>
+                                <span className="shrink-0 text-[10px] text-muted">
+                                  {t(stageOf(booking).labelKey)}
+                                </span>
+                              </li>
+                            ))
+                          )}
+                        </ul>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
             )}
-          </label>
+          </div>
 
           <label className="block">
             <span className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">

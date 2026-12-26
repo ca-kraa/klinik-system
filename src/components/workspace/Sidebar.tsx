@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useStore } from '@nanostores/react';
 import {
   Banknote,
@@ -15,6 +15,7 @@ import {
   LogIn,
   LogOut,
   Megaphone,
+  MessageSquare,
   RotateCcw,
   ScrollText,
   Settings2,
@@ -30,9 +31,12 @@ import { useMounted } from './WorkspaceGate';
 import { todayIso } from '../../lib/date';
 import { CLINIC, dateOfBooking, type StaffRole } from '../../stores/seed';
 import { useI18n, type TranslationKey } from '../../lib/i18n';
+import { isDesktopApp } from '../../lib/platform';
+import { fetchChatUnread } from '../../lib/chat';
 
 type NavKey =
   | 'register'
+  | 'chat'
   | 'siap-bayar'
   | 'log-transaksi'
   | 'panggilan'
@@ -77,6 +81,13 @@ const GROUPS: NavGroup[] = [
         href: '/workspace/register',
         roles: ['register', 'dokter', 'superadmin'],
         icon: ClipboardList,
+      },
+      {
+        key: 'chat',
+        label: 'Chat',
+        href: '/workspace/chat',
+        roles: ['register', 'dokter', 'apoteker', 'terapis', 'superadmin'],
+        icon: MessageSquare,
       },
       {
         key: 'siap-bayar',
@@ -224,6 +235,7 @@ const GROUP_LABEL_KEYS: Record<string, TranslationKey> = {
 
 const NAV_LABEL_KEYS: Record<NavKey, TranslationKey> = {
   register: 'nav.register',
+  chat: 'nav.chat',
   'siap-bayar': 'nav.siapBayar',
   'log-transaksi': 'nav.logTransaksi',
   panggilan: 'nav.panggilan',
@@ -254,6 +266,8 @@ const ROLE_KEYS: Record<StaffRole, TranslationKey> = {
 const DOKTER_KEYS: NavKey[] = ['dokter', 'pasien', 'layanan', 'pengaturan', 'dokumentasi', 'sesi'];
 
 const visibleToRole = (item: NavItem, role: StaffRole): boolean => {
+  // Chat LAN hanya ada di aplikasi desktop.
+  if (item.key === 'chat' && !isDesktopApp()) return false;
   if (!item.roles.includes(role)) return false;
   if (role === 'dokter') return DOKTER_KEYS.includes(item.key);
   return true;
@@ -278,6 +292,24 @@ export default function Sidebar({ active }: { active: NavKey }) {
   const sidebarOpen = useStore($sidebarOpen);
   const mounted = useMounted();
   const me = mounted ? staff.find((member) => member.id === sessionId) ?? null : null;
+  const [chatUnread, setChatUnread] = useState(0);
+
+  // Badge unread chat hanya di aplikasi desktop; web tidak memanggil endpoint chat.
+  useEffect(() => {
+    if (!mounted || !isDesktopApp() || !me) return;
+    let cancelled = false;
+    const load = async () => {
+      if (document.visibilityState === 'hidden') return;
+      const items = await fetchChatUnread();
+      if (!cancelled) setChatUnread(items.reduce((total, item) => total + item.count, 0));
+    };
+    void load();
+    const timer = window.setInterval(() => void load(), 10_000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [mounted, me]);
 
   // Tutup drawer saat pindah halaman, klik backdrop, Esc, atau kembali ke desktop.
   useEffect(() => {
@@ -323,6 +355,7 @@ export default function Sidebar({ active }: { active: NavKey }) {
       !bookings.some((booking) => booking.code === invoice.code && booking.status === 'Completed'),
   ).length;
   const badgeCounts: Partial<Record<NavKey, number>> = {
+    chat: chatUnread,
     register: todayBookings.filter((booking) => booking.status !== 'Completed').length,
     dokter: todayBookings.filter(
       (booking) =>

@@ -812,7 +812,7 @@ const nextTransactionId = (invoices) => {
   return candidate;
 };
 
-export function createApiRouter({ store, auth, keys, audit, pdf }) {
+export function createApiRouter({ store, auth, keys, audit, pdf, chat }) {
   if (!store) throw new Error('createApiRouter: store wajib diisi');
   if (!auth) throw new Error('createApiRouter: auth wajib diisi');
 
@@ -1826,6 +1826,82 @@ export function createApiRouter({ store, auth, keys, audit, pdf }) {
     }
   });
 
+  // Ping ringan: tanpa database, tanpa sesi, untuk cek konektivitas/preloader.
+  router.get('/ping', (_req, res) => {
+    res.json({ ok: true });
+  });
+
+  // ── LAN Chat (desktop app saja; data tersimpan lokal, tanpa Cloudflare) ──
+  const chatIdentity = (req) => {
+    if (!req.staff || !chat) return null;
+    chat.setIdentity(req.staff);
+    return req.staff;
+  };
+  router.get('/chat/contacts', authGate, mustChangePasswordGate, (req, res) => {
+    if (!chat) {
+      res.status(503).json({ error: { code: 'chat_unavailable', message: 'Chat LAN tidak tersedia.' } });
+      return;
+    }
+    const staff = chatIdentity(req);
+    res.json({
+      self: { staffId: staff.staffId, staffName: staff.name, role: staff.role },
+      online: chat.contacts(staff.staffId),
+      ports: chat.getPorts(),
+    });
+  });
+  router.get('/chat/messages', authGate, mustChangePasswordGate, (req, res) => {
+    if (!chat) {
+      res.status(503).json({ error: { code: 'chat_unavailable', message: 'Chat LAN tidak tersedia.' } });
+      return;
+    }
+    const staff = chatIdentity(req);
+    const withStaffId = String(req.query?.with ?? '').trim();
+    if (!withStaffId) {
+      res.status(400).json({ error: { code: 'invalid_request', message: 'with wajib diisi.' } });
+      return;
+    }
+    res.json({ items: chat.history(staff.staffId, withStaffId) });
+  });
+  router.post('/chat/send', authGate, mustChangePasswordGate, async (req, res, next) => {
+    if (!chat) {
+      res.status(503).json({ error: { code: 'chat_unavailable', message: 'Chat LAN tidak tersedia.' } });
+      return;
+    }
+    try {
+      const staff = chatIdentity(req);
+      const message = await chat.sendMessage(staff, {
+        toStaffId: req.body?.toStaffId,
+        toName: req.body?.toName,
+        text: req.body?.text,
+      });
+      res.status(201).json({ message });
+    } catch (error) {
+      if (['text_required', 'recipient_required'].includes(error?.message)) {
+        res.status(400).json({ error: { code: 'invalid_request', message: 'Pesan tidak valid.' } });
+        return;
+      }
+      next(error);
+    }
+  });
+  router.post('/chat/read', authGate, mustChangePasswordGate, (req, res) => {
+    if (!chat) {
+      res.json({ ok: true });
+      return;
+    }
+    const staff = chatIdentity(req);
+    const fromStaffId = String(req.body?.fromStaffId ?? '').trim();
+    if (fromStaffId) chat.markRead(staff.staffId, fromStaffId);
+    res.json({ ok: true });
+  });
+  router.get('/chat/unread', authGate, mustChangePasswordGate, (req, res) => {
+    if (!chat) {
+      res.json({ items: [] });
+      return;
+    }
+    const staff = chatIdentity(req);
+    res.json({ items: chat.unread(staff.staffId) });
+  });
+
   router.get('/state', authGate, mustChangePasswordGate, async (req, res, next) => {
     try {
       const data = await store.get();
@@ -1834,6 +1910,26 @@ export function createApiRouter({ store, auth, keys, audit, pdf }) {
         return;
       }
       res.json({ ...data, state: stateForRole(normalize(data.state), req.staff.role) });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Sinkronisasi delta hemat data: bila versi tidak berubah, cukup balas
+  // { version, changed: {} } tanpa mengirim ulang seluruh state.
+  router.get('/sync', authGate, mustChangePasswordGate, async (req, res, next) => {
+    try {
+      const since = Number(req.query?.since ?? NaN);
+      const data = await store.get();
+      if (Number.isFinite(since) && since >= data.version) {
+        res.json({ version: data.version, changed: {} });
+        return;
+      }
+      const state = normalize(data.state);
+      const scoped = req.display
+        ? publicDisplayStateOf(state)
+        : stateForRole(state, req.staff.role);
+      res.json({ version: data.version, changed: scoped });
     } catch (error) {
       next(error);
     }

@@ -26,3 +26,26 @@ export const withAppHeaders = (headers?: HeadersInit): Headers => {
   for (const [key, value] of Object.entries(appHeaders())) merged.set(key, value);
   return merged;
 };
+
+/** Bangun tautan deep link dermave:// untuk membuka rute tertentu di aplikasi. */
+export const buildDeepLink = (route?: string): string => {
+  const raw = route ?? (typeof window !== 'undefined' ? `${window.location.pathname}${window.location.search}` : '/');
+  const safe = raw.startsWith('/') && !raw.startsWith('//') ? raw : '/';
+  return `dermave://open?route=${encodeURIComponent(safe)}`;
+};
+
+/** Picu protokol dermave:// dari browser; tidak melempar error bila belum terpasang. */
+export const openDeepLink = (route?: string): void => {
+  if (typeof document === 'undefined') return;
+  try {
+    const link = document.createElement('a');
+    link.href = buildDeepLink(route);
+    link.rel = 'noopener';
+    link.style.display = 'none';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+  } catch {
+    // Browser menolak protokol kustom; pemanggil menampilkan pesan fallback.
+  }
+};
