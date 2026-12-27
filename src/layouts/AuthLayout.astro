@@ -29,6 +29,28 @@ const { title = `Internal Clinical Operations — ${CLINIC.name}` } = Astro.prop
     </noscript>
     <ClientRouter />
     <DesktopShell />
+    <script is:inline>
+      // Aplikasi desktop: sembunyikan isi halaman sampai preloader tampil, agar
+      // peluncuran langsung terlihat sebagai splash lalu halaman login (bukan
+      // form yang berkedip lebih dulu). Preloader menghapus kelas ini.
+      (() => {
+        const win = window;
+        const desktop =
+          win.__DERMAVE_DESKTOP__ === true ||
+          Boolean(win.__TAURI__ || win.__TAURI_INTERNALS__) ||
+          /tauri/i.test(navigator.userAgent || '');
+        if (!desktop) return;
+        try {
+          if (sessionStorage.getItem('dv_splash_done')) return;
+        } catch {
+          // sessionStorage tidak tersedia: tetap pakai splash.
+        }
+        const root = document.documentElement;
+        root.classList.add('dv-booting');
+        // Pengaman: bila preloader gagal dimuat, halaman login tetap tampil.
+        window.setTimeout(() => root.classList.remove('dv-booting'), 15_000);
+      })();
+    </script>
   </head>
   <body class="arch-grid relative min-h-screen bg-bg" data-clarity-mask="true">
     <RouteProgress client:load />

@@ -201,6 +201,30 @@ localRouter.get('/settings', (req, res) => {
     lanUrls: lanUrlsFor(activePort),
   });
 });
+// Cek cepat "apakah ada internet" (bukan hanya LAN). Dipakai badge status di
+// aplikasi desktop, jadi tidak butuh sesi dan tidak memuat data klinik. Hasil
+// di-cache singkat agar tidak membanjiri jaringan saat banyak tab terbuka.
+let internetProbe = { at: 0, online: true };
+localRouter.get('/internet', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  if (Date.now() - internetProbe.at < 15_000) {
+    res.json({ online: internetProbe.online, cached: true });
+    return;
+  }
+  let online = false;
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 3_000);
+    const response = await fetch('https://cp.cloudflare.com/', { signal: controller.signal });
+    clearTimeout(timer);
+    online = response.ok;
+  } catch {
+    online = false;
+  }
+  internetProbe = { at: Date.now(), online };
+  res.json({ online, cached: false });
+});
+
 localRouter.get('/app-config/update', (req, res) => {
   if (!appConfigSession(req, res)) return;
   res.setHeader('Cache-Control', 'no-store');

@@ -19,6 +19,11 @@ const SIDECAR_TIMEOUT_MS = 15_000;
 
 const sleep = (ms: number) => new Promise<void>((resolve) => window.setTimeout(resolve, ms));
 
+/** Tampilkan isi halaman lagi setelah splash selesai. */
+const releaseBootLock = (): void => {
+  document.documentElement.classList.remove('dv-booting');
+};
+
 const fetchWithTimeout = async (url: string, timeoutMs: number): Promise<Response | null> => {
   const controller = new AbortController();
   const timer = window.setTimeout(() => controller.abort(), timeoutMs);
@@ -79,6 +84,7 @@ export default function Splash() {
         // abaikan
       }
       setVisible(false);
+      releaseBootLock();
     };
 
     void (async () => {
@@ -105,6 +111,8 @@ export default function Splash() {
     return () => {
       cancelled = true;
       window.clearTimeout(failTimer);
+      // Navigasi atau unmount tidak boleh meninggalkan halaman tersembunyi.
+      releaseBootLock();
     };
   }, []);
 
@@ -150,6 +158,7 @@ export default function Splash() {
           type="button"
           onClick={() => {
             setVisible(false);
+            releaseBootLock();
           }}
           className="tap inline-flex h-9 items-center rounded-md border border-border bg-surface px-3 text-[12px] font-semibold text-ink hover:bg-surface-alt"
         >

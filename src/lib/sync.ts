@@ -58,10 +58,11 @@ const EVENTS_ENDPOINT = '/api/events';
 const PUSH_DELAY_MS = 220;
 const MIN_PUSH_INTERVAL_MS = 1_000;
 /**
- * Cadangan saat SSE putus. Tidak pernah lebih sering dari 1 menit dan hanya
- * berjalan saat tab terlihat; selama SSE sehat timer ini tidak dipasang.
+ * Cadangan saat SSE putus: 25 detik di aplikasi desktop, dan hanya berjalan
+ * saat jendela terlihat. Tab web (mode darurat) tidak memakai poll; selama SSE
+ * sehat timer ini tidak dipasang sama sekali. `MAX_BACKOFF_MS` (1 menit)
+ * membatasi jeda percobaan ulang saat server tidak terjangkau.
  */
-// Aplikasi desktop: poll cadangan 25 detik saat jendela aktif.
 const SAFETY_POLL_MS = 25_000;
 const WEB_SAFETY_POLL_MS = 0;
 const MAX_BACKOFF_MS = 60_000;
