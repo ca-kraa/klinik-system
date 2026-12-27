@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ArrowRight, IdCard, Lock, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, ArrowRight, IdCard, Lock, ShieldCheck } from 'lucide-react';
 import {
   $sessionId,
   $staff,
@@ -10,6 +10,7 @@ import { ROLE_HOME, type StaffRole } from '../../../stores/seed';
 import { fetchActiveSession, loginRemote } from '../../../lib/api';
 import { useI18n } from '../../../lib/i18n';
 import { safeNextPath } from '../../../lib/safeRedirect';
+import { isDesktopApp } from '../../../lib/platform';
 import { focusFirstInvalid } from '../../../lib/formFocus';
 import PasswordInput from '../../ui/react/PasswordInput';
 import { unlockNotifAudio } from '../../../lib/notifAudio';
@@ -35,10 +36,14 @@ export default function LoginCard() {
   const [passwordUpdated, setPasswordUpdated] = useState(false);
   const [expiredNotice, setExpiredNotice] = useState(false);
   const [checkingSession, setCheckingSession] = useState(true);
+  // Tombol kembali hanya untuk web: di aplikasi desktop tidak ada halaman
+  // pemasaran untuk dituju. `null` berarti platform belum diketahui (SSR).
+  const [desktopApp, setDesktopApp] = useState<boolean | null>(null);
 
   useEffect(() => {
     const notice = new URLSearchParams(window.location.search).get('notice');
     if (notice === 'password-updated') setPasswordUpdated(true);
+    setDesktopApp(isDesktopApp());
   }, []);
 
   // Cegah form login berkedip saat sesi staf masih aktif: periksa sesi dulu,
@@ -197,10 +202,24 @@ export default function LoginCard() {
     }
   };
 
+  // Tautan kembali tetap tampil selama sesi diperiksa agar halaman tidak
+  // pernah terkunci tanpa jalan keluar.
+  const backLink =
+    desktopApp === false ? (
+      <a
+        href="/"
+        className="tap mb-3 inline-flex min-h-11 items-center gap-1.5 rounded-sm border border-border bg-surface px-3 text-[12px] font-medium text-ink hover:bg-surface-alt focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
+      >
+        <ArrowLeft size={14} strokeWidth={1.8} aria-hidden="true" />
+        {t('login.back')}
+      </a>
+    ) : null;
+
   if (checkingSession) {
     return (
       <SkeletonScreen label={t('login.checkingSession')}>
         <div className="w-full max-w-[420px] rounded-md border border-border bg-surface p-5 shadow-hairline sm:p-8">
+          {backLink}
           <Skeleton className="h-9 w-9" />
           <Skeleton className="mt-5 h-7 w-48" />
           <Skeleton className="mt-6 h-10 w-full" />
@@ -213,6 +232,7 @@ export default function LoginCard() {
 
   return (
     <div className="anim-scale w-full max-w-[420px] rounded-md border border-border bg-surface p-5 shadow-hairline sm:p-8">
+      {backLink}
       <div className="flex h-9 w-9 items-center justify-center rounded-sm bg-sand text-sand-ink" aria-hidden="true">
         <ShieldCheck size={18} strokeWidth={1.6} />
       </div>

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useStore } from '@nanostores/react';
-import { ImagePlus, X } from 'lucide-react';
+import { ImagePlus, LogOut, X } from 'lucide-react';
 import { useMounted } from '../../workspace/WorkspaceGate';
 import { $sessionId, $staff, changePassword, logout } from '../../../stores/clinic';
 import { ROLE_HOME } from '../../../stores/seed';
@@ -12,6 +12,7 @@ import PasswordInput from '../../ui/react/PasswordInput';
 import Skeleton from '../../ui/react/Skeleton';
 import Spinner from '../../ui/react/Spinner';
 import AvatarCropModal from '../../ui/react/AvatarCropModal';
+import ConfirmDialog from '../../ui/react/ConfirmDialog';
 
 const inputClass =
   'h-10 w-full rounded-sm border border-border bg-surface px-3 text-sm text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg';
@@ -57,6 +58,7 @@ export default function ChangePasswordCard() {
     null,
   );
   const [busy, setBusy] = useState(false);
+  const [exitOpen, setExitOpen] = useState(false);
 
   const nextHref = (): string | null =>
     safeNextPath(new URLSearchParams(window.location.search).get('next'));
@@ -242,9 +244,19 @@ export default function ChangePasswordCard() {
 
   return (
     <div className="anim-scale w-full max-w-[460px] rounded-md border border-border bg-surface p-5 shadow-hairline sm:p-8">
-      <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-muted">
-        {t('onboarding.eyebrow')}
-      </p>
+      <div className="flex items-start justify-between gap-3">
+        <p className="mt-3 text-[10px] font-semibold uppercase tracking-[0.16em] text-muted">
+          {t('onboarding.eyebrow')}
+        </p>
+        <button
+          type="button"
+          onClick={() => setExitOpen(true)}
+          className="tap inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-sm border border-border bg-surface px-3 text-[12px] font-medium text-ink hover:bg-surface-alt focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
+        >
+          <LogOut size={14} strokeWidth={1.8} aria-hidden="true" />
+          {t('onboarding.exit')}
+        </button>
+      </div>
       <h1 className="mt-1.5 text-[22px] font-semibold leading-tight text-ink">
         {t('onboarding.title')}
       </h1>
@@ -472,6 +484,21 @@ export default function ChangePasswordCard() {
         busy={uploading}
         onCancel={() => setCropFile(null)}
         onConfirm={(cropped) => void uploadCroppedPhoto(cropped)}
+      />
+      <ConfirmDialog
+        open={exitOpen}
+        title={t('onboarding.exitTitle')}
+        body={t('onboarding.exitBody')}
+        confirmLabel={t('onboarding.exitConfirm')}
+        cancelLabel={t('onboarding.exitCancel')}
+        onCancel={() => setExitOpen(false)}
+        onConfirm={() => {
+          setExitOpen(false);
+          void (async () => {
+            await logout();
+            window.location.replace('/staff-portal');
+          })();
+        }}
       />
     </div>
   );
