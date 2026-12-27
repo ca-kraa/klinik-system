@@ -299,24 +299,8 @@ for (const extra of extraJsonLd) structuredData.push(extra);
     {preloadImage && (
       <link rel="preload" as="image" href={preloadImage} media="(min-width: 1024px)" fetchpriority="high" />
     )}
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      rel="preload"
-      as="style"
-      href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap"
-    />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap"
-      rel="stylesheet"
-      media="print"
-      onload="this.media='all'"
-    />
+    <link rel="preload" as="font" type="font/woff2" href="/fonts/plus-jakarta-sans-latin.woff2" crossorigin />
     <noscript>
-      <link
-        href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap"
-        rel="stylesheet"
-      />
     </noscript>
     <script>
       import '../scripts/boot-lang.js';
@@ -337,7 +321,7 @@ for (const extra of extraJsonLd) structuredData.push(extra);
         ></iframe>
       </noscript>
     )}
-    <SiteHeader client:load />
+    <SiteHeader client:idle />
     <RouteProgress client:idle />
     <ScrollReveal client:idle />
 

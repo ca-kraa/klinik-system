@@ -185,7 +185,7 @@ export default defineConfig({
   integrations: [react(), cleanBuildOutput],
   compressHTML: true,
   prefetch: { prefetchAll: true, defaultStrategy: 'hover' },
-  build: { assets: 'assets', inlineStylesheets: 'never' },
+  build: { assets: 'assets', inlineStylesheets: 'always' },
   vite: {
     plugins: [tailwindcss(), localApiPlugin],
     build: {

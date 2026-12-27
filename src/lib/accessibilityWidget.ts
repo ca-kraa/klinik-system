@@ -19,33 +19,34 @@ const containerPresent = (): boolean =>
 
 let cancelPendingInject: (() => void) | null = null;
 
-/** Tunda injeksi script pihak ketiga sampai browser idle agar tidak menahan hidrasi. */
+/** Tunda injeksi script pihak ketiga sampai pengguna berinteraksi (atau 12 detik)
+ * agar tidak menahan render awal dan Total Blocking Time. */
 const scheduleInject = (run: () => void): void => {
   cancelPendingInject?.();
   if (typeof window === 'undefined') {
     run();
     return;
   }
-  if (typeof window.requestIdleCallback === 'function') {
-    const id = window.requestIdleCallback(
-      () => {
-        cancelPendingInject = null;
-        run();
-      },
-      { timeout: 2000 },
-    );
-    cancelPendingInject = () => {
-      window.cancelIdleCallback(id);
-      cancelPendingInject = null;
-    };
-    return;
-  }
-  const id = window.setTimeout(() => {
+  let finished = false;
+  const events = ['pointerdown', 'keydown', 'touchstart', 'scroll'] as const;
+  const cleanup = () => {
+    events.forEach((name) => window.removeEventListener(name, onInteract, { passive: true } as AddEventListenerOptions));
+  };
+  const fire = () => {
+    if (finished) return;
+    finished = true;
+    cleanup();
+    window.clearTimeout(timer);
     cancelPendingInject = null;
     run();
-  }, 1200);
+  };
+  const onInteract = () => fire();
+  events.forEach((name) => window.addEventListener(name, onInteract, { passive: true } as AddEventListenerOptions));
+  const timer = window.setTimeout(fire, 12000);
   cancelPendingInject = () => {
-    window.clearTimeout(id);
+    finished = true;
+    cleanup();
+    window.clearTimeout(timer);
     cancelPendingInject = null;
   };
 };

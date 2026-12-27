@@ -58,30 +58,20 @@ export default function Hero() {
   const hydrated = useHydrated();
 
   return (
-    <section className="relative mx-auto w-full max-w-[1200px] overflow-hidden px-5 pb-4 pt-12 sm:px-8 sm:pt-20">
-      <img
-        src="/images/clinic-hallway.jpg"
-        alt=""
-        aria-hidden="true"
-        width={1392}
-        height={752}
-        fetchPriority="high"
-        decoding="async"
-        className="pointer-events-none absolute right-0 top-0 hidden h-[420px] w-[38%] rounded-bl-md object-cover opacity-[0.14] lg:block"
-      />
+    <section className="hero-hallway relative mx-auto w-full max-w-[1200px] overflow-hidden px-5 pb-4 pt-12 sm:px-8 sm:pt-20">
       <div className="relative z-10 grid gap-8 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start lg:gap-12">
         <div>
           <p className="flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-muted">
             <span className="h-1.5 w-1.5 rounded-full bg-brand" aria-hidden="true" />
             {t('hero.eyebrow')}
           </p>
-          <h1 className="anim-fade-up mt-4 max-w-[640px] text-[32px] font-semibold leading-[1.1] text-ink sm:text-[44px]">
+          <h1 className="mt-4 max-w-[640px] text-[32px] font-semibold leading-[1.1] text-ink sm:text-[44px]">
             {t('hero.title')}
           </h1>
-          <p className="anim-fade-up anim-delay-1 mt-5 max-w-[560px] text-[15px] leading-relaxed text-muted">
+          <p className="mt-5 max-w-[560px] text-[15px] leading-relaxed text-muted">
             {t('hero.lead')}
           </p>
-          <div className="anim-fade-up anim-delay-2 mt-7 flex flex-wrap items-center gap-3">
+          <div className="mt-7 flex flex-wrap items-center gap-3">
             <a
               href="/booking"
               className="tap inline-flex h-11 items-center gap-2 rounded-sm border border-brand bg-brand px-5 text-sm font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"

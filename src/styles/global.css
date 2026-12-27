@@ -1,5 +1,24 @@
 @import "tailwindcss";
 
+/* Font lokal (self-host) agar tidak bergantung Google Fonts dan LCP tidak
+   menunggu font swap dari pihak ketiga. File variabel 400–700. */
+@font-face {
+  font-family: "Plus Jakarta Sans";
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url("/fonts/plus-jakarta-sans-latin.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "JetBrains Mono";
+  font-style: normal;
+  font-weight: 400 600;
+  font-display: swap;
+  src: url("/fonts/jetbrains-mono-latin.woff2") format("woff2");
+}
+
+
 /* Dokumen non-UI tidak dipindai: contoh kelas di PRD/AGENTS/docs ikut ter-generate
    ke CSS produksi (mis. .bg-blue-500) dan hanya menambah ukuran bundle. */
 @source not "../../PRD.md";
