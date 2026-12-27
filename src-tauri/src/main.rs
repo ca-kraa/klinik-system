@@ -11,6 +11,7 @@ use std::time::Duration;
 use tauri::{Manager, RunEvent, Url, WindowEvent};
 use tauri_plugin_deep_link::DeepLinkExt;
 use tauri_plugin_dialog::DialogExt;
+use tauri_plugin_updater::UpdaterExt;
 
 /// Backend Express + SQLite dibundel ke dalam satu executable. Saat mulai,
 /// binary diekstrak ke folder runtime lokal (versi-hash) lalu dijalankan.
@@ -188,6 +189,59 @@ fn spawn_server(bin: &Path, dist: &Path) -> Result<(Child, mpsc::Receiver<u16>),
     Ok((child, rx))
 }
 
+/// Bangun updater dengan endpoint + header dari konfigurasi SQLite (dinamis).
+fn build_updater(
+    app: &tauri::AppHandle,
+    endpoint: &str,
+    headers: &[(String, String)],
+) -> Result<tauri_plugin_updater::Updater, String> {
+    let url = Url::parse(endpoint).map_err(|error| format!("Endpoint tidak valid: {error}"))?;
+    let mut builder = app
+        .updater_builder()
+        .endpoints(vec![url])
+        .map_err(|error| error.to_string())?;
+    for (name, value) in headers {
+        builder = builder
+            .header(name.as_str(), value.as_str())
+            .map_err(|error| error.to_string())?;
+    }
+    builder.build().map_err(|error| error.to_string())
+}
+
+/// Unduh dan pasang pembaruan dari endpoint SQLite, dengan progres ke UI.
+#[tauri::command]
+async fn update_install_custom(
+    app: tauri::AppHandle,
+    endpoint: String,
+    headers: Vec<(String, String)>,
+    on_progress: tauri::ipc::Channel<serde_json::Value>,
+) -> Result<(), String> {
+    let updater = build_updater(&app, &endpoint, &headers)?;
+    let update = updater
+        .check()
+        .await
+        .map_err(|error| error.to_string())?
+        .ok_or_else(|| "Tidak ada pembaruan yang tersedia.".to_string())?;
+    let progress = on_progress.clone();
+    let finish = on_progress;
+    update
+        .download_and_install(
+            move |chunk, total| {
+                let _ = progress.send(serde_json::json!({
+                    "event": "progress",
+                    "chunk": chunk,
+                    "total": total
+                }));
+            },
+            move || {
+                let _ = finish.send(serde_json::json!({ "event": "finished" }));
+            },
+        )
+        .await
+        .map_err(|error| error.to_string())?;
+    Ok(())
+}
+
 fn stop_server(state: &ServerState) {
     if let Some(mut child) = state.child.lock().unwrap().take() {
         let _ = child.kill();
@@ -202,6 +256,7 @@ fn main() {
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_window_state::Builder::default().build())
+        .invoke_handler(tauri::generate_handler![update_install_custom])
         .setup(|app| {
             let handle = app.handle().clone();
 

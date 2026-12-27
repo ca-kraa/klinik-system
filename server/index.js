@@ -288,6 +288,103 @@ localRouter.post('/app-config/update/check', async (req, res) => {
   }
 });
 
+const parseVersion = (value) =>
+  String(value ?? '')
+    .replace(/^v/i, '')
+    .split(/[.\-+]/)
+    .map((part) => Number.parseInt(part, 10) || 0);
+
+const isNewerVersion = (candidate, current) => {
+  const a = parseVersion(candidate);
+  const b = parseVersion(current);
+  const length = Math.max(a.length, b.length);
+  for (let index = 0; index < length; index += 1) {
+    const left = a[index] ?? 0;
+    const right = b[index] ?? 0;
+    if (left !== right) return left > right;
+  }
+  return false;
+};
+
+/** Header siap pakai untuk plugin updater Tauri (Super Admin + desktop). */
+localRouter.post('/app-config/update/prepare', (req, res) => {
+  if (!appConfigSession(req, res)) return;
+  const cfg = readUpdateConfig();
+  if (!cfg.endpoint) {
+    res.status(400).json({ error: { code: 'not_configured', message: 'Endpoint pembaruan belum diatur.' } });
+    return;
+  }
+  const headers = [];
+  const secret = decryptSecret(cfg.secretStored);
+  if (secret) headers.push([cfg.header, cfg.headerFormat.replaceAll('{{secret}}', secret)]);
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ ok: true, endpoint: cfg.endpoint, headers });
+});
+
+const AUTO_CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000;
+
+/** Cek otomatis saat aplikasi desktop dibuka (tanpa sesi, header desktop wajib). */
+localRouter.post('/app-config/update/auto-check', express.json({ limit: '1024' }), async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  if (String(req.get('x-derma-app') ?? '') !== 'tauri-desktop') {
+    res.status(403).json({
+      error: { code: 'app_only', message: 'Fitur ini hanya tersedia di aplikasi desktop DERMA VE.' },
+    });
+    return;
+  }
+  const cfg = readUpdateConfig();
+  if (!cfg.autoCheck || !cfg.endpoint) {
+    res.json({ ok: true, enabled: false, update: null });
+    return;
+  }
+  const now = Date.now();
+  if (cfg.lastCheck > 0 && now - cfg.lastCheck < AUTO_CHECK_INTERVAL_MS) {
+    res.json({ ok: true, enabled: true, due: false, update: null });
+    return;
+  }
+  const currentVersion = typeof req.body?.version === 'string' ? req.body.version.trim() : '';
+  const secret = decryptSecret(cfg.secretStored);
+  const headers = { Accept: 'application/json' };
+  if (secret) headers[cfg.header] = cfg.headerFormat.replaceAll('{{secret}}', secret);
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 10_000);
+  try {
+    let response;
+    try {
+      response = await fetch(cfg.endpoint, { headers, signal: controller.signal, cache: 'no-store' });
+    } finally {
+      clearTimeout(timer);
+    }
+    if (!response.ok) {
+      res.json({ ok: true, enabled: true, due: true, update: null });
+      return;
+    }
+    const manifest = await response.json();
+    const version = typeof manifest?.version === 'string' ? manifest.version : '';
+    if (!version) {
+      res.json({ ok: true, enabled: true, due: true, update: null });
+      return;
+    }
+    setSetting(APP_CONFIG_KEYS.lastCheck, String(now));
+    if (currentVersion && !isNewerVersion(version, currentVersion)) {
+      res.json({ ok: true, enabled: true, due: true, update: null });
+      return;
+    }
+    res.json({
+      ok: true,
+      enabled: true,
+      due: true,
+      update: {
+        version,
+        notes: typeof manifest.notes === 'string' ? manifest.notes : '',
+      },
+    });
+  } catch {
+    // Gagal diam-diam: jangan menampilkan error saat cek otomatis.
+    res.json({ ok: true, enabled: true, due: true, update: null });
+  }
+});
+
 localRouter.put('/settings', express.json({ limit: '1024' }), (req, res) => {
   if (!localSession(req, res)) return;
   const lan = req.body?.lan;

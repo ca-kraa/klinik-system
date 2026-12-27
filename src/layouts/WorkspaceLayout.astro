@@ -9,6 +9,7 @@ import NotificationWatcher from '../components/workspace/NotificationWatcher';
 import Topbar from '../components/workspace/Topbar';
 import EmergencyBanner from '../components/workspace/EmergencyBanner';
 import Splash from '../components/workspace/Splash';
+import UpdateAutoCheck from '../components/workspace/UpdateAutoCheck';
 import RouteProgress from '../components/ui/react/RouteProgress';
 import OfflineIndicator from '../components/ui/react/OfflineIndicator';
 import DesktopShell from '../components/ui/DesktopShell.astro';
@@ -73,6 +74,7 @@ const { title, active, subtitle } = Astro.props;
     <NotificationGate client:load />
     <NotificationWatcher client:load />
     <OfflineIndicator client:load />
+    <UpdateAutoCheck client:load />
 
     <script>
       import { startWorkspaceClock } from '../scripts/workspace-clock.js';

@@ -5,6 +5,7 @@ import RouteProgress from '../components/ui/react/RouteProgress';
 import OfflineIndicator from '../components/ui/react/OfflineIndicator';
 import DesktopShell from '../components/ui/DesktopShell.astro';
 import Splash from '../components/workspace/Splash';
+import UpdateAutoCheck from '../components/workspace/UpdateAutoCheck';
 import { CLINIC } from '../stores/seed';
 
 interface Props {
@@ -43,6 +44,7 @@ const { title = `Internal Clinical Operations — ${CLINIC.name}` } = Astro.prop
     </main>
     <Splash client:load />
     <OfflineIndicator client:load />
+    <UpdateAutoCheck client:load />
 
     <script>
       import { $sessionId } from '../stores/clinic';

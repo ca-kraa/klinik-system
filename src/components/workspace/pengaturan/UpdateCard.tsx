@@ -1,10 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { AlertCircle, CheckCircle2, Download, RefreshCw, Save } from 'lucide-react';
 import { apiFetch } from '../../../lib/api';
 import { useI18n } from '../../../lib/i18n';
 import { isDesktopApp } from '../../../lib/platform';
 import Select from '../../ui/react/Select';
-import type { Update } from '@tauri-apps/plugin-updater';
 
 interface Props {
   canManage?: boolean;
@@ -70,7 +69,6 @@ export default function UpdateCard({ canManage = false }: Props) {
   const [error, setError] = useState('');
   const [progress, setProgress] = useState(0);
   const [installed, setInstalled] = useState(false);
-  const updateRef = useRef<Update | null>(null);
 
   const applyConfig = (data: Partial<UpdateConfig>) => {
     setEndpoint(String(data.endpoint ?? ''));
@@ -157,7 +155,6 @@ export default function UpdateCard({ canManage = false }: Props) {
     setMessage('');
     setUpdate(null);
     setInstalled(false);
-    updateRef.current = null;
     try {
       const response = await apiFetch('/api/local/app-config/update/check', {
         method: 'POST',
@@ -189,30 +186,42 @@ export default function UpdateCard({ canManage = false }: Props) {
   };
 
   const downloadAndInstall = async () => {
-    if (!updateRef.current && !update) return;
+    if (!update) return;
     if (installing) return;
     setInstalling(true);
     setError('');
     setProgress(0);
     try {
-      const { check } = await import('@tauri-apps/plugin-updater');
-      const pending = await check();
-      if (!pending) {
-        setError(t('update.installMismatch'));
-        setInstalling(false);
-        return;
-      }
+      // Endpoint + header selalu diambil dari konfigurasi SQLite (bukan
+      // endpoint statis di tauri.conf.json).
+      const preparedResponse = await apiFetch('/api/local/app-config/update/prepare', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: '{}',
+      });
+      if (!preparedResponse.ok) throw new Error('prepare');
+      const prepared = (await preparedResponse.json()) as {
+        endpoint?: string;
+        headers?: [string, string][];
+      };
+      if (!prepared.endpoint) throw new Error('endpoint');
+      const { invoke, Channel } = await import('@tauri-apps/api/core');
       let total = 0;
       let downloaded = 0;
-      await pending.downloadAndInstall((event) => {
-        if (event.event === 'Started') {
-          total = event.data.contentLength ?? 0;
-        } else if (event.event === 'Progress') {
-          downloaded += event.data.chunkLength;
+      const progressChannel = new Channel<{ event?: string; chunk?: number; total?: number | null }>();
+      progressChannel.onmessage = (message) => {
+        if (message.event === 'progress') {
+          if (typeof message.total === 'number' && message.total > 0) total = message.total;
+          downloaded += message.chunk ?? 0;
           if (total > 0) setProgress(Math.min(99, Math.round((downloaded / total) * 100)));
-        } else if (event.event === 'Finished') {
+        } else if (message.event === 'finished') {
           setProgress(100);
         }
+      };
+      await invoke('update_install_custom', {
+        endpoint: prepared.endpoint,
+        headers: prepared.headers ?? [],
+        onProgress: progressChannel,
       });
       setProgress(100);
       setInstalled(true);
