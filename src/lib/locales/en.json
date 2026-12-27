@@ -544,6 +544,7 @@
   "network.reconnecting": "Reconnecting",
   "network.label": "Network: {status} ({latency})",
   "network.labelNoLatency": "Network: {status}",
+  "network.estimate": "≈ {ms} ms (estimated)",
   "network.lost": "Network connection lost. New data will not sync until the connection is restored.",
   "network.restored": "Network connection restored. Real-time sync is active again.",
   "phone.invalid": "Phone number is invalid.",
@@ -1803,7 +1804,7 @@
   "chat.back": "Back",
   "chat.selfLabel": "Signed in as {name}",
   "splash.preparing": "Preparing workspace...",
-  "splash.checking": "Checking connection...",
+  "splash.checking": "Preparing interface...",
   "splash.loading": "Loading data...",
   "splash.ready": "Ready.",
   "splash.offline": "No internet connection. You can use the app offline.",
@@ -1855,5 +1856,8 @@
   "update.notConfigured": "Update configuration is not set. Fill in the endpoint and secret first.",
   "update.endpointError": "Failed to check for updates. Check the endpoint and secret configuration.",
   "update.installMismatch": "The update cannot be installed from this endpoint. Match the endpoint with the app updater configuration.",
-  "update.lastCheck": "Last checked"
+  "update.lastCheck": "Last checked",
+  "update.banner": "Update available: v{version}. Open Settings to install.",
+  "update.bannerOpen": "Open Settings",
+  "update.bannerClose": "Dismiss update notice"
 }

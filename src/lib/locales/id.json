@@ -595,6 +595,7 @@
   "network.reconnecting": "Menyambung ulang",
   "network.label": "Jaringan: {status} ({latency})",
   "network.labelNoLatency": "Jaringan: {status}",
+  "network.estimate": "≈ {ms} ms (estimasi)",
   "network.lost": "Koneksi jaringan terputus. Data baru tidak tersinkron sampai jaringan pulih.",
   "network.restored": "Koneksi jaringan pulih. Sinkronisasi real-time aktif kembali.",
   "phone.invalid": "Nomor WhatsApp tidak valid.",
@@ -1837,7 +1838,7 @@
   "chat.back": "Kembali",
   "chat.selfLabel": "Masuk sebagai {name}",
   "splash.preparing": "Menyiapkan workspace...",
-  "splash.checking": "Memeriksa koneksi...",
+  "splash.checking": "Menyiapkan tampilan...",
   "splash.loading": "Memuat data...",
   "splash.ready": "Siap.",
   "splash.offline": "Tidak ada koneksi internet. Anda dapat menggunakan aplikasi secara offline.",
@@ -1889,5 +1890,8 @@
   "update.notConfigured": "Konfigurasi pembaruan belum diatur. Isi endpoint dan secret terlebih dahulu.",
   "update.endpointError": "Gagal memeriksa pembaruan. Periksa konfigurasi endpoint dan secret.",
   "update.installMismatch": "Pembaruan tidak dapat dipasang dari endpoint ini. Samakan endpoint dengan konfigurasi updater aplikasi.",
-  "update.lastCheck": "Terakhir diperiksa"
+  "update.lastCheck": "Terakhir diperiksa",
+  "update.banner": "Pembaruan tersedia: v{version}. Buka Pengaturan untuk memasang.",
+  "update.bannerOpen": "Buka Pengaturan",
+  "update.bannerClose": "Tutup pemberitahuan pembaruan"
 }

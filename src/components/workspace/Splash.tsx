@@ -85,9 +85,10 @@ export default function Splash() {
       await sleep(220);
       if (cancelled) return;
       setStep('ping');
-      const pinged = await fetchWithTimeout('/api/ping', 3_500);
+      // Status jaringan dari perangkat saja (tanpa request ke server).
+      await Promise.race([document.fonts?.ready ?? Promise.resolve(), sleep(1_200)]).catch(() => undefined);
       if (cancelled) return;
-      if (!pinged) {
+      if (window.navigator.onLine === false) {
         setStep('offline');
         await sleep(1_200);
         window.clearTimeout(failTimer);

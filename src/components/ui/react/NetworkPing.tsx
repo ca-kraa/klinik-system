@@ -19,8 +19,8 @@ interface Props {
 }
 
 /**
- * Indikator latensi jaringan. Ping berjalan di latar belakang lewat startPing()
- * dan tidak menahan render halaman.
+ * Indikator jaringan dari status perangkat (navigator.onLine + event
+ * online/offline). Tidak memanggil endpoint apa pun.
  */
 export default function NetworkPing({ compact = false, size = 'sm' }: Props) {
   const network = useStore($network);
@@ -36,27 +36,18 @@ export default function NetworkPing({ compact = false, size = 'sm' }: Props) {
       ? network.quality === 'poor' || network.quality === 'fair'
         ? 'text-warn-ink'
         : 'text-ok-ink'
-      : network.status === 'reconnecting'
-        ? 'text-warn-ink'
-        : 'text-danger-ink';
-  const statusLabel =
-    network.status === 'online'
-      ? t(QUALITY_KEY[network.quality])
-      : network.status === 'reconnecting'
-        ? t('network.reconnecting')
-        : t('network.offline');
-  // Latensi berasal dari pengukuran berkala ke server; kosong saat belum ada
-  // hasil atau saat perangkat offline.
-  const latencyLabel =
+      : 'text-danger-ink';
+  const statusLabel = network.status === 'online' ? t(QUALITY_KEY[network.quality]) : t('network.offline');
+  // Latensi hanya dari estimasi perangkat (navigator.connection.rtt); tidak
+  // ada pengukuran ke server.
+  const estimate =
     network.status === 'online' && network.latency !== null
-      ? `≈ ${network.latency} ms`
-      : network.status === 'offline'
-        ? t('network.offline')
-        : null;
-  const detail =
-    network.status === 'online' && network.latency !== null
-      ? t('network.label', { status: statusLabel, latency: `≈ ${network.latency} ms` })
-      : t('network.labelNoLatency', { status: statusLabel });
+      ? t('network.estimate', { ms: network.latency })
+      : null;
+  const latencyLabel = estimate ?? (network.status === 'offline' ? t('network.offline') : null);
+  const detail = estimate
+    ? t('network.label', { status: statusLabel, latency: estimate })
+    : t('network.labelNoLatency', { status: statusLabel });
 
   const barHeights = size === 'md' ? [5, 8, 11, 14] : [4, 6, 9, 12];
 
@@ -80,9 +71,7 @@ export default function NetworkPing({ compact = false, size = 'sm' }: Props) {
       {latencyLabel && <span className={`font-mono tabular-nums ${tone}`}>{latencyLabel}</span>}
       {(!compact || network.status === 'offline') && (
         <span className={network.status === 'offline' ? tone : 'text-muted'}>
-          <span className={network.status === 'offline' ? '' : 'max-[1100px]:hidden'}>
-            {statusLabel}
-          </span>
+          <span className={network.status === 'offline' ? '' : 'max-[1100px]:hidden'}>{statusLabel}</span>
         </span>
       )}
     </span>
