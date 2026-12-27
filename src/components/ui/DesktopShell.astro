@@ -1,14 +1,15 @@
 ---
 // Perilaku native khusus aplikasi desktop Tauri: nonaktifkan menu klik kanan di
-// luar input, blokir zoom/reload/F12, dan blokir drag gambar/tautan. Kelas
-// `dv-desktop` di <html> mengaktifkan aturan user-select di global.css.
+// luar input, blokir zoom/F12, dan blokir drag gambar/tautan. Reload (Ctrl+R /
+// F5) tetap diizinkan agar staf bisa memuat ulang aplikasi tanpa menutupnya.
+// Kelas `dv-desktop` di <html> mengaktifkan aturan user-select di global.css.
 ---
 <script>
   (() => {
-    const win = window;
+    const candidate = window as unknown as Record<string, unknown>;
     const isDesktop =
-      win.__DERMAVE_DESKTOP__ === true ||
-      Boolean(win.__TAURI__ || win.__TAURI_INTERNALS__) ||
+      candidate.__DERMAVE_DESKTOP__ === true ||
+      Boolean(candidate.__TAURI__ || candidate.__TAURI_INTERNALS__) ||
       /tauri/i.test(navigator.userAgent || '');
     if (!isDesktop) return;
     const root = document.documentElement;
@@ -17,8 +18,8 @@
     window.addEventListener(
       'contextmenu',
       (event) => {
-        const target = event.target;
-        if (target && target.closest && target.closest('input, textarea, [contenteditable="true"]')) {
+        const target = event.target as Element | null;
+        if (target?.closest('input, textarea, [contenteditable="true"]')) {
           return;
         }
         event.preventDefault();
@@ -32,10 +33,6 @@
         const key = (event.key || '').toLowerCase();
         const mod = event.ctrlKey || event.metaKey;
         if (mod && ['+', '=', '-', '_', '0'].includes(key)) {
-          event.preventDefault();
-          return;
-        }
-        if (event.key === 'F5' || (mod && key === 'r')) {
           event.preventDefault();
           return;
         }
@@ -57,8 +54,8 @@
     document.addEventListener(
       'dragstart',
       (event) => {
-        const target = event.target;
-        if (target && target.closest && target.closest('img, a')) event.preventDefault();
+        const target = event.target as Element | null;
+        if (target?.closest('img, a')) event.preventDefault();
       },
       { capture: true },
     );
