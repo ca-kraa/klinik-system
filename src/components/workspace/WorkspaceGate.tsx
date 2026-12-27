@@ -29,6 +29,9 @@ export function useWorkspaceAccess(allowedRoles: StaffRole[]): Access {
   const mounted = useMounted();
   const me = staff.find((member) => member.id === sessionId) ?? null;
   const allowed = mounted && me !== null && canAccess(me.role, allowedRoles);
+  // Stabilkan dependency useEffect agar tidak re-run setiap render (array literal
+  // baru setiap render sebelumnya memicu pengalihan berulang saat boot).
+  const rolesKey = allowedRoles.join(',');
 
   useEffect(() => {
     if (!mounted) return;
@@ -41,7 +44,7 @@ export function useWorkspaceAccess(allowedRoles: StaffRole[]): Access {
     if (!canAccess(me.role, allowedRoles)) {
       window.location.replace(ROLE_HOME[me.role] ?? '/staff-portal');
     }
-  }, [mounted, me, allowedRoles]);
+  }, [mounted, me, rolesKey]);
 
   return { mounted, me, allowed };
 }
