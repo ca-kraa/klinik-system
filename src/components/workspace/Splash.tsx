@@ -64,6 +64,13 @@ export default function Splash() {
     }
 
     let cancelled = false;
+    // Tandai splash sudah dimulai segera, supaya halaman tujuan (mis. workspace)
+    // yang dimuat saat navigasi di tengah splash tidak menampilkan splash kedua.
+    try {
+      window.sessionStorage.setItem(SPLASH_DONE_KEY, '1');
+    } catch {
+      // sessionStorage tidak tersedia: abaikan.
+    }
     setVisible(true);
 
     const failTimer = window.setTimeout(() => {
