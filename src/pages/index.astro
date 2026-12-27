@@ -27,6 +27,22 @@ const faq = [
   description={description}
   faq={faq}
 >
+  <script is:inline>
+    // Aplikasi desktop DERMA VE tidak pernah menampilkan halaman pemasaran.
+    // Bila rute "/" terbuka di dalam aplikasi (mis. deep link), langsung
+    // alihkan ke pintu masuk internal: login, atau workspace bila sesi aktif.
+    (() => {
+      const win = window;
+      const desktop =
+        win.__DERMAVE_DESKTOP__ === true ||
+        Boolean(win.__TAURI__ || win.__TAURI_INTERNALS__) ||
+        /tauri/i.test(navigator.userAgent || '');
+      if (!desktop) return;
+      if (location.protocol === 'http:' || location.protocol === 'https:') {
+        location.replace('/staff-portal');
+      }
+    })();
+  </script>
   <Hero client:load />
   <PulseStrip client:idle />
   <DoctorCard client:visible />

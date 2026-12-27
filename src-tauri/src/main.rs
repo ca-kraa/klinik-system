@@ -12,6 +12,7 @@ use tauri::{Manager, RunEvent, Url, WindowEvent};
 use tauri_plugin_deep_link::DeepLinkExt;
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_updater::UpdaterExt;
+use tauri_plugin_window_state::StateFlags;
 
 /// Backend Express + SQLite dibundel ke dalam satu executable. Saat mulai,
 /// binary diekstrak ke folder runtime lokal (versi-hash) lalu dijalankan.
@@ -53,14 +54,17 @@ fn route_from_deep_link(url: &Url) -> Option<String> {
             }
         }
     }
-    Some("/".to_string())
+    Some(DEFAULT_ENTRY_ROUTE.to_string())
 }
 
 fn navigate_route(handle: &tauri::AppHandle, route: &str) {
     if let Some(window) = handle.get_webview_window("main") {
+        // Aplikasi desktop tidak pernah menampilkan halaman pemasaran ("/"):
+        // rute itu selalu dialihkan ke pintu masuk internal.
+        let target = if route == "/" { DEFAULT_ENTRY_ROUTE } else { route };
         let script = format!(
             "window.location.assign({})",
-            serde_json::to_string(route).unwrap_or_else(|_| "\"/\"".to_string())
+            serde_json::to_string(target).unwrap_or_else(|_| "\"/\"".to_string())
         );
         let _ = window.eval(&script);
         let _ = window.show();
@@ -255,7 +259,19 @@ fn main() {
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
-        .plugin(tauri_plugin_window_state::Builder::default().build())
+        // Jangan pulihkan status "visible": jendela harus tetap tersembunyi
+        // sampai server lokal siap, supaya halaman bawaan (landing) tidak
+        // sempat tampil di aplikasi desktop.
+        .plugin(
+            tauri_plugin_window_state::Builder::default()
+                .with_state_flags(
+                    StateFlags::SIZE
+                        | StateFlags::POSITION
+                        | StateFlags::MAXIMIZED
+                        | StateFlags::FULLSCREEN,
+                )
+                .build(),
+        )
         .invoke_handler(tauri::generate_handler![update_install_custom])
         .setup(|app| {
             let handle = app.handle().clone();
@@ -376,8 +392,18 @@ fn main() {
                     // Langsung ke login (atau workspace bila sesi masih aktif):
                     // server mengarahkan /staff-portal sesuai sesi.
                     let path = pending.unwrap_or_else(|| DEFAULT_ENTRY_ROUTE.to_string());
-                    if let Ok(url) = Url::parse(&format!("http://127.0.0.1:{port}{path}")) {
-                        let _ = window.navigate(url);
+                    let path = if path == "/" { DEFAULT_ENTRY_ROUTE.to_string() } else { path };
+                    let target = format!("http://127.0.0.1:{port}{path}");
+                    let navigated = Url::parse(&target)
+                        .map(|url| window.navigate(url).is_ok())
+                        .unwrap_or(false);
+                    if !navigated {
+                        let script = format!(
+                            "window.location.replace({})",
+                            serde_json::to_string(&target)
+                                .unwrap_or_else(|_| "\"/staff-portal\"".to_string())
+                        );
+                        let _ = window.eval(&script);
                     }
                     if let Some(state) = ready_handle.try_state::<ServerState>() {
                         state.ready.store(true, Ordering::SeqCst);
