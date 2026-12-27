@@ -12,6 +12,7 @@ import Splash from '../components/workspace/Splash';
 import UpdateAutoCheck from '../components/workspace/UpdateAutoCheck';
 import RouteProgress from '../components/ui/react/RouteProgress';
 import OfflineIndicator from '../components/ui/react/OfflineIndicator';
+import DeepLinkBridge from '../components/workspace/DeepLinkBridge';
 import DesktopShell from '../components/ui/DesktopShell.astro';
 import { CLINIC } from '../stores/seed';
 
@@ -56,6 +57,33 @@ const { title, active, subtitle } = Astro.props;
     <meta name="robots" content="noindex, nofollow, noarchive" />
     <ClientRouter />
     <DesktopShell />
+    <script is:inline>
+      // Deep link: simpan aksi dari URL sebelum React berjalan. Halaman
+      // workspace menulis ulang query-nya sendiri saat mount, jadi aksi harus
+      // diamankan lebih dulu. Validasi tetap dilakukan `src/lib/deepLink.ts`.
+      (() => {
+        try {
+          const params = new URLSearchParams(location.search);
+          const action = params.get('dv_action');
+          if (!action) return;
+          const intent = { route: location.pathname, action, params: {} };
+          for (const key of ['invoice', 'patientId', 'prescriptionId', 'ticketId']) {
+            const value = params.get(`dv_${key}`);
+            if (value) intent.params[key] = value;
+            params.delete(`dv_${key}`);
+          }
+          localStorage.setItem(
+            'dv_clinic:pendingDeepLink',
+            JSON.stringify({ intent, at: Date.now() }),
+          );
+          params.delete('dv_action');
+          const query = params.toString();
+          history.replaceState(null, '', location.pathname + (query ? `?${query}` : ''));
+        } catch {
+          // Penyimpanan diblokir: tautan tetap membuka halaman tujuan.
+        }
+      })();
+    </script>
   </head>
   <body class="min-h-screen bg-bg" data-clarity-mask="true">
     <Splash client:load />
@@ -74,6 +102,7 @@ const { title, active, subtitle } = Astro.props;
     <NotificationGate client:load />
     <NotificationWatcher client:load />
     <OfflineIndicator client:load />
+    <DeepLinkBridge client:load />
     <UpdateAutoCheck client:load />
 
     <script>

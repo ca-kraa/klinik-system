@@ -683,6 +683,8 @@
   "footer.quickReschedule": "Ubah Jadwal",
   "footer.quickRx": "Tebus Resep Dokter",
   "footer.quickPrivacy": "Privasi Pasien",
+  "deepLink.invalid": "Tautan aplikasi tidak valid. Bagian aksi pada tautan diabaikan.",
+  "deepLink.notFound": "Data yang ditunjuk tautan tidak ditemukan.",
   "offline.title": "Tidak ada koneksi",
   "offline.body": "Aplikasi tetap berjalan dengan data lokal. Perubahan tersimpan di perangkat dan dikirim ke server saat koneksi pulih.",
   "offline.serverTitle": "Server tidak terjangkau",

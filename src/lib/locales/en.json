@@ -1026,6 +1026,8 @@
   "footer.quickReschedule": "Reschedule",
   "footer.quickRx": "Fill Doctor Prescription",
   "footer.quickPrivacy": "Patient Privacy",
+  "deepLink.invalid": "The app link is not valid. The action part of the link was ignored.",
+  "deepLink.notFound": "The record named by the link was not found.",
   "offline.title": "No connection",
   "offline.body": "The app keeps working with local data. Changes are saved on this device and sent to the server once the connection returns.",
   "offline.serverTitle": "Server unreachable",

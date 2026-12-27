@@ -42,19 +42,75 @@ fn sanitize_route(route: &str) -> Option<String> {
     Some(trimmed.to_string())
 }
 
-/// dermave://open?route=%2Fworkspace%2Fregister -> /workspace/register (fallback "/").
+/// Aksi deep link yang diizinkan beserta parameter wajibnya. Sama dengan
+/// whitelist di `src/lib/deepLink.ts`; aksi/parameter lain diabaikan.
+const ALLOWED_ACTIONS: [(&str, &str); 5] = [
+    ("download-pdf", "invoice"),
+    ("open-payment", "invoice"),
+    ("view-patient", "patientId"),
+    ("view-prescription", "prescriptionId"),
+    ("view-booking", "ticketId"),
+];
+
+/// Nilai parameter hanya boleh huruf, angka, titik, garis bawah, atau strip.
+fn safe_param(value: &str) -> Option<String> {
+    if value.is_empty() || value.len() > 40 {
+        return None;
+    }
+    if !value
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_' || c == '.')
+    {
+        return None;
+    }
+    Some(value.to_string())
+}
+
+/// dermave://open?route=%2Fworkspace%2Fregister&action=... ->
+/// /workspace/register?dv_action=...&dv_<param>=... (fallback /staff-portal).
 fn route_from_deep_link(url: &Url) -> Option<String> {
     if url.scheme() != "dermave" {
         return None;
     }
+    let mut route: Option<String> = None;
+    let mut action: Option<String> = None;
+    let mut params: Vec<(String, String)> = Vec::new();
     for (key, value) in url.query_pairs() {
-        if key == "route" {
-            if let Some(route) = sanitize_route(&value) {
-                return Some(route);
+        match key.as_ref() {
+            "route" => route = sanitize_route(&value),
+            "action" => action = safe_param(&value),
+            other => {
+                if let Some(clean) = safe_param(&value) {
+                    params.push((other.to_string(), clean));
+                }
             }
         }
     }
-    Some(DEFAULT_ENTRY_ROUTE.to_string())
+    let route = route.unwrap_or_else(|| DEFAULT_ENTRY_ROUTE.to_string());
+    let route = if route == "/" {
+        DEFAULT_ENTRY_ROUTE.to_string()
+    } else {
+        route
+    };
+    let Some(action) = action else {
+        return Some(route);
+    };
+    let Some((_, param_key)) = ALLOWED_ACTIONS
+        .iter()
+        .find(|(name, _)| *name == action.as_str())
+    else {
+        return Some(route);
+    };
+    let Some(value) = params
+        .iter()
+        .find(|(key, _)| key.as_str() == *param_key)
+        .map(|(_, value)| value.clone())
+    else {
+        return Some(route);
+    };
+    Some(format!(
+        "{route}?dv_action={action}&dv_{param_key}={value}"
+    ))
 }
 
 fn navigate_route(handle: &tauri::AppHandle, route: &str) {
@@ -255,6 +311,28 @@ fn stop_server(state: &ServerState) {
 
 fn main() {
     tauri::Builder::default()
+        // Wajib didaftarkan paling awal: tautan yang diklik saat aplikasi sudah
+        // berjalan harus diteruskan ke jendela yang ada, bukan membuka instance
+        // kedua (server + database lokal akan bentrok).
+        .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+            if let Some(raw) = args.iter().find(|arg| arg.starts_with("dermave://")) {
+                if let Ok(url) = Url::parse(raw) {
+                    if let Some(route) = route_from_deep_link(&url) {
+                        if let Some(state) = app.try_state::<ServerState>() {
+                            if state.ready.load(Ordering::SeqCst) {
+                                navigate_route(app, &route);
+                            } else {
+                                *state.pending_route.lock().unwrap() = Some(route);
+                            }
+                        }
+                    }
+                }
+            }
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.show();
+                let _ = window.set_focus();
+            }
+        }))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_process::init())
@@ -298,6 +376,18 @@ fn main() {
                 ready: AtomicBool::new(false),
                 pending_route: Mutex::new(None),
             });
+
+            // Peluncuran lewat tautan (cold start): URL tersedia sebelum server
+            // siap, jadi simpan sebagai rute yang ditunggu.
+            if let Ok(Some(urls)) = app.deep_link().get_current() {
+                if let Some(url) = urls.first() {
+                    if let Some(route) = route_from_deep_link(url) {
+                        if let Some(state) = app.try_state::<ServerState>() {
+                            *state.pending_route.lock().unwrap() = Some(route);
+                        }
+                    }
+                }
+            }
 
             let resource_dir = app.path().resource_dir()?;
             let dist = resource_dir.join("dist");

@@ -11,6 +11,13 @@ import { fetchActiveSession, loginRemote } from '../../../lib/api';
 import { useI18n } from '../../../lib/i18n';
 import { safeNextPath } from '../../../lib/safeRedirect';
 import { isDesktopApp } from '../../../lib/platform';
+import {
+  clearPendingIntent,
+  intentHref,
+  readIntentFromSearch,
+  readPendingIntent,
+  savePendingIntent,
+} from '../../../lib/deepLink';
 import { focusFirstInvalid } from '../../../lib/formFocus';
 import PasswordInput from '../../ui/react/PasswordInput';
 import { unlockNotifAudio } from '../../../lib/notifAudio';
@@ -24,6 +31,31 @@ const CHANGE_PASSWORD_HREF = '/staff-portal/ganti-password';
 
 const nextHref = (): string | null =>
   safeNextPath(new URLSearchParams(window.location.search).get('next'));
+
+/**
+ * Deep link yang mendarat di halaman login membawa tujuan lengkap di `next`.
+ * Simpan sebagai pending intent (24 jam) agar tetap dilanjutkan walau aplikasi
+ * ditutup sebelum staf sempat login.
+ */
+const rememberDeepLinkTarget = (next: string | null): void => {
+  if (!next) return;
+  try {
+    const target = new URL(next, window.location.origin);
+    const intent = readIntentFromSearch(target.search, target.pathname);
+    if (intent?.action) savePendingIntent(intent);
+  } catch {
+    // Tujuan tidak valid: abaikan.
+  }
+};
+
+/** Tujuan setelah login: `next` > pending deep link > halaman peran. */
+const resumeTarget = (next: string | null, fallback: string): string => {
+  if (next) return next;
+  const pending = readPendingIntent();
+  if (!pending) return fallback;
+  clearPendingIntent();
+  return intentHref(pending);
+};
 
 export default function LoginCard() {
   const { t } = useI18n();
@@ -44,6 +76,7 @@ export default function LoginCard() {
     const notice = new URLSearchParams(window.location.search).get('notice');
     if (notice === 'password-updated') setPasswordUpdated(true);
     setDesktopApp(isDesktopApp());
+    rememberDeepLinkTarget(nextHref());
   }, []);
 
   // Cegah form login berkedip saat sesi staf masih aktif: periksa sesi dulu,
@@ -63,12 +96,16 @@ export default function LoginCard() {
       mustChangePassword?: boolean;
     }) => {
       const next = nextHref();
+      rememberDeepLinkTarget(next);
       const needsOnboarding =
         staff.mustChangePassword === true || !String(staff.name ?? '').trim();
       if (needsOnboarding) {
         return `/staff-portal/ganti-password${next ? `?next=${encodeURIComponent(next)}` : ''}`;
       }
-      return ROLE_HOME[(staff.role ?? '') as StaffRole] ?? '/workspace/register';
+      return resumeTarget(
+        next,
+        ROLE_HOME[(staff.role ?? '') as StaffRole] ?? '/workspace/register',
+      );
     };
 
     void (async () => {
@@ -164,7 +201,7 @@ export default function LoginCard() {
         navigating = true;
         window.location.href = needsOnboarding
           ? `${CHANGE_PASSWORD_HREF}${next ? `?next=${encodeURIComponent(next)}` : ''}`
-          : (next ?? ROLE_HOME[remote.role as StaffRole] ?? '/workspace/register');
+          : resumeTarget(next, ROLE_HOME[remote.role as StaffRole] ?? '/workspace/register');
         return;
       }
       if (remote === null) {
@@ -187,7 +224,7 @@ export default function LoginCard() {
           navigating = true;
           window.location.href = needsOnboarding
             ? `${CHANGE_PASSWORD_HREF}${next ? `?next=${encodeURIComponent(next)}` : ''}`
-            : (next ?? ROLE_HOME[member.role]);
+            : resumeTarget(next, ROLE_HOME[member.role]);
           return;
         }
         setError(t('login.errId'));

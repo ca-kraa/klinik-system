@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useStore } from '@nanostores/react';
 import { Banknote, ReceiptText } from 'lucide-react';
 import Drawer from '../../ui/react/Drawer';
@@ -9,13 +9,43 @@ import { SessionCheck, useWorkspaceAccess } from '../WorkspaceGate';
 import { $bookings, $invoices, invoiceSubtotal, requestCall } from '../../../stores/clinic';
 import { formatIDR } from '../../../lib/format';
 import { useI18n } from '../../../lib/i18n';
+import { DEEP_LINK_EVENT, type DeepLinkIntent } from '../../../lib/deepLink';
 
 export default function SiapBayarView() {
   const { t } = useI18n();
   const bookings = useStore($bookings);
   const invoices = useStore($invoices);
   const [payCode, setPayCode] = useState<string | null>(null);
+  const [deepInvoice, setDeepInvoice] = useState<string | null>(null);
   const { mounted, me, allowed } = useWorkspaceAccess(['register', 'dokter', 'superadmin']);
+
+  // Deep link `open-payment`: buka drawer pembayaran untuk invoice tersebut.
+  useEffect(() => {
+    const handler = (event: Event) => {
+      const intent = (event as CustomEvent<DeepLinkIntent>).detail;
+      if (intent?.action === 'open-payment' && intent.params.invoice) {
+        setDeepInvoice(intent.params.invoice);
+      }
+    };
+    window.addEventListener(DEEP_LINK_EVENT, handler);
+    return () => window.removeEventListener(DEEP_LINK_EVENT, handler);
+  }, []);
+
+  useEffect(() => {
+    if (!deepInvoice) return;
+    const match = invoices.find(
+      (invoice) => invoice.invoiceNo === deepInvoice || invoice.code === deepInvoice,
+    );
+    if (!match) {
+      if (invoices.length > 0) {
+        pushToast(t('deepLink.notFound'), 'error');
+        setDeepInvoice(null);
+      }
+      return;
+    }
+    setDeepInvoice(null);
+    setPayCode(match.code);
+  }, [deepInvoice, invoices, t]);
 
   if (!mounted) return <SessionCheck />;
   if (!me) return <AccessDenied signedIn={false} />;

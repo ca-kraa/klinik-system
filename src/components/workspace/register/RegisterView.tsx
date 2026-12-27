@@ -29,6 +29,7 @@ import Drawer from '../../ui/react/Drawer';
 import Segmented from '../../ui/react/Segmented';
 import Select from '../../ui/react/Select';
 import ToastHost, { pushToast } from '../../ui/react/Toast';
+import { DEEP_LINK_EVENT, type DeepLinkIntent } from '../../../lib/deepLink';
 import QrScanDrawer, { parseQrPayload } from './QrScanDrawer';
 import PrescriptionPhotoViewer from './PrescriptionPhotoViewer';
 import RefreshButton from '../../ui/react/RefreshButton';
@@ -373,6 +374,7 @@ export default function RegisterView() {
   const todayDate = todayIso(settings.timezone);
   const clinicClosedToday = isClosedOn(settings, todayDate);
   const [omniQuery, setOmniQuery] = useState('');
+  const [deepBooking, setDeepBooking] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [searching, setSearching] = useState(false);
   const [queueFilter, setQueueFilter] = useState<QueueFilter>('all');
@@ -392,6 +394,26 @@ export default function RegisterView() {
   const [therapistConcern, setTherapistConcern] = useState('');
   const [therapistError, setTherapistError] = useState('');
   const omniRef = useRef<HTMLInputElement>(null);
+
+  // Deep link `view-booking`: taruh kode booking di kolom pencarian antrean.
+  useEffect(() => {
+    const handler = (event: Event) => {
+      const intent = (event as CustomEvent<DeepLinkIntent>).detail;
+      if (intent?.action === 'view-booking' && intent.params.ticketId) {
+        setDeepBooking(intent.params.ticketId);
+      }
+    };
+    window.addEventListener(DEEP_LINK_EVENT, handler);
+    return () => window.removeEventListener(DEEP_LINK_EVENT, handler);
+  }, []);
+
+  useEffect(() => {
+    if (!deepBooking) return;
+    setDeepBooking(null);
+    setOmniQuery(deepBooking);
+    setQueueFilter('all');
+    omniRef.current?.focus();
+  }, [deepBooking]);
   // Tombol aksi utama dipindah ke Topbar lewat portal agar sejajar dengan
   // indikator koneksi dan tidak memakan tinggi halaman.
   const [actionsHost, setActionsHost] = useState<HTMLElement | null>(null);

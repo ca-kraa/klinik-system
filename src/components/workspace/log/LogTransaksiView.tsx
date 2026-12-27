@@ -49,6 +49,7 @@ import { buildThermalReceiptBody } from '../../../lib/receiptThermal';
 import { printReceipt } from '../../../lib/print';
 import { buildWhatsAppTemplateUrl, isE164 } from '../../../lib/whatsapp';
 import type { ReceiptPdfData } from '../../../lib/receiptDoc';
+import { DEEP_LINK_EVENT, type DeepLinkIntent } from '../../../lib/deepLink';
 
 type DatePreset = 'today' | '7d' | 'month' | 'custom';
 type MethodFilter = '' | 'cash' | 'qris' | 'card';
@@ -95,6 +96,7 @@ export default function LogTransaksiView() {
   const [loading, setLoading] = useState(true);
 
   const [detailTrx, setDetailTrx] = useState<TransactionRecord | null>(null);
+  const [deepInvoice, setDeepInvoice] = useState<string | null>(null);
   const [pdfBusyId, setPdfBusyId] = useState<string | null>(null);
 
   const [waTrx, setWaTrx] = useState<TransactionRecord | null>(null);
@@ -230,6 +232,43 @@ export default function LogTransaksiView() {
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
   }, [detailTrx]);
+
+  // Deep link `download-pdf`: cari nota berdasarkan nomor invoice lalu unduh.
+  useEffect(() => {
+    const handler = (event: Event) => {
+      const intent = (event as CustomEvent<DeepLinkIntent>).detail;
+      if (intent?.action === 'download-pdf' && intent.params.invoice) {
+        setDeepInvoice(intent.params.invoice);
+      }
+    };
+    window.addEventListener(DEEP_LINK_EVENT, handler);
+    return () => window.removeEventListener(DEEP_LINK_EVENT, handler);
+  }, []);
+
+  useEffect(() => {
+    if (!deepInvoice) return;
+    const match = invoices.find(
+      (invoice) => invoice.invoiceNo === deepInvoice || invoice.code === deepInvoice,
+    );
+    if (!match) {
+      if (invoices.length > 0) {
+        pushToast(t('deepLink.notFound'), 'error');
+        setDeepInvoice(null);
+      }
+      return;
+    }
+    setDeepInvoice(null);
+    setPdfBusyId(match.id);
+    void downloadReceiptPdfDetailed(match.id, `Nota-${match.invoiceNo}.pdf`)
+      .then((result) => {
+        pushToast(
+          result.ok ? t('logTx.pdfSuccess') : t('logTx.pdfFailed'),
+          result.ok ? 'success' : 'error',
+        );
+      })
+      .catch(() => pushToast(t('logTx.pdfFailed'), 'error'))
+      .finally(() => setPdfBusyId(null));
+  }, [deepInvoice, invoices, t]);
 
   const formatDateTime = (iso?: string): string => {
     if (!iso) return '—';

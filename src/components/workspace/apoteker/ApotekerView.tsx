@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useStore } from '@nanostores/react';
 import {
   Check,
@@ -34,6 +34,7 @@ import {
 } from '../../../stores/clinic';
 import AccessDenied from '../AccessDenied';
 import { canCompleteVisit } from '../../../lib/permissions';
+import { DEEP_LINK_EVENT, type DeepLinkIntent } from '../../../lib/deepLink';
 import { useI18n } from '../../../lib/i18n';
 import { SessionCheck, useWorkspaceAccess } from '../WorkspaceGate';
 import RefreshButton from '../../ui/react/RefreshButton';
@@ -83,6 +84,7 @@ export default function ApotekerView() {
   const medicalRecords = useStore($medicalRecords);
   const priceOf = (name: string) => catalog.find((drug) => drug.name === name)?.price ?? 0;
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [deepRx, setDeepRx] = useState<string | null>(null);
   const [tab, setTab] = useState<'incoming' | 'archive'>('incoming');
   const [archiveQuery, setArchiveQuery] = useState('');
   const [archiveFrom, setArchiveFrom] = useState('');
@@ -169,6 +171,40 @@ export default function ApotekerView() {
   const checkedCount = selected
     ? selected.items.filter((item) => (selected.checked ?? []).includes(item.name)).length
     : 0;
+  // Deep link `view-prescription`: pilih resep yang ditunjuk oleh tautan.
+  useEffect(() => {
+    const handler = (event: Event) => {
+      const intent = (event as CustomEvent<DeepLinkIntent>).detail;
+      if (intent?.action === 'view-prescription' && intent.params.prescriptionId) {
+        setDeepRx(intent.params.prescriptionId);
+      }
+    };
+    window.addEventListener(DEEP_LINK_EVENT, handler);
+    return () => window.removeEventListener(DEEP_LINK_EVENT, handler);
+  }, []);
+
+  useEffect(() => {
+    if (!deepRx) return;
+    const active = prescriptions.find((rx) => rx.id === deepRx && rx.status !== 'Completed');
+    if (active) {
+      setDeepRx(null);
+      setTab('incoming');
+      setSelectedId(active.id);
+      return;
+    }
+    const archived = prescriptions.find((rx) => rx.id === deepRx);
+    if (archived) {
+      setDeepRx(null);
+      setTab('archive');
+      setArchiveDetailId(archived.id);
+      return;
+    }
+    if (prescriptions.length > 0) {
+      pushToast(t('deepLink.notFound'), 'error');
+      setDeepRx(null);
+    }
+  }, [deepRx, prescriptions, t]);
+
   const readyPrescriptions = activePrescriptions.filter((rx) => rx.status === 'Ready for Pickup');
   const onlineRx = bookings.filter(
     (booking) =>

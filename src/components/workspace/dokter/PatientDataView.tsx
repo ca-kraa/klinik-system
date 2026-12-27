@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useStore } from '@nanostores/react';
 import { Archive, CalendarDays, ClipboardList, Eye, IdCard, Pencil, Plus, RotateCcw, Search, Trash2, Users } from 'lucide-react';
 import DateField from '../../ui/react/DateField';
@@ -13,6 +13,7 @@ import RecordDocumentModal from './RecordDocumentModal';
 import ClinicalPhotoLightbox from '../../ui/react/ClinicalPhotoLightbox';
 import ClinicalPhotoThumb from '../../ui/react/ClinicalPhotoThumb';
 import { clinicalPhotoItems, type ClinicalPhotoItem } from '../../../lib/clinicalPhotos';
+import { DEEP_LINK_EVENT, type DeepLinkIntent } from '../../../lib/deepLink';
 import {
   $bookings,
   $medicalRecords,
@@ -93,6 +94,7 @@ export default function PatientDataView() {
   const [tab, setTab] = useState<'active' | 'archive'>('active');
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState<Patient | null>(null);
+  const [deepPatient, setDeepPatient] = useState<string | null>(null);
   const [historyFor, setHistoryFor] = useState<Patient | null>(null);
   const [historyLightbox, setHistoryLightbox] = useState<{
     photos: ClinicalPhotoItem[];
@@ -128,6 +130,34 @@ export default function PatientDataView() {
     sex: '' as Patient['sex'],
     address: '',
   });
+
+  // Deep link `view-patient`: cari pasien lewat No. RM lalu buka detailnya.
+  useEffect(() => {
+    const handler = (event: Event) => {
+      const intent = (event as CustomEvent<DeepLinkIntent>).detail;
+      if (intent?.action === 'view-patient' && intent.params.patientId) {
+        setDeepPatient(intent.params.patientId);
+      }
+    };
+    window.addEventListener(DEEP_LINK_EVENT, handler);
+    return () => window.removeEventListener(DEEP_LINK_EVENT, handler);
+  }, []);
+
+  useEffect(() => {
+    if (!deepPatient) return;
+    const match = allPatients.find((patient) => patient.rm === deepPatient);
+    if (!match) {
+      if (allPatients.length > 0) {
+        pushToast(t('deepLink.notFound'), 'error');
+        setDeepPatient(null);
+      }
+      return;
+    }
+    setDeepPatient(null);
+    setTab('active');
+    setQuery(match.rm);
+    setSelected(match);
+  }, [deepPatient, allPatients, t]);
 
   const openEdit = (patient: Patient) => {
     setEditTarget(patient);
