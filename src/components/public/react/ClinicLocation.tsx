@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Car, Clock3, ExternalLink, MapPin, MapPinOff, MessageCircle } from 'lucide-react';
 import { CLINIC } from '../../../stores/seed';
 import { $settings, WEEKDAYS } from '../../../stores/settings';
@@ -13,6 +13,8 @@ export default function ClinicLocation() {
   const { lang, t } = useI18n();
   const settings = useHydratedStore($settings);
   const [mapState, setMapState] = useState<'loading' | 'ready' | 'failed'>('loading');
+  const [inView, setInView] = useState(false);
+  const sectionRef = useRef<HTMLElement>(null);
 
   const embedSrc =
     'https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d3989.785582716414!2d100.61789557583296!3d-0.23210524976560173!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x2e2ab59ccdbc6e7f%3A0xc2fc64a858487508!2sDERMA%20VE!5e0!3m2!1sid!2sid!4v1797929288432!5m2!1sid!2sid';
@@ -43,20 +45,42 @@ export default function ClinicLocation() {
     }
   });
 
+  // Peta Google baru dimuat saat bagian lokasi mendekati viewport agar iframe
+  // pihak ketiga tidak berebut bandwidth dengan LCP beranda.
   useEffect(() => {
-    if (mapState !== 'loading') return;
+    const node = sectionRef.current;
+    if (!node || inView) return;
+    if (typeof IntersectionObserver === 'undefined') {
+      setInView(true);
+      return;
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setInView(true);
+          observer.disconnect();
+        }
+      },
+      { rootMargin: '320px 0px' },
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [inView]);
+
+  useEffect(() => {
+    if (!inView || mapState !== 'loading') return;
     const timer = window.setTimeout(() => {
       setMapState((current) => (current === 'loading' ? 'failed' : current));
     }, MAP_LOAD_TIMEOUT_MS);
     return () => window.clearTimeout(timer);
-  }, [mapState, lang]);
+  }, [mapState, lang, inView]);
 
   const retry = () => setMapState('loading');
 
   const rowClass = 'border-t border-border pt-4';
 
   return (
-    <section data-reveal className="mx-auto w-full max-w-[1200px] px-5 pb-2 pt-10 sm:px-8">
+    <section ref={sectionRef} data-reveal className="mx-auto w-full max-w-[1200px] px-5 pb-2 pt-10 sm:px-8">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted">
@@ -205,6 +229,8 @@ export default function ClinicLocation() {
                 {t('map.retry')}
               </button>
             </div>
+          ) : !inView ? (
+            <div aria-hidden="true" className="absolute inset-0 bg-surface-alt" />
           ) : (
             <>
               <span
