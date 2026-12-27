@@ -200,6 +200,7 @@ export default function ClinicLocation() {
         </div>
 
         <div
+          role="region"
           className="map-warm relative aspect-[16/10] w-full overflow-hidden rounded-md border border-border bg-surface-alt shadow-hairline"
           aria-label={t('map.frameTitle')}
         >
