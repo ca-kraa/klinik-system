@@ -382,9 +382,22 @@ export default function Sidebar({ active }: { active: NavKey }) {
     window.location.href = '/staff-portal';
   };
 
+  // Panggilan dibuka sebagai jendela kecil terpisah di aplikasi desktop.
+  const openDisplayWindow = async (event: { preventDefault: () => void }) => {
+    event.preventDefault();
+    $sidebarOpen.set(false);
+    try {
+      const { invoke } = await import('@tauri-apps/api/core');
+      await invoke('open_display_window');
+    } catch {
+      window.open('/workspace/panggilan', '_blank', 'noopener');
+    }
+  };
+
   const renderItem = (item: NavItem) => {
     const Icon = item.icon;
     const isActive = active === item.key;
+    const appWindow = item.key === 'panggilan' && mounted && isDesktopApp();
     const label = t(NAV_LABEL_KEYS[item.key]);
     const badgeCount = badgeCounts[item.key] ?? 0;
     return (
@@ -392,10 +405,10 @@ export default function Sidebar({ active }: { active: NavKey }) {
         <a
           href={item.href}
           title={item.newTab ? `${label} ${t('nav.newTab')}` : label}
-          target={item.newTab ? '_blank' : undefined}
-          rel={item.newTab ? 'noopener' : undefined}
+          target={item.newTab && !appWindow ? '_blank' : undefined}
+          rel={item.newTab && !appWindow ? 'noopener' : undefined}
           aria-current={isActive ? 'page' : undefined}
-          onClick={() => $sidebarOpen.set(false)}
+          onClick={(event) => (appWindow ? void openDisplayWindow(event) : $sidebarOpen.set(false))}
           className={`tap flex h-11 items-center gap-3 border-l-2 px-3 text-[13px] font-medium transition-colors focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface-alt lg:h-10 ${
             isActive
               ? 'border-brand bg-surface text-ink'

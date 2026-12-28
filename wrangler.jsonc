@@ -5,9 +5,9 @@
   "compatibility_date": "2026-12-06",
   "compatibility_flags": ["nodejs_compat"],
 
-  // Binding D1 dan R2 sudah dibuat di akun Cloudflare. Runtime API masih memakai
-  // Express lokal (server/) dan belum ada Pages Function yang membaca binding
-  // ini. Lihat docs/CLOUDFLARE.md bagian 2 dan 7.
+  // Binding D1 dan R2 dipakai Pages Functions (functions/api/[[path]].js).
+  // Aplikasi desktop tetap memakai Express lokal (server/). Lihat
+  // docs/CLOUDFLARE.md bagian 2 dan 7.
   "d1_databases": [
     {
       "binding": "DB",

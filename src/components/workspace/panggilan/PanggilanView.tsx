@@ -19,6 +19,7 @@ import { queueOf } from '../../../lib/queue';
 import { CLINIC } from '../../../stores/seed';
 import { $displayCode, DISPLAY_UNLOCK_KEY } from '../../../stores/settings';
 import { $syncStatus } from '../../../lib/sync';
+import { isDesktopApp } from '../../../lib/platform';
 import { categoryKey, useI18n } from '../../../lib/i18n';
 
 const pad = (value: number) => String(value).padStart(2, '0');
@@ -46,10 +47,16 @@ export default function PanggilanView() {
   const [codeError, setCodeError] = useState('');
 
   useEffect(() => {
+    // Jendela layar yang dibuka dari workspace aplikasi desktop sudah memakai
+    // sesi staf di perangkat yang sama, jadi kode akses layar tidak diminta.
+    const openedFromApp =
+      new URLSearchParams(window.location.search).get('app') === '1' && isDesktopApp();
     try {
-      setUnlocked(window.sessionStorage.getItem(DISPLAY_UNLOCK_KEY) === '1');
+      setUnlocked(
+        openedFromApp || window.sessionStorage.getItem(DISPLAY_UNLOCK_KEY) === '1',
+      );
     } catch {
-      setUnlocked(false);
+      setUnlocked(openedFromApp);
     }
     setChecked(true);
   }, []);

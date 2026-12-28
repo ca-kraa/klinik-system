@@ -25,6 +25,7 @@ struct ServerState {
     closing: AtomicBool,
     ready: AtomicBool,
     pending_route: Mutex<Option<String>>,
+    port: Mutex<Option<u16>>,
 }
 
 fn sanitize_route(route: &str) -> Option<String> {
@@ -188,7 +189,7 @@ fn ensure_server_binary() -> Result<PathBuf, String> {
     }
     let temp = dir.join(format!("{file_name}.tmp"));
     fs::write(&temp, EMBEDDED_SERVER)
-        .map_err(|error| format!("Backend DERMA VE gagal diekstrak: {error}"))?;
+        .map_err(|error| format!("Backend aplikasi gagal diekstrak: {error}"))?;
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
@@ -197,7 +198,7 @@ fn ensure_server_binary() -> Result<PathBuf, String> {
     if fs::rename(&temp, &target).is_err() {
         // Windows: berkas lama mungkin masih terkunci oleh instance sebelumnya.
         fs::copy(&temp, &target)
-            .map_err(|error| format!("Backend DERMA VE gagal disalin: {error}"))?;
+            .map_err(|error| format!("Backend aplikasi gagal disalin: {error}"))?;
         let _ = fs::remove_file(&temp);
     }
     let _ = fs::write(&stamp, hash);
@@ -219,7 +220,7 @@ fn spawn_server(bin: &Path, dist: &Path) -> Result<(Child, mpsc::Receiver<u16>),
     }
     let mut child = command
         .spawn()
-        .map_err(|error| format!("Server DERMA VE gagal dijalankan: {error}"))?;
+        .map_err(|error| format!("Server aplikasi gagal dijalankan: {error}"))?;
     let stdout = child
         .stdout
         .take()
@@ -302,6 +303,33 @@ async fn update_install_custom(
     Ok(())
 }
 
+/// Buka layar panggilan di jendela kecil terpisah (hanya mode aplikasi desktop).
+/// Jendela memakai sesi staf yang sama, jadi front desk tidak perlu kode akses.
+#[tauri::command]
+fn open_display_window(app: tauri::AppHandle) -> Result<(), String> {
+    if let Some(window) = app.get_webview_window("display") {
+        let _ = window.show();
+        let _ = window.unminimize();
+        let _ = window.set_focus();
+        return Ok(());
+    }
+    let port = app
+        .try_state::<ServerState>()
+        .and_then(|state| *state.port.lock().unwrap())
+        .ok_or_else(|| "Server lokal belum siap.".to_string())?;
+    let url = Url::parse(&format!("http://127.0.0.1:{port}/workspace/panggilan?app=1"))
+        .map_err(|error| format!("Alamat layar tidak valid: {error}"))?;
+    tauri::WebviewWindowBuilder::new(&app, "display", tauri::WebviewUrl::External(url))
+        .title("Layar Panggilan")
+        .inner_size(920.0, 600.0)
+        .min_inner_size(640.0, 420.0)
+        .resizable(true)
+        .center()
+        .build()
+        .map_err(|error| format!("Jendela layar gagal dibuka: {error}"))?;
+    Ok(())
+}
+
 fn stop_server(state: &ServerState) {
     if let Some(mut child) = state.child.lock().unwrap().take() {
         let _ = child.kill();
@@ -350,7 +378,10 @@ fn main() {
                 )
                 .build(),
         )
-        .invoke_handler(tauri::generate_handler![update_install_custom])
+        .invoke_handler(tauri::generate_handler![
+            update_install_custom,
+            open_display_window
+        ])
         .setup(|app| {
             let handle = app.handle().clone();
 
@@ -375,6 +406,7 @@ fn main() {
                 closing: AtomicBool::new(false),
                 ready: AtomicBool::new(false),
                 pending_route: Mutex::new(None),
+                port: Mutex::new(None),
             });
 
             // Peluncuran lewat tautan (cold start): URL tersedia sebelum server
@@ -395,7 +427,7 @@ fn main() {
                 handle
                     .dialog()
                     .message(message.clone())
-                    .title("DERMA VE")
+                    .title("CAKWE TEAM")
                     .blocking_show();
                 std::io::Error::new(std::io::ErrorKind::Other, message)
             })?;
@@ -404,7 +436,7 @@ fn main() {
                 handle
                     .dialog()
                     .message(message.clone())
-                    .title("DERMA VE")
+                    .title("CAKWE TEAM")
                     .blocking_show();
                 std::io::Error::new(std::io::ErrorKind::Other, message)
             })?;
@@ -441,10 +473,10 @@ fn main() {
                         monitor_handle
                             .dialog()
                             .message(format!(
-                                "Server DERMA VE berhenti tak terduga (kode {:?}).",
+                                "Server aplikasi berhenti tak terduga (kode {:?}).",
                                 code
                             ))
-                            .title("DERMA VE")
+                            .title("CAKWE TEAM")
                             .blocking_show();
                     }
                     break;
@@ -460,19 +492,22 @@ fn main() {
                     }
                     ready_handle
                         .dialog()
-                        .message("Server DERMA VE tidak merespons dalam 20 detik.")
-                        .title("DERMA VE")
+                        .message("Server aplikasi tidak merespons dalam 20 detik.")
+                        .title("CAKWE TEAM")
                         .blocking_show();
                     return;
                 };
+                if let Some(state) = ready_handle.try_state::<ServerState>() {
+                    *state.port.lock().unwrap() = Some(port);
+                }
                 let ok = wait_for_server(port);
                 if let Some(window) = ready_handle.get_webview_window("main") {
                     if !ok {
                         let _ = window.show();
                         ready_handle
                             .dialog()
-                            .message("Server DERMA VE tidak merespons dalam 15 detik.")
-                            .title("DERMA VE")
+                            .message("Server aplikasi tidak merespons dalam 15 detik.")
+                            .title("CAKWE TEAM")
                             .blocking_show();
                         return;
                     }

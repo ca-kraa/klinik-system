@@ -1,9 +1,9 @@
 # Cloudflare — Setup dan Audit Kesiapan
 
 Status: **sudah di-deploy dengan API Pages Functions (sementara)** ke project
-`klinik-system` (https://dermave.id). Domain produksi `dermave.id` sudah
+`klinik-system` (https://cakwe.id). Domain produksi `cakwe.id` sudah
 dipakai; origin default (`robots.txt`, `sitemap.xml`, `llms.txt`) diarahkan ke
-`https://dermave.id`.
+`https://cakwe.id`.
 
 Yang berjalan di produksi:
 
@@ -57,7 +57,7 @@ atau deployment yang dibuat oleh setup ini.
 | Workspace register/dokter/apoteker | **Tidak berjalan** | Bergantung pada sesi dari login |
 | Sinkronisasi antar perangkat | **Tidak berjalan** | `src/lib/sync.ts` memanggil `/api/state` |
 | Buka layar antrean | Sebagian | Fallback kode lokal; panggilan tidak sampai ke perangkat lain |
-| D1 | Belum dipakai | Tidak ada Functions yang membaca binding |
+| D1 | Berjalan | Pages Functions membaca binding `DB`; database `klinik-db` sudah berisi skema dan dokumen state |
 
 Kesimpulan: deploy statis hanya cocok sebagai **demo publik**. Jangan dipakai
 untuk operasional klinik karena login, rekam medis, dan sinkronisasi tidak ada.

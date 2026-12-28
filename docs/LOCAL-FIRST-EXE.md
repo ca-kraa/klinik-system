@@ -74,8 +74,8 @@ Perintah `npm run tauri:build` menjalankan:
 
 Hasil:
 
-- `src-tauri/target/release/bundle/msi/DERMA VE_1.0.0_x64_en-US.msi` (~44 MB)
-- `src-tauri/target/release/bundle/nsis/DERMA VE_1.0.0_x64-setup.exe` (~31 MB)
+- `src-tauri/target/release/bundle/msi/CAKWE TEAM — DIGITAL STUDIO & SOFTWARE LAB_1.0.0_x64_en-US.msi` (~44 MB)
+- `src-tauri/target/release/bundle/nsis/CAKWE TEAM — DIGITAL STUDIO & SOFTWARE LAB_1.0.0_x64-setup.exe` (~31 MB)
 - `src-tauri/target/release/dermave.exe` — executable untuk uji lokal
 
 Catatan toolchain:
@@ -107,6 +107,9 @@ default bind `127.0.0.1` sesuai pengaturan LAN.
 3. Klik ikon **DERMA VE** di Desktop atau Start Menu → jendela aplikasi terbuka.
 4. Login memakai Staff ID. Akun awal: `admin` / `admin`; aplikasi meminta ganti
    password saat login pertama.
+5. Menu **Panggilan** membuka jendela kecil **Layar Panggilan** (920×600) di
+   samping jendela utama. Jendela ini memakai sesi staf, jadi tidak meminta
+   kode akses layar, dan ikut menerima panggilan baru secara otomatis (SSE).
 
 Data tersimpan di `%APPDATA%\DermaVe\data\`:
 - `dermave.db` + `dermave.db-wal`, `dermave.db-shm` (SQLite WAL)
@@ -176,7 +179,7 @@ untuk mati listrik mendadak.
 
 ## 10. Catatan keamanan
 
-- Cloudflare production (`https://dermave.id`) tidak diubah oleh build desktop;
+- Cloudflare production (`https://cakwe.id`) tidak diubah oleh build desktop;
   `functions/api/*`, `wrangler.jsonc`, dan `astro.config.mjs` tidak disentuh.
 - Tidak ada secret yang di-commit; file `.exe`, installer, `src-tauri/target/`,
   `src-tauri/binaries/`, `.tools/`, dan arsip build lama ada di `.gitignore`.
