@@ -1,25 +1,38 @@
 // Buat gambar banner + dialog installer WiX dari logo DERMA VE.
 //
 // Ukuran wajib WiX: banner 493x58 (kepala wizard) dan dialog 493x312 (panel
-// kiri). Latar ivory hangat #FAF7F2 dengan aksen espresso dari logo. Hasilnya
-// BMP 256 warna (lihat scripts/bmp256.py) supaya kontrol Bitmap Windows
-// Installer mau menampilkannya.
+// kiri). Teks wizard WiX dirender di atas bitmap ini, jadi area teks sengaja
+// dibiarkan polos:
+//   - dialog: teks "Welcome to ... Setup Wizard" ada di kanan (x > 164),
+//     logo hanya di panel kiri 0..164.
+//   - banner: judul halaman ada di kiri (x < 350), logo hanya di kanan
+//     x 360..478.
+// Hasilnya BMP 256 warna (lihat scripts/bmp256.py) karena kontrol Bitmap
+// Windows Installer hanya menerima 16/256 warna.
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile, copyFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const LOGO = path.join(ROOT, 'public', 'images', 'brand', 'derma-ve-logo-horizontal.svg');
+const BRAND_DIR = path.join(ROOT, 'public', 'images', 'brand');
+const LOGO_WIDE = path.join(BRAND_DIR, 'derma-ve-logo-horizontal.svg');
+const LOGO_SQUARE = path.join(BRAND_DIR, 'derma-ve-logo-square.svg');
 const OUT_DIR = path.join(ROOT, 'src-tauri', 'icons', 'wix');
+const PREVIEW_DIR = process.env.DERMAVE_WIX_PREVIEW;
+
 const IVORY = '#FAF7F2';
-const ESPRESSO = '#6B4C35';
+const PANEL = '#F5F0E8';
+const ESPRESSO = '#5C3D2E';
+const DIVIDER = '#E6DDD0';
 
 const BANNER = { width: 493, height: 58 };
 const DIALOG = { width: 493, height: 312 };
+// Lebar panel samping dialog. Area kanan (x > 164) dipakai teks wizard.
+const DIALOG_PANEL = 164;
 
 // Python + Pillow dipakai untuk konversi palet 256 warna. Fallback ke Python
 // yang dibundel Inkscape (Pillow sudah termasuk di sana).
@@ -34,62 +47,70 @@ const PYTHON = PYTHON_CANDIDATES.find(
 );
 if (!PYTHON) throw new Error('Python + Pillow tidak ditemukan untuk konversi BMP.');
 
-const logoSvg = await readFile(LOGO);
+const wideSvg = await readFile(LOGO_WIDE);
+const squareSvg = await readFile(LOGO_SQUARE);
 await mkdir(OUT_DIR, { recursive: true });
 
-/** Render logo SVG ke PNG dengan lebar tertentu (density tinggi agar tajam). */
-const renderLogo = (width) =>
-  sharp(logoSvg, { density: 200 }).resize({ width, fit: 'inside' }).png().toBuffer();
+/** Render logo SVG ke PNG yang muat di dalam kotak `box` (tanpa memperbesar). */
+const renderLogo = (svg, box) =>
+  sharp(svg, { density: 200 })
+    .resize({ width: box.width, height: box.height, fit: 'inside', withoutEnlargement: true })
+    .png()
+    .toBuffer();
 
-const canvas = ({ width, height }) =>
-  sharp({ create: { width, height, channels: 3, background: IVORY } });
+const canvas = (size, background) =>
+  sharp({ create: { width: size.width, height: size.height, channels: 3, background } });
 
-// Banner: logo rata kiri + garis aksen espresso di tepi bawah.
-const bannerLogoWidth = 200;
-const bannerLogo = await renderLogo(bannerLogoWidth);
-const bannerMeta = await sharp(bannerLogo).metadata();
-const bannerHeight = bannerMeta.height ?? 40;
-const accent = await sharp({
-  create: {
-    width: BANNER.width,
-    height: 3,
-    channels: 3,
-    background: ESPRESSO,
-  },
-})
-  .png()
-  .toBuffer();
-const bannerPng = await canvas(BANNER)
+/** Garis solid selebar `width` dan setinggi `height`. */
+const rule = (width, height, color) =>
+  sharp({ create: { width, height, channels: 3, background: color } }).png().toBuffer();
+
+// Banner: logo hanya di pojok kanan atas, kiri polos untuk judul halaman,
+// ditutup garis espresso di tepi bawah.
+const bannerLogo = await renderLogo(wideSvg, { width: 118, height: 36 });
+const bannerLogoMeta = await sharp(bannerLogo).metadata();
+const bannerLogoWidth = bannerLogoMeta.width ?? 118;
+const bannerLogoHeight = bannerLogoMeta.height ?? 22;
+const bannerPng = await canvas(BANNER, IVORY)
   .composite([
-    { input: bannerLogo, left: 20, top: Math.round((BANNER.height - bannerHeight) / 2) },
-    { input: accent, left: 0, top: BANNER.height - 3 },
+    {
+      input: bannerLogo,
+      left: BANNER.width - 15 - bannerLogoWidth,
+      top: Math.round((BANNER.height - bannerLogoHeight) / 2) - 1,
+    },
+    { input: await rule(BANNER.width, 2, ESPRESSO), left: 0, top: BANNER.height - 2 },
   ])
   .png()
   .toBuffer();
 
-// Dialog: logo di tengah panel, garis aksen tipis di bagian bawah.
-const dialogLogoWidth = 300;
-const dialogLogo = await renderLogo(dialogLogoWidth);
-const dialogMeta = await sharp(dialogLogo).metadata();
-const dialogLogoHeight = dialogMeta.height ?? 56;
-const dialogAccent = await sharp({
-  create: {
-    width: 180,
-    height: 2,
-    channels: 3,
-    background: ESPRESSO,
-  },
-})
-  .png()
-  .toBuffer();
-const dialogPng = await canvas(DIALOG)
+// Dialog: panel kiri ivory sedikit lebih gelap + logo di tengahnya. Area kanan
+// dibiarkan polos agar teks wizard terbaca.
+const dialogLogo = await renderLogo(squareSvg, { width: 110, height: 110 });
+const dialogLogoMeta = await sharp(dialogLogo).metadata();
+const dialogLogoWidth = dialogLogoMeta.width ?? 110;
+const dialogLogoHeight = dialogLogoMeta.height ?? 83;
+const dialogPng = await canvas(DIALOG, IVORY)
   .composite([
     {
-      input: dialogLogo,
-      left: Math.round((DIALOG.width - dialogLogoWidth) / 2),
-      top: Math.round(DIALOG.height / 2 - dialogLogoHeight / 2 - 24),
+      input: await canvas(
+        { width: DIALOG_PANEL, height: DIALOG.height },
+        PANEL,
+      )
+        .png()
+        .toBuffer(),
+      left: 0,
+      top: 0,
     },
-    { input: dialogAccent, left: Math.round((DIALOG.width - 180) / 2), top: Math.round(DIALOG.height / 2 + 40) },
+    {
+      input: dialogLogo,
+      left: Math.round((DIALOG_PANEL - dialogLogoWidth) / 2),
+      top: Math.round((DIALOG.height - dialogLogoHeight) / 2),
+    },
+    {
+      input: await rule(1, DIALOG.height, DIVIDER),
+      left: DIALOG_PANEL,
+      top: 0,
+    },
   ])
   .png()
   .toBuffer();
@@ -104,6 +125,10 @@ for (const item of targets) {
   const pngPath = path.join(temp, `${item.name}.png`);
   const bmpPath = path.join(OUT_DIR, `${item.name}.bmp`);
   await writeFile(pngPath, item.png);
+  if (PREVIEW_DIR) {
+    await mkdir(PREVIEW_DIR, { recursive: true });
+    await copyFile(pngPath, path.join(PREVIEW_DIR, `${item.name}.png`));
+  }
   execFileSync(PYTHON, [path.join(ROOT, 'scripts', 'bmp256.py'), pngPath, bmpPath], {
     stdio: 'inherit',
   });
