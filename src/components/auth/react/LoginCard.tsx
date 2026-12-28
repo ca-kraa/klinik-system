@@ -86,6 +86,11 @@ export default function LoginCard() {
   useEffect(() => {
     let active = true;
     let redirecting = false;
+    // Pengaman terakhir: apa pun yang terjadi (fetch macet, WebView2 lambat,
+    // backend belum siap), skeleton wajib berhenti setelah 5 detik.
+    const watchdog = window.setTimeout(() => {
+      if (active && !redirecting) setCheckingSession(false);
+    }, 5_000);
     const go = (target: string) => {
       redirecting = true;
       window.location.replace(target);
@@ -157,11 +162,13 @@ export default function LoginCard() {
           setExpiredNotice(true);
         }
       } finally {
+        window.clearTimeout(watchdog);
         if (active && !redirecting) setCheckingSession(false);
       }
     })();
     return () => {
       active = false;
+      window.clearTimeout(watchdog);
     };
   }, []);
 
