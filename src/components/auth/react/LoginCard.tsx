@@ -21,7 +21,6 @@ import {
 import { focusFirstInvalid } from '../../../lib/formFocus';
 import PasswordInput from '../../ui/react/PasswordInput';
 import { unlockNotifAudio } from '../../../lib/notifAudio';
-import Skeleton, { SkeletonScreen } from '../../ui/react/Skeleton';
 import Spinner from '../../ui/react/Spinner';
 
 const inputClass =
@@ -67,7 +66,9 @@ export default function LoginCard() {
   const [busy, setBusy] = useState(false);
   const [passwordUpdated, setPasswordUpdated] = useState(false);
   const [expiredNotice, setExpiredNotice] = useState(false);
-  const [checkingSession, setCheckingSession] = useState(true);
+  // Form login dirender sejak awal, bukan skeleton. Kalau hidrasi lambat atau
+  // gagal (WebView2), HTML pertama tetap berisi form yang bisa dipakai.
+  const [checkingSession, setCheckingSession] = useState(false);
   // Tombol kembali hanya untuk web: di aplikasi desktop tidak ada halaman
   // pemasaran untuk dituju. `null` berarti platform belum diketahui (SSR).
   const [desktopApp, setDesktopApp] = useState<boolean | null>(null);
@@ -79,18 +80,12 @@ export default function LoginCard() {
     rememberDeepLinkTarget(nextHref());
   }, []);
 
-  // Cegah form login berkedip saat sesi staf masih aktif: periksa sesi dulu,
-  // lalu arahkan ke halaman peran (atau onboarding) tanpa merender form.
-  // Pemeriksaan dibatasi ~3 detik di fetchActiveSession; apa pun hasilnya,
-  // status "memeriksa" selalu ditutup di finally agar form login tampil.
+  // Periksa sesi di latar belakang setelah form tampil. Bila sesi masih aktif,
+  // staf langsung diarahkan ke halaman perannya. Pemeriksaan dibatasi ~3 detik
+  // di fetchActiveSession dan tidak pernah menyembunyikan form login.
   useEffect(() => {
     let active = true;
     let redirecting = false;
-    // Pengaman terakhir: apa pun yang terjadi (fetch macet, WebView2 lambat,
-    // backend belum siap), skeleton wajib berhenti setelah 5 detik.
-    const watchdog = window.setTimeout(() => {
-      if (active && !redirecting) setCheckingSession(false);
-    }, 5_000);
     const go = (target: string) => {
       redirecting = true;
       window.location.replace(target);
@@ -113,6 +108,7 @@ export default function LoginCard() {
       );
     };
 
+    setCheckingSession(true);
     void (async () => {
       let result: Awaited<ReturnType<typeof fetchActiveSession>>;
       try {
@@ -162,13 +158,11 @@ export default function LoginCard() {
           setExpiredNotice(true);
         }
       } finally {
-        window.clearTimeout(watchdog);
         if (active && !redirecting) setCheckingSession(false);
       }
     })();
     return () => {
       active = false;
-      window.clearTimeout(watchdog);
     };
   }, []);
 
@@ -261,21 +255,6 @@ export default function LoginCard() {
       </a>
     ) : null;
 
-  if (checkingSession) {
-    return (
-      <SkeletonScreen label={t('login.checkingSession')}>
-        {backLink}
-        <div className="w-full max-w-[420px] rounded-md border border-border bg-surface p-5 shadow-hairline sm:p-8">
-          <Skeleton className="h-9 w-9" />
-          <Skeleton className="mt-5 h-7 w-48" />
-          <Skeleton className="mt-6 h-10 w-full" />
-          <Skeleton className="mt-4 h-10 w-full" />
-          <Skeleton className="mt-5 h-10 w-full" />
-        </div>
-      </SkeletonScreen>
-    );
-  }
-
   return (
     <>
       {backLink}
@@ -284,6 +263,11 @@ export default function LoginCard() {
         <ShieldCheck size={18} strokeWidth={1.6} />
       </div>
       <h1 className="mt-5 text-[22px] font-semibold leading-tight text-ink">{t('login.title')}</h1>
+      {checkingSession && (
+        <p role="status" className="mt-2 text-[12px] text-muted">
+          {t('login.checkingSession')}
+        </p>
+      )}
 
       {expiredNotice && (
         <p
