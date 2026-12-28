@@ -2390,6 +2390,34 @@ export const setStaffUsername = (id: string, username: string): void => {
   void api.updateStaff(id, { username: clean });
 };
 
+export interface DeleteStaffResult {
+  ok: boolean;
+  message?: string;
+}
+
+/**
+ * Super Admin menghapus akun staf. Akun sendiri ditolak di klien dan server,
+ * dan sesi staf yang dihapus langsung diputus oleh backend.
+ */
+export const deleteStaff = async (id: string): Promise<DeleteStaffResult> => {
+  if ($sessionId.get() === id) return { ok: false, message: 'Tidak dapat menghapus akun sendiri.' };
+  if (!$staff.get().some((member) => member.id === id)) {
+    return { ok: false, message: 'Akun staf tidak ditemukan.' };
+  }
+  const remote = await api.deleteStaff(id);
+  if (remote === 'unauthorized') {
+    return { ok: false, message: 'Sesi Super Admin berakhir. Login ulang lalu coba lagi.' };
+  }
+  if (remote === 'forbidden') {
+    return { ok: false, message: 'Hanya Super Admin yang bisa menghapus akun.' };
+  }
+  if (remote === 'error' || remote === 'network') {
+    return { ok: false, message: 'Akun gagal dihapus di server. Coba lagi.' };
+  }
+  $staff.set($staff.get().filter((member) => member.id !== id));
+  return { ok: true };
+};
+
 export const toggleStaffActive = (id: string): void => {
   if ($sessionId.get() === id) return;
   $staff.set(

@@ -14,6 +14,7 @@ import {
   $sessionId,
   $staff,
   addStaff,
+  deleteStaff,
   generateStaffId,
   resetStaffPassword,
   setStaffUsername,
@@ -69,6 +70,7 @@ export default function StafView() {
   const [editUsername, setEditUsername] = useState('');
   const [editUsernameState, setEditUsernameState] = useState<'idle' | 'checking' | 'available' | 'taken' | 'invalid'>('idle');
   const [editError, setEditError] = useState('');
+  const [deleteTarget, setDeleteTarget] = useState<StaffMember | null>(null);
 
   const [credentials, setCredentials] = useState<{ id: string; password: string; title: string } | null>(
     null,
@@ -283,6 +285,18 @@ export default function StafView() {
     }
   };
 
+  const confirmDelete = async () => {
+    const target = deleteTarget;
+    setDeleteTarget(null);
+    if (!target) return;
+    const result = await deleteStaff(target.id);
+    if (!result.ok) {
+      pushToast(result.message ?? t('staff.deleteFailed'), 'error');
+      return;
+    }
+    pushToast(t('staff.deletedToast', { id: target.id }));
+  };
+
   const openReset = async (member: StaffMember) => {
     const result = await resetStaffPassword(member.id);
     if (!result.ok || !result.password) {
@@ -421,6 +435,14 @@ export default function StafView() {
                   className="tap h-7 rounded-sm border border-border bg-surface px-2 text-[10px] font-medium text-ink hover:bg-sand disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   {t('staff.resetPassword')}
+                </button>
+                <button
+                  type="button"
+                  disabled={member.id === sessionId}
+                  onClick={() => setDeleteTarget(member)}
+                  className="tap inline-flex h-7 items-center gap-1 rounded-sm border border-border bg-surface px-2 text-[10px] font-medium text-danger-ink hover:bg-danger-bg disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  <Trash2 size={10} strokeWidth={1.8} aria-hidden="true" /> {t('staff.delete')}
                 </button>
                 <button
                   type="button"
@@ -813,6 +835,19 @@ export default function StafView() {
           </div>
         )}
       </Drawer>
+
+      <ConfirmDialog
+        open={deleteTarget !== null}
+        title={t('staff.deleteTitle')}
+        body={t('staff.deleteBody', {
+          name: deleteTarget?.name?.trim() || deleteTarget?.id || '',
+          id: deleteTarget?.id ?? '',
+        })}
+        confirmLabel={t('staff.deleteConfirm')}
+        cancelLabel={t('staff.deleteCancel')}
+        onCancel={() => setDeleteTarget(null)}
+        onConfirm={() => void confirmDelete()}
+      />
 
       <ConfirmDialog
         open={revokeTarget !== null}

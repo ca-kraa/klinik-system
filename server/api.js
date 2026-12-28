@@ -602,6 +602,7 @@ const AUDIT_ACTIONS = {
   'GET /audit': 'Buka log aktivitas',
   'POST /staff': 'Tambah staf',
   'PATCH /staff/:id': 'Ubah data staf',
+  'DELETE /staff/:id': 'Hapus staf',
   'POST /patients': 'Tambah pasien',
   'PATCH /patients/:rm': 'Ubah data pasien',
   'DELETE /patients/:rm': 'Hapus pasien',
@@ -657,6 +658,7 @@ const auditDetailFor = (key, req) => {
           : ' · ubah data';
     return `Staff ID ${req.params?.id ?? '-'}${action}`;
   }
+  if (key === 'DELETE /staff/:id') return `Staff ID ${req.params?.id ?? '-'}`;
   if (key === 'POST /patients') {
     const patient = body.patient ?? {};
     return [patient.rm, patient.name].filter(Boolean).join(' · ') || null;
@@ -3405,6 +3407,36 @@ export function createApiRouter({ store, auth, keys, audit, pdf, chat }) {
         res.status(error.status).json({ error: { code: error.code ?? 'rejected', message: error.message } });
         return;
       }
+      if (error.message === 'not_found') {
+        res.status(404).json({ error: { code: 'not_found' } });
+        return;
+      }
+      next(error);
+    }
+  });
+
+  router.delete('/staff/:id', allow('superadmin'), async (req, res, next) => {
+    try {
+      const targetId = String(req.params.id ?? '').trim();
+      if (!targetId) {
+        bad(res, 'Staff ID wajib diisi.');
+        return;
+      }
+      if (String(req.staff?.staffId ?? '') === targetId) {
+        res.status(400).json({
+          error: { code: 'self_delete', message: 'Tidak dapat menghapus akun sendiri.' },
+        });
+        return;
+      }
+      await apply((draft) => {
+        const index = draft.staff.findIndex((row) => row.id === targetId);
+        if (index < 0) throw new Error('not_found');
+        draft.staff.splice(index, 1);
+      });
+      // Akun hilang: semua sesi dan token perangkat staf itu harus mati.
+      auth.revokeStaff(targetId);
+      res.json({ ok: true });
+    } catch (error) {
       if (error.message === 'not_found') {
         res.status(404).json({ error: { code: 'not_found' } });
         return;

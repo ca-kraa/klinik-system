@@ -953,6 +953,23 @@ add('PATCH', '/staff/:id', { roles: ['superadmin'] }, async ({ env, request, par
   return S.json({ staff: result });
 });
 
+add('DELETE', '/staff/:id', { roles: ['superadmin'] }, async ({ env, params, staff }) => {
+  const targetId = String(params.id ?? '').trim();
+  if (!targetId) return bad('Staff ID wajib diisi.');
+  if (String(staff.staffId) === targetId)
+    return S.apiError(400, 'self_delete', 'Tidak dapat menghapus akun sendiri.');
+  const result = await applyState(env, (draft) => {
+    const index = (draft.staff ?? []).findIndex((row) => row.id === targetId);
+    if (index < 0) return 'not_found';
+    draft.staff.splice(index, 1);
+    return 'ok';
+  });
+  if (result === 'not_found') return NOT_FOUND();
+  // Sesi cookie staf yang sudah dihapus otomatis tidak lagi valid karena
+  // resolveSession() mencari anggota di state.staff.
+  return S.json({ ok: true });
+});
+
 // ── Patients ──────────────────────────────────────────────────────────────────
 add('GET', '/patients', { roles: ['register', 'dokter', 'apoteker', 'superadmin'] }, async ({ env, query, staff }) => {
   const q = String(query.get('q') ?? '').trim().toLowerCase();

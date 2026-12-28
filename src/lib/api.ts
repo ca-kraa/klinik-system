@@ -391,6 +391,19 @@ export const api = {
   },
   updateStaff: (id: string, patch: Partial<StaffMember>) =>
     void send('PATCH', `/staff/${segment(id)}`, { patch }),
+  deleteStaff: async (
+    id: string,
+  ): Promise<'ok' | 'network' | 'unauthorized' | 'forbidden' | 'error'> => {
+    try {
+      const response = await apiFetch(`${ENDPOINT}/staff/${segment(id)}`, { method: 'DELETE' });
+      if (response.ok) return 'ok';
+      if (response.status === 401) return 'unauthorized';
+      if (response.status === 403) return 'forbidden';
+      return 'error';
+    } catch {
+      return 'network';
+    }
+  },
   resetStaffPassword: async (
     id: string,
     password: string,
