@@ -596,6 +596,7 @@ const unprocessable = (res, message) =>
 
 const AUDIT_ACTIONS = {
   'POST /auth/login': 'Login',
+  'POST /auth/desktop-token': 'Login lewat browser',
   'POST /auth/logout': 'Logout',
   'POST /public/bookings': 'Booking publik',
   'PUT /state': 'Sinkronisasi state',
@@ -1941,7 +1942,23 @@ export function createApiRouter({ store, auth, keys, audit, pdf, chat }) {
   // (cookie display). Proxy tunnel harus meneruskan stream tanpa buffering;
   // header X-Accel-Buffering mematikan buffer pada nginx. Bila SSE terputus,
   // klien tetap menyinkronkan state lewat polling sebagai cadangan.
-  router.get('/events', authGate, mustChangePasswordGate, async (req, res, next) => {
+  // EventSource tidak bisa mengirim header Authorization. Aplikasi desktop
+  // mengirim token sesi lewat query `?token=`; hanya diterima dari loopback.
+  const bearerFromQuery = (req, res, next) => {
+    try {
+      if (req.staff || String(req.headers.authorization ?? '').trim()) return next();
+      const token = String(req.query?.token ?? '').trim();
+      if (!token || token.length > 4096) return next();
+      const remote = String(req.ip ?? req.socket?.remoteAddress ?? '');
+      if (!/^(::1$|::ffff:127\.|127\.)/.test(remote)) return next();
+      req.headers.authorization = `Bearer ${token}`;
+      next();
+    } catch (error) {
+      next(error);
+    }
+  };
+
+  router.get('/events', bearerFromQuery, authGate, mustChangePasswordGate, async (req, res, next) => {
     try {
       res.writeHead(200, {
         'Content-Type': 'text/event-stream; charset=utf-8',
@@ -2204,6 +2221,36 @@ export function createApiRouter({ store, auth, keys, audit, pdf, chat }) {
         avatarUrl: member.avatarUrl ?? null,
         mustChangePassword: needsOnboarding(member),
       });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Aplikasi desktop: setelah staf login di browser, server menerbitkan token
+  // sesi (Bearer) untuk diteruskan lewat deep link `dermave://auth?token=...`.
+  // Token ini terpisah dari cookie browser dan bebas dari batasan WebView2.
+  router.post('/auth/desktop-token', authGate, async (req, res, next) => {
+    try {
+      if (limited(req, res, 'auth-desktop-token', 20, 15 * 60 * 1000)) return;
+      const state = await readState();
+      const member = state.staff.find((row) => row.id === req.staff.staffId);
+      if (!member || member.active === false) {
+        unauth(res);
+        return;
+      }
+      if (needsOnboarding(member)) {
+        res.status(403).json({
+          error: {
+            code: 'must_change_password',
+            message: 'Wajib mengganti password sebelum melanjutkan.',
+          },
+        });
+        return;
+      }
+      const ttl = member.role === 'terapis' ? 90 * 24 * 60 * 60 * 1000 : 30 * 24 * 60 * 60 * 1000;
+      const token = auth.create(member, ttl);
+      res.setHeader('Cache-Control', 'no-store');
+      res.json({ ok: true, token, role: member.role });
     } catch (error) {
       next(error);
     }

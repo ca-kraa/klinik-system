@@ -18,9 +18,48 @@ export const isDesktopApp = (): boolean => {
 /** Mode web darurat: browser biasa tanpa aplikasi desktop. */
 export const isWebEmergency = (): boolean => !isDesktopApp();
 
+/**
+ * Token sesi hasil login lewat browser (aplikasi desktop). Disimpan di
+ * localStorage perangkat, bukan cookie, lalu dikirim sebagai Bearer.
+ */
+const DESKTOP_TOKEN_KEY = 'dv_clinic:desktopToken';
+
+export const readDesktopToken = (): string | null => {
+  if (typeof window === 'undefined') return null;
+  try {
+    const token = window.localStorage.getItem(DESKTOP_TOKEN_KEY);
+    return token && token.trim() ? token.trim() : null;
+  } catch {
+    return null;
+  }
+};
+
+export const saveDesktopToken = (token: string): void => {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(DESKTOP_TOKEN_KEY, token);
+  } catch {
+    // Penyimpanan penuh/diblokir: login lewat browser tidak bisa disimpan.
+  }
+};
+
+export const clearDesktopToken = (): void => {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.removeItem(DESKTOP_TOKEN_KEY);
+  } catch {
+    // abaikan
+  }
+};
+
 /** Header penanda aplikasi desktop untuk endpoint API. */
-export const appHeaders = (): Record<string, string> =>
-  isDesktopApp() ? { [APP_HEADER]: APP_HEADER_VALUE } : {};
+export const appHeaders = (): Record<string, string> => {
+  if (!isDesktopApp()) return {};
+  const headers: Record<string, string> = { [APP_HEADER]: APP_HEADER_VALUE };
+  const token = readDesktopToken();
+  if (token) headers.Authorization = `Bearer ${token}`;
+  return headers;
+};
 
 export const withAppHeaders = (headers?: HeadersInit): Headers => {
   const merged = new Headers(headers);

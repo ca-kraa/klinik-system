@@ -22,7 +22,7 @@ import {
 } from '../stores/clinic';
 import { $displayCode, $settings, normalizeClinicSettings } from '../stores/settings';
 import { apiFetch } from './api';
-import { isDesktopApp } from './platform';
+import { isDesktopApp, readDesktopToken } from './platform';
 
 type SyncAtom = {
   get: () => unknown;
@@ -389,7 +389,13 @@ export function startSync(): void {
       return;
     }
     if (events || disposed) return;
-    events = new EventSource(EVENTS_ENDPOINT, { withCredentials: true });
+    // EventSource tidak bisa mengirim header Authorization: aplikasi desktop
+    // yang login lewat browser membawa token sesi di query (hanya loopback).
+    const desktopToken = isDesktopApp() ? readDesktopToken() : null;
+    const eventsUrl = desktopToken
+      ? `${EVENTS_ENDPOINT}?token=${encodeURIComponent(desktopToken)}`
+      : EVENTS_ENDPOINT;
+    events = new EventSource(eventsUrl, { withCredentials: true });
 
     events.addEventListener('open', () => {
       window.clearTimeout(offlineTimer);

@@ -1,5 +1,6 @@
 import { atom } from 'nanostores';
 import { persistentStore } from '../lib/store';
+import { clearDesktopToken } from '../lib/platform';
 import { clearAllDrafts } from '../lib/draft';
 import {
   SEED_BOOKINGS,
@@ -2247,6 +2248,9 @@ export const updateOwnProfile = async (patch: {
 
 export const logout = (): Promise<void> => {
   $sessionId.set(null);
+  // Sesi desktop (login lewat browser) memakai Bearer; hapus agar tidak dipakai
+  // lagi setelah staf keluar.
+  clearDesktopToken();
   clearSensitiveCache();
   // Bersihkan sekali lagi setelah cookie sesi benar-benar dihapus, agar polling
   // state yang sempat berjalan tidak mengembalikan data sensitif ke perangkat.

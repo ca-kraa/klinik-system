@@ -62,6 +62,13 @@ const parseCookies = (header = '') =>
       return acc;
     }, {});
 
+/** Token sesi dari header `Authorization: Bearer` (jalur aplikasi desktop). */
+export const bearerTokenOf = (req) => {
+  const header = String(req?.headers?.authorization ?? '').trim();
+  if (!/^bearer\s+/i.test(header)) return '';
+  return header.slice(7).trim();
+};
+
 const isSecure = (req, trustProxy) =>
   req.secure === true ||
   (trustProxy === true &&
@@ -85,6 +92,18 @@ export function createAuth({ trustProxy = false, refreshSecret } = {}) {
     }
   };
 
+  const fromToken = (token) => {
+    if (!token) return null;
+    const session = sessions.get(token);
+    if (!session) return null;
+    if (session.expiresAt <= Date.now()) {
+      sessions.delete(token);
+      return null;
+    }
+    session.expiresAt = Date.now() + (session.ttl ?? SESSION_TTL_MS);
+    return { token, ...session };
+  };
+
   return {
     create(member, ttl = SESSION_TTL_MS) {
       prune();
@@ -99,22 +118,22 @@ export function createAuth({ trustProxy = false, refreshSecret } = {}) {
       return token;
     },
 
+    /** Baca sesi dari token mentah (cookie, bearer, atau query SSE). */
+    fromToken,
+
     get(req) {
-      const token = parseCookies(req.headers.cookie)[SESSION_COOKIE];
-      if (!token) return null;
-      const session = sessions.get(token);
-      if (!session) return null;
-      if (session.expiresAt <= Date.now()) {
-        sessions.delete(token);
-        return null;
-      }
-      session.expiresAt = Date.now() + (session.ttl ?? SESSION_TTL_MS);
-      return { token, ...session };
+      // Aplikasi desktop memakai bearer token hasil login lewat browser;
+      // browser web tetap memakai cookie sesi HttpOnly.
+      const token =
+        bearerTokenOf(req) || parseCookies(req.headers.cookie)[SESSION_COOKIE];
+      return fromToken(token);
     },
 
     destroy(req) {
-      const token = parseCookies(req.headers.cookie)[SESSION_COOKIE];
-      if (token) sessions.delete(token);
+      const cookie = parseCookies(req.headers.cookie)[SESSION_COOKIE];
+      if (cookie) sessions.delete(cookie);
+      const bearer = bearerTokenOf(req);
+      if (bearer) sessions.delete(bearer);
     },
 
     /** Token refresh berumur panjang, ditandatangani, dan terikat versi kredensial. */

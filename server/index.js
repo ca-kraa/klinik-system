@@ -583,8 +583,10 @@ const renderHtml = async (file, origin) => {
     : template;
   // Aplikasi desktop: tandai halaman agar frontend tahu berjalan di Tauri
   // (dipakai untuk mode native dan deteksi aplikasi tanpa IPC).
-  if (DESKTOP && file.endsWith('.html') && !html.includes('__DERMAVE_DESKTOP__')) {
-    const flag = '<script>window.__DERMAVE_DESKTOP__=true;</script>';
+  // Cek penanda yang benar-benar disuntikkan: halaman login juga memuat teks
+  // `win.__DERMAVE_DESKTOP__` di skrip splash, jadi cek string itu saja keliru.
+  const flag = '<script>window.__DERMAVE_DESKTOP__=true;</script>';
+  if (DESKTOP && file.endsWith('.html') && !html.includes(flag)) {
     html = html.includes('</head>') ? html.replace('</head>', `${flag}</head>`) : `${flag}${html}`;
   }
   return html;
@@ -661,6 +663,12 @@ const STAFF_ROLE_HOME = {
 
 app.get('/staff-portal', async (req, res, next) => {
   try {
+    // Login lewat browser (`?from=desktop`) dan handoff deep link (`?dv_token=`)
+    // wajib tetap dirender sebagai halaman login, walau cookie sesi browser ada.
+    if (req.query.from === 'desktop' || req.query.dv_token) {
+      next();
+      return;
+    }
     const session = auth.get(req);
     if (!session) {
       next();

@@ -1,6 +1,7 @@
 import type { ActiveCall, MedicalRecord, Soap } from '../stores/clinic';
 import type { TransactionPage } from './transactions';
 import { doneProgress, startProgress } from './progress';
+import { sanitizeDesktopToken } from './desktopAuth';
 import { withAppHeaders } from './platform';
 import { pushToast } from '../components/ui/react/Toast';
 import { translateNow } from './i18n';
@@ -325,6 +326,22 @@ export const loginRemote = async (
       credentials: 'same-origin',
     });
     return (await response.json()) as RemoteLogin;
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * Minta token sesi Bearer untuk aplikasi desktop. Dipanggil dari halaman login
+ * yang dibuka di browser sistem setelah staf berhasil masuk; token lalu
+ * diteruskan ke aplikasi lewat deep link `dermave://auth?token=...`.
+ */
+export const requestDesktopToken = async (): Promise<string | null> => {
+  try {
+    const response = await apiFetch(`${ENDPOINT}/auth/desktop-token`, { method: 'POST' });
+    if (!response.ok) return null;
+    const data = (await response.json().catch(() => ({}))) as { token?: string };
+    return sanitizeDesktopToken(data.token);
   } catch {
     return null;
   }

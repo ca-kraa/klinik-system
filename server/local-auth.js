@@ -31,6 +31,13 @@ const parseCookies = (header = '') =>
       return acc;
     }, {});
 
+/** Token sesi dari header `Authorization: Bearer` (jalur aplikasi desktop). */
+export const bearerTokenOf = (req) => {
+  const header = String(req?.headers?.authorization ?? '').trim();
+  if (!/^bearer\s+/i.test(header)) return '';
+  return header.slice(7).trim();
+};
+
 const isSecure = (req, trustProxy) =>
   req.secure === true ||
   (trustProxy === true &&
@@ -71,6 +78,22 @@ export function createStatelessAuth({ secret, trustProxy = false } = {}) {
     return `HttpOnly; Path=/; SameSite=Strict; Max-Age=${maxAgeSeconds}${secure}`;
   };
 
+  const fromToken = (token) => {
+    if (!token) return null;
+    const data = open(token);
+    if (!data || data.kind !== 'session' || data.sub == null) return null;
+    if (!Number.isFinite(data.exp) || data.exp <= Date.now()) return null;
+    return {
+      token: String(token),
+      staffId: data.sub,
+      name: data.name,
+      role: data.role,
+      pv: data.pv,
+      ttl: data.ttl,
+      expiresAt: data.exp,
+    };
+  };
+
   return {
     create(member, ttl = SESSION_TTL_MS) {
       return seal({
@@ -84,21 +107,15 @@ export function createStatelessAuth({ secret, trustProxy = false } = {}) {
       });
     },
 
+    /** Baca sesi dari token mentah (cookie, bearer, atau query SSE). */
+    fromToken,
+
     get(req) {
-      const token = parseCookies(req.headers.cookie)[SESSION_COOKIE];
-      if (!token) return null;
-      const data = open(token);
-      if (!data || data.kind !== 'session' || data.sub == null) return null;
-      if (!Number.isFinite(data.exp) || data.exp <= Date.now()) return null;
-      return {
-        token,
-        staffId: data.sub,
-        name: data.name,
-        role: data.role,
-        pv: data.pv,
-        ttl: data.ttl,
-        expiresAt: data.exp,
-      };
+      // Aplikasi desktop memakai bearer token hasil login lewat browser;
+      // browser web tetap memakai cookie sesi HttpOnly.
+      const token =
+        bearerTokenOf(req) || parseCookies(req.headers.cookie)[SESSION_COOKIE];
+      return fromToken(token);
     },
 
     destroy(req) {

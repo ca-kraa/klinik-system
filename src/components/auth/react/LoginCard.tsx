@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { ArrowLeft, ArrowRight, IdCard, Lock, ShieldCheck } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { ArrowLeft, ArrowRight, Globe, IdCard, Lock, ShieldCheck } from 'lucide-react';
 import {
   $sessionId,
   $staff,
@@ -7,10 +7,21 @@ import {
   clearSensitiveCache,
 } from '../../../stores/clinic';
 import { ROLE_HOME, type StaffRole } from '../../../stores/seed';
-import { fetchActiveSession, loginRemote } from '../../../lib/api';
+import { fetchActiveSession, loginRemote, requestDesktopToken } from '../../../lib/api';
 import { useI18n } from '../../../lib/i18n';
 import { safeNextPath } from '../../../lib/safeRedirect';
-import { isDesktopApp } from '../../../lib/platform';
+import {
+  clearDesktopToken,
+  isDesktopApp,
+  readDesktopToken,
+  saveDesktopToken,
+} from '../../../lib/platform';
+import {
+  DESKTOP_FROM_PARAM,
+  DESKTOP_TOKEN_PARAM,
+  buildAuthDeepLink,
+  readDesktopTokenFromSearch,
+} from '../../../lib/desktopAuth';
 import {
   clearPendingIntent,
   intentHref,
@@ -27,6 +38,11 @@ const inputClass =
   'h-10 w-full rounded-sm border border-border bg-surface pl-9 pr-3 text-sm text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg';
 
 const CHANGE_PASSWORD_HREF = '/staff-portal/ganti-password';
+/** Halaman ganti password; login lewat browser harus kembali ke handoff. */
+const changePasswordHref = (next: string | null, handoff: boolean): string => {
+  const target = next ?? (handoff ? `/staff-portal?from=${DESKTOP_FROM_PARAM}` : null);
+  return `${CHANGE_PASSWORD_HREF}${target ? `?next=${encodeURIComponent(target)}` : ''}`;
+};
 
 const nextHref = (): string | null =>
   safeNextPath(new URLSearchParams(window.location.search).get('next'));
@@ -66,6 +82,16 @@ export default function LoginCard() {
   const [busy, setBusy] = useState(false);
   const [passwordUpdated, setPasswordUpdated] = useState(false);
   const [expiredNotice, setExpiredNotice] = useState(false);
+  // Halaman login ini dibuka di browser sistem lewat `?from=desktop`: setelah
+  // masuk, token sesi dikirim balik ke aplikasi desktop, bukan ke workspace web.
+  const [browserHandoff, setBrowserHandoff] = useState(false);
+  const [handoff, setHandoff] = useState<'idle' | 'busy' | 'ready' | 'failed'>('idle');
+  const [handoffLink, setHandoffLink] = useState('');
+  const [handoffAttempt, setHandoffAttempt] = useState(0);
+  const [browserBusy, setBrowserBusy] = useState(false);
+  // Token yang baru diterima dari deep link, dicatat agar kegagalan verifikasi
+  // bisa diberitahukan dan token yang tidak sah langsung dibuang.
+  const incomingTokenRef = useRef(false);
   // Form login dirender sejak awal, bukan skeleton. Kalau hidrasi lambat atau
   // gagal (WebView2), HTML pertama tetap berisi form yang bisa dipakai.
   const [checkingSession, setCheckingSession] = useState(false);
@@ -74,9 +100,21 @@ export default function LoginCard() {
   const [desktopApp, setDesktopApp] = useState<boolean | null>(null);
 
   useEffect(() => {
-    const notice = new URLSearchParams(window.location.search).get('notice');
+    const params = new URLSearchParams(window.location.search);
+    const notice = params.get('notice');
     if (notice === 'password-updated') setPasswordUpdated(true);
     setDesktopApp(isDesktopApp());
+    setBrowserHandoff(params.get('from') === DESKTOP_FROM_PARAM);
+    // Token dari deep link `dermave://auth?token=...`: simpan, lalu hapus dari
+    // URL agar tidak tersisa di riwayat atau dibagikan.
+    const incoming = readDesktopTokenFromSearch(window.location.search);
+    if (incoming) {
+      saveDesktopToken(incoming);
+      incomingTokenRef.current = true;
+      const url = new URL(window.location.href);
+      url.searchParams.delete(DESKTOP_TOKEN_PARAM);
+      window.history.replaceState(null, '', `${url.pathname}${url.search}`);
+    }
     rememberDeepLinkTarget(nextHref());
   }, []);
 
@@ -109,6 +147,8 @@ export default function LoginCard() {
     };
 
     setCheckingSession(true);
+    const pageHandoff =
+      new URLSearchParams(window.location.search).get('from') === DESKTOP_FROM_PARAM;
     void (async () => {
       let result: Awaited<ReturnType<typeof fetchActiveSession>>;
       try {
@@ -129,10 +169,25 @@ export default function LoginCard() {
               session.mustChangePassword === true || !String(session.name ?? '').trim(),
             avatarUrl: session.avatarUrl,
           });
+          if (pageHandoff) {
+            // Login lewat browser: kirim sesi kembali ke aplikasi desktop.
+            setHandoffAttempt((attempt) => attempt + 1);
+            return;
+          }
           go(redirectFor(session));
           return;
         }
+        if (incomingTokenRef.current) {
+          // Token dari deep link tidak sah atau kedaluwarsa: buang, beri tahu.
+          incomingTokenRef.current = false;
+          clearDesktopToken();
+          setError(t('login.errDeepLink'));
+          return;
+        }
         if (result.status === 'none') {
+          // Token desktop lama yang tidak lagi diterima server dibersihkan agar
+          // permintaan berikutnya tidak membawa header Bearer yang mati.
+          if (readDesktopToken()) clearDesktopToken();
           const hadLocal = Boolean($sessionId.get());
           if (hadLocal) {
             $sessionId.set(null);
@@ -166,6 +221,46 @@ export default function LoginCard() {
     };
   }, []);
 
+  // Login lewat browser: minta token sesi ke server, tampilkan status, lalu buka
+  // `dermave://auth?token=...`. Bila browser menolak protokol kustom, tombol
+  // manual di kartu tetap bisa dipakai.
+  useEffect(() => {
+    if (!handoffAttempt) return;
+    let active = true;
+    setHandoff('busy');
+    void (async () => {
+      const token = await requestDesktopToken();
+      if (!active) return;
+      if (!token) {
+        setHandoff('failed');
+        return;
+      }
+      const link = buildAuthDeepLink(token);
+      setHandoffLink(link);
+      setHandoff('ready');
+      window.location.href = link;
+    })();
+    return () => {
+      active = false;
+    };
+  }, [handoffAttempt]);
+
+  // Aplikasi desktop membuka halaman login ini di browser sistem agar staf tidak
+  // bergantung pada cookie WebView2. Port server lokal ditentukan oleh Rust.
+  const openBrowserLogin = async () => {
+    if (browserBusy) return;
+    setBrowserBusy(true);
+    setError('');
+    try {
+      const { invoke } = await import('@tauri-apps/api/core');
+      await invoke('open_browser_login');
+    } catch {
+      setError(t('login.browserErr'));
+    } finally {
+      setBrowserBusy(false);
+    }
+  };
+
   const submit = async (event: { preventDefault: () => void }) => {
     event.preventDefault();
     if (busy) return;
@@ -198,11 +293,22 @@ export default function LoginCard() {
           avatarUrl: remote.avatarUrl,
         });
         setError('');
-        const next = nextHref();
+        if (needsOnboarding) {
+          navigating = true;
+          window.location.href = changePasswordHref(nextHref(), browserHandoff);
+          return;
+        }
+        if (browserHandoff) {
+          // Halaman ini dibuka dari aplikasi desktop: token dikirim balik.
+          navigating = true;
+          setHandoffAttempt((attempt) => attempt + 1);
+          return;
+        }
         navigating = true;
-        window.location.href = needsOnboarding
-          ? `${CHANGE_PASSWORD_HREF}${next ? `?next=${encodeURIComponent(next)}` : ''}`
-          : resumeTarget(next, ROLE_HOME[remote.role as StaffRole] ?? '/workspace/register');
+        window.location.href = resumeTarget(
+          nextHref(),
+          ROLE_HOME[remote.role as StaffRole] ?? '/workspace/register',
+        );
         return;
       }
       if (remote === null) {
@@ -224,7 +330,7 @@ export default function LoginCard() {
           const needsOnboarding = member.mustChangePassword === true || !member.name?.trim();
           navigating = true;
           window.location.href = needsOnboarding
-            ? `${CHANGE_PASSWORD_HREF}${next ? `?next=${encodeURIComponent(next)}` : ''}`
+            ? changePasswordHref(next, browserHandoff)
             : resumeTarget(next, ROLE_HOME[member.role]);
           return;
         }
@@ -254,6 +360,52 @@ export default function LoginCard() {
         {t('login.back')}
       </a>
     ) : null;
+
+  // Halaman login yang dibuka dari aplikasi desktop (browser sistem) berhenti
+  // di sini: token sesi sudah diteruskan, jadi form tidak ditampilkan lagi.
+  if (handoff !== 'idle') {
+    return (
+      <>
+        {backLink}
+        <div className="anim-scale w-full max-w-[420px] rounded-md border border-border bg-surface p-5 shadow-hairline sm:p-8">
+          <div
+            className="flex h-9 w-9 items-center justify-center rounded-sm bg-sand text-sand-ink"
+            aria-hidden="true"
+          >
+            <ShieldCheck size={18} strokeWidth={1.6} />
+          </div>
+          <h1 className="mt-5 text-[22px] font-semibold leading-tight text-ink">
+            {t('login.handoffTitle')}
+          </h1>
+          <p role="status" aria-live="polite" className="mt-2 text-[12.5px] leading-relaxed text-muted">
+            {handoff === 'failed'
+              ? t('login.handoffFailed')
+              : handoff === 'ready'
+                ? t('login.handoffStatus')
+                : t('login.handoffBusy')}
+          </p>
+          {handoffLink && handoff === 'ready' && (
+            <a
+              href={handoffLink}
+              className="tap mt-5 flex h-10 w-full items-center justify-center gap-2 rounded-sm border border-brand bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
+            >
+              <Globe size={15} strokeWidth={1.8} aria-hidden="true" />
+              {t('login.handoffOpen')}
+            </a>
+          )}
+          {handoff === 'failed' && (
+            <button
+              type="button"
+              onClick={() => setHandoffAttempt((attempt) => attempt + 1)}
+              className="tap mt-5 flex h-10 w-full items-center justify-center gap-2 rounded-sm border border-border bg-surface px-4 text-sm font-medium text-ink hover:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
+            >
+              {t('login.handoffRetry')}
+            </button>
+          )}
+        </div>
+      </>
+    );
+  }
 
   return (
     <>
@@ -285,6 +437,33 @@ export default function LoginCard() {
         >
           {t('login.passwordChangedNotice')}
         </p>
+      )}
+
+      {desktopApp === true && (
+        <div className="mt-6">
+          <button
+            type="button"
+            onClick={() => void openBrowserLogin()}
+            disabled={browserBusy}
+            aria-busy={browserBusy}
+            className="tap flex h-10 w-full items-center justify-center gap-2 rounded-sm border border-brand bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            {browserBusy ? (
+              <Spinner />
+            ) : (
+              <Globe size={15} strokeWidth={1.8} aria-hidden="true" />
+            )}
+            {browserBusy ? t('common.loading') : t('login.browserSubmit')}
+          </button>
+          <p className="mt-2 text-center text-[11px] leading-relaxed text-muted">
+            {t('login.browserHint')}
+          </p>
+          <p className="mt-5 flex items-center gap-3 text-[11px] uppercase tracking-wide text-muted">
+            <span className="h-px flex-1 bg-border" aria-hidden="true" />
+            {t('login.or')}
+            <span className="h-px flex-1 bg-border" aria-hidden="true" />
+          </p>
+        </div>
       )}
 
       <form onSubmit={submit} className="mt-6 space-y-4">

@@ -322,6 +322,12 @@ const STAFF_ROLE_HOME = {
 
 app.get("/staff-portal", async (req, res, next) => {
   try {
+    // Login lewat browser (`?from=desktop`) dan handoff deep link (`?dv_token=`)
+    // wajib tetap dirender sebagai halaman login, walau cookie sesi browser ada.
+    if (req.query.from === "desktop" || req.query.dv_token) {
+      next();
+      return;
+    }
     const session = auth.get(req);
     if (!session) {
       next();

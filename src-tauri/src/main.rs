@@ -73,6 +73,17 @@ fn route_from_deep_link(url: &Url) -> Option<String> {
     if url.scheme() != "dermave" {
         return None;
     }
+    // Login lewat browser: `dermave://auth?token=<TOKEN>`. Token diteruskan ke
+    // halaman login sebagai query, lalu halaman menyimpannya dan memverifikasi
+    // lewat /api/auth/me dengan header Authorization: Bearer.
+    if url.host_str() == Some("auth") {
+        let token = url
+            .query_pairs()
+            .find(|(key, _)| key.as_ref() == "token")
+            .map(|(_, value)| value.to_string())?;
+        let token = safe_token(&token)?;
+        return Some(format!("/staff-portal?dv_token={token}"));
+    }
     let mut route: Option<String> = None;
     let mut action: Option<String> = None;
     let mut params: Vec<(String, String)> = Vec::new();
@@ -112,6 +123,43 @@ fn route_from_deep_link(url: &Url) -> Option<String> {
     Some(format!(
         "{route}?dv_action={action}&dv_{param_key}={value}"
     ))
+}
+
+/// Token sesi desktop: base64url + titik pemisah tanda tangan, panjang wajar.
+fn safe_token(value: &str) -> Option<String> {
+    if value.len() < 20 || value.len() > 4096 {
+        return None;
+    }
+    if !value
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '_' || c == '-' || c == '~')
+    {
+        return None;
+    }
+    Some(value.to_string())
+}
+
+/// Buka URL di browser sistem (dipakai tombol "Masuk lewat browser").
+#[cfg(windows)]
+fn open_in_browser(url: &str) -> std::io::Result<()> {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    Command::new("rundll32.exe")
+        .arg("url.dll,FileProtocolHandler")
+        .arg(url)
+        .creation_flags(CREATE_NO_WINDOW)
+        .spawn()
+        .map(|_| ())
+}
+
+#[cfg(target_os = "macos")]
+fn open_in_browser(url: &str) -> std::io::Result<()> {
+    Command::new("open").arg(url).spawn().map(|_| ())
+}
+
+#[cfg(all(unix, not(target_os = "macos")))]
+fn open_in_browser(url: &str) -> std::io::Result<()> {
+    Command::new("xdg-open").arg(url).spawn().map(|_| ())
 }
 
 fn navigate_route(handle: &tauri::AppHandle, route: &str) {
@@ -303,6 +351,18 @@ async fn update_install_custom(
     Ok(())
 }
 
+/// Buka halaman login di browser sistem. Staf masuk di sana, lalu browser
+/// mengalihkan ke `dermave://auth?token=...` dan aplikasi menerima sesinya.
+#[tauri::command]
+fn open_browser_login(app: tauri::AppHandle) -> Result<(), String> {
+    let port = app
+        .try_state::<ServerState>()
+        .and_then(|state| *state.port.lock().unwrap())
+        .ok_or_else(|| "Server lokal belum siap.".to_string())?;
+    let url = format!("http://127.0.0.1:{port}/staff-portal?from=desktop");
+    open_in_browser(&url).map_err(|error| format!("Browser gagal dibuka: {error}"))
+}
+
 /// Buka layar panggilan di jendela kecil terpisah (hanya mode aplikasi desktop).
 /// Jendela memakai sesi staf yang sama, jadi front desk tidak perlu kode akses.
 #[tauri::command]
@@ -380,7 +440,8 @@ fn main() {
         )
         .invoke_handler(tauri::generate_handler![
             update_install_custom,
-            open_display_window
+            open_display_window,
+            open_browser_login
         ])
         .setup(|app| {
             let handle = app.handle().clone();
