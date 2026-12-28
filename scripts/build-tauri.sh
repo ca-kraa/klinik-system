@@ -16,6 +16,9 @@ fi
 echo "[1/3] Build frontend Astro..."
 npm run build
 
+echo "[1b/3] Tulis daftar berkas dist ke template WiX..."
+node scripts/gen-wix.mjs
+
 echo "[2/3] Build sidecar Node..."
 npm run build:sidecar
 

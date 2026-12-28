@@ -125,7 +125,7 @@ export default function LocalLanCard() {
             <p>
               {t('settings.lanFirewall', { port: info.port })}{' '}
               <code className="rounded-sm border border-border bg-surface-alt px-1.5 py-0.5 font-mono text-[10.5px] text-ink">
-                {`New-NetFirewallRule -DisplayName "DERMA VE" -Direction Inbound -LocalPort ${info.port} -Protocol TCP -Action Allow`}
+                {`New-NetFirewallRule -DisplayName "CAKWE TEAM" -Direction Inbound -LocalPort ${info.port} -Protocol TCP -Action Allow`}
               </code>
             </p>
           )}

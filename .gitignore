@@ -55,5 +55,7 @@ Notification Sounds/
 src-tauri/target/
 src-tauri/gen/
 src-tauri/binaries/
+# Dihasilkan scripts/gen-wix.mjs dari main.base.wxs + dist/.
+src-tauri/wix/main.wxs
 .tools/
 archive/old-server-exe/build/

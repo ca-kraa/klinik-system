@@ -36,7 +36,7 @@ mendapat `403`.
 
 `plugins.updater.endpoints` di `src-tauri/tauri.conf.json` tetap dipakai plugin
 Tauri sebagai endpoint unduh/instal. Samakan endpoint di SQLite dengan endpoint
-fallback itu (`https://dermave.id/updates/latest.json`) agar **Unduh & Pasang**
+fallback itu (`https://cakwe.id/updates/latest.json`) agar **Unduh & Pasang**
 berhasil. Lihat juga `docs/CONFIG.md`.
 
 ## 3. Menerbitkan Rilis
@@ -63,13 +63,13 @@ berhasil. Lihat juga `docs/CONFIG.md`.
      "platforms": {
        "windows-x86_64": {
          "signature": "<isi file .sig>",
-         "url": "https://dermave.id/updates/DERMA%20VE_1.1.0_x64-setup.exe"
+         "url": "https://cakwe.id/updates/CAKWE%20TEAM_1.1.0_x64-setup.exe"
        }
      }
    }
    ```
 
-4. Unggah installer `.exe` dan `latest.json` ke `https://dermave.id/updates/`.
+4. Unggah installer `.exe` dan `latest.json` ke `https://cakwe.id/updates/`.
 5. Aplikasi lama akan menerima versi baru saat pengguna menekan
    **Cek Pembaruan** → **Unduh & Pasang**.
 

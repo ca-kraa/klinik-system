@@ -11,8 +11,8 @@ Semua alamat yang bisa berubah dikumpulkan di dua berkas:
 
 | Kunci | Default | Dipakai oleh | Cara mengubah |
 | --- | --- | --- | --- |
-| `api_base_url` | `https://dermave.id/api` | Web (Cloudflare Pages) | Referensi operator; URL web mengikuti domain deploy. |
-| `update_endpoint` | `https://dermave.id/updates/latest.json` | Server lokal + Tauri Updater | Diatur Super Admin dari **Pengaturan → Pembaruan Aplikasi** (SQLite). Samakan dengan `plugins.updater.endpoints[0]` di `src-tauri/tauri.conf.json` agar unduh/instal berjalan. |
+| `api_base_url` | `https://cakwe.id/api` | Web (Cloudflare Pages) | Referensi operator; URL web mengikuti domain deploy. |
+| `update_endpoint` | `https://cakwe.id/updates/latest.json` | Server lokal + Tauri Updater | Diatur Super Admin dari **Pengaturan → Pembaruan Aplikasi** (SQLite). Samakan dengan `plugins.updater.endpoints[0]` di `src-tauri/tauri.conf.json` agar unduh/instal berjalan. |
 | `update_api_secret`, `update_api_header`, `update_api_header_format`, `update_auto_check` | kosong / `Authorization` / `Bearer {{secret}}` / mati | Server lokal (`/api/local/app-config/update*`) | Diatur Super Admin di aplikasi desktop; secret disimpan terenkripsi di SQLite. |
 | `update_pubkey` | kunci publik minisign | Tauri Updater | Ubah `plugins.updater.pubkey` di `src-tauri/tauri.conf.json` (samakan dengan isi `*.key.pub`). |
 | `chat_udp_port` | `45454` | LAN chat (`server/chat.js`) | Konstanta `UDP_PORT` di `server/chat.js` + `endpoints.toml`. |

@@ -1,8 +1,8 @@
 [package]
 name = "dermave"
 version = "1.0.0"
-description = "DERMA VE — Praktik Dokter Desktop App"
-authors = ["DERMA VE"]
+description = "CAKWE TEAM — Digital Studio & Software Lab desktop app"
+authors = ["CAKWE TEAM"]
 edition = "2021"
 
 [build-dependencies]

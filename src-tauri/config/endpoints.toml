@@ -5,10 +5,10 @@
 # Panduan lengkap: docs/CONFIG.md dan docs/AUTO-UPDATE.md.
 
 # Basis API server (web / LAN; aplikasi desktop memakai server lokal).
-api_base_url = "https://dermave.id/api"
+api_base_url = "https://cakwe.id/api"
 
 # Manifest pembaruan Tauri Updater (format latest.json).
-update_endpoint = "https://dermave.id/updates/latest.json"
+update_endpoint = "https://cakwe.id/updates/latest.json"
 
 # Kunci publik minisign untuk memverifikasi paket pembaruan.
 # Kunci privat TIDAK boleh di-commit (.keys/ diabaikan git).
