@@ -246,13 +246,15 @@ export default function LoginCard() {
     }
   };
 
-  // Tautan kembali tetap tampil selama sesi diperiksa agar halaman tidak
-  // pernah terkunci tanpa jalan keluar.
+  // Tautan kembali hanya untuk web: aplikasi desktop langsung membuka login,
+  // tanpa halaman pemasaran untuk dituju. Di web tombol tampil melayang di
+  // pojok kiri atas (di luar kartu) dan tetap ada selama sesi diperiksa agar
+  // halaman tidak pernah terkunci tanpa jalan keluar.
   const backLink =
     desktopApp === false ? (
       <a
         href="/"
-        className="tap mb-3 inline-flex min-h-11 items-center gap-1.5 rounded-sm border border-border bg-surface px-3 text-[12px] font-medium text-ink hover:bg-surface-alt focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
+        className="fixed left-5 top-5 z-50 inline-flex min-h-11 items-center gap-2 rounded-full border border-border bg-surface/75 px-3.5 text-xs font-medium text-brand backdrop-blur-sm transition-colors hover:border-brand hover:bg-surface focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
       >
         <ArrowLeft size={14} strokeWidth={1.8} aria-hidden="true" />
         {t('login.back')}
@@ -262,8 +264,8 @@ export default function LoginCard() {
   if (checkingSession) {
     return (
       <SkeletonScreen label={t('login.checkingSession')}>
+        {backLink}
         <div className="w-full max-w-[420px] rounded-md border border-border bg-surface p-5 shadow-hairline sm:p-8">
-          {backLink}
           <Skeleton className="h-9 w-9" />
           <Skeleton className="mt-5 h-7 w-48" />
           <Skeleton className="mt-6 h-10 w-full" />
@@ -275,9 +277,10 @@ export default function LoginCard() {
   }
 
   return (
-    <div className="anim-scale w-full max-w-[420px] rounded-md border border-border bg-surface p-5 shadow-hairline sm:p-8">
+    <>
       {backLink}
-      <div className="flex h-9 w-9 items-center justify-center rounded-sm bg-sand text-sand-ink" aria-hidden="true">
+      <div className="anim-scale w-full max-w-[420px] rounded-md border border-border bg-surface p-5 shadow-hairline sm:p-8">
+        <div className="flex h-9 w-9 items-center justify-center rounded-sm bg-sand text-sand-ink" aria-hidden="true">
         <ShieldCheck size={18} strokeWidth={1.6} />
       </div>
       <h1 className="mt-5 text-[22px] font-semibold leading-tight text-ink">{t('login.title')}</h1>
@@ -382,7 +385,8 @@ export default function LoginCard() {
           {busy ? t('common.loading') : t('login.submit')}
           {!busy && <ArrowRight size={15} strokeWidth={1.8} aria-hidden="true" />}
         </button>
-      </form>
-    </div>
+        </form>
+      </div>
+    </>
   );
 }
