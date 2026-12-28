@@ -11,14 +11,15 @@
     <?error Unsupported value of sys.BUILDARCH=$(sys.BUILDARCH)?>
 <?endif?>
 
-<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi"
+     xmlns:util="http://schemas.microsoft.com/wix/UtilExtension">
     <Product
             Id="*"
             Name="{{product_name}}"
             UpgradeCode="810a3942-4440-597c-bcab-5b07fd8e1bcb"
             Language="!(loc.TauriLanguage)"
             Manufacturer="{{manufacturer}}"
-            Version="1.0.0">
+            Version="{{version}}">
 
         <Package Id="*"
                  Keywords="Installer"
@@ -37,7 +38,17 @@
         <!-- Property to forward cli args to the launched app to not lose those of the pre-update instance -->
         <Property Id="LAUNCHAPPARGS" Secure="yes" />
 
-            <MajorUpgrade Schedule="afterInstallInitialize" AllowDowngrades="yes" />
+        <!-- Major upgrade: MSI baru mengganti versi lama tanpa uninstall manual. -->
+        <MajorUpgrade Schedule="afterInstallInitialize"
+                      AllowSameVersionUpgrades="yes"
+                      DowngradeErrorMessage="Versi DERMA VE yang lebih baru sudah terpasang." />
+
+        <!-- Tutup aplikasi yang masih berjalan sebelum berkas diganti. -->
+        <util:CloseApplication Id="CloseDermaVe"
+                               Target="dermave.exe"
+                               CloseMessage="no"
+                               PromptToContinue="no"
+                               RebootPrompt="no" />
 
         <InstallExecuteSequence>
             <RemoveShortcuts>Installed AND NOT UPGRADINGPRODUCTCODE</RemoveShortcuts>
@@ -68,16 +79,16 @@
              and the per-machine HKLM InstallDir last so it takes priority over the HKCU one. -->
         <Property Id="INSTALLDIR">
           <!-- First attempt: Search for the default key value (this is how the nsis installer stores the path) -->
-          <RegistrySearch Id="PrevInstallDirNoName" Root="HKCU" Key="Software\{{product_name}}\{{product_name}}" Type="raw" />
+          <RegistrySearch Id="PrevInstallDirNoName" Root="HKCU" Key="Software\Cakwe Team\DERMA VE" Type="raw" />
 
           <!-- Second attempt: Search for "InstallDir" under HKCU (this is where older msi installers stored the path) -->
-          <RegistrySearch Id="PrevInstallDirWithName" Root="HKCU" Key="Software\{{product_name}}\{{product_name}}" Name="InstallDir" Type="raw" />
+          <RegistrySearch Id="PrevInstallDirWithName" Root="HKCU" Key="Software\Cakwe Team\DERMA VE" Name="InstallDir" Type="raw" />
 
           <!-- Third attempt: Search for "InstallDir" under the 32-bit view of HKLM (this is where x86 msi installers store the path) -->
-          <RegistrySearch Id="PrevInstallDirPerMachine32" Root="HKLM" Key="Software\{{product_name}}\{{product_name}}" Name="InstallDir" Type="raw" Win64="no" />
+          <RegistrySearch Id="PrevInstallDirPerMachine32" Root="HKLM" Key="Software\Cakwe Team\DERMA VE" Name="InstallDir" Type="raw" Win64="no" />
 
           <!-- Fourth attempt: Search for "InstallDir" under HKLM in this installer's own view which takes priority if found (this is how the msi installer stores the path) -->
-          <RegistrySearch Id="PrevInstallDirPerMachine" Root="HKLM" Key="Software\{{product_name}}\{{product_name}}" Name="InstallDir" Type="raw" />
+          <RegistrySearch Id="PrevInstallDirPerMachine" Root="HKLM" Key="Software\Cakwe Team\DERMA VE" Name="InstallDir" Type="raw" />
         </Property>
 
         <!-- launch app checkbox -->
@@ -123,7 +134,7 @@
                 <Component Id="ApplicationShortcutDesktop" Guid="*">
                     <Condition>NOT WIX_UPGRADE_DETECTED OR DESKTOPSHORTCUTEXISTS</Condition>
                     <Shortcut Id="ApplicationDesktopShortcut" Name="{{product_name}}" Description="Runs {{product_name}}" Target="[!Path]" WorkingDirectory="INSTALLDIR" />
-                    <RegistryValue Root="HKMU" Key="Software\{{product_name}}\{{product_name}}" Name="Desktop Shortcut" Type="integer" Value="1" KeyPath="yes" />
+                    <RegistryValue Root="HKMU" Key="Software\Cakwe Team\DERMA VE" Name="Desktop Shortcut" Type="integer" Value="1" KeyPath="yes" />
                 </Component>
             </Directory>
             <Directory Id="$(var.PlatformProgramFilesFolder)" Name="PFiles">
@@ -138,7 +149,7 @@
 
         <DirectoryRef Id="INSTALLDIR">
             <Component Id="RegistryEntries" Guid="*">
-                <RegistryKey Root="HKMU" Key="Software\{{product_name}}\{{product_name}}">
+                <RegistryKey Root="HKMU" Key="Software\Cakwe Team\DERMA VE">
                     <RegistryValue Name="InstallDir" Type="string" Value="[INSTALLDIR]" KeyPath="yes" />
                 </RegistryKey>
                 <!-- Change the Root to HKCU for perUser installations -->
@@ -169,7 +180,7 @@
 							  On="uninstall" />
 
 				<RegistryValue Root="HKMU"
-							   Key="Software\{{product_name}}\{{product_name}}"
+							   Key="Software\Cakwe Team\DERMA VE"
 							   Name="Uninstaller Shortcut"
 							   Type="integer"
 							   Value="1"
@@ -188,7 +199,7 @@
                     <ShortcutProperty Key="System.AppUserModel.ID" Value="id.dermave.clinic"/>
                 </Shortcut>
                 <RemoveFolder Id="ApplicationProgramsFolder" On="uninstall"/>
-                <RegistryValue Root="HKMU" Key="Software\{{product_name}}\{{product_name}}" Name="Start Menu Shortcut" Type="integer" Value="1" KeyPath="yes"/>
+                <RegistryValue Root="HKMU" Key="Software\Cakwe Team\DERMA VE" Name="Start Menu Shortcut" Type="integer" Value="1" KeyPath="yes"/>
            </Component>
         </DirectoryRef>
 

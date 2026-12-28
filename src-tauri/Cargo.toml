@@ -1,6 +1,6 @@
 [package]
 name = "dermave"
-version = "1.0.0"
+version = "1.0.1"
 description = "DERMA VE — Clinic Management desktop app by Cakwe Team"
 authors = ["Cakwe Team"]
 edition = "2021"
