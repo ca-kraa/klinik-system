@@ -61,21 +61,62 @@ const renderLogo = (svg, box) =>
 const canvas = (size, background) =>
   sharp({ create: { width: size.width, height: size.height, channels: 3, background } });
 
+/**
+ * Ambil hanya mark "V" dari logo kotak (mark di atas, tulisan DERMA VE di
+ * bawah) dengan memotong kelompok piksel paling atas, lalu rapatkan tepinya.
+ * Dipakai untuk banner karena area teks judul WiX sangat lebar.
+ */
+const renderMark = async (box) => {
+  const rendered = await sharp(squareSvg, { density: 200 })
+    .resize({ width: 400, height: 400, fit: 'inside', withoutEnlargement: true })
+    .png()
+    .toBuffer();
+  const { data, info } = await sharp(rendered)
+    .ensureAlpha()
+    .raw()
+    .toBuffer({ resolveWithObject: true });
+  const { width, height, channels } = info;
+  const inkRow = (y) => {
+    for (let x = 0; x < width; x += 1) {
+      if (data[(y * width + x) * channels + 3] > 24) return true;
+    }
+    return false;
+  };
+  // Kelompok baris ber-tinta pertama dari atas adalah mark, sisanya tulisan.
+  let start = 0;
+  while (start < height && !inkRow(start)) start += 1;
+  let end = start;
+  while (end < height && inkRow(end)) end += 1;
+  if (end - start < 8) throw new Error('Mark logo tidak terdeteksi.');
+  const mark = sharp(rendered).extract({
+    left: 0,
+    top: start,
+    width,
+    height: end - start,
+  });
+  // Rapikan sisa ruang kosong di kiri/kanan.
+  const trimmed = await mark.trim({ threshold: 12 }).png().toBuffer();
+  return sharp(trimmed)
+    .resize({ width: box.width, height: box.height, fit: 'inside', withoutEnlargement: true })
+    .png()
+    .toBuffer();
+};
+
 /** Garis solid selebar `width` dan setinggi `height`. */
 const rule = (width, height, color) =>
   sharp({ create: { width, height, channels: 3, background: color } }).png().toBuffer();
 
 // Banner: logo hanya di pojok kanan atas, kiri polos untuk judul halaman,
 // ditutup garis espresso di tepi bawah.
-const bannerLogo = await renderLogo(wideSvg, { width: 118, height: 36 });
+const bannerLogo = await renderMark({ width: 34, height: 34 });
 const bannerLogoMeta = await sharp(bannerLogo).metadata();
-const bannerLogoWidth = bannerLogoMeta.width ?? 118;
-const bannerLogoHeight = bannerLogoMeta.height ?? 22;
+const bannerLogoWidth = bannerLogoMeta.width ?? 34;
+const bannerLogoHeight = bannerLogoMeta.height ?? 34;
 const bannerPng = await canvas(BANNER, IVORY)
   .composite([
     {
       input: bannerLogo,
-      left: BANNER.width - 15 - bannerLogoWidth,
+      left: BANNER.width - 17 - bannerLogoWidth,
       top: Math.round((BANNER.height - bannerLogoHeight) / 2) - 1,
     },
     { input: await rule(BANNER.width, 2, ESPRESSO), left: 0, top: BANNER.height - 2 },
