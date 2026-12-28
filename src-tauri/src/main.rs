@@ -427,7 +427,7 @@ fn main() {
                 handle
                     .dialog()
                     .message(message.clone())
-                    .title("CAKWE TEAM")
+                    .title("DERMA VE")
                     .blocking_show();
                 std::io::Error::new(std::io::ErrorKind::Other, message)
             })?;
@@ -436,7 +436,7 @@ fn main() {
                 handle
                     .dialog()
                     .message(message.clone())
-                    .title("CAKWE TEAM")
+                    .title("DERMA VE")
                     .blocking_show();
                 std::io::Error::new(std::io::ErrorKind::Other, message)
             })?;
@@ -476,7 +476,7 @@ fn main() {
                                 "Server aplikasi berhenti tak terduga (kode {:?}).",
                                 code
                             ))
-                            .title("CAKWE TEAM")
+                            .title("DERMA VE")
                             .blocking_show();
                     }
                     break;
@@ -493,7 +493,7 @@ fn main() {
                     ready_handle
                         .dialog()
                         .message("Server aplikasi tidak merespons dalam 20 detik.")
-                        .title("CAKWE TEAM")
+                        .title("DERMA VE")
                         .blocking_show();
                     return;
                 };
@@ -507,7 +507,7 @@ fn main() {
                         ready_handle
                             .dialog()
                             .message("Server aplikasi tidak merespons dalam 15 detik.")
-                            .title("CAKWE TEAM")
+                            .title("DERMA VE")
                             .blocking_show();
                         return;
                     }

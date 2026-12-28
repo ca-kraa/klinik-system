@@ -14,10 +14,10 @@
 <Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
     <Product
             Id="*"
-            Name="CAKWE TEAM — DIGITAL STUDIO &amp; SOFTWARE LAB"
+            Name="{{product_name}}"
             UpgradeCode="810a3942-4440-597c-bcab-5b07fd8e1bcb"
             Language="!(loc.TauriLanguage)"
-            Manufacturer="CAKWE TEAM — DIGITAL STUDIO &amp; SOFTWARE LAB"
+            Manufacturer="{{manufacturer}}"
             Version="1.0.0">
 
         <Package Id="*"
@@ -51,6 +51,15 @@
         <Property Id="ARPNOREPAIR" Value="yes" Secure="yes" />      <!-- Remove repair -->
         <SetProperty Id="ARPNOMODIFY" Value="1" After="InstallValidate" Sequence="execute"/>
 
+        <!-- Gambar wizard: banner 493x58 dan panel kiri 493x312, dibuat dari
+             logo praktik oleh scripts/gen-wix-images.mjs. -->
+        <WixVariable Id="WixUIBannerBmp" Value="{{banner_path}}" />
+        <WixVariable Id="WixUIDialogBmp" Value="{{dialog_image_path}}" />
+
+        <!-- Info aplikasi di Windows Settings > Apps (dan Revo Uninstaller). -->
+        <Property Id="ARPURLINFOABOUT" Value="{{homepage}}" />
+        <Property Id="ARPPUBLISHER" Value="{{manufacturer}}" />
+
 
         <!-- NOTE: The order of RegistrySearch elements below matters. In WIX, when multiple
              RegistrySearch elements are listed under a single Property, the LAST successful
@@ -59,23 +68,23 @@
              and the per-machine HKLM InstallDir last so it takes priority over the HKCU one. -->
         <Property Id="INSTALLDIR">
           <!-- First attempt: Search for the default key value (this is how the nsis installer stores the path) -->
-          <RegistrySearch Id="PrevInstallDirNoName" Root="HKCU" Key="Software\CAKWE TEAM — DIGITAL STUDIO &amp; SOFTWARE LAB\CAKWE TEAM — DIGITAL STUDIO &amp; SOFTWARE LAB" Type="raw" />
+          <RegistrySearch Id="PrevInstallDirNoName" Root="HKCU" Key="Software\{{product_name}}\{{product_name}}" Type="raw" />
 
           <!-- Second attempt: Search for "InstallDir" under HKCU (this is where older msi installers stored the path) -->
-          <RegistrySearch Id="PrevInstallDirWithName" Root="HKCU" Key="Software\CAKWE TEAM — DIGITAL STUDIO &amp; SOFTWARE LAB\CAKWE TEAM — DIGITAL STUDIO &amp; SOFTWARE LAB" Name="InstallDir" Type="raw" />
+          <RegistrySearch Id="PrevInstallDirWithName" Root="HKCU" Key="Software\{{product_name}}\{{product_name}}" Name="InstallDir" Type="raw" />
 
           <!-- Third attempt: Search for "InstallDir" under the 32-bit view of HKLM (this is where x86 msi installers store the path) -->
-          <RegistrySearch Id="PrevInstallDirPerMachine32" Root="HKLM" Key="Software\CAKWE TEAM — DIGITAL STUDIO &amp; SOFTWARE LAB\CAKWE TEAM — DIGITAL STUDIO &amp; SOFTWARE LAB" Name="InstallDir" Type="raw" Win64="no" />
+          <RegistrySearch Id="PrevInstallDirPerMachine32" Root="HKLM" Key="Software\{{product_name}}\{{product_name}}" Name="InstallDir" Type="raw" Win64="no" />
 
           <!-- Fourth attempt: Search for "InstallDir" under HKLM in this installer's own view which takes priority if found (this is how the msi installer stores the path) -->
-          <RegistrySearch Id="PrevInstallDirPerMachine" Root="HKLM" Key="Software\CAKWE TEAM — DIGITAL STUDIO &amp; SOFTWARE LAB\CAKWE TEAM — DIGITAL STUDIO &amp; SOFTWARE LAB" Name="InstallDir" Type="raw" />
+          <RegistrySearch Id="PrevInstallDirPerMachine" Root="HKLM" Key="Software\{{product_name}}\{{product_name}}" Name="InstallDir" Type="raw" />
         </Property>
 
         <!-- launch app checkbox -->
         <!-- Only re-create the desktop shortcut during a major upgrade if the user still has it -->
         <Property Id="DESKTOPSHORTCUTEXISTS" Secure="yes">
             <DirectorySearch Id="DesktopShortcutSearch" Path="[DesktopFolder]" Depth="0">
-                <FileSearch Id="DesktopShortcutFile" Name="CAKWE TEAM — DIGITAL STUDIO &amp; SOFTWARE LAB.lnk" />
+                <FileSearch Id="DesktopShortcutFile" Name="{{product_name}}.lnk" />
             </DirectorySearch>
         </Property>
 
@@ -113,15 +122,15 @@
             <Directory Id="PerMachineDesktopFolder" Name="Desktop">
                 <Component Id="ApplicationShortcutDesktop" Guid="*">
                     <Condition>NOT WIX_UPGRADE_DETECTED OR DESKTOPSHORTCUTEXISTS</Condition>
-                    <Shortcut Id="ApplicationDesktopShortcut" Name="CAKWE TEAM — DIGITAL STUDIO &amp; SOFTWARE LAB" Description="Runs CAKWE TEAM — DIGITAL STUDIO &amp; SOFTWARE LAB" Target="[!Path]" WorkingDirectory="INSTALLDIR" />
-                    <RegistryValue Root="HKMU" Key="Software\CAKWE TEAM — DIGITAL STUDIO &amp; SOFTWARE LAB\CAKWE TEAM — DIGITAL STUDIO &amp; SOFTWARE LAB" Name="Desktop Shortcut" Type="integer" Value="1" KeyPath="yes" />
+                    <Shortcut Id="ApplicationDesktopShortcut" Name="{{product_name}}" Description="Runs {{product_name}}" Target="[!Path]" WorkingDirectory="INSTALLDIR" />
+                    <RegistryValue Root="HKMU" Key="Software\{{product_name}}\{{product_name}}" Name="Desktop Shortcut" Type="integer" Value="1" KeyPath="yes" />
                 </Component>
             </Directory>
             <Directory Id="$(var.PlatformProgramFilesFolder)" Name="PFiles">
-                <Directory Id="INSTALLDIR" Name="CAKWE TEAM — DIGITAL STUDIO &amp; SOFTWARE LAB"/>
+                <Directory Id="INSTALLDIR" Name="{{product_name}}"/>
             </Directory>
             <Directory Id="PerMachineProgramMenuFolder" Name="Programs">
-                <Directory Id="ApplicationProgramsFolder" Name="CAKWE TEAM — DIGITAL STUDIO &amp; SOFTWARE LAB"/>
+                <Directory Id="ApplicationProgramsFolder" Name="{{product_name}}"/>
             </Directory>
         </Directory>
         <SetDirectory Id="PerMachineDesktopFolder" Value="[DesktopFolder]" Sequence="both"/>
@@ -129,7 +138,7 @@
 
         <DirectoryRef Id="INSTALLDIR">
             <Component Id="RegistryEntries" Guid="*">
-                <RegistryKey Root="HKMU" Key="Software\CAKWE TEAM — DIGITAL STUDIO &amp; SOFTWARE LAB\CAKWE TEAM — DIGITAL STUDIO &amp; SOFTWARE LAB">
+                <RegistryKey Root="HKMU" Key="Software\{{product_name}}\{{product_name}}">
                     <RegistryValue Name="InstallDir" Type="string" Value="[INSTALLDIR]" KeyPath="yes" />
                 </RegistryKey>
                 <!-- Change the Root to HKCU for perUser installations -->
@@ -151,8 +160,8 @@
             <Component Id="CMP_UninstallShortcut" Guid="*">
 
                 <Shortcut Id="UninstallShortcut"
-						  Name="Uninstall CAKWE TEAM — DIGITAL STUDIO &amp; SOFTWARE LAB"
-						  Description="Uninstalls CAKWE TEAM — DIGITAL STUDIO &amp; SOFTWARE LAB"
+						  Name="Uninstall {{product_name}}"
+						  Description="Uninstalls {{product_name}}"
 						  Target="[System64Folder]msiexec.exe"
 						  Arguments="/x [ProductCode]" />
 
@@ -160,7 +169,7 @@
 							  On="uninstall" />
 
 				<RegistryValue Root="HKMU"
-							   Key="Software\CAKWE TEAM — DIGITAL STUDIO &amp; SOFTWARE LAB\CAKWE TEAM — DIGITAL STUDIO &amp; SOFTWARE LAB"
+							   Key="Software\{{product_name}}\{{product_name}}"
 							   Name="Uninstaller Shortcut"
 							   Type="integer"
 							   Value="1"
@@ -171,15 +180,15 @@
         <DirectoryRef Id="ApplicationProgramsFolder">
             <Component Id="ApplicationShortcut" Guid="*">
                 <Shortcut Id="ApplicationStartMenuShortcut"
-                    Name="CAKWE TEAM — DIGITAL STUDIO &amp; SOFTWARE LAB"
-                    Description="Runs CAKWE TEAM — DIGITAL STUDIO &amp; SOFTWARE LAB"
+                    Name="{{product_name}}"
+                    Description="Runs {{product_name}}"
                     Target="[!Path]"
                     Icon="ProductIcon"
                     WorkingDirectory="INSTALLDIR">
                     <ShortcutProperty Key="System.AppUserModel.ID" Value="id.dermave.clinic"/>
                 </Shortcut>
                 <RemoveFolder Id="ApplicationProgramsFolder" On="uninstall"/>
-                <RegistryValue Root="HKMU" Key="Software\CAKWE TEAM — DIGITAL STUDIO &amp; SOFTWARE LAB\CAKWE TEAM — DIGITAL STUDIO &amp; SOFTWARE LAB" Name="Start Menu Shortcut" Type="integer" Value="1" KeyPath="yes"/>
+                <RegistryValue Root="HKMU" Key="Software\{{product_name}}\{{product_name}}" Name="Start Menu Shortcut" Type="integer" Value="1" KeyPath="yes"/>
            </Component>
         </DirectoryRef>
 

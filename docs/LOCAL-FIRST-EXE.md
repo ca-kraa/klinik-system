@@ -74,8 +74,8 @@ Perintah `npm run tauri:build` menjalankan:
 
 Hasil:
 
-- `src-tauri/target/release/bundle/msi/CAKWE TEAM — DIGITAL STUDIO & SOFTWARE LAB_1.0.0_x64_en-US.msi` (~44 MB)
-- `src-tauri/target/release/bundle/nsis/CAKWE TEAM — DIGITAL STUDIO & SOFTWARE LAB_1.0.0_x64-setup.exe` (~31 MB)
+- `src-tauri/target/release/bundle/msi/DERMA VE_1.0.0_x64_en-US.msi` (~44 MB)
+- `src-tauri/target/release/bundle/nsis/DERMA VE_1.0.0_x64-setup.exe` (~31 MB)
 - `src-tauri/target/release/dermave.exe` — executable untuk uji lokal
 
 Catatan toolchain:

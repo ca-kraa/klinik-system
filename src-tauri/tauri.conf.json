@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "CAKWE TEAM — DIGITAL STUDIO & SOFTWARE LAB",
+  "productName": "DERMA VE",
   "version": "1.0.0",
   "identifier": "id.dermave.clinic",
   "build": {
@@ -23,7 +23,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "CAKWE TEAM — DIGITAL STUDIO & SOFTWARE LAB",
+        "title": "DERMA VE",
         "width": 1440,
         "height": 900,
         "minWidth": 1024,
@@ -50,12 +50,16 @@
     "resources": {
       "../dist": "dist"
     },
-    "publisher": "CAKWE TEAM — DIGITAL STUDIO & SOFTWARE LAB",
-    "copyright": "© 2026 CAKWE TEAM — DIGITAL STUDIO & SOFTWARE LAB",
-    "shortDescription": "CAKWE TEAM — Digital Studio & Software Lab",
-    "longDescription": "Aplikasi desktop CAKWE TEAM — Digital Studio & Software Lab.",
+    "publisher": "Cakwe Team",
+    "homepage": "https://cakwe.id",
+    "copyright": "© 2026 Cakwe Team",
+    "shortDescription": "DERMA VE — Clinic Management",
+    "longDescription": "DERMA VE desktop app for clinic management by Cakwe Team.",
+    "category": "Medical",
     "windows": {
       "wix": {
+        "bannerPath": "icons/wix/banner.bmp",
+        "dialogImagePath": "icons/wix/dialog.bmp",
         "language": {
           "en-US": {
             "localePath": "./wix/en-US.wxl"
