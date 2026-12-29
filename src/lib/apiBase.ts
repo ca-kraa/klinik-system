@@ -8,7 +8,7 @@ import { isDesktopApp } from './platform';
  * `klinik-db`. Nilai dapat diubah lewat `PUBLIC_API_BASE_URL` saat build tanpa
  * menyentuh kode lain.
  */
-export const DEFAULT_API_BASE_URL = 'https://cakwe.id';
+export const DEFAULT_API_BASE_URL = 'https://dermave.id';
 
 const configuredBase = (): string => {
   try {

@@ -5,11 +5,11 @@
 # Panduan lengkap: docs/CONFIG.md dan docs/AUTO-UPDATE.md.
 
 # Basis API produksi (web + aplikasi desktop Tauri; terhubung ke D1 klinik-db).
-# Nilai di klien diatur lewat PUBLIC_API_BASE_URL saat build (default https://cakwe.id).
-api_base_url = "https://cakwe.id"
+# Nilai di klien diatur lewat PUBLIC_API_BASE_URL saat build (default https://dermave.id).
+api_base_url = "https://dermave.id"
 
 # Manifest pembaruan Tauri Updater (format latest.json).
-update_endpoint = "https://cakwe.id/updates/latest.json"
+update_endpoint = "https://dermave.id/updates/latest.json"
 
 # Kunci publik minisign untuk memverifikasi paket pembaruan.
 # Kunci privat TIDAK boleh di-commit (.keys/ diabaikan git).

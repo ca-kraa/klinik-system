@@ -179,7 +179,7 @@ untuk mati listrik mendadak.
 
 ## 10. Catatan keamanan
 
-- Cloudflare production (`https://cakwe.id`) tidak diubah oleh build desktop;
+- Cloudflare production (`https://dermave.id`) tidak diubah oleh build desktop;
   `functions/api/*`, `wrangler.jsonc`, dan `astro.config.mjs` tidak disentuh.
 - Tidak ada secret yang di-commit; file `.exe`, installer, `src-tauri/target/`,
   `src-tauri/binaries/`, `.tools/`, dan arsip build lama ada di `.gitignore`.

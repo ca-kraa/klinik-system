@@ -21,7 +21,7 @@ static EMBEDDED_SERVER: &[u8] = include_bytes!(env!("DERMAVE_SERVER_BIN"));
 const DEFAULT_ENTRY_ROUTE: &str = "/staff-portal";
 /// Alamat web produksi (Cloudflare Pages + D1 `klinik-db`). Login lewat
 /// browser dibuka di alamat ini agar token diterbitkan backend produksi.
-const WEB_BASE_URL: &str = "https://cakwe.id";
+const WEB_BASE_URL: &str = "https://dermave.id";
 
 struct ServerState {
     child: Mutex<Option<Child>>,

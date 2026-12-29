@@ -1,9 +1,9 @@
 # Cloudflare — Setup dan Audit Kesiapan
 
 Status: **sudah di-deploy dengan API Pages Functions (sementara)** ke project
-`klinik-system` (https://cakwe.id). Domain produksi `cakwe.id` sudah
+`klinik-system` (https://dermave.id). Domain produksi `dermave.id` sudah
 dipakai; origin default (`robots.txt`, `sitemap.xml`, `llms.txt`) diarahkan ke
-`https://cakwe.id`.
+`https://dermave.id`.
 
 Yang berjalan di produksi:
 

@@ -5,9 +5,9 @@ Cloudflare Pages setiap push ke `main`. Pull request ke `main` membuat
 deployment preview dengan nama branch PR. Workflow juga bisa dijalankan manual
 lewat tab **Actions** → **Deploy to Cloudflare Pages** → **Run workflow**.
 
-Produksi: `https://cakwe.id` (project Pages `klinik-system`).
+Produksi: `https://dermave.id` (project Pages `klinik-system`).
 Build memakai Node.js 24 (syarat Astro 7) dan `npm ci` (lockfile tersedia).
-Variabel build `PUBLIC_SITE_URL=https://cakwe.id` dipakai untuk canonical,
+Variabel build `PUBLIC_SITE_URL=https://dermave.id` dipakai untuk canonical,
 sitemap, robots, dan `llms.txt`.
 
 ## 1. Buat Cloudflare API Token
@@ -47,10 +47,10 @@ Environment variables. Jangan masukkan nilai rahasia ke repo.
 2. Buka repo → tab **Actions** → lihat job **Deploy to Cloudflare Pages**.
 3. Tunggu sekitar 2–3 menit.
 4. Cek:
-   - `https://cakwe.id/` menampilkan perubahan terbaru.
-   - `https://cakwe.id/api/ping` → `200`.
-   - `https://cakwe.id/api/state` → `401` tanpa sesi.
-   - `https://cakwe.id/robots.txt` → `Sitemap: https://cakwe.id/sitemap.xml`.
+   - `https://dermave.id/` menampilkan perubahan terbaru.
+   - `https://dermave.id/api/ping` → `200`.
+   - `https://dermave.id/api/state` → `401` tanpa sesi.
+   - `https://dermave.id/robots.txt` → `Sitemap: https://dermave.id/sitemap.xml`.
 5. Lihat juga Cloudflare Dashboard → **Workers & Pages** → `klinik-system` →
    **Deployments**.
 

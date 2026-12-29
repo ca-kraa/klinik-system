@@ -24,7 +24,7 @@ export const GET: APIRoute = () => {
     ?.trim()
     .replace(/\/$/, '');
   const origin =
-    configured && !/localhost/i.test(configured) ? configured : 'https://cakwe.id';
+    configured && !/localhost/i.test(configured) ? configured : 'https://dermave.id';
   const lastmod = new Date().toISOString().slice(0, 10);
   const urls = PAGES.map(
     (page) =>

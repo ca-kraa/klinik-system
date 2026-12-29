@@ -68,7 +68,8 @@
         <WixVariable Id="WixUIDialogBmp" Value="{{dialog_image_path}}" />
 
         <!-- Info aplikasi di Windows Settings > Apps (dan Revo Uninstaller). -->
-        <Property Id="ARPURLINFOABOUT" Value="{{homepage}}" />
+        <Property Id="ARPURLINFOABOUT" Value="https://cakwe.id" />
+        <Property Id="ARPHELPLINK" Value="https://cakwe.id/#contact" />
         <Property Id="ARPPUBLISHER" Value="{{manufacturer}}" />
 
 

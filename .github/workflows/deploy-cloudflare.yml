@@ -48,7 +48,7 @@ jobs:
       - name: Build
         run: npm run build
         env:
-          PUBLIC_SITE_URL: https://cakwe.id
+          PUBLIC_SITE_URL: https://dermave.id
 
       - name: Deploy to Cloudflare Pages
         uses: cloudflare/wrangler-action@v3

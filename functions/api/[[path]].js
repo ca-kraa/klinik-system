@@ -2621,7 +2621,7 @@ const allowedCorsOrigin = (request) => {
   const origin = String(request.headers.get('Origin') ?? '').trim();
   if (!origin) return '';
   if (TAURI_ORIGINS.has(origin) || LOCAL_ORIGIN.test(origin)) return origin;
-  if (origin === 'https://cakwe.id') return origin;
+  if (origin === 'https://dermave.id') return origin;
   return '';
 };
 

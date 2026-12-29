@@ -290,7 +290,7 @@ export default function UpdateCard({ canManage = false }: Props) {
             type="url"
             value={endpoint}
             onChange={(event) => setEndpoint(event.target.value)}
-            placeholder="https://cakwe.id/updates/latest.json"
+            placeholder="https://dermave.id/updates/latest.json"
             className={`${inputClass} mt-1`}
             autoComplete="off"
             spellCheck={false}
