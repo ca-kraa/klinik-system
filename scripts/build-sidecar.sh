@@ -29,4 +29,10 @@ npx @yao-pkg/pkg --sea \
 
 echo "[sidecar 3/3] Pasang icon DERMA VE ke sidecar..."
 node scripts/set-sidecar-icon.mjs "$OUT"
-echo "[sidecar 3/3] Selesai: $OUT"
+
+echo "[sidecar 4/4] Set nama metadata sidecar..."
+"$ROOT/scripts/rcedit.exe" "$OUT" \
+  --set-version-string ProductName "DERMA VE Server" \
+  --set-version-string FileDescription "DERMA VE Server" \
+  --set-version-string CompanyName "Cakwe Team"
+echo "[sidecar 4/4] Selesai: $OUT"
