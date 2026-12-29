@@ -811,7 +811,7 @@ fn desktop_clear_cookies(app: tauri::AppHandle) -> Result<(), String> {
 
 
 #[tauri::command]
-fn open_display_window(app: tauri::AppHandle) -> Result<(), String> {
+async fn open_display_window(app: tauri::AppHandle) -> Result<(), String> {
     if let Some(window) = app.get_webview_window("display") {
         let _ = window.show();
         let _ = window.unminimize();
@@ -824,15 +824,30 @@ fn open_display_window(app: tauri::AppHandle) -> Result<(), String> {
         .ok_or_else(|| "Server lokal belum siap.".to_string())?;
     let target = Url::parse(&format!("http://127.0.0.1:{port}/workspace/panggilan"))
         .map_err(|error| format!("Alamat layar tidak valid: {error}"))?;
-    tauri::WebviewWindowBuilder::new(&app, "display", tauri::WebviewUrl::External(target))
+
+    // Buat jendela di main thread agar WebView2 pada Windows tidak deadlock.
+    let (tx, rx) = mpsc::channel::<Result<(), String>>();
+    let app_for_build = app.clone();
+    app.run_on_main_thread(move || {
+        let result = tauri::WebviewWindowBuilder::new(
+            &app_for_build,
+            "display",
+            tauri::WebviewUrl::External(target),
+        )
         .title("Layar Panggilan")
         .inner_size(920.0, 600.0)
         .min_inner_size(640.0, 420.0)
         .resizable(true)
         .center()
         .build()
-        .map_err(|error| format!("Jendela layar gagal dibuka: {error}"))?;
-    Ok(())
+        .map(|_| ())
+        .map_err(|error| format!("Jendela layar gagal dibuka: {error}"));
+        let _ = tx.send(result);
+    })
+    .map_err(|error| format!("Gagal menjadwalkan pembuatan jendela: {error}"))?;
+
+    rx.recv()
+        .map_err(|error| format!("Gagal menerima hasil pembuatan jendela: {error}"))?
 }
 
 #[tauri::command]
