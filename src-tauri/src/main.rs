@@ -24,6 +24,10 @@ const DEFAULT_ENTRY_ROUTE: &str = "/staff-portal";
 /// browser dibuka di alamat ini agar token diterbitkan backend produksi.
 const WEB_BASE_URL: &str = "https://dermave.id";
 
+/// Guard agar callback login browser yang sama tidak diproses dua kali
+/// (single-instance + plugin deep-link sama-sama menerima URL).
+static LAST_AUTH_STATE: Mutex<Option<String>> = Mutex::new(None);
+
 struct ServerState {
     child: Mutex<Option<Child>>,
     closing: AtomicBool,
@@ -446,6 +450,17 @@ fn handle_auth_deep_link(app: &tauri::AppHandle, url: &Url) -> bool {
     if url.scheme() != "dermave" || url.host_str() != Some("auth") {
         return false;
     }
+    // Hindari pemrosesan ganda untuk URL callback yang sama.
+    if let Some((_, state)) = auth_from_deep_link(url) {
+        let mut last = LAST_AUTH_STATE.lock().unwrap();
+        if last.as_deref() == Some(state.as_str()) {
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.set_focus();
+            }
+            return true;
+        }
+        *last = Some(state);
+    }
     let accepted = match auth_from_deep_link(url) {
         Some((token, state)) if consume_browser_nonce(&state) => {
             store_session_token(&token).is_ok()
@@ -464,6 +479,9 @@ fn handle_auth_deep_link(app: &tauri::AppHandle, url: &Url) -> bool {
         } else {
             *state.pending_route.lock().unwrap() = Some(route.to_string());
         }
+    }
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.set_focus();
     }
     true
 }

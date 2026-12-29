@@ -533,6 +533,7 @@
   "login.errDesktopSession": "Login berhasil, tetapi sesi aplikasi gagal dibuat. Coba lagi.",
   "login.passwordChangedNotice": "Password dan profil Anda berhasil diperbarui. Demi keamanan, silakan login ulang menggunakan password baru Anda.",
   "login.checkingSession": "Memeriksa sesi…",
+  "login.verifyingAccount": "Memverifikasi akun…",
   "login.expiredNotice": "Sesi Anda sudah berakhir. Silakan masuk kembali.",
   "login.or": "atau",
   "login.browserSubmit": "Masuk lewat browser",

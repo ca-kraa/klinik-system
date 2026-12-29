@@ -43,4 +43,8 @@ test('tautan browser dan deep link balik membawa nonce', () => {
     buildAuthDeepLink(TOKEN, STATE),
     `dermave://auth?token=${TOKEN}&state=${STATE}`,
   );
+  assert.equal(
+    buildAuthDeepLink(TOKEN, STATE, DEVICE),
+    `dermave://auth?token=${TOKEN}&state=${STATE}&device=${DEVICE}`,
+  );
 });

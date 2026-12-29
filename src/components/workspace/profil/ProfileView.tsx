@@ -45,6 +45,13 @@ export default function ProfileView() {
   const { t } = useI18n();
 
   useEffect(() => {
+    // Route statis: dukung query `?id=<uuid>` dan URL lama `/workspace/profil/<uuid>`
+    // (yang di-rewrite Cloudflare Pages ke halaman ini tanpa mengubah path).
+    const fromQuery = new URLSearchParams(window.location.search).get('id');
+    if (fromQuery) {
+      setDetailUuid(fromQuery);
+      return;
+    }
     const segments = window.location.pathname.split('/').filter(Boolean);
     const index = segments.indexOf('profil');
     const fromPath = index >= 0 ? segments[index + 1] : '';
@@ -182,7 +189,7 @@ export default function ProfileView() {
           </p>
           {me.uuid && (
             <a
-              href={`/workspace/profil/${encodeURIComponent(me.uuid)}`}
+              href={`/workspace/profil?id=${encodeURIComponent(me.uuid)}`}
               className="mt-1 inline-flex text-[11px] font-medium text-brand hover:underline"
             >
               {t('profile.viewDetail')}

@@ -63,9 +63,11 @@ export const buildBrowserLoginUrl = (origin: string): string => {
   return `${base}/staff-portal?from=${DESKTOP_FROM_PARAM}`;
 };
 
-/** Deep link balik ke aplikasi desktop: token + nonce yang sama. */
-export const buildAuthDeepLink = (token: string, state: string): string =>
-  `dermave://auth?token=${encodeURIComponent(token)}&state=${encodeURIComponent(state)}`;
+/** Deep link balik ke aplikasi desktop: token + nonce yang sama (+ Device ID). */
+export const buildAuthDeepLink = (token: string, state: string, device?: string | null): string => {
+  const base = `dermave://auth?token=${encodeURIComponent(token)}&state=${encodeURIComponent(state)}`;
+  return device ? `${base}&device=${encodeURIComponent(device)}` : base;
+};
 
 /** Halaman login yang dibuka aplikasi setelah deep link diterima. */
 export const DESKTOP_AUTH_HREF = '/staff-portal?desktop_auth=1';

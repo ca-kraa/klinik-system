@@ -156,6 +156,7 @@ export default function LoginCard() {
   // Form login dirender sejak awal, bukan skeleton. Kalau hidrasi lambat atau
   // gagal (WebView2), HTML pertama tetap berisi form yang bisa dipakai.
   const [checkingSession, setCheckingSession] = useState(false);
+  const [verifyingAccount, setVerifyingAccount] = useState(false);
   // Tombol kembali hanya untuk web: di aplikasi desktop tidak ada halaman
   // pemasaran untuk dituju. `null` berarti platform belum diketahui (SSR).
   const [desktopApp, setDesktopApp] = useState<boolean | null>(null);
@@ -202,6 +203,9 @@ export default function LoginCard() {
       );
     };
 
+    const desktopAuthCallback =
+      new URLSearchParams(window.location.search).get('desktop_auth') === '1';
+    if (desktopAuthCallback) setVerifyingAccount(true);
     setCheckingSession(true);
     const pageHandoff =
       new URLSearchParams(window.location.search).get('from') === DESKTOP_FROM_PARAM;
@@ -250,6 +254,9 @@ export default function LoginCard() {
           return;
         }
         if (result.status === 'none') {
+          if (isDesktopApp() && desktopAuthCallback) {
+            setError(t('login.errDeepLink'));
+          }
           const hadLocal = Boolean($sessionId.get());
           // Token desktop ditolak/tidak sah di backend produksi: hapus dari
           // Credential Manager dan bersihkan cache state lokal lama.
@@ -267,6 +274,7 @@ export default function LoginCard() {
           return;
         }
         if (result.status === 'unreachable' && isDesktopApp()) {
+          if (desktopAuthCallback) setError(t('login.errNetwork'));
           // Aplikasi desktop tidak memakai sesi lokal lama saat backend tidak
           // terjangkau; cache lokal dibersihkan agar data lama tidak tampil.
           const hadLocal = Boolean($sessionId.get());
@@ -289,7 +297,10 @@ export default function LoginCard() {
           setExpiredNotice(true);
         }
       } finally {
-        if (active && !redirecting) setCheckingSession(false);
+        if (active && !redirecting) {
+          setCheckingSession(false);
+          setVerifyingAccount(false);
+        }
       }
     })();
     return () => {
@@ -318,7 +329,7 @@ export default function LoginCard() {
         setHandoff('failed');
         return;
       }
-      const link = buildAuthDeepLink(token, state);
+      const link = buildAuthDeepLink(token, state, device);
       setHandoffLink(link);
       setHandoff('ready');
       window.location.href = link;
@@ -621,6 +632,11 @@ export default function LoginCard() {
           {t('login.checkingSession')}
         </p>
       )}
+      {verifyingAccount && (
+        <p role="status" className="mt-2 text-[12px] text-muted">
+          {t('login.verifyingAccount')}
+        </p>
+      )}
       {expiredNotice && (
         <p
           role="status"
@@ -658,14 +674,10 @@ export default function LoginCard() {
           <p className="mt-2 text-center text-[11px] leading-relaxed text-muted">
             {t('login.browserHint')}
           </p>
-          <p className="mt-5 flex items-center gap-3 text-[11px] uppercase tracking-wide text-muted">
-            <span className="h-px flex-1 bg-border" aria-hidden="true" />
-            {t('login.or')}
-            <span className="h-px flex-1 bg-border" aria-hidden="true" />
-          </p>
         </div>
       )}
 
+      {desktopApp !== true && (
       <form onSubmit={submit} className="mt-6 space-y-4">
         <label className="block">
           <span className="mb-1.5 block text-[13px] font-medium text-ink">{t('login.staffId')}</span>
@@ -749,6 +761,7 @@ export default function LoginCard() {
           {!busy && <ArrowRight size={15} strokeWidth={1.8} aria-hidden="true" />}
         </button>
         </form>
+      )}
       </div>
     </>
   );
