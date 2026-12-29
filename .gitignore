@@ -59,3 +59,9 @@ src-tauri/binaries/
 src-tauri/wix/main.wxs
 .tools/
 archive/old-server-exe/build/
+
+# berkas sementara (uji coba / debug)
+tmp-*
+.tmp-*
+.tmp-test-data/
+tmp-v-*
