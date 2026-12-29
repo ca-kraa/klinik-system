@@ -387,6 +387,11 @@ const insertStatement = (table, columns, params) => ({
   params,
 });
 
+const upsertMetaStatement = (params) => ({
+  sql: `INSERT INTO "ClinicMeta" ("key", "value", "updated_at") VALUES (?, ?, ?) ON CONFLICT("key") DO UPDATE SET "value" = excluded."value", "updated_at" = excluded."updated_at"`,
+  params,
+});
+
 /** Susun state dari baris tabel (rowsByTable: nama tabel -> array baris). */
 export function assembleState(rowsByTable) {
   const state = {};
@@ -543,14 +548,14 @@ export function buildWriteStatements(state, version, meta = {}) {
   }
 
   statements.push({ sql: "DELETE FROM \"ClinicMeta\" WHERE \"key\" <> 'legacyVersion'", params: [] });
-  statements.push(insertStatement('ClinicMeta', ['key', 'value', 'updated_at'], ['version', JSON.stringify(Number(version) || 0), now]));
+  statements.push(upsertMetaStatement(['version', JSON.stringify(Number(version) || 0), now]));
   for (const key of META_KEYS) {
     if (source[key] === undefined) continue;
-    statements.push(insertStatement('ClinicMeta', ['key', 'value', 'updated_at'], [key, JSON.stringify(source[key]), now]));
+    statements.push(upsertMetaStatement([key, JSON.stringify(source[key]), now]));
   }
   if (meta && meta.legacyVersion !== undefined) {
     statements.push(
-      insertStatement('ClinicMeta', ['key', 'value', 'updated_at'], [
+      upsertMetaStatement([
         'legacyVersion',
         JSON.stringify(Number(meta.legacyVersion) || 0),
         now,
