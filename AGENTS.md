@@ -141,4 +141,11 @@ EOF
 
 Jangan menambahkan trailer atau footer co-author lain. Satu-satunya co-author adalah `nbmuf` dengan email noreply di atas — jangan pakai email asli siapa pun.
 
+## Virtual Drive (`subst`) and Temporary File Cleanup Rules
+- You **ARE ALLOWED** to create a temporary virtual drive (for example `subst V:`, `subst X:`, or any other drive letter) to work around space-related path issues in `E:\Cakwe Team\...` during Tauri/Rust builds or testing.
+- However, if you create one, you **MUST remove it immediately with `subst <DRIVE>: /D`** as soon as the build or test process finishes — whether it succeeds or fails.
+- **Never** leave a `subst` virtual drive active after the task is complete, and **never** add it to a permanent build script or Windows startup.
+- **Verify**: after running `subst <DRIVE>: /D`, run `subst` with no arguments to confirm the virtual drive is no longer listed. If it still appears, remove it again and report this to the user.
+- Also delete all temporary test files/folders (`tmp-*`, `.tmp-*`) after verification is complete.
+
 Jangan mengubah konfigurasi git global, jangan push ke remote selain `origin`, dan jangan commit `node_modules`, `dist`, `.astro`, atau file `.env`.
