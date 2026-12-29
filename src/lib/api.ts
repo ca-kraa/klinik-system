@@ -4,6 +4,7 @@ import { doneProgress, startProgress } from './progress';
 import { sanitizeDesktopToken } from './desktopAuth';
 import { withAppHeaders } from './platform';
 import { apiBaseUrl, apiUrl } from './apiBase';
+import { markConnectionReachable, markConnectionUnreachable } from './connection';
 import { pushToast } from '../components/ui/react/Toast';
 import { translateNow } from './i18n';
 import type {
@@ -319,22 +320,129 @@ export const fetchActiveSession = async (): Promise<ActiveSessionResult> => {
   }
 };
 
+export type LoginFailureKind =
+  | 'network'
+  | 'timeout'
+  | 'cors'
+  | 'unauthorized'
+  | 'forbidden'
+  | 'server'
+  | 'http'
+  | 'unknown';
+
+export interface RemoteLoginFailure {
+  ok: false;
+  failure: LoginFailureKind;
+  status?: number;
+  code?: string;
+  message?: string;
+}
+
+export type LoginResult = RemoteLogin | RemoteLoginFailure;
+
+const LOGIN_TIMEOUT_MS = 15_000;
+
+const backendMessageOf = (data: unknown): string | undefined => {
+  if (!data || typeof data !== 'object') return undefined;
+  const row = data as {
+    message?: unknown;
+    code?: unknown;
+    error?: { message?: unknown; code?: unknown } | string;
+  };
+  if (row.error && typeof row.error === 'object') {
+    if (typeof row.error.message === 'string' && row.error.message.trim()) return row.error.message;
+  } else if (typeof row.error === 'string' && row.error.trim()) {
+    return row.error;
+  }
+  if (typeof row.message === 'string' && row.message.trim()) return row.message;
+  return undefined;
+};
+
+/** Deteksi CORS: fetch biasa gagal, tetapi probe `no-cors` ke server berhasil. */
+const isCorsBlocked = async (): Promise<boolean> => {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 4_000);
+  try {
+    await fetch(apiUrl(`${ENDPOINT}/ping`), {
+      method: 'GET',
+      mode: 'no-cors',
+      cache: 'no-store',
+      credentials: 'omit',
+      signal: controller.signal,
+    });
+    return true;
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(timer);
+  }
+};
+
+/**
+ * Login langsung ke `POST https://dermave.id/api/auth/login`. Semua kegagalan
+ * dikembalikan sebagai hasil bertipe agar UI bisa menampilkan pesan spesifik
+ * (timeout, jaringan, CORS, 401, 403, 5xx, atau status + pesan backend).
+ */
 export const loginRemote = async (
   staffId: string,
   password: string,
   rememberMe = true,
-): Promise<RemoteLogin | null> => {
+): Promise<LoginResult> => {
+  const controller = new AbortController();
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, LOGIN_TIMEOUT_MS);
   try {
-    const response = await fetchWithTimeout(`${ENDPOINT}/auth/login`, {
+    const response = await fetch(apiUrl(`${ENDPOINT}/auth/login`), {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ staffId, password, rememberMe }),
+      headers: withAppHeaders({
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      }),
+      body: JSON.stringify({ staffId, username: staffId, password, rememberMe }),
       cache: 'no-store',
       credentials: 'include',
+      signal: controller.signal,
     });
-    return (await response.json()) as RemoteLogin;
-  } catch {
-    return null;
+    // Respons HTTP apa pun berarti server terjangkau (online).
+    markConnectionReachable();
+    let data: unknown = null;
+    try {
+      data = await response.json();
+    } catch {
+      // Respons bukan JSON; status HTTP tetap dipakai.
+    }
+    const record = (data && typeof data === 'object' ? data : {}) as RemoteLogin & {
+      error?: { code?: string; message?: string };
+    };
+    if (response.ok && record.ok && record.id && record.role) return record as RemoteLogin;
+    const message = backendMessageOf(data);
+    const code = typeof record.code === 'string' ? record.code : record.error?.code;
+    if (response.status === 401) return { ok: false, failure: 'unauthorized', status: 401, code, message };
+    if (response.status === 403) return { ok: false, failure: 'forbidden', status: 403, code, message };
+    if (response.status >= 500) return { ok: false, failure: 'server', status: response.status, code, message };
+    return { ok: false, failure: 'http', status: response.status, code, message };
+  } catch (error) {
+    if (timedOut) {
+      markConnectionUnreachable();
+      return { ok: false, failure: 'timeout' };
+    }
+    const message = error instanceof Error ? error.message : undefined;
+    const networkLike =
+      error instanceof TypeError || /failed to fetch|networkerror|load failed|fetch failed/i.test(message ?? '');
+    if (networkLike) {
+      if (await isCorsBlocked()) {
+        markConnectionReachable();
+        return { ok: false, failure: 'cors', message };
+      }
+      markConnectionUnreachable();
+      return { ok: false, failure: 'network', message };
+    }
+    return { ok: false, failure: 'unknown', message };
+  } finally {
+    clearTimeout(timer);
   }
 };
 

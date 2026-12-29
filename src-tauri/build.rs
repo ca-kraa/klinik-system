@@ -25,6 +25,7 @@ fn main() {
     let attributes = tauri_build::Attributes::new().app_manifest(
         tauri_build::AppManifest::new().commands(&[
             "app_ready",
+            "show_splash",
             "update_install_custom",
             "open_display_window",
             "open_browser_login",

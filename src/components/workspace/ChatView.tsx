@@ -170,6 +170,12 @@ export default function ChatView() {
     const nextUnread: Record<string, number> = {};
     for (const item of unreadItems) nextUnread[item.staffId] = item.count;
     setUnread(nextUnread);
+    const total = unreadItems.reduce((sum, item) => sum + item.count, 0);
+    try {
+      window.dispatchEvent(new CustomEvent('dv-chat-unread', { detail: total }));
+    } catch {
+      // Lingkungan tanpa CustomEvent: abaikan.
+    }
   }, []);
 
   const loadHistories = useCallback(

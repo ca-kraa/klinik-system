@@ -6,13 +6,18 @@ import {
   adoptSession,
   clearLocalStateCache,
   clearSensitiveCache,
+  logout as logoutSession,
 } from '../../../stores/clinic';
 import { ROLE_HOME, type StaffRole } from '../../../stores/seed';
-import { fetchActiveSession, loginRemote, requestDesktopToken } from '../../../lib/api';
-import { useI18n } from '../../../lib/i18n';
+import {
+  fetchActiveSession,
+  loginRemote,
+  requestDesktopToken,
+  type RemoteLoginFailure,
+} from '../../../lib/api';
+import { useI18n, type TranslationKey } from '../../../lib/i18n';
 import { safeNextPath } from '../../../lib/safeRedirect';
 import { isDesktopApp, readDesktopDevice } from '../../../lib/platform';
-import { apiBaseUrl } from '../../../lib/apiBase';
 import {
   clearDesktopStoredSession,
   loadDesktopDevice,
@@ -40,9 +45,28 @@ const inputClass =
   'h-10 w-full rounded-sm border border-border bg-surface pl-9 pr-3 text-sm text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg';
 
 const CHANGE_PASSWORD_HREF = '/staff-portal/ganti-password';
+const ROLE_LABEL_KEYS: Record<string, TranslationKey> = {
+  register: 'role.register',
+  dokter: 'role.dokter',
+  apoteker: 'role.apoteker',
+  terapis: 'role.therapist',
+  superadmin: 'role.superadmin',
+};
+const initialsOf = (name: string): string =>
+  name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((word) => word.charAt(0))
+    .join('')
+    .toUpperCase() || '?';
 /** Halaman ganti password; login lewat browser harus kembali ke handoff. */
 const changePasswordHref = (next: string | null, handoff: boolean): string => {
-  const target = next ?? (handoff ? `/staff-portal?from=${DESKTOP_FROM_PARAM}` : null);
+  const handoffTarget =
+    handoff && typeof window !== 'undefined'
+      ? `/staff-portal${window.location.search}`
+      : null;
+  const target = next ?? handoffTarget;
   return `${CHANGE_PASSWORD_HREF}${target ? `?next=${encodeURIComponent(target)}` : ''}`;
 };
 
@@ -76,6 +100,32 @@ const resumeTarget = (next: string | null, fallback: string): string => {
 
 export default function LoginCard() {
   const { t } = useI18n();
+  const loginFailureMessage = (failure: RemoteLoginFailure): string => {
+    switch (failure.failure) {
+      case 'timeout':
+        return t('login.errTimeout');
+      case 'network':
+        return t('login.errNetwork');
+      case 'cors':
+        return t('login.errCors');
+      case 'unauthorized':
+        return t('login.errUnauthorized');
+      case 'forbidden':
+        return t('login.errForbidden');
+      case 'server':
+        return t('login.errServerStatus', { status: failure.status ?? 500 });
+      case 'http':
+      case 'unknown': {
+        const detail = failure.message?.trim() || failure.code;
+        if (failure.status && detail) {
+          return t('login.errHttp', { status: failure.status, message: detail });
+        }
+        if (failure.status) return t('login.errServerStatus', { status: failure.status });
+        if (detail) return t('login.errUnknownDetail', { message: detail });
+        return t('login.errUnknown');
+      }
+    }
+  };
   const [staffId, setStaffId] = useState('');
   const [password, setPassword] = useState('');
   const [rememberMe, setRememberMe] = useState(true);
@@ -87,9 +137,16 @@ export default function LoginCard() {
   // Halaman login ini dibuka di browser sistem lewat `?from=desktop`: setelah
   // masuk, token sesi dikirim balik ke aplikasi desktop, bukan ke workspace web.
   const [browserHandoff, setBrowserHandoff] = useState(false);
-  const [handoff, setHandoff] = useState<'idle' | 'busy' | 'ready' | 'failed'>('idle');
+  const [handoff, setHandoff] = useState<'idle' | 'confirm' | 'busy' | 'ready' | 'failed'>('idle');
   const [handoffLink, setHandoffLink] = useState('');
   const [handoffAttempt, setHandoffAttempt] = useState(0);
+  const [handoffStaff, setHandoffStaff] = useState<{
+    id: string;
+    name: string;
+    role: StaffRole;
+    avatarUrl?: string;
+  } | null>(null);
+  const [switching, setSwitching] = useState(false);
   // Nonce + Device ID dari aplikasi (hanya ada di halaman `?from=desktop`).
   const [handoffParams, setHandoffParams] = useState<{
     state: string | null;
@@ -177,8 +234,16 @@ export default function LoginCard() {
             avatarUrl: session.avatarUrl,
           });
           if (pageHandoff) {
-            // Login lewat browser: kirim sesi kembali ke aplikasi desktop.
-            setHandoffAttempt((attempt) => attempt + 1);
+            // Login lewat browser: jangan langsung kirim token. Tampilkan dulu
+            // konfirmasi profil agar staf tahu akun mana yang akan dipakai.
+            const displayName = String(session.name ?? '').trim() || session.id;
+            setHandoffStaff({
+              id: session.id,
+              name: displayName,
+              role: session.role,
+              avatarUrl: session.avatarUrl,
+            });
+            setHandoff('confirm');
             return;
           }
           go(redirectFor(session));
@@ -299,8 +364,40 @@ export default function LoginCard() {
     unlockNotifAudio();
     let navigating = false;
     try {
-      const remote = await loginRemote(staffId, password, rememberMe);
-      if (remote?.ok && remote.id && remote.role) {
+      // Pastikan Device ID sudah termuat agar header X-Derma-Device ikut
+      // dikirim dan backend produksi menerbitkan token desktop pada respons login.
+      if (isDesktopApp() && !readDesktopDevice()) await loadDesktopDevice();
+      const result = await loginRemote(staffId, password, rememberMe);
+      if ('failure' in result) {
+        // Mode web tanpa backend: tetap izinkan verifikasi staf lokal.
+        if (!isDesktopApp() && (result.failure === 'network' || result.failure === 'timeout')) {
+          const id = staffId.trim().toUpperCase();
+          const lower = staffId.trim().toLowerCase();
+          const member = $staff
+            .get()
+            .find(
+              (row) =>
+                row.id.toUpperCase() === id ||
+                String(row.username ?? '').trim().toLowerCase() === lower,
+            );
+          const expected = member?.password ?? member?.id;
+          if (member && member.active && password === expected) {
+            adoptSession(member);
+            setError('');
+            const next = nextHref();
+            const needsOnboarding = member.mustChangePassword === true || !member.name?.trim();
+            navigating = true;
+            window.location.href = needsOnboarding
+              ? changePasswordHref(next, browserHandoff)
+              : resumeTarget(next, ROLE_HOME[member.role]);
+            return;
+          }
+        }
+        setError(loginFailureMessage(result));
+        return;
+      }
+      const remote = result;
+      if (remote.ok && remote.id && remote.role) {
         // Aplikasi desktop memakai Bearer token ke backend produksi (D1), bukan
         // cookie WebView2. Simpan token dari respons login ke Credential Manager.
         if (isDesktopApp()) {
@@ -316,7 +413,8 @@ export default function LoginCard() {
             }
           }
           if (!stored) {
-            setError(t('login.errServer'));
+            console.error('[DERMA VE] Login berhasil, tetapi token sesi desktop gagal dibuat/disimpan.');
+            setError(t('login.errDesktopSession'));
             return;
           }
           // Buang cache lama (mis. akun dari server lokal) sebelum memakai data D1.
@@ -339,9 +437,15 @@ export default function LoginCard() {
           return;
         }
         if (browserHandoff) {
-          // Halaman ini dibuka dari aplikasi desktop: token dikirim balik.
-          navigating = true;
-          setHandoffAttempt((attempt) => attempt + 1);
+          // Halaman ini dibuka dari aplikasi desktop: tampilkan kartu konfirmasi
+          // profil dulu; deep link baru dibuat setelah staf menekan Lanjutkan.
+          setHandoffStaff({
+            id: remote.id,
+            name: remoteName.trim() || remote.id,
+            role: remote.role,
+            avatarUrl: remote.avatarUrl,
+          });
+          setHandoff('confirm');
           return;
         }
         navigating = true;
@@ -351,46 +455,36 @@ export default function LoginCard() {
         );
         return;
       }
-      if (remote === null) {
-        if (isDesktopApp()) {
-          // Aplikasi desktop wajib login ke backend produksi (D1); jangan pakai
-          // akun dari database/staf lokal.
-          console.error('[DERMA VE] Login gagal: backend produksi tidak terjangkau.');
-          setError(t('login.errServer'));
-          return;
-        }
-        // Mode tanpa backend: verifikasi terhadap data staf di localStorage.
-        const id = staffId.trim().toUpperCase();
-        const lower = staffId.trim().toLowerCase();
-        const member = $staff
-          .get()
-          .find(
-            (row) =>
-              row.id.toUpperCase() === id ||
-              String(row.username ?? '').trim().toLowerCase() === lower,
-          );
-        const expected = member?.password ?? member?.id;
-        if (member && member.active && password === expected) {
-          adoptSession(member);
-          setError('');
-          const next = nextHref();
-          const needsOnboarding = member.mustChangePassword === true || !member.name?.trim();
-          navigating = true;
-          window.location.href = needsOnboarding
-            ? changePasswordHref(next, browserHandoff)
-            : resumeTarget(next, ROLE_HOME[member.role]);
-          return;
-        }
-        setError(t('login.errId'));
-        return;
-      }
-      const code = remote.ok === false ? remote.code : undefined;
-      setError(code === 'inactive' ? t('login.errInactive') : t('login.errId'));
-    } catch {
-      setError(t('login.errServer'));
+      setError(t('login.errUnknown'));
+    } catch (error) {
+      console.error('[DERMA VE] Login gagal:', error);
+      setError(t('login.errUnknown'));
     } finally {
       if (!navigating) setBusy(false);
     }
+  };
+
+  const continueHandoff = () => {
+    if (!handoffStaff || handoff === 'busy') return;
+    setError('');
+    setHandoffAttempt((attempt) => attempt + 1);
+  };
+
+  const switchAccount = async () => {
+    if (switching) return;
+    setSwitching(true);
+    try {
+      await logoutSession();
+    } catch {
+      // Tetap tampilkan form login walau logout jaringan gagal.
+    }
+    setHandoffStaff(null);
+    setHandoffLink('');
+    setHandoff('idle');
+    setStaffId('');
+    setPassword('');
+    setError('');
+    setSwitching(false);
   };
 
   // Tautan kembali hanya untuk web: aplikasi desktop langsung membuka login,
@@ -407,6 +501,56 @@ export default function LoginCard() {
         {t('login.back')}
       </a>
     ) : null;
+
+  // Login lewat browser: tampilkan konfirmasi profil sebelum membuat deep link.
+  if (handoff === 'confirm' && handoffStaff) {
+    return (
+      <>
+        {backLink}
+        <div className="anim-scale w-full max-w-[420px] rounded-md border border-border bg-surface p-5 shadow-hairline sm:p-8">
+          <div
+            className="flex h-9 w-9 items-center justify-center rounded-sm bg-sand text-sand-ink"
+            aria-hidden="true"
+          >
+            <ShieldCheck size={18} strokeWidth={1.6} />
+          </div>
+          <h1 className="mt-5 text-[22px] font-semibold leading-tight text-ink">
+            {t('login.confirmTitle')}
+          </h1>
+          <p className="mt-2 text-[12.5px] leading-relaxed text-muted">{t('login.confirmHint')}</p>
+          <div className="mt-5 flex items-center gap-3 rounded-md border border-border bg-bg p-4">
+            <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand/10 text-[12px] font-semibold text-brand">
+              {initialsOf(handoffStaff.name)}
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-sm font-semibold text-ink">{handoffStaff.name}</span>
+              <span className="mt-0.5 block truncate font-mono text-[11px] text-muted">
+                {t('login.confirmStaffId')}: {handoffStaff.id}
+              </span>
+            </span>
+            <span className="shrink-0 rounded-sm border border-border bg-surface-alt px-2 py-0.5 text-[10px] font-medium text-muted">
+              {t(ROLE_LABEL_KEYS[handoffStaff.role] ?? 'chat.roleStaff')}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={continueHandoff}
+            className="tap mt-5 flex h-10 w-full items-center justify-center gap-2 rounded-sm border border-brand bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
+          >
+            {t('login.confirmContinue', { name: handoffStaff.name })}
+          </button>
+          <button
+            type="button"
+            onClick={() => void switchAccount()}
+            disabled={switching}
+            className="tap mt-3 flex h-10 w-full items-center justify-center rounded-sm text-sm font-medium text-brand underline-offset-2 hover:underline disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            {switching ? t('login.confirmSwitching') : t('login.confirmSwitch')}
+          </button>
+        </div>
+      </>
+    );
+  }
 
   // Halaman login yang dibuka dari aplikasi desktop (browser sistem) berhenti
   // di sini: token sesi sudah diteruskan, jadi form tidak ditampilkan lagi.
@@ -441,13 +585,23 @@ export default function LoginCard() {
             </a>
           )}
           {handoff === 'failed' && (
-            <button
-              type="button"
-              onClick={() => setHandoffAttempt((attempt) => attempt + 1)}
-              className="tap mt-5 flex h-10 w-full items-center justify-center gap-2 rounded-sm border border-border bg-surface px-4 text-sm font-medium text-ink hover:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
-            >
-              {t('login.handoffRetry')}
-            </button>
+            <>
+              <button
+                type="button"
+                onClick={() => setHandoffAttempt((attempt) => attempt + 1)}
+                className="tap mt-5 flex h-10 w-full items-center justify-center gap-2 rounded-sm border border-border bg-surface px-4 text-sm font-medium text-ink hover:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
+              >
+                {t('login.handoffRetry')}
+              </button>
+              <button
+                type="button"
+                onClick={() => void switchAccount()}
+                disabled={switching}
+                className="tap mt-3 flex h-10 w-full items-center justify-center rounded-sm text-sm font-medium text-brand underline-offset-2 hover:underline disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {switching ? t('login.confirmSwitching') : t('login.confirmSwitch')}
+              </button>
+            </>
           )}
         </div>
       </>
@@ -467,12 +621,6 @@ export default function LoginCard() {
           {t('login.checkingSession')}
         </p>
       )}
-      {desktopApp === true && (
-        <p className="mt-1 font-mono text-[10px] text-muted" data-api-base={apiBaseUrl()}>
-          API: {apiBaseUrl()}
-        </p>
-      )}
-
       {expiredNotice && (
         <p
           role="status"
@@ -597,7 +745,7 @@ export default function LoginCard() {
           className="tap flex h-10 w-full items-center justify-center gap-2 rounded-sm border border-brand bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg disabled:cursor-not-allowed disabled:opacity-60"
         >
           {busy ? <Spinner /> : null}
-          {busy ? t('common.loading') : t('login.submit')}
+          {busy ? t('login.processing') : t('login.submit')}
           {!busy && <ArrowRight size={15} strokeWidth={1.8} aria-hidden="true" />}
         </button>
         </form>

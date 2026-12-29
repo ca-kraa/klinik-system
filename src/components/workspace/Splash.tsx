@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { isDesktopApp } from '../../lib/platform';
-import { apiUrl } from '../../lib/apiBase';
+import { checkConnection } from '../../lib/connection';
 import { CLINIC } from '../../stores/seed';
 import { useI18n, type TranslationKey } from '../../lib/i18n';
 
@@ -31,24 +31,6 @@ const notifyAppReady = (): void => {
 /** Tampilkan isi halaman lagi setelah splash selesai. */
 const releaseBootLock = (): void => {
   document.documentElement.classList.remove('dv-booting');
-};
-
-const fetchWithTimeout = async (url: string, timeoutMs: number): Promise<Response | null> => {
-  const controller = new AbortController();
-  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    const response = await fetch(url, {
-      method: 'GET',
-      cache: 'no-store',
-      credentials: 'same-origin',
-      signal: controller.signal,
-    });
-    return response.ok ? response : null;
-  } catch {
-    return null;
-  } finally {
-    window.clearTimeout(timer);
-  }
 };
 
 /**
@@ -117,17 +99,19 @@ export default function Splash() {
       // Status jaringan dari perangkat saja (tanpa request ke server).
       await Promise.race([document.fonts?.ready ?? Promise.resolve(), sleep(1_200)]).catch(() => undefined);
       if (cancelled) return;
-      if (window.navigator.onLine === false) {
+      setStep('sync');
+      // Satu-satunya pemeriksaan koneksi saat aplikasi dibuka; hasilnya di-cache
+      // oleh connection.ts sehingga indikator tidak memicu request tambahan.
+      const status = await checkConnection();
+      if (cancelled) return;
+      window.clearTimeout(failTimer);
+      if (status === 'offline') {
         setStep('offline');
-        await sleep(1_200);
-        window.clearTimeout(failTimer);
+        await sleep(900);
+        if (cancelled) return;
         await finish('offline');
         return;
       }
-      setStep('sync');
-      await fetchWithTimeout(apiUrl('/api/ping'), 4_500);
-      if (cancelled) return;
-      window.clearTimeout(failTimer);
       await finish('ready');
     })();
 

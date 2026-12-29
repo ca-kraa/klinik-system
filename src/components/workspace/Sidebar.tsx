@@ -295,6 +295,7 @@ export default function Sidebar({ active }: { active: NavKey }) {
   const [chatUnread, setChatUnread] = useState(0);
 
   // Badge unread chat hanya di aplikasi desktop; web tidak memanggil endpoint chat.
+  // Tanpa polling berkala: muat saat mount/fokus dan ikut event dari ChatView.
   useEffect(() => {
     if (!mounted || !isDesktopApp() || !me) return;
     let cancelled = false;
@@ -303,11 +304,22 @@ export default function Sidebar({ active }: { active: NavKey }) {
       const items = await fetchChatUnread();
       if (!cancelled) setChatUnread(items.reduce((total, item) => total + item.count, 0));
     };
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') void load();
+    };
+    const onUnread = (event: Event) => {
+      const detail = (event as CustomEvent<number>).detail;
+      if (typeof detail === 'number') setChatUnread(detail);
+    };
     void load();
-    const timer = window.setInterval(() => void load(), 10_000);
+    window.addEventListener('focus', onVisible);
+    window.addEventListener('dv-chat-unread', onUnread);
+    document.addEventListener('visibilitychange', onVisible);
     return () => {
       cancelled = true;
-      window.clearInterval(timer);
+      window.removeEventListener('focus', onVisible);
+      window.removeEventListener('dv-chat-unread', onUnread);
+      document.removeEventListener('visibilitychange', onVisible);
     };
   }, [mounted, me]);
 

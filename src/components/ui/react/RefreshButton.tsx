@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { refreshFromServer } from '../../../lib/sync';
+import { checkConnection } from '../../../lib/connection';
 import { useI18n } from '../../../lib/i18n';
 import { doneProgress, startProgress } from '../../../lib/progress';
 
@@ -17,6 +18,8 @@ export default function RefreshButton({ label, onRefresh }: RefreshButtonProps) 
     if (busy) return;
     setBusy(true);
     startProgress();
+    // Aksi pengguna: boleh memicu satu cek koneksi on-demand (tanpa polling).
+    void checkConnection({ force: true });
     try {
       if (onRefresh) {
         await onRefresh();

@@ -251,12 +251,27 @@ fn create_splash(app: &tauri::AppHandle) -> tauri::Result<tauri::WebviewWindow> 
         .resizable(false)
         .decorations(false)
         .transparent(false)
-        // Warna solid agar tidak pernah tampil sebagai kotak hitam saat memuat.
+        // Jangan tampilkan jendela sebelum HTML selesai paint: cegah kedipan
+        // kotak hitam default WebView2. splash.html memanggil `show_splash`
+        // setelah DOMContentLoaded + frame pertama siap.
+        .visible(false)
+        // Warna solid agar frame awal pun sudah warm ivory, bukan hitam.
         .background_color(tauri::window::Color(250, 248, 245, 255))
         .center()
         .always_on_top(true)
         .skip_taskbar(true)
         .build()
+}
+
+/// Tampilkan jendela splash yang dibuat tersembunyi setelah kontennya siap.
+#[tauri::command]
+fn show_splash(app: tauri::AppHandle) {
+    if let Some(splash) = app.get_webview_window("splash") {
+        if splash.show().is_ok() {
+            log_startup("Splash ditampilkan.");
+        }
+        let _ = splash.set_focus();
+    }
 }
 
 /// Perbarui teks status pada jendela splash.
@@ -861,6 +876,7 @@ fn main() {
         )
         .invoke_handler(tauri::generate_handler![
             app_ready,
+            show_splash,
             update_install_custom,
             open_display_window,
             open_browser_login,

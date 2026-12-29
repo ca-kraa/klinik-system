@@ -1,6 +1,7 @@
 import { atom } from 'nanostores';
 import { pushToast } from '../components/ui/react/Toast';
 import { translateNow } from './i18n';
+import { $connection, checkConnection, initConnectionMonitor } from './connection';
 
 export type NetworkQuality = 'excellent' | 'good' | 'fair' | 'poor' | 'offline';
 export type NetworkStatus = 'online' | 'offline';
@@ -14,8 +15,10 @@ export interface NetworkState {
 }
 
 const INITIAL: NetworkState = {
-  status: 'offline',
-  quality: 'offline',
+  // Jangan mulai dari status offline: status offline hanya dari pemeriksaan
+  // koneksi on-demand, bukan tebakan awal dari navigator.onLine.
+  status: 'online',
+  quality: 'good',
   latency: null,
   at: 0,
 };
@@ -67,12 +70,13 @@ const offlineState = (): NetworkState => ({
 });
 
 /**
- * Status jaringan langsung dari perangkat (navigator.onLine + event
- * online/offline). Tidak ada request ke server dan tidak ada polling.
- * Latensi hanya ditampilkan bila perangkat menyediakan navigator.connection.rtt.
+ * Status jaringan mengikuti pemeriksaan koneksi on-demand ($connection),
+ * bukan navigator.onLine yang tidak bisa dipercaya. Latensi hanya ditampilkan
+ * bila perangkat menyediakan navigator.connection.rtt.
  */
 const readDeviceState = (): NetworkState => {
-  if (typeof navigator === 'undefined' || navigator.onLine === false) return offlineState();
+  if (typeof navigator === 'undefined') return offlineState();
+  if ($connection.get() === 'offline') return offlineState();
   const connection = connectionInfo();
   const rtt =
     connection && typeof connection.rtt === 'number' && Number.isFinite(connection.rtt) && connection.rtt > 0
@@ -108,23 +112,20 @@ export function startPing(): void {
   };
 
   const sync = () => publish(readDeviceState());
-
-  const onOnline = () => sync();
-  const onOffline = () => sync();
   const onConnectionChange = () => sync();
 
-  window.addEventListener('online', onOnline);
-  window.addEventListener('offline', onOffline);
+  initConnectionMonitor();
+  void checkConnection();
   connectionInfo()?.addEventListener?.('change', onConnectionChange);
+  const unsubscribe = $connection.subscribe(() => sync());
 
-  // Status awal langsung dari perangkat.
+  // Status awal dari cache koneksi (tanpa request tambahan).
   $network.set(readDeviceState());
 
   window.addEventListener(
     'pagehide',
     () => {
-      window.removeEventListener('online', onOnline);
-      window.removeEventListener('offline', onOffline);
+      unsubscribe();
       connectionInfo()?.removeEventListener?.('change', onConnectionChange);
     },
     { once: true },
