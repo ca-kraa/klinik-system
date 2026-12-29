@@ -822,8 +822,9 @@ fn open_display_window(app: tauri::AppHandle) -> Result<(), String> {
         .try_state::<ServerState>()
         .and_then(|state| *state.port.lock().unwrap())
         .ok_or_else(|| "Server lokal belum siap.".to_string())?;
-    let _ = port;
-    tauri::WebviewWindowBuilder::new(&app, "display", tauri::WebviewUrl::App("workspace/panggilan/index.html".into()))
+    let target = Url::parse(&format!("http://127.0.0.1:{port}/workspace/panggilan"))
+        .map_err(|error| format!("Alamat layar tidak valid: {error}"))?;
+    tauri::WebviewWindowBuilder::new(&app, "display", tauri::WebviewUrl::External(target))
         .title("Layar Panggilan")
         .inner_size(920.0, 600.0)
         .min_inner_size(640.0, 420.0)
@@ -832,6 +833,12 @@ fn open_display_window(app: tauri::AppHandle) -> Result<(), String> {
         .build()
         .map_err(|error| format!("Jendela layar gagal dibuka: {error}"))?;
     Ok(())
+}
+
+#[tauri::command]
+fn sidecar_port(app: tauri::AppHandle) -> Option<u16> {
+    app.try_state::<ServerState>()
+        .and_then(|state| *state.port.lock().unwrap())
 }
 
 fn stop_server(state: &ServerState) {
@@ -897,6 +904,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             app_ready,
             show_splash,
+            sidecar_port,
             update_install_custom,
             open_display_window,
             open_browser_login,

@@ -12,6 +12,8 @@ interface Props {
   title?: string;
 }
 const { title = `Internal Clinical Operations — ${CLINIC.name}` } = Astro.props;
+// Default aman: bila env tidak di-set, anggap 'web' agar kode Tauri tidak ter-render.
+const isDesktop = import.meta.env.PUBLIC_APP_TARGET === 'desktop';
 ---
 
 <!doctype html>
@@ -28,7 +30,10 @@ const { title = `Internal Clinical Operations — ${CLINIC.name}` } = Astro.prop
     <noscript>
     </noscript>
     <ClientRouter />
-    <DesktopShell />
+    {isDesktop && <DesktopShell />}
+    {isDesktop && (
+    <>
+    <style is:inline>html.dv-booting main{visibility:hidden}</style>
     <script is:inline>
       
       
@@ -51,6 +56,8 @@ const { title = `Internal Clinical Operations — ${CLINIC.name}` } = Astro.prop
         window.setTimeout(() => root.classList.remove('dv-booting'), 15_000);
       })();
     </script>
+    </>
+    )}
   </head>
   <body class="arch-grid relative min-h-screen bg-bg" data-clarity-mask="true">
     <RouteProgress client:load />
@@ -64,7 +71,7 @@ const { title = `Internal Clinical Operations — ${CLINIC.name}` } = Astro.prop
       <slot />
       <img src="/images/brand/derma-ve-logo-horizontal.svg" alt={CLINIC.name} class="mt-8 h-9 w-auto max-w-[220px] object-contain" />
     </main>
-    <Splash client:load />
+    {isDesktop && <Splash client:load />}
     <OfflineIndicator client:load />
     <UpdateAutoCheck client:load />
 

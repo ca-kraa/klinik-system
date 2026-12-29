@@ -48,6 +48,9 @@ const {
   preloadImage,
 } = Astro.props;
 
+// Default aman: bila env tidak di-set, anggap 'web'.
+const isDesktop = import.meta.env.PUBLIC_APP_TARGET === 'desktop';
+
 const configuredSiteUrl = (import.meta.env.PUBLIC_SITE_URL as string | undefined)
   ?.trim()
   .replace(/\/$/, '');
@@ -307,7 +310,7 @@ for (const extra of extraJsonLd) structuredData.push(extra);
     </script>
     <ClientRouter />
     {analyticsEnabled && <Analytics />}
-    <DesktopShell />
+    {isDesktop && <DesktopShell />}
   </head>
   <body class="flex min-h-dvh flex-col bg-bg">
     {analyticsEnabled && (

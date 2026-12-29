@@ -444,7 +444,6 @@ html {
 }
 
 
-html.dv-booting main { visibility: hidden; }
 
 .offline-ring { animation: clinic-offline-ring 1.8s cubic-bezier(0.22, 0.68, 0.24, 1) infinite; }
 .offline-wifi { animation: clinic-offline-wifi 1.8s ease-in-out infinite; }

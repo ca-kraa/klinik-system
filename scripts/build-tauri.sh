@@ -13,8 +13,8 @@ if ! command -v cargo >/dev/null 2>&1; then
   exit 1
 fi
 
-echo "[1/3] Build frontend Astro..."
-npm run build
+echo "[1/3] Build frontend Astro (desktop target)..."
+npm run build:desktop
 
 echo "[1b/3] Buat gambar wizard installer + daftar berkas dist untuk WiX..."
 node scripts/gen-wix-images.mjs

@@ -182,7 +182,7 @@ const localApiPlugin = {
 };
 
 export default defineConfig({
-  integrations: [react(), cleanBuildOutput],
+  integrations: [react()],
   compressHTML: true,
   prefetch: { prefetchAll: true, defaultStrategy: 'hover' },
   build: { assets: 'assets', inlineStylesheets: 'always' },

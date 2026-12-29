@@ -5,7 +5,9 @@
   "private": true,
   "scripts": {
     "dev": "astro dev",
-    "build": "astro build",
+    "build": "node scripts/run-astro.mjs web",
+    "build:web": "node scripts/run-astro.mjs web",
+    "build:desktop": "node scripts/run-astro.mjs desktop",
     "start": "node server.js",
     "start:local": "node server/index.js",
     "build:sidecar": "bash scripts/build-sidecar.sh",

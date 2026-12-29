@@ -12,6 +12,8 @@ import id from '../lib/locales/id.json';
 
 const description = `${CLINIC.name} — praktik dokter spesialis kulit, kelamin, dan estetika medis di Payakumbuh, Sumatera Barat. Booking online untuk pasien Sumatera Barat dan seluruh Indonesia.`;
 
+const isDesktop = import.meta.env.PUBLIC_APP_TARGET === 'desktop';
+
 const faq = [
   { question: id['seo.faq1q'], answer: id['seo.faq1a'] },
   { question: id['seo.faq2q'], answer: id['seo.faq2a'] },
@@ -27,6 +29,7 @@ const faq = [
   description={description}
   faq={faq}
 >
+  {isDesktop && (
   <script is:inline>
     
     
@@ -43,6 +46,7 @@ const faq = [
       }
     })();
   </script>
+  )}
   <Hero client:load />
   <PulseStrip client:idle />
   <DoctorCard client:visible />

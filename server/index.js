@@ -16,13 +16,15 @@ import { createChatService } from './chat.js';
 
 const PACKAGED = Boolean(process.pkg);
 const APP_DIR = PACKAGED ? path.dirname(process.execPath) : process.cwd();
-const DIST = process.env.DERMAVE_DIST || path.join(APP_DIR, 'dist');
+const DIST = path.resolve(process.env.DERMAVE_DIST || path.join(APP_DIR, 'dist'));
 const DATA_DIR =
   process.env.DERMAVE_DATA_DIR ||
   (process.platform === 'win32'
     ? path.join(process.env.APPDATA || os.homedir(), 'DermaVe', 'data')
     : path.join(APP_DIR, 'data'));
-const PORT = Number(process.env.PORT) || 3000;
+const randomEphemeralPort = () =>
+  49152 + Math.floor(Math.random() * (65535 - 49152 + 1));
+const PORT = Number(process.env.PORT) || randomEphemeralPort();
 
 const DESKTOP = process.env.DERMAVE_DESKTOP === '1';
 const DEFAULT_HOST = '0.0.0.0';
@@ -795,7 +797,9 @@ const listenWithRetry = (requestedPort, attempt = 0) => {
   const srv = app.listen(requestedPort, currentHost);
   server = srv;
   srv.once('listening', () => {
-    activePort = requestedPort;
+    const address = srv.address();
+    activePort =
+      address && typeof address === 'object' ? address.port : requestedPort;
     announceListening();
   });
   srv.once('error', (error) => {
@@ -805,7 +809,9 @@ const listenWithRetry = (requestedPort, attempt = 0) => {
       } catch {
         
       }
-      listenWithRetry(requestedPort + 1, attempt + 1);
+      const nextPort =
+        requestedPort >= 65535 ? randomEphemeralPort() : requestedPort + 1;
+      listenWithRetry(nextPort, attempt + 1);
       return;
     }
     console.error(`[server] gagal mendengarkan di ${currentHost}:${requestedPort}: ${error.message}`);

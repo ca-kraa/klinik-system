@@ -9,6 +9,8 @@ interface Props {
 }
 
 const { title } = Astro.props;
+// Default aman: bila env tidak di-set, anggap 'web'.
+const isDesktop = import.meta.env.PUBLIC_APP_TARGET === 'desktop';
 ---
 
 <!doctype html>
@@ -22,7 +24,7 @@ const { title } = Astro.props;
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
     <title>{title} — {CLINIC.name}</title>
     <meta name="robots" content="noindex, nofollow, noarchive" />
-    <DesktopShell />
+    {isDesktop && <DesktopShell />}
   </head>
   <body class="min-h-screen bg-bg" data-clarity-mask="true">
     <main class="min-h-screen">

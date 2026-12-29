@@ -26,6 +26,7 @@ fn main() {
         tauri_build::AppManifest::new().commands(&[
             "app_ready",
             "show_splash",
+            "sidecar_port",
             "update_install_custom",
             "open_display_window",
             "open_browser_login",
