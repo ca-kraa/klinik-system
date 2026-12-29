@@ -1,8 +1,9 @@
 
-
+import { isDesktopApp } from './platform';
 
 export const isTauriRuntime = (): boolean =>
-  typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
+  isDesktopApp() ||
+  (typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window);
 
 const tagToId = (tag: string): number => {
   let hash = 0;

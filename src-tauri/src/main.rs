@@ -822,9 +822,8 @@ fn open_display_window(app: tauri::AppHandle) -> Result<(), String> {
         .try_state::<ServerState>()
         .and_then(|state| *state.port.lock().unwrap())
         .ok_or_else(|| "Server lokal belum siap.".to_string())?;
-    let url = Url::parse(&format!("http://127.0.0.1:{port}/workspace/panggilan?app=1"))
-        .map_err(|error| format!("Alamat layar tidak valid: {error}"))?;
-    tauri::WebviewWindowBuilder::new(&app, "display", tauri::WebviewUrl::External(url))
+    let _ = port;
+    tauri::WebviewWindowBuilder::new(&app, "display", tauri::WebviewUrl::App("workspace/panggilan/index.html".into()))
         .title("Layar Panggilan")
         .inner_size(920.0, 600.0)
         .min_inner_size(640.0, 420.0)

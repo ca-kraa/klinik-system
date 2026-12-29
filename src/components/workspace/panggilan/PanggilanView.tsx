@@ -49,8 +49,7 @@ export default function PanggilanView() {
   useEffect(() => {
     
     
-    const openedFromApp =
-      new URLSearchParams(window.location.search).get('app') === '1' && isDesktopApp();
+    const openedFromApp = isDesktopApp();
     try {
       setUnlocked(
         openedFromApp || window.sessionStorage.getItem(DISPLAY_UNLOCK_KEY) === '1',
