@@ -1,7 +1,7 @@
 import { atom } from 'nanostores';
 import { persistentStore } from '../lib/store';
-import { clearDesktopToken } from '../lib/platform';
-import { clearDesktopStoredSession } from '../lib/desktopSession';
+import { clearDesktopToken, isDesktopApp } from '../lib/platform';
+import { clearDesktopStoredSession, clearDesktopWebviewCookies } from '../lib/desktopSession';
 import { clearAllDrafts } from '../lib/draft';
 import {
   SEED_BOOKINGS,
@@ -164,7 +164,9 @@ if (typeof window !== 'undefined') {
   const validRoles = new Set<string>(Object.keys(ROLE_LABEL));
   const staff = $staff.get();
   const cleaned = staff.filter((member) => validRoles.has(member.role));
-  const restored = restoreSeedStaff(cleaned);
+  // Aplikasi desktop tidak memakai staf seed/local: daftar staf harus datang
+  // dari backend produksi (D1) lewat sinkronisasi.
+  const restored = isDesktopApp() ? cleaned : restoreSeedStaff(cleaned);
   if (JSON.stringify(restored) !== JSON.stringify(staff)) $staff.set(restored);
   const session = $sessionId.get();
   if (session && !restored.some((member) => member.id === session)) $sessionId.set(null);
@@ -2122,6 +2124,7 @@ export interface LoginResult {
   id?: string;
   mustChangePassword?: boolean;
   requireLogin?: boolean;
+  desktopToken?: string;
 }
 
 /**
@@ -2227,7 +2230,12 @@ export const changePassword = async (
         : row,
     ),
   );
-  return { ok: true, home: ROLE_HOME[member.role], requireLogin: saved.requireLogin === true };
+  return {
+    ok: true,
+    home: ROLE_HOME[member.role],
+    requireLogin: saved.requireLogin === true,
+    ...(saved.desktopToken ? { desktopToken: saved.desktopToken } : {}),
+  };
 };
 
 export const updateOwnProfile = async (patch: {
@@ -2247,16 +2255,52 @@ export const updateOwnProfile = async (patch: {
   return { ok: true };
 };
 
-export const logout = (): Promise<void> => {
+/**
+ * Bersihkan seluruh cache state lokal (localStorage `dv_clinic:*`) serta sesi.
+ * Dipakai saat Keluar dan saat backend menolak sesi (401/403), agar data lama
+ * dari server lokal tidak pernah tampil lagi setelah login ke backend produksi.
+ */
+export const clearLocalStateCache = (): void => {
   $sessionId.set(null);
-  // Sesi desktop (login lewat browser) memakai Bearer; hapus dari memori dan
-  // dari Windows Credential Manager agar tidak dipakai lagi setelah keluar.
-  clearDesktopToken();
-  void clearDesktopStoredSession();
+  $bookings.set([]);
+  $slots.set({});
+  $prescriptions.set([]);
+  $invoices.set([]);
+  $staff.set([]);
+  $stock.set([]);
+  $stockMovements.set([]);
+  $catalog.set([]);
+  $services.set([]);
+  $activeCall.set(null);
+  $callHistory.set([]);
+  $calledCodes.set([]);
   clearSensitiveCache();
-  // Bersihkan sekali lagi setelah cookie sesi benar-benar dihapus, agar polling
-  // state yang sempat berjalan tidak mengembalikan data sensitif ke perangkat.
-  return api.logout().finally(clearSensitiveCache).then(() => undefined);
+  try {
+    const keys: string[] = [];
+    for (let index = 0; index < window.localStorage.length; index += 1) {
+      const key = window.localStorage.key(index);
+      if (key && key.startsWith('dv_clinic:')) keys.push(key);
+    }
+    for (const key of keys) window.localStorage.removeItem(key);
+  } catch {
+    // localStorage tidak tersedia: cache di memori sudah dibersihkan.
+  }
+};
+
+export const logout = async (): Promise<void> => {
+  $sessionId.set(null);
+  // Sesi desktop memakai Bearer; hapus dari memori dan Credential Manager.
+  clearDesktopToken();
+  clearSensitiveCache();
+  try {
+    await api.logout();
+  } catch {
+    // Server tidak terjangkau: sesi lokal tetap dibersihkan di bawah.
+  }
+  clearLocalStateCache();
+  await clearDesktopStoredSession().catch(() => undefined);
+  // Hapus cookie + data browsing WebView2 agar tidak ada sisa sesi.
+  await clearDesktopWebviewCookies().catch(() => undefined);
 };
 
 export const currentStaff = (): StaffMember | null => {

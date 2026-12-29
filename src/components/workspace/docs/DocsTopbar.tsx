@@ -61,8 +61,9 @@ export default function DocsTopbar() {
 
   const handleLogout = () => {
     setOpen(false);
-    logout();
-    window.location.href = '/staff-portal';
+    void logout().finally(() => {
+      window.location.href = '/staff-portal';
+    });
   };
 
   return (

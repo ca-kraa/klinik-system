@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useStore } from '@nanostores/react';
-import { ArrowLeft, Lock, Search, Send } from 'lucide-react';
+import { ArrowLeft, Lock, Plus, Search, Send, X } from 'lucide-react';
 import { $sessionId, $staff } from '../../stores/clinic';
 import type { StaffRole } from '../../stores/seed';
 import { useI18n, type TranslationKey } from '../../lib/i18n';
@@ -95,6 +95,8 @@ export default function ChatView() {
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
   const [selfName, setSelfName] = useState('');
+  const [newChatOpen, setNewChatOpen] = useState(false);
+  const [newChatQuery, setNewChatQuery] = useState('');
 
   const seenIds = useRef<Set<string>>(new Set());
   const initialised = useRef(false);
@@ -311,6 +313,27 @@ export default function ChatView() {
       return a.name.localeCompare(b.name);
     });
 
+  // Staf terdaftar & aktif (dari D1 lewat sinkronisasi), tanpa akun sendiri.
+  const registeredStaff = staff
+    .filter((member) => member && member.id !== meId && member.active !== false)
+    .map((member) => ({
+      id: member.id,
+      name: member.name?.trim() || member.id,
+      role: member.role,
+    }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+
+  const newChatStaff = registeredStaff.filter((member) => {
+    const needle = newChatQuery.trim().toLowerCase();
+    if (!needle) return true;
+    const roleLabel = t(ROLE_LABEL_KEYS[member.role] ?? 'chat.roleStaff');
+    return (
+      member.name.toLowerCase().includes(needle) ||
+      member.id.toLowerCase().includes(needle) ||
+      roleLabel.toLowerCase().includes(needle)
+    );
+  });
+
   const totalUnread = Object.values(unread).reduce((sum, count) => sum + count, 0);
   const activeContact = contacts.find((contact) => contact.staffId === activeId) ?? null;
   const activeRoleLabel = activeContact
@@ -328,11 +351,24 @@ export default function ChatView() {
         <div className="border-b border-border p-3">
           <div className="flex items-center justify-between gap-2">
             <h2 className="text-sm font-semibold text-ink">{t('chat.title')}</h2>
-            {totalUnread > 0 && (
-              <span className="inline-flex h-5 min-w-[20px] items-center justify-center rounded-sm bg-brand px-1.5 font-mono text-[10px] font-semibold text-white">
-                {totalUnread}
-              </span>
-            )}
+            <div className="flex items-center gap-1.5">
+              {totalUnread > 0 && (
+                <span className="inline-flex h-5 min-w-[20px] items-center justify-center rounded-sm bg-brand px-1.5 font-mono text-[10px] font-semibold text-white">
+                  {totalUnread}
+                </span>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  setNewChatQuery('');
+                  setNewChatOpen(true);
+                }}
+                className="tap inline-flex h-8 items-center gap-1 rounded-md border border-brand bg-brand px-2.5 text-[12px] font-semibold text-white transition-colors hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
+              >
+                <Plus size={14} strokeWidth={2} aria-hidden="true" />
+                {t('chat.newChat')}
+              </button>
+            </div>
           </div>
           <div className="relative mt-2">
             <Search
@@ -531,6 +567,87 @@ export default function ChatView() {
           </>
         )}
       </section>
+
+      {newChatOpen && (
+        <div
+          className="fixed inset-0 z-[120] flex items-center justify-center bg-ink/40 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label={t('chat.newChatTitle')}
+          onClick={(event) => {
+            if (event.target === event.currentTarget) setNewChatOpen(false);
+          }}
+        >
+          <div className="anim-scale flex max-h-[70vh] w-full max-w-[420px] flex-col overflow-hidden rounded-md border border-border bg-surface shadow-hairline">
+            <div className="flex items-start justify-between gap-3 border-b border-border px-4 py-3">
+              <div>
+                <h3 className="text-sm font-semibold text-ink">{t('chat.newChatTitle')}</h3>
+                <p className="mt-0.5 text-[11px] text-muted">{t('chat.newChatHint')}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setNewChatOpen(false)}
+                aria-label={t('chat.newChatClose')}
+                className="tap inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-border text-ink hover:bg-surface-alt"
+              >
+                <X size={15} strokeWidth={1.8} aria-hidden="true" />
+              </button>
+            </div>
+            <div className="border-b border-border p-3">
+              <div className="relative">
+                <Search
+                  size={14}
+                  strokeWidth={1.6}
+                  className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-muted"
+                  aria-hidden="true"
+                />
+                <input
+                  type="search"
+                  autoFocus
+                  value={newChatQuery}
+                  onChange={(event) => setNewChatQuery(event.target.value)}
+                  placeholder={t('chat.newChatSearch')}
+                  aria-label={t('chat.newChatSearch')}
+                  className="h-9 w-full rounded-md border border-border bg-surface pl-8 pr-2 text-[13px] text-ink outline-none placeholder:text-muted focus:border-brand"
+                />
+              </div>
+            </div>
+            <ul className="scroll-slim min-h-0 flex-1 overflow-y-auto p-1.5">
+              {newChatStaff.length === 0 && (
+                <li className="p-4 text-center text-[12px] text-muted">
+                  {t('chat.newChatEmpty')}
+                </li>
+              )}
+              {newChatStaff.map((member) => (
+                <li key={member.id}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setNewChatOpen(false);
+                      setNewChatQuery('');
+                      void selectContact(member.id);
+                    }}
+                    className="flex w-full items-center gap-3 rounded-md px-2.5 py-2 text-left transition-colors hover:bg-surface-alt focus-visible:ring-2 focus-visible:ring-brand"
+                  >
+                    <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand/10 text-[11px] font-semibold text-brand">
+                      {initialsOf(member.name)}
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-[13px] font-semibold text-ink">
+                        {member.name}
+                      </span>
+                      <span className="mt-0.5 block truncate text-[11px] text-muted">{member.id}</span>
+                    </span>
+                    <span className="shrink-0 rounded-sm border border-border bg-surface-alt px-2 py-0.5 text-[10px] font-medium text-muted">
+                      {t(ROLE_LABEL_KEYS[member.role] ?? 'chat.roleStaff')}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

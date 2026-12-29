@@ -7,6 +7,8 @@ import { ROLE_HOME } from '../../../stores/seed';
 import { safeNextPath } from '../../../lib/safeRedirect';
 import { focusFirstInvalid } from '../../../lib/formFocus';
 import { api } from '../../../lib/api';
+import { isDesktopApp } from '../../../lib/platform';
+import { storeDesktopStoredSession } from '../../../lib/desktopSession';
 import { useI18n } from '../../../lib/i18n';
 import PasswordInput from '../../ui/react/PasswordInput';
 import Skeleton from '../../ui/react/Skeleton';
@@ -238,6 +240,10 @@ export default function ChangePasswordCard() {
       await logout();
       window.location.replace(LOGIN_NOTICE_HREF);
       return;
+    }
+    // Token lama dicabut saat password berubah; simpan token desktop baru.
+    if (isDesktopApp() && result.desktopToken) {
+      await storeDesktopStoredSession(result.desktopToken);
     }
     window.location.href = nextHref() ?? result.home ?? ROLE_HOME[me.role];
   };

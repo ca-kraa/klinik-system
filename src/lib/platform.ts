@@ -32,13 +32,19 @@ export interface DesktopSession {
 }
 
 let desktopSession: DesktopSession | null = null;
+/// Device ID pemasangan aplikasi; tetap tersedia sebelum login agar backend
+/// produksi dapat menerbitkan token desktop yang terikat perangkat.
+let desktopDeviceId: string | null = null;
 
 export const setDesktopSession = (value: DesktopSession | null): void => {
   desktopSession = value;
 };
-
+export const setDesktopDeviceId = (value: string | null): void => {
+  desktopDeviceId = value;
+};
 export const readDesktopToken = (): string | null => desktopSession?.token ?? null;
-export const readDesktopDevice = (): string | null => desktopSession?.device ?? null;
+export const readDesktopDevice = (): string | null =>
+  desktopSession?.device ?? desktopDeviceId ?? null;
 export const clearDesktopToken = (): void => {
   desktopSession = null;
 };
@@ -49,8 +55,9 @@ export const appHeaders = (): Record<string, string> => {
   const headers: Record<string, string> = { [APP_HEADER]: APP_HEADER_VALUE };
   if (desktopSession) {
     headers.Authorization = `Bearer ${desktopSession.token}`;
-    headers['X-Derma-Device'] = desktopSession.device;
   }
+  const device = desktopSession?.device ?? desktopDeviceId;
+  if (device) headers['X-Derma-Device'] = device;
   return headers;
 };
 

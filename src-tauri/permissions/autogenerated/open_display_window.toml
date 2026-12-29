@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-open-display-window"
+description = "Enables the open_display_window command without any pre-configured scope."
+commands.allow = ["open_display_window"]
+
+[[permission]]
+identifier = "deny-open-display-window"
+description = "Denies the open_display_window command without any pre-configured scope."
+commands.deny = ["open_display_window"]

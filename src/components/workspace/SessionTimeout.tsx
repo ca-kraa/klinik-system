@@ -30,8 +30,9 @@ export default function SessionTimeout() {
       const left = IDLE_MS - (Date.now() - lastActivity.current);
       if (left <= 0) {
         window.clearInterval(timer);
-        logout();
-        window.location.href = '/staff-portal';
+        void logout().finally(() => {
+          window.location.href = '/staff-portal';
+        });
         return;
       }
       setSecondsLeft(left <= WARN_MS ? Math.ceil(left / 1000) : null);

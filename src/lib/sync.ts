@@ -8,7 +8,7 @@ import {
   $invoices,
   $sessionId,
   $medicalRecords,
-  clearSensitiveCache,
+  clearLocalStateCache,
   $patients,
   $prescriptions,
   $rxDrafts,
@@ -22,7 +22,8 @@ import {
 } from '../stores/clinic';
 import { $displayCode, $settings, normalizeClinicSettings } from '../stores/settings';
 import { apiFetch } from './api';
-import { apiUrl } from './apiBase';
+import { apiBaseUrl, apiUrl } from './apiBase';
+import { clearDesktopStoredSession } from './desktopSession';
 import { isDesktopApp, readDesktopDevice, readDesktopToken } from './platform';
 
 type SyncAtom = {
@@ -102,10 +103,26 @@ const normalize = (key: string, value: unknown): unknown => {
 };
 
 const expireSession = (): void => {
-  // Cookie sesi server bisa hilang (server restart) atau kedaluwarsa. Bersihkan
-  // sesi lokal agar guard workspace mengarahkan ke halaman login, bukan 401 diam-diam.
-  if ($sessionId.get()) $sessionId.set(null);
-  clearSensitiveCache();
+  // Sesi ditolak backend (401/403): hapus sesi + cache lokal + token Credential
+  // Manager, lalu arahkan ke halaman login agar staf masuk lagi ke D1 produksi.
+  if (!$sessionId.get()) return;
+  clearLocalStateCache();
+  void clearDesktopStoredSession().catch(() => undefined);
+  if (typeof window !== 'undefined' && !window.location.pathname.startsWith('/staff-portal')) {
+    window.location.replace('/staff-portal?expired=1');
+  }
+};
+
+/** 403 selain wajib ganti password dianggap sesi tidak sah. */
+const rejectForbidden = async (response: Response): Promise<boolean> => {
+  try {
+    const data = (await response.clone().json()) as { error?: { code?: string } };
+    if (data.error?.code === 'must_change_password') return false;
+  } catch {
+    // Bukan JSON: tetap anggap sesi tidak sah.
+  }
+  expireSession();
+  return true;
 };
 
 const applySnapshot = (state: Record<string, unknown>): void => {
@@ -183,6 +200,8 @@ export function startSync(): void {
   let events: EventSource | null = null;
   // Web darurat: tanpa SSE dan tanpa push state; poll jarang (30 detik).
   const webEmergency = !isDesktopApp();
+  // Backend produksi (Cloudflare Pages) tidak menyediakan SSE: gunakan polling.
+  const continuousPoll = isDesktopApp() && Boolean(apiBaseUrl());
   const pollInterval = webEmergency ? WEB_SAFETY_POLL_MS : SAFETY_POLL_MS;
 
   const canPush = () => {
@@ -235,13 +254,13 @@ export function startSync(): void {
     // halaman atau tombol Refresh ditekan.
     if (webEmergency || pollInterval <= 0) return;
     if (safetyTimer !== 0) return;
-    if (disposed || $syncStatus.get() === 'online') return;
+    if (disposed || ($syncStatus.get() === 'online' && !continuousPoll)) return;
     if (document.visibilityState !== 'visible') return;
     if (navigator.onLine === false) return;
     // Tidak ada interval: satu timer, satu pull, lalu dijadwalkan lagi.
     safetyTimer = window.setTimeout(async () => {
       safetyTimer = 0;
-      if (disposed || $syncStatus.get() === 'online') return;
+      if (disposed || ($syncStatus.get() === 'online' && !continuousPoll)) return;
       if (document.visibilityState !== 'visible') return;
       if (navigator.onLine === false) return;
       await pull();
@@ -290,6 +309,7 @@ export function startSync(): void {
         disposed = true;
         events?.close();
         events = null;
+        await rejectForbidden(response);
         return;
       }
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
@@ -348,6 +368,7 @@ export function startSync(): void {
         disposed = true;
         events?.close();
         events = null;
+        await rejectForbidden(response);
         return false;
       }
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
@@ -358,6 +379,7 @@ export function startSync(): void {
       if (!data.changed || typeof data.version !== 'number') throw new Error('invalid payload');
       metrics.pulls += 1;
       resetBackoff();
+      if (!webEmergency) $syncStatus.set('online');
       if (data.version <= lastVersion) return true;
       // changed kosong = tidak ada perubahan; payload tetap kecil.
       if (Object.keys(data.changed).length === 0) {
@@ -469,6 +491,7 @@ export function startSync(): void {
       if (response.status === 403) {
         stopTimers();
         disposed = true;
+        if (await rejectForbidden(response)) return;
         return;
       }
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
@@ -482,6 +505,7 @@ export function startSync(): void {
       }
       metrics.pulls += 1;
       resetBackoff();
+      if (!webEmergency) $syncStatus.set('online');
     } catch {
       markFailure();
       scheduleSafetyPoll();
@@ -498,6 +522,10 @@ export function startSync(): void {
     if (webEmergency) {
       // Web darurat: tanpa SSE dan tanpa poll latar belakang.
       $syncStatus.set('online');
+    } else if (continuousPoll) {
+      // Backend produksi tidak punya SSE: polling berkala sebagai sumber utama.
+      $syncStatus.set('online');
+      scheduleSafetyPoll();
     } else {
       connectEvents();
       scheduleSafetyPoll();

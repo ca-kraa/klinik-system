@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { isDesktopApp } from '../../lib/platform';
+import { apiUrl } from '../../lib/apiBase';
 import { CLINIC } from '../../stores/seed';
 import { useI18n, type TranslationKey } from '../../lib/i18n';
 
@@ -124,7 +125,7 @@ export default function Splash() {
         return;
       }
       setStep('sync');
-      await fetchWithTimeout('/api/sync?since=0', 4_500);
+      await fetchWithTimeout(apiUrl('/api/ping'), 4_500);
       if (cancelled) return;
       window.clearTimeout(failTimer);
       await finish('ready');

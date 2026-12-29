@@ -20,5 +20,20 @@ fn main() {
     }
     println!("cargo:rustc-env=DERMAVE_SERVER_BIN={}", server_bin.display());
     println!("cargo:rerun-if-changed={}", server_bin.display());
-    tauri_build::build()
+    // Daftarkan command aplikasi agar bisa dipanggil dari halaman remote
+    // (http://127.0.0.1:<port>) lewat capability `remote`.
+    let attributes = tauri_build::Attributes::new().app_manifest(
+        tauri_build::AppManifest::new().commands(&[
+            "app_ready",
+            "update_install_custom",
+            "open_display_window",
+            "open_browser_login",
+            "desktop_session",
+            "desktop_store_session",
+            "desktop_device_id",
+            "desktop_sign_out",
+            "desktop_clear_cookies",
+        ]),
+    );
+    tauri_build::try_build(attributes).expect("error while running tauri-build");
 }

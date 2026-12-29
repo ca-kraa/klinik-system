@@ -11,6 +11,7 @@ use std::sync::{mpsc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tauri::{Manager, RunEvent, Url, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 use tauri_plugin_deep_link::DeepLinkExt;
+use tauri_plugin_opener::OpenerExt;
 use tauri_plugin_updater::UpdaterExt;
 use tauri_plugin_window_state::StateFlags;
 
@@ -249,6 +250,9 @@ fn create_splash(app: &tauri::AppHandle) -> tauri::Result<tauri::WebviewWindow> 
         .inner_size(360.0, 220.0)
         .resizable(false)
         .decorations(false)
+        .transparent(false)
+        // Warna solid agar tidak pernah tampil sebagai kotak hitam saat memuat.
+        .background_color(tauri::window::Color(250, 248, 245, 255))
         .center()
         .always_on_top(true)
         .skip_taskbar(true)
@@ -447,29 +451,6 @@ fn handle_auth_deep_link(app: &tauri::AppHandle, url: &Url) -> bool {
         }
     }
     true
-}
-
-/// Buka URL di browser sistem (dipakai tombol "Masuk lewat browser").
-#[cfg(windows)]
-fn open_in_browser(url: &str) -> std::io::Result<()> {
-    use std::os::windows::process::CommandExt;
-    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-    Command::new("rundll32.exe")
-        .arg("url.dll,FileProtocolHandler")
-        .arg(url)
-        .creation_flags(CREATE_NO_WINDOW)
-        .spawn()
-        .map(|_| ())
-}
-
-#[cfg(target_os = "macos")]
-fn open_in_browser(url: &str) -> std::io::Result<()> {
-    Command::new("open").arg(url).spawn().map(|_| ())
-}
-
-#[cfg(all(unix, not(target_os = "macos")))]
-fn open_in_browser(url: &str) -> std::io::Result<()> {
-    Command::new("xdg-open").arg(url).spawn().map(|_| ())
 }
 
 fn navigate_route(handle: &tauri::AppHandle, route: &str) {
@@ -708,10 +689,11 @@ async fn update_install_custom(
     Ok(())
 }
 
-/// Buka halaman login di browser sistem. Staf masuk di sana, lalu browser
-/// mengalihkan ke `dermave://auth?token=...` dan aplikasi menerima sesinya.
+/// Buka halaman login di browser sistem lewat plugin opener. Staf masuk di
+/// sana, lalu browser mengalihkan ke `dermave://auth?token=...` dan aplikasi
+/// menerima sesinya.
 #[tauri::command]
-fn open_browser_login(_app: tauri::AppHandle) -> Result<(), String> {
+fn open_browser_login(app: tauri::AppHandle) -> Result<(), String> {
     // Nonce sekali pakai (5 menit) + Device ID: deep link balik hanya diterima
     // bila membawa nonce yang sama dan dari perangkat ini.
     let state = create_browser_nonce()?;
@@ -719,7 +701,17 @@ fn open_browser_login(_app: tauri::AppHandle) -> Result<(), String> {
     let url = format!(
         "{WEB_BASE_URL}/staff-portal?from=desktop&state={state}&device={device}"
     );
-    open_in_browser(&url).map_err(|error| format!("Browser gagal dibuka: {error}"))
+    match app.opener().open_url(url.clone(), None::<&str>) {
+        Ok(()) => {
+            log_startup(&format!("Browser dibuka untuk login: {url}"));
+            Ok(())
+        }
+        Err(error) => {
+            let message = format!("Browser gagal dibuka: {error}");
+            log_startup(&message);
+            Err(message)
+        }
+    }
 }
 
 /// Token sesi desktop dari Windows Credential Manager + Device ID pemasangan.
@@ -743,6 +735,41 @@ fn desktop_sign_out() -> Result<(), String> {
         Err(keyring::Error::NoEntry) => Ok(()),
         Err(error) => Err(format!("Token gagal dihapus: {error}")),
     }
+}
+
+/// Simpan token sesi desktop (hasil login ke backend produksi) ke Windows
+/// Credential Manager. Mengembalikan token + Device ID untuk dipakai frontend.
+#[tauri::command]
+fn desktop_store_session(token: String) -> Result<serde_json::Value, String> {
+    let clean = safe_token(&token).ok_or_else(|| "Token sesi tidak valid.".to_string())?;
+    let device = device_id()?;
+    store_session_token(&clean)?;
+    Ok(serde_json::json!({ "token": clean, "deviceId": device }))
+}
+
+/// Device ID pemasangan aplikasi (dipakai sebagai header X-Derma-Device).
+#[tauri::command]
+fn desktop_device_id() -> Result<serde_json::Value, String> {
+    let device = device_id()?;
+    Ok(serde_json::json!({ "deviceId": device }))
+}
+
+/// Hapus cookie dan data browsing WebView2 (dipanggil saat Keluar).
+#[tauri::command]
+fn desktop_clear_cookies(app: tauri::AppHandle) -> Result<(), String> {
+    let mut cleared = false;
+    for label in ["main", "display"] {
+        if let Some(window) = app.get_webview_window(label) {
+            window
+                .clear_all_browsing_data()
+                .map_err(|error| format!("Data WebView2 gagal dihapus: {error}"))?;
+            cleared = true;
+        }
+    }
+    if !cleared {
+        return Err("Jendela aplikasi tidak ditemukan.".to_string());
+    }
+    Ok(())
 }
 
 /// Buka layar panggilan di jendela kecil terpisah (hanya mode aplikasi desktop).
@@ -815,6 +842,7 @@ fn main() {
         }))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
@@ -837,7 +865,10 @@ fn main() {
             open_display_window,
             open_browser_login,
             desktop_session,
-            desktop_sign_out
+            desktop_store_session,
+            desktop_device_id,
+            desktop_sign_out,
+            desktop_clear_cookies
         ])
         .setup(|app| {
             let handle = app.handle().clone();
@@ -971,7 +1002,7 @@ fn main() {
                 if let Some(state) = ready_handle.try_state::<ServerState>() {
                     *state.port.lock().unwrap() = Some(port);
                 }
-                set_splash_status(&ready_handle, "Menyiapkan workspace...");
+                set_splash_status(&ready_handle, "Preparing workspace...");
                 log_startup(&format!("Backend mendengarkan di port {port}."));
                 let ok = wait_for_server(port);
                 if !ok {

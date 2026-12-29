@@ -136,8 +136,9 @@ export default function NotificationGate() {
   };
 
   const signOut = () => {
-    logout();
-    window.location.href = '/staff-portal/';
+    void logout().finally(() => {
+      window.location.href = '/staff-portal/';
+    });
   };
 
   const logoutButton = (

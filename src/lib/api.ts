@@ -248,6 +248,8 @@ export interface RemoteLogin {
   role?: StaffRole;
   mustChangePassword?: boolean;
   avatarUrl?: string;
+  /** Token Bearer desktop (diterbitkan backend bila request dari aplikasi). */
+  desktopToken?: string;
 }
 
 export interface RemoteSession {
@@ -275,7 +277,7 @@ export const fetchActiveSession = async (): Promise<ActiveSessionResult> => {
   const timer = setTimeout(() => controller.abort(), SESSION_CHECK_TIMEOUT_MS);
   try {
     const me = await fetch(apiUrl(`${ENDPOINT}/auth/me`), {
-      credentials: 'same-origin',
+      credentials: 'include',
       cache: 'no-store',
       headers: withAppHeaders(),
       signal: controller.signal,
@@ -289,7 +291,7 @@ export const fetchActiveSession = async (): Promise<ActiveSessionResult> => {
     if (me.status !== 401) return { status: 'none' };
     const refreshed = await fetch(apiUrl(`${ENDPOINT}/auth/refresh`), {
       method: 'POST',
-      credentials: 'same-origin',
+      credentials: 'include',
       cache: 'no-store',
       headers: withAppHeaders(),
       signal: controller.signal,
@@ -328,7 +330,7 @@ export const loginRemote = async (
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ staffId, password, rememberMe }),
       cache: 'no-store',
-      credentials: 'same-origin',
+      credentials: 'include',
     });
     return (await response.json()) as RemoteLogin;
   } catch {
@@ -538,7 +540,7 @@ export const api = {
     name: string;
     username?: string;
     avatarUrl?: string;
-  }): Promise<{ ok: boolean; message?: string; requireLogin?: boolean }> => {
+  }): Promise<{ ok: boolean; message?: string; requireLogin?: boolean; desktopToken?: string }> => {
     try {
       const response = await apiFetch(`${ENDPOINT}/auth/password`, {
         method: 'POST',
@@ -546,8 +548,15 @@ export const api = {
         body: JSON.stringify(input),
       });
       if (response.ok) {
-        const data = (await response.json().catch(() => ({}))) as { requireLogin?: boolean };
-        return { ok: true, requireLogin: data.requireLogin === true };
+        const data = (await response.json().catch(() => ({}))) as {
+          requireLogin?: boolean;
+          desktopToken?: string;
+        };
+        return {
+          ok: true,
+          requireLogin: data.requireLogin === true,
+          ...(data.desktopToken ? { desktopToken: data.desktopToken } : {}),
+        };
       }
       const data = (await response.json().catch(() => ({}))) as {
         error?: { message?: string };

@@ -823,17 +823,34 @@ export function createApiRouter({ store, auth, keys, audit, pdf, chat }) {
 
   router.use((req, res, next) => {
     const origin = req.headers.origin;
-    if (origin) {
+    const allowedOrigin = (value) => {
+      if (!value) return false;
+      if (
+        ['tauri://localhost', 'http://tauri.localhost', 'https://tauri.localhost', 'https://dermave.id'].includes(
+          value,
+        )
+      )
+        return true;
       try {
-        if (new URL(origin).host === req.headers.host) {
-          res.setHeader('Access-Control-Allow-Origin', origin);
-          res.setHeader('Vary', 'Origin');
-        }
+        const parsed = new URL(value);
+        return (
+          parsed.host === req.headers.host ||
+          ((parsed.hostname === '127.0.0.1' || parsed.hostname === 'localhost') && parsed.protocol === 'http:')
+        );
       } catch {
+        return false;
       }
+    };
+    if (allowedOrigin(origin)) {
+      res.setHeader('Access-Control-Allow-Origin', origin);
+      res.setHeader('Access-Control-Allow-Credentials', 'true');
+      res.setHeader('Vary', 'Origin');
     }
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-API-Key');
+    res.setHeader(
+      'Access-Control-Allow-Headers',
+      'Content-Type, Authorization, X-API-Key, X-Derma-App, X-Derma-Device',
+    );
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'no-referrer');
@@ -1028,6 +1045,7 @@ export function createApiRouter({ store, auth, keys, audit, pdf, chat }) {
   const deviceKeyOf = (deviceId) =>
     createHash('sha256').update(String(deviceId ?? '').trim()).digest('base64url').slice(0, 24);
   const DEVICE_HEADER = 'x-derma-device';
+  const APP_HEADER = 'x-derma-app';
 
   /**
    * Validasi sesi terhadap data staf TERBARU, bukan hanya tanda tangan token.
@@ -2196,6 +2214,13 @@ export function createApiRouter({ store, auth, keys, audit, pdf, chat }) {
         auth.cookie(token, req, sessionTtl),
         auth.refreshCookie(auth.createRefresh(member, rememberMe, sessionTtl), req, rememberMe, sessionTtl),
       ]);
+      const desktopToken =
+        String(req.headers[APP_HEADER] ?? '').trim().toLowerCase() === 'tauri-desktop' &&
+        String(req.headers[DEVICE_HEADER] ?? '').trim().length >= 16
+          ? auth.create(member, 12 * 60 * 60 * 1000, {
+              device: deviceKeyOf(String(req.headers[DEVICE_HEADER] ?? '').trim()),
+            })
+          : null;
       res.json({
         ok: true,
         id: member.id,
@@ -2204,6 +2229,7 @@ export function createApiRouter({ store, auth, keys, audit, pdf, chat }) {
         role: member.role,
         avatarUrl: member.avatarUrl ?? null,
         mustChangePassword: needsOnboarding(member),
+        ...(desktopToken ? { desktopToken } : {}),
       });
     } catch (error) {
       next(error);
@@ -3185,7 +3211,16 @@ export function createApiRouter({ store, auth, keys, audit, pdf, chat }) {
         res.locals.auditActor = updatedMember;
       }
       res.locals.auditDetail = `Staff ID ${staffId} · ganti password`;
-      res.json({ ok: true });
+      const device = String(req.headers[DEVICE_HEADER] ?? '').trim();
+      const desktopToken =
+        updatedMember &&
+        String(req.headers[APP_HEADER] ?? '').trim().toLowerCase() === 'tauri-desktop' &&
+        device.length >= 16
+          ? auth.create(updatedMember, 12 * 60 * 60 * 1000, {
+              device: deviceKeyOf(device),
+            })
+          : null;
+      res.json({ ok: true, ...(desktopToken ? { desktopToken } : {}) });
     } catch (error) {
       if (error.status) {
         res.status(error.status).json({

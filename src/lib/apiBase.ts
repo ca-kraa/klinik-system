@@ -21,9 +21,22 @@ const configuredBase = (): string => {
   }
 };
 
+/**
+ * Domain yang tidak boleh dipakai aplikasi desktop untuk API: situs publisher
+ * (`cakwe.id`) dan alamat lokal (`127.0.0.1`/`localhost`). Backend produksi
+ * selalu `https://dermave.id` (Cloudflare Pages + D1 `klinik-db`).
+ */
+const isForbiddenDesktopBase = (base: string): boolean =>
+  /(^|\/\/)([^/]+\.)?cakwe\.id(\/|$)/i.test(base) ||
+  /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(base);
+
 /** Basis API yang dipakai runtime saat ini (string kosong = origin halaman). */
 export const apiBaseUrl = (): string => {
-  if (isDesktopApp()) return configuredBase() || DEFAULT_API_BASE_URL;
+  if (isDesktopApp()) {
+    const configured = configuredBase();
+    if (configured && !isForbiddenDesktopBase(configured)) return configured;
+    return DEFAULT_API_BASE_URL;
+  }
   return configuredBase();
 };
 
@@ -34,9 +47,21 @@ export const apiBaseUrl = (): string => {
 export const apiUrl = (path: string): string => {
   if (!path.startsWith('/api/')) return path;
   if (path.startsWith('/api/local/')) return path;
+  // Chat staf adalah chat LAN yang berjalan di sidecar lokal (bukan D1).
+  if (isDesktopApp() && path.startsWith('/api/chat/')) return path;
   const base = apiBaseUrl();
   return base ? `${base}${path}` : path;
 };
+
+// Tampilkan basis API aktif sekali di console untuk verifikasi DevTools.
+let apiBaseLogged = false;
+if (typeof window !== 'undefined') {
+  window.setTimeout(() => {
+    if (apiBaseLogged) return;
+    apiBaseLogged = true;
+    console.log('[DERMA VE] API Base:', apiBaseUrl() || window.location.origin);
+  }, 0);
+}
 
 /** URL media tersimpan (`/api/media/...`) sesuai basis API aktif. */
 export const mediaUrl = (src: string | null | undefined): string => {

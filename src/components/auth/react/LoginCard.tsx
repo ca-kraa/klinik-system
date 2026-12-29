@@ -4,16 +4,20 @@ import {
   $sessionId,
   $staff,
   adoptSession,
+  clearLocalStateCache,
   clearSensitiveCache,
 } from '../../../stores/clinic';
 import { ROLE_HOME, type StaffRole } from '../../../stores/seed';
 import { fetchActiveSession, loginRemote, requestDesktopToken } from '../../../lib/api';
 import { useI18n } from '../../../lib/i18n';
 import { safeNextPath } from '../../../lib/safeRedirect';
-import { isDesktopApp } from '../../../lib/platform';
+import { isDesktopApp, readDesktopDevice } from '../../../lib/platform';
+import { apiBaseUrl } from '../../../lib/apiBase';
 import {
   clearDesktopStoredSession,
+  loadDesktopDevice,
   loadDesktopSession,
+  storeDesktopStoredSession,
 } from '../../../lib/desktopSession';
 import {
   DESKTOP_FROM_PARAM,
@@ -146,10 +150,15 @@ export default function LoginCard() {
       new URLSearchParams(window.location.search).get('from') === DESKTOP_FROM_PARAM;
     void (async () => {
       let result: Awaited<ReturnType<typeof fetchActiveSession>>;
+      let desktopHadToken = false;
       try {
         // Aplikasi desktop: token diambil dari Windows Credential Manager lewat
-        // Rust dan hanya disimpan di memori.
-        if (isDesktopApp()) await loadDesktopSession();
+        // Rust dan hanya disimpan di memori. Device ID selalu dimuat dulu agar
+        // header X-Derma-Device ikut terkirim ke backend produksi.
+        if (isDesktopApp()) {
+          await loadDesktopDevice();
+          desktopHadToken = await loadDesktopSession();
+        }
         result = await fetchActiveSession();
       } catch {
         result = { status: 'unreachable' };
@@ -176,17 +185,28 @@ export default function LoginCard() {
           return;
         }
         if (result.status === 'none') {
-          // Token desktop yang ditolak server (kedaluwarsa, staf nonaktif, atau
-          // perangkat lain) dihapus dari Credential Manager agar tidak dipakai lagi.
-          if (isDesktopApp()) await clearDesktopStoredSession();
           const hadLocal = Boolean($sessionId.get());
-          if (hadLocal) {
+          // Token desktop ditolak/tidak sah di backend produksi: hapus dari
+          // Credential Manager dan bersihkan cache state lokal lama.
+          if (isDesktopApp()) {
+            await clearDesktopStoredSession();
+            clearLocalStateCache();
+            if (hadLocal || desktopHadToken) setExpiredNotice(true);
+          } else if (hadLocal) {
             $sessionId.set(null);
             clearSensitiveCache();
             setExpiredNotice(true);
           } else if (new URLSearchParams(window.location.search).get('expired') === '1') {
             setExpiredNotice(true);
           }
+          return;
+        }
+        if (result.status === 'unreachable' && isDesktopApp()) {
+          // Aplikasi desktop tidak memakai sesi lokal lama saat backend tidak
+          // terjangkau; cache lokal dibersihkan agar data lama tidak tampil.
+          const hadLocal = Boolean($sessionId.get());
+          clearLocalStateCache();
+          if (hadLocal) setExpiredNotice(true);
           return;
         }
         // Tanpa backend (mode localStorage): pakai sesi lokal yang masih sah.
@@ -252,7 +272,8 @@ export default function LoginCard() {
     try {
       const { invoke } = await import('@tauri-apps/api/core');
       await invoke('open_browser_login');
-    } catch {
+    } catch (error) {
+      console.error('[DERMA VE] Gagal membuka browser untuk login:', error);
       setError(t('login.browserErr'));
     } finally {
       setBrowserBusy(false);
@@ -280,6 +301,27 @@ export default function LoginCard() {
     try {
       const remote = await loginRemote(staffId, password, rememberMe);
       if (remote?.ok && remote.id && remote.role) {
+        // Aplikasi desktop memakai Bearer token ke backend produksi (D1), bukan
+        // cookie WebView2. Simpan token dari respons login ke Credential Manager.
+        if (isDesktopApp()) {
+          let stored = false;
+          if (remote.desktopToken) {
+            stored = await storeDesktopStoredSession(remote.desktopToken);
+          }
+          if (!stored) {
+            const device = readDesktopDevice() ?? (await loadDesktopDevice());
+            if (device) {
+              const token = await requestDesktopToken(device);
+              if (token) stored = await storeDesktopStoredSession(token);
+            }
+          }
+          if (!stored) {
+            setError(t('login.errServer'));
+            return;
+          }
+          // Buang cache lama (mis. akun dari server lokal) sebelum memakai data D1.
+          clearLocalStateCache();
+        }
         const remoteName = remote.name ?? '';
         const needsOnboarding = remote.mustChangePassword === true || !remoteName.trim();
         adoptSession({
@@ -310,6 +352,13 @@ export default function LoginCard() {
         return;
       }
       if (remote === null) {
+        if (isDesktopApp()) {
+          // Aplikasi desktop wajib login ke backend produksi (D1); jangan pakai
+          // akun dari database/staf lokal.
+          console.error('[DERMA VE] Login gagal: backend produksi tidak terjangkau.');
+          setError(t('login.errServer'));
+          return;
+        }
         // Mode tanpa backend: verifikasi terhadap data staf di localStorage.
         const id = staffId.trim().toUpperCase();
         const lower = staffId.trim().toLowerCase();
@@ -416,6 +465,11 @@ export default function LoginCard() {
       {checkingSession && (
         <p role="status" className="mt-2 text-[12px] text-muted">
           {t('login.checkingSession')}
+        </p>
+      )}
+      {desktopApp === true && (
+        <p className="mt-1 font-mono text-[10px] text-muted" data-api-base={apiBaseUrl()}>
+          API: {apiBaseUrl()}
         </p>
       )}
 

@@ -260,8 +260,9 @@ export default function TerapisView() {
   if (!allowed) return <AccessDenied signedIn role={me.role} />;
 
   const handleLogout = (): void => {
-    logout();
-    window.location.href = '/staff-portal';
+    void logout().finally(() => {
+      window.location.href = '/staff-portal';
+    });
   };
 
   const sessionStaff = staff.find((row) => row.id === sessionId) ?? me;

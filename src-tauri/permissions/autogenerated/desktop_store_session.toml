@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-desktop-store-session"
+description = "Enables the desktop_store_session command without any pre-configured scope."
+commands.allow = ["desktop_store_session"]
+
+[[permission]]
+identifier = "deny-desktop-store-session"
+description = "Denies the desktop_store_session command without any pre-configured scope."
+commands.deny = ["desktop_store_session"]

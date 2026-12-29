@@ -378,8 +378,9 @@ export default function Sidebar({ active }: { active: NavKey }) {
   };
 
   const handleLogout = () => {
-    logout();
-    window.location.href = '/staff-portal';
+    void logout().finally(() => {
+      window.location.href = '/staff-portal';
+    });
   };
 
   // Panggilan dibuka sebagai jendela kecil terpisah di aplikasi desktop.

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-desktop-sign-out"
+description = "Enables the desktop_sign_out command without any pre-configured scope."
+commands.allow = ["desktop_sign_out"]
+
+[[permission]]
+identifier = "deny-desktop-sign-out"
+description = "Denies the desktop_sign_out command without any pre-configured scope."
+commands.deny = ["desktop_sign_out"]

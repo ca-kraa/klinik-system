@@ -124,6 +124,15 @@ const loginPayload = (member) => ({
   mustChangePassword: needsOnboarding(member),
 });
 
+/** Token Bearer desktop untuk respons login/ganti password dari aplikasi Tauri. */
+function desktopTokenFor(env, request, member) {
+  if (!isAppRequest(request)) return null;
+  const device = String(request.headers.get(DEVICE_HEADER) ?? '').trim();
+  if (device.length < 16 || device.length > 128) return null;
+  const ttl = 12 * 60 * 60 * 1000;
+  return sessionPayload(env, member, ttl, { dev: deviceKeyOf(device) });
+}
+
 /** Sidik Device ID untuk token handoff aplikasi desktop. */
 const deviceKeyOf = (deviceId) =>
   createHash('sha256').update(String(deviceId ?? '').trim()).digest('base64url').slice(0, 24);
@@ -645,7 +654,10 @@ add('POST', '/auth/login', { public: true }, async ({ env, request }) => {
     return S.json({ ok: false, code: 'password' }, 401);
   }
   const ttl = sessionTtlOf(member, rememberMe);
-  const res = S.json(loginPayload(member));
+  const payload = loginPayload(member);
+  const desktopToken = desktopTokenFor(env, request, member);
+  if (desktopToken) payload.desktopToken = desktopToken;
+  const res = S.json(payload);
   res.headers.append('Set-Cookie', S.secureCookie('dv_session', sessionPayload(env, member, ttl), ttl / 1000));
   res.headers.append('Set-Cookie', S.secureCookie('dv_refresh', refreshPayload(env, member, ttl), ttl / 1000));
   return res;
@@ -758,7 +770,10 @@ add('POST', '/auth/password', { staff: true, allowMustChange: true }, async ({ e
   // Terbitkan sesi baru agar staf tidak dilempar keluar setelah ganti password,
   // termasuk pada alur onboarding login pertama.
   const ttl = sessionTtlOf(member, true);
-  const res = S.json({ ok: true, ...loginPayload(member) });
+  const passwordPayload = { ok: true, ...loginPayload(member) };
+  const desktopToken = desktopTokenFor(env, request, member);
+  if (desktopToken) passwordPayload.desktopToken = desktopToken;
+  const res = S.json(passwordPayload);
   res.headers.append('Set-Cookie', S.secureCookie('dv_session', sessionPayload(env, member, ttl), ttl / 1000));
   res.headers.append('Set-Cookie', S.secureCookie('dv_refresh', refreshPayload(env, member, ttl), ttl / 1000));
   return res;
