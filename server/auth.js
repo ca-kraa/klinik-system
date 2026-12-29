@@ -105,7 +105,7 @@ export function createAuth({ trustProxy = false, refreshSecret } = {}) {
   };
 
   return {
-    create(member, ttl = SESSION_TTL_MS) {
+    create(member, ttl = SESSION_TTL_MS, extra = {}) {
       prune();
       const token = randomBytes(32).toString('base64url');
       sessions.set(token, {
@@ -114,6 +114,7 @@ export function createAuth({ trustProxy = false, refreshSecret } = {}) {
         role: member.role,
         ttl,
         expiresAt: Date.now() + ttl,
+        ...(extra.device ? { device: extra.device } : {}),
       });
       return token;
     },

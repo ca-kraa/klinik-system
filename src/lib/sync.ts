@@ -22,7 +22,8 @@ import {
 } from '../stores/clinic';
 import { $displayCode, $settings, normalizeClinicSettings } from '../stores/settings';
 import { apiFetch } from './api';
-import { isDesktopApp, readDesktopToken } from './platform';
+import { apiUrl } from './apiBase';
+import { isDesktopApp, readDesktopDevice, readDesktopToken } from './platform';
 
 type SyncAtom = {
   get: () => unknown;
@@ -392,9 +393,10 @@ export function startSync(): void {
     // EventSource tidak bisa mengirim header Authorization: aplikasi desktop
     // yang login lewat browser membawa token sesi di query (hanya loopback).
     const desktopToken = isDesktopApp() ? readDesktopToken() : null;
+    const desktopDevice = isDesktopApp() ? readDesktopDevice() : null;
     const eventsUrl = desktopToken
-      ? `${EVENTS_ENDPOINT}?token=${encodeURIComponent(desktopToken)}`
-      : EVENTS_ENDPOINT;
+      ? `${apiUrl(EVENTS_ENDPOINT)}?token=${encodeURIComponent(desktopToken)}${desktopDevice ? `&device=${encodeURIComponent(desktopDevice)}` : ''}`
+      : apiUrl(EVENTS_ENDPOINT);
     events = new EventSource(eventsUrl, { withCredentials: true });
 
     events.addEventListener('open', () => {

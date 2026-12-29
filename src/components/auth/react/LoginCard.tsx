@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ArrowLeft, ArrowRight, Globe, IdCard, Lock, ShieldCheck } from 'lucide-react';
 import {
   $sessionId,
@@ -10,17 +10,15 @@ import { ROLE_HOME, type StaffRole } from '../../../stores/seed';
 import { fetchActiveSession, loginRemote, requestDesktopToken } from '../../../lib/api';
 import { useI18n } from '../../../lib/i18n';
 import { safeNextPath } from '../../../lib/safeRedirect';
+import { isDesktopApp } from '../../../lib/platform';
 import {
-  clearDesktopToken,
-  isDesktopApp,
-  readDesktopToken,
-  saveDesktopToken,
-} from '../../../lib/platform';
+  clearDesktopStoredSession,
+  loadDesktopSession,
+} from '../../../lib/desktopSession';
 import {
   DESKTOP_FROM_PARAM,
-  DESKTOP_TOKEN_PARAM,
   buildAuthDeepLink,
-  readDesktopTokenFromSearch,
+  readDesktopHandoffParams,
 } from '../../../lib/desktopAuth';
 import {
   clearPendingIntent,
@@ -88,10 +86,12 @@ export default function LoginCard() {
   const [handoff, setHandoff] = useState<'idle' | 'busy' | 'ready' | 'failed'>('idle');
   const [handoffLink, setHandoffLink] = useState('');
   const [handoffAttempt, setHandoffAttempt] = useState(0);
+  // Nonce + Device ID dari aplikasi (hanya ada di halaman `?from=desktop`).
+  const [handoffParams, setHandoffParams] = useState<{
+    state: string | null;
+    device: string | null;
+  }>({ state: null, device: null });
   const [browserBusy, setBrowserBusy] = useState(false);
-  // Token yang baru diterima dari deep link, dicatat agar kegagalan verifikasi
-  // bisa diberitahukan dan token yang tidak sah langsung dibuang.
-  const incomingTokenRef = useRef(false);
   // Form login dirender sejak awal, bukan skeleton. Kalau hidrasi lambat atau
   // gagal (WebView2), HTML pertama tetap berisi form yang bisa dipakai.
   const [checkingSession, setCheckingSession] = useState(false);
@@ -105,16 +105,11 @@ export default function LoginCard() {
     if (notice === 'password-updated') setPasswordUpdated(true);
     setDesktopApp(isDesktopApp());
     setBrowserHandoff(params.get('from') === DESKTOP_FROM_PARAM);
-    // Token dari deep link `dermave://auth?token=...`: simpan, lalu hapus dari
-    // URL agar tidak tersisa di riwayat atau dibagikan.
-    const incoming = readDesktopTokenFromSearch(window.location.search);
-    if (incoming) {
-      saveDesktopToken(incoming);
-      incomingTokenRef.current = true;
-      const url = new URL(window.location.href);
-      url.searchParams.delete(DESKTOP_TOKEN_PARAM);
-      window.history.replaceState(null, '', `${url.pathname}${url.search}`);
-    }
+    // Nonce + Device ID dari aplikasi dipakai untuk mengikat token handoff.
+    setHandoffParams(readDesktopHandoffParams(window.location.search));
+    // Rust menolak deep link dengan nonce yang salah/kedaluwarsa, lalu membuka
+    // halaman login ini dengan penanda galat.
+    if (params.get('auth_error') === 'state') setError(t('login.errDeepLinkState'));
     rememberDeepLinkTarget(nextHref());
   }, []);
 
@@ -152,6 +147,9 @@ export default function LoginCard() {
     void (async () => {
       let result: Awaited<ReturnType<typeof fetchActiveSession>>;
       try {
+        // Aplikasi desktop: token diambil dari Windows Credential Manager lewat
+        // Rust dan hanya disimpan di memori.
+        if (isDesktopApp()) await loadDesktopSession();
         result = await fetchActiveSession();
       } catch {
         result = { status: 'unreachable' };
@@ -177,17 +175,10 @@ export default function LoginCard() {
           go(redirectFor(session));
           return;
         }
-        if (incomingTokenRef.current) {
-          // Token dari deep link tidak sah atau kedaluwarsa: buang, beri tahu.
-          incomingTokenRef.current = false;
-          clearDesktopToken();
-          setError(t('login.errDeepLink'));
-          return;
-        }
         if (result.status === 'none') {
-          // Token desktop lama yang tidak lagi diterima server dibersihkan agar
-          // permintaan berikutnya tidak membawa header Bearer yang mati.
-          if (readDesktopToken()) clearDesktopToken();
+          // Token desktop yang ditolak server (kedaluwarsa, staf nonaktif, atau
+          // perangkat lain) dihapus dari Credential Manager agar tidak dipakai lagi.
+          if (isDesktopApp()) await clearDesktopStoredSession();
           const hadLocal = Boolean($sessionId.get());
           if (hadLocal) {
             $sessionId.set(null);
@@ -228,14 +219,21 @@ export default function LoginCard() {
     if (!handoffAttempt) return;
     let active = true;
     setHandoff('busy');
+    const { state, device } = handoffParams;
     void (async () => {
-      const token = await requestDesktopToken();
+      // Tanpa nonce + Device ID, aplikasi akan menolak deep link. Jangan buat
+      // token yang tidak bisa dipakai.
+      if (!state || !device) {
+        setHandoff('failed');
+        return;
+      }
+      const token = await requestDesktopToken(device);
       if (!active) return;
       if (!token) {
         setHandoff('failed');
         return;
       }
-      const link = buildAuthDeepLink(token);
+      const link = buildAuthDeepLink(token, state);
       setHandoffLink(link);
       setHandoff('ready');
       window.location.href = link;

@@ -1023,6 +1023,31 @@ export function createApiRouter({ store, auth, keys, audit, pdf, chat }) {
 
   const unauth = (res) => res.status(401).json({ error: { code: 'unauthorized' } });
   const forbidden = (res) => res.status(403).json({ error: { code: 'forbidden' } });
+
+  /** Sidik Device ID; token handoff desktop hanya sah dengan perangkat yang sama. */
+  const deviceKeyOf = (deviceId) =>
+    createHash('sha256').update(String(deviceId ?? '').trim()).digest('base64url').slice(0, 24);
+  const DEVICE_HEADER = 'x-derma-device';
+
+  /**
+   * Validasi sesi terhadap data staf TERBARU, bukan hanya tanda tangan token.
+   * Menolak staf yang dihapus/nonaktif, token dengan peran lama, token dari
+   * password lama, dan token desktop yang dipakai tanpa perangkat asalnya.
+   * Mengembalikan `{ session, member }`, atau `{ status: 401 | 403 }`.
+   */
+  const verifySession = async (session, req) => {
+    const member = (await readState()).staff.find(
+      (row) => String(row.id) === String(session.staffId),
+    );
+    if (!member || member.active === false) return { status: 401 };
+    if (session.pv && auth.refreshVersion(member) !== session.pv) return { status: 401 };
+    if (session.role !== member.role) return { status: 403 };
+    if (session.device) {
+      const device = String(req?.headers?.[DEVICE_HEADER] ?? '').trim();
+      if (!device || deviceKeyOf(device) !== session.device) return { status: 401 };
+    }
+    return { session, member };
+  };
   const allow = (...roles) => (req, res, next) => {
     if (!req.staff) return unauth(res);
     if (!roles.includes(req.staff.role)) return forbidden(res);
@@ -1033,7 +1058,11 @@ export function createApiRouter({ store, auth, keys, audit, pdf, chat }) {
     try {
       const session = auth.get(req);
       if (session) {
-        req.staff = session;
+        const checked = await verifySession(session, req);
+        if (checked.status === 401) return unauth(res);
+        if (checked.status === 403) return forbidden(res);
+        req.staff = { ...checked.session, role: checked.member.role };
+        req.staffMember = checked.member;
         next();
         return;
       }
@@ -1116,8 +1145,9 @@ export function createApiRouter({ store, auth, keys, audit, pdf, chat }) {
         next();
         return;
       }
-      const state = await readState();
-      const member = state.staff.find((row) => row.id === req.staff.staffId);
+      const member =
+        req.staffMember ??
+        (await readState()).staff.find((row) => row.id === req.staff.staffId);
       if (needsOnboarding(member)) {
         res.status(403).json({
           error: {
@@ -1942,8 +1972,8 @@ export function createApiRouter({ store, auth, keys, audit, pdf, chat }) {
   // (cookie display). Proxy tunnel harus meneruskan stream tanpa buffering;
   // header X-Accel-Buffering mematikan buffer pada nginx. Bila SSE terputus,
   // klien tetap menyinkronkan state lewat polling sebagai cadangan.
-  // EventSource tidak bisa mengirim header Authorization. Aplikasi desktop
-  // mengirim token sesi lewat query `?token=`; hanya diterima dari loopback.
+  // EventSource tidak bisa mengirim header Authorization/Device. Aplikasi
+  // desktop mengirim token + Device ID lewat query; hanya dari loopback.
   const bearerFromQuery = (req, res, next) => {
     try {
       if (req.staff || String(req.headers.authorization ?? '').trim()) return next();
@@ -1952,6 +1982,8 @@ export function createApiRouter({ store, auth, keys, audit, pdf, chat }) {
       const remote = String(req.ip ?? req.socket?.remoteAddress ?? '');
       if (!/^(::1$|::ffff:127\.|127\.)/.test(remote)) return next();
       req.headers.authorization = `Bearer ${token}`;
+      const device = String(req.query?.device ?? '').trim();
+      if (device) req.headers[DEVICE_HEADER] = device;
       next();
     } catch (error) {
       next(error);
@@ -2247,10 +2279,17 @@ export function createApiRouter({ store, auth, keys, audit, pdf, chat }) {
         });
         return;
       }
-      const ttl = member.role === 'terapis' ? 90 * 24 * 60 * 60 * 1000 : 30 * 24 * 60 * 60 * 1000;
-      const token = auth.create(member, ttl);
+      // Sidik perangkat wajib: token hanya sah dipakai dengan Device ID yang
+      // sama (header X-Derma-Device). Handoff selalu berumur pendek: 12 jam.
+      const device = String(req.headers[DEVICE_HEADER] ?? '').trim();
+      if (!device || device.length < 16 || device.length > 128) {
+        bad(res, 'Header X-Derma-Device wajib diisi.');
+        return;
+      }
+      const ttl = 12 * 60 * 60 * 1000;
+      const token = auth.create(member, ttl, { device: deviceKeyOf(device) });
       res.setHeader('Cache-Control', 'no-store');
-      res.json({ ok: true, token, role: member.role });
+      res.json({ ok: true, token, role: member.role, expiresIn: ttl / 1000 });
     } catch (error) {
       next(error);
     }
@@ -3023,19 +3062,22 @@ export function createApiRouter({ store, auth, keys, audit, pdf, chat }) {
         res.json({ staff: null });
         return;
       }
-      const member = (await readState()).staff.find((row) => row.id === session.staffId);
-      if (!member || member.active === false) {
+      // Sesi harus cocok dengan data staf terbaru (aktif, peran, password,
+      // perangkat). Token basi dijawab 401 agar klien login ulang.
+      const checked = await verifySession(session, req);
+      if (checked.status) {
         res.setHeader('Cache-Control', 'no-store');
-        res.json({ staff: null });
+        res.status(checked.status).json({ error: { code: 'unauthorized' } });
         return;
       }
+      const member = checked.member;
       res.setHeader('Cache-Control', 'no-store');
       res.json({
         staff: {
           id: session.staffId,
           uuid: member.uuid ?? null,
           name: member.name ?? session.name,
-          role: session.role,
+          role: member.role,
           avatarUrl: member.avatarUrl ?? null,
           mustChangePassword: needsOnboarding(member),
         },

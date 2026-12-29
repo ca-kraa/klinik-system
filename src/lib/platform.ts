@@ -19,45 +19,38 @@ export const isDesktopApp = (): boolean => {
 export const isWebEmergency = (): boolean => !isDesktopApp();
 
 /**
- * Token sesi hasil login lewat browser (aplikasi desktop). Disimpan di
- * localStorage perangkat, bukan cookie, lalu dikirim sebagai Bearer.
+ * Sesi hasil login lewat browser (aplikasi desktop).
+ *
+ * Token TIDAK disimpan di localStorage: sumbernya Windows Credential Manager
+ * (lihat `desktopSession.ts`), dan di sini hanya disimpan di memori. Jadi token
+ * tidak tersalin ke disk, tidak ikut ke halaman lain, dan hilang saat muat ulang
+ * bila Rust tidak memberikannya lagi.
  */
-const DESKTOP_TOKEN_KEY = 'dv_clinic:desktopToken';
+export interface DesktopSession {
+  token: string;
+  device: string;
+}
 
-export const readDesktopToken = (): string | null => {
-  if (typeof window === 'undefined') return null;
-  try {
-    const token = window.localStorage.getItem(DESKTOP_TOKEN_KEY);
-    return token && token.trim() ? token.trim() : null;
-  } catch {
-    return null;
-  }
+let desktopSession: DesktopSession | null = null;
+
+export const setDesktopSession = (value: DesktopSession | null): void => {
+  desktopSession = value;
 };
 
-export const saveDesktopToken = (token: string): void => {
-  if (typeof window === 'undefined') return;
-  try {
-    window.localStorage.setItem(DESKTOP_TOKEN_KEY, token);
-  } catch {
-    // Penyimpanan penuh/diblokir: login lewat browser tidak bisa disimpan.
-  }
-};
-
+export const readDesktopToken = (): string | null => desktopSession?.token ?? null;
+export const readDesktopDevice = (): string | null => desktopSession?.device ?? null;
 export const clearDesktopToken = (): void => {
-  if (typeof window === 'undefined') return;
-  try {
-    window.localStorage.removeItem(DESKTOP_TOKEN_KEY);
-  } catch {
-    // abaikan
-  }
+  desktopSession = null;
 };
 
 /** Header penanda aplikasi desktop untuk endpoint API. */
 export const appHeaders = (): Record<string, string> => {
   if (!isDesktopApp()) return {};
   const headers: Record<string, string> = { [APP_HEADER]: APP_HEADER_VALUE };
-  const token = readDesktopToken();
-  if (token) headers.Authorization = `Bearer ${token}`;
+  if (desktopSession) {
+    headers.Authorization = `Bearer ${desktopSession.token}`;
+    headers['X-Derma-Device'] = desktopSession.device;
+  }
   return headers;
 };
 

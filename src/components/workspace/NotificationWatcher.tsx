@@ -8,29 +8,15 @@ import {
 } from '../../stores/clinic';
 import { translateNow } from '../../lib/i18n';
 import { playNotifSound, type NotifEvent } from '../../lib/notifAudio';
+import { showSystemNotification } from '../../lib/notifications';
 import { CLINIC } from '../../stores/seed';
 
 const BASELINE_MS = 4000;
 
-const canNotify = (): boolean =>
-  typeof Notification !== 'undefined' && Notification.permission === 'granted';
-
 const fire = (event: NotifEvent, title: string, body: string, tag: string): void => {
   playNotifSound(event);
-  if (!canNotify()) return;
-  try {
-    const notification = new Notification(title, {
-      body,
-      tag,
-      icon: '/favicon-32x32.png',
-    });
-    notification.onclick = () => {
-      window.focus();
-      notification.close();
-    };
-  } catch {
-    // Beberapa browser mobile menolak konstruktor Notification; suara tetap berbunyi.
-  }
+  // Desktop Tauri memakai notifikasi native Windows; web memakai Notification API.
+  void showSystemNotification(title, body, tag);
 };
 
 /**

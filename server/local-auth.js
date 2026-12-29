@@ -91,11 +91,13 @@ export function createStatelessAuth({ secret, trustProxy = false } = {}) {
       pv: data.pv,
       ttl: data.ttl,
       expiresAt: data.exp,
+      // Sidik perangkat; hanya ada pada token handoff aplikasi desktop.
+      device: typeof data.dev === 'string' && data.dev ? data.dev : undefined,
     };
   };
 
   return {
-    create(member, ttl = SESSION_TTL_MS) {
+    create(member, ttl = SESSION_TTL_MS, extra = {}) {
       return seal({
         kind: 'session',
         sub: member.id,
@@ -104,6 +106,7 @@ export function createStatelessAuth({ secret, trustProxy = false } = {}) {
         ttl,
         exp: Date.now() + ttl,
         pv: credentialVersion(member),
+        ...(extra.device ? { dev: extra.device } : {}),
       });
     },
 

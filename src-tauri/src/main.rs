@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tauri::{Manager, RunEvent, Url, WindowEvent};
 use tauri_plugin_deep_link::DeepLinkExt;
 use tauri_plugin_dialog::DialogExt;
@@ -19,6 +19,9 @@ use tauri_plugin_window_state::StateFlags;
 static EMBEDDED_SERVER: &[u8] = include_bytes!(env!("DERMAVE_SERVER_BIN"));
 
 const DEFAULT_ENTRY_ROUTE: &str = "/staff-portal";
+/// Alamat web produksi (Cloudflare Pages + D1 `klinik-db`). Login lewat
+/// browser dibuka di alamat ini agar token diterbitkan backend produksi.
+const WEB_BASE_URL: &str = "https://cakwe.id";
 
 struct ServerState {
     child: Mutex<Option<Child>>,
@@ -73,16 +76,10 @@ fn route_from_deep_link(url: &Url) -> Option<String> {
     if url.scheme() != "dermave" {
         return None;
     }
-    // Login lewat browser: `dermave://auth?token=<TOKEN>`. Token diteruskan ke
-    // halaman login sebagai query, lalu halaman menyimpannya dan memverifikasi
-    // lewat /api/auth/me dengan header Authorization: Bearer.
+    // Login lewat browser memakai host `auth` dan ditangani terpisah oleh
+    // `handle_auth_deep_link`; bukan rute halaman biasa.
     if url.host_str() == Some("auth") {
-        let token = url
-            .query_pairs()
-            .find(|(key, _)| key.as_ref() == "token")
-            .map(|(_, value)| value.to_string())?;
-        let token = safe_token(&token)?;
-        return Some(format!("/staff-portal?dv_token={token}"));
+        return None;
     }
     let mut route: Option<String> = None;
     let mut action: Option<String> = None;
@@ -137,6 +134,134 @@ fn safe_token(value: &str) -> Option<String> {
         return None;
     }
     Some(value.to_string())
+}
+
+/// Nonce + token handoff login lewat browser.
+const AUTH_NONCE_TTL_MS: u64 = 5 * 60 * 1000;
+const KEYRING_SERVICE: &str = "DERMA VE";
+const KEYRING_USER: &str = "desktop-session";
+
+fn now_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|value| value.as_millis() as u64)
+        .unwrap_or(0)
+}
+
+fn nonce_path() -> PathBuf {
+    runtime_dir().join("auth-nonce.json")
+}
+
+fn device_id_path() -> PathBuf {
+    runtime_dir().join("device-id")
+}
+
+/// Device ID unik per pemasangan aplikasi. Dibuat sekali lalu disimpan.
+fn device_id() -> Result<String, String> {
+    let path = device_id_path();
+    if let Ok(saved) = fs::read_to_string(&path) {
+        let trimmed = saved.trim();
+        if safe_param(trimmed).is_some() {
+            return Ok(trimmed.to_string());
+        }
+    }
+    let created = uuid::Uuid::new_v4().simple().to_string();
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).map_err(|error| format!("Folder runtime gagal dibuat: {error}"))?;
+    }
+    fs::write(&path, &created).map_err(|error| format!("Device ID gagal disimpan: {error}"))?;
+    Ok(created)
+}
+
+/// Buat nonce sekali pakai untuk satu percobaan login lewat browser.
+fn create_browser_nonce() -> Result<String, String> {
+    let nonce = uuid::Uuid::new_v4().simple().to_string();
+    let record = serde_json::json!({ "nonce": nonce, "exp": now_ms() + AUTH_NONCE_TTL_MS });
+    let path = nonce_path();
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).map_err(|error| format!("Folder runtime gagal dibuat: {error}"))?;
+    }
+    fs::write(&path, record.to_string())
+        .map_err(|error| format!("Nonce login gagal disimpan: {error}"))?;
+    Ok(nonce)
+}
+
+/// Pakai nonce: harus cocok, belum kedaluwarsa, dan hanya sekali.
+fn consume_browser_nonce(candidate: &str) -> bool {
+    let path = nonce_path();
+    let Ok(raw) = fs::read_to_string(&path) else {
+        return false;
+    };
+    // Selalu hapus: nonce yang dipakai (atau basi) tidak boleh dipakai ulang.
+    let _ = fs::remove_file(&path);
+    let Ok(record) = serde_json::from_str::<serde_json::Value>(&raw) else {
+        return false;
+    };
+    let saved = record.get("nonce").and_then(|value| value.as_str()).unwrap_or("");
+    let exp = record.get("exp").and_then(|value| value.as_u64()).unwrap_or(0);
+    saved == candidate && exp > now_ms()
+}
+
+/// Simpan token sesi di Windows Credential Manager (bukan localStorage).
+fn store_session_token(token: &str) -> Result<(), String> {
+    let entry = keyring::Entry::new(KEYRING_SERVICE, KEYRING_USER)
+        .map_err(|error| format!("Credential Manager tidak tersedia: {error}"))?;
+    entry
+        .set_password(token)
+        .map_err(|error| format!("Token gagal disimpan: {error}"))
+}
+
+fn read_session_token() -> Option<String> {
+    let entry = keyring::Entry::new(KEYRING_SERVICE, KEYRING_USER).ok()?;
+    match entry.get_password() {
+        Ok(token) if !token.trim().is_empty() => Some(token),
+        _ => None,
+    }
+}
+
+/// `dermave://auth?token=<TOKEN>&state=<NONCE>` -> token + nonce.
+fn auth_from_deep_link(url: &Url) -> Option<(String, String)> {
+    if url.scheme() != "dermave" || url.host_str() != Some("auth") {
+        return None;
+    }
+    let mut token: Option<String> = None;
+    let mut state: Option<String> = None;
+    for (key, value) in url.query_pairs() {
+        match key.as_ref() {
+            "token" => token = safe_token(&value),
+            "state" => state = safe_param(&value),
+            _ => {}
+        }
+    }
+    Some((token?, state?))
+}
+
+/// Terima callback login browser. Nonce wajib cocok dan belum dipakai.
+/// Mengembalikan `true` bila tautan adalah callback auth (sudah ditangani).
+fn handle_auth_deep_link(app: &tauri::AppHandle, url: &Url) -> bool {
+    if url.scheme() != "dermave" || url.host_str() != Some("auth") {
+        return false;
+    }
+    let accepted = match auth_from_deep_link(url) {
+        Some((token, state)) if consume_browser_nonce(&state) => {
+            store_session_token(&token).is_ok()
+        }
+        _ => false,
+    };
+    let route = if accepted {
+        "/staff-portal?desktop_auth=1"
+    } else {
+        // Nonce salah, sudah dipakai, atau kedaluwarsa: kembali ke login.
+        "/staff-portal?auth_error=state"
+    };
+    if let Some(state) = app.try_state::<ServerState>() {
+        if state.ready.load(Ordering::SeqCst) {
+            navigate_route(app, route);
+        } else {
+            *state.pending_route.lock().unwrap() = Some(route.to_string());
+        }
+    }
+    true
 }
 
 /// Buka URL di browser sistem (dipakai tombol "Masuk lewat browser").
@@ -354,13 +479,38 @@ async fn update_install_custom(
 /// Buka halaman login di browser sistem. Staf masuk di sana, lalu browser
 /// mengalihkan ke `dermave://auth?token=...` dan aplikasi menerima sesinya.
 #[tauri::command]
-fn open_browser_login(app: tauri::AppHandle) -> Result<(), String> {
-    let port = app
-        .try_state::<ServerState>()
-        .and_then(|state| *state.port.lock().unwrap())
-        .ok_or_else(|| "Server lokal belum siap.".to_string())?;
-    let url = format!("http://127.0.0.1:{port}/staff-portal?from=desktop");
+fn open_browser_login(_app: tauri::AppHandle) -> Result<(), String> {
+    // Nonce sekali pakai (5 menit) + Device ID: deep link balik hanya diterima
+    // bila membawa nonce yang sama dan dari perangkat ini.
+    let state = create_browser_nonce()?;
+    let device = device_id()?;
+    let url = format!(
+        "{WEB_BASE_URL}/staff-portal?from=desktop&state={state}&device={device}"
+    );
     open_in_browser(&url).map_err(|error| format!("Browser gagal dibuka: {error}"))
+}
+
+/// Token sesi desktop dari Windows Credential Manager + Device ID pemasangan.
+#[tauri::command]
+fn desktop_session() -> Result<serde_json::Value, String> {
+    let Some(token) = read_session_token() else {
+        return Ok(serde_json::Value::Null);
+    };
+    let device = device_id()?;
+    Ok(serde_json::json!({ "token": token, "deviceId": device }))
+}
+
+/// Hapus token sesi desktop dari Windows Credential Manager.
+#[tauri::command]
+fn desktop_sign_out() -> Result<(), String> {
+    let entry = keyring::Entry::new(KEYRING_SERVICE, KEYRING_USER)
+        .map_err(|error| format!("Credential Manager tidak tersedia: {error}"))?;
+    match entry.delete_credential() {
+        Ok(()) => Ok(()),
+        // Belum ada token tersimpan: bukan galat.
+        Err(keyring::Error::NoEntry) => Ok(()),
+        Err(error) => Err(format!("Token gagal dihapus: {error}")),
+    }
 }
 
 /// Buka layar panggilan di jendela kecil terpisah (hanya mode aplikasi desktop).
@@ -405,12 +555,16 @@ fn main() {
         .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
             if let Some(raw) = args.iter().find(|arg| arg.starts_with("dermave://")) {
                 if let Ok(url) = Url::parse(raw) {
-                    if let Some(route) = route_from_deep_link(&url) {
-                        if let Some(state) = app.try_state::<ServerState>() {
-                            if state.ready.load(Ordering::SeqCst) {
-                                navigate_route(app, &route);
-                            } else {
-                                *state.pending_route.lock().unwrap() = Some(route);
+                    // Callback login lewat browser ditangani lebih dulu; tautan
+                    // biasa tetap memakai rute halaman.
+                    if !handle_auth_deep_link(app, &url) {
+                        if let Some(route) = route_from_deep_link(&url) {
+                            if let Some(state) = app.try_state::<ServerState>() {
+                                if state.ready.load(Ordering::SeqCst) {
+                                    navigate_route(app, &route);
+                                } else {
+                                    *state.pending_route.lock().unwrap() = Some(route);
+                                }
                             }
                         }
                     }
@@ -422,6 +576,7 @@ fn main() {
             }
         }))
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
@@ -441,7 +596,9 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             update_install_custom,
             open_display_window,
-            open_browser_login
+            open_browser_login,
+            desktop_session,
+            desktop_sign_out
         ])
         .setup(|app| {
             let handle = app.handle().clone();
@@ -449,6 +606,9 @@ fn main() {
             let deep_link_handle = app.handle().clone();
             app.deep_link().on_open_url(move |event| {
                 for url in event.urls() {
+                    if handle_auth_deep_link(&deep_link_handle, &url) {
+                        continue;
+                    }
                     let Some(route) = route_from_deep_link(&url) else {
                         continue;
                     };
@@ -474,9 +634,11 @@ fn main() {
             // siap, jadi simpan sebagai rute yang ditunggu.
             if let Ok(Some(urls)) = app.deep_link().get_current() {
                 if let Some(url) = urls.first() {
-                    if let Some(route) = route_from_deep_link(url) {
-                        if let Some(state) = app.try_state::<ServerState>() {
-                            *state.pending_route.lock().unwrap() = Some(route);
+                    if !handle_auth_deep_link(app.handle(), url) {
+                        if let Some(route) = route_from_deep_link(url) {
+                            if let Some(state) = app.try_state::<ServerState>() {
+                                *state.pending_route.lock().unwrap() = Some(route);
+                            }
                         }
                     }
                 }
@@ -619,4 +781,35 @@ fn main() {
                 }
             }
         });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Nonce handoff: cocok, sekali pakai, dan kedaluwarsa ditolak.
+    #[test]
+    fn nonce_handoff_only_once_and_not_expired() {
+        let dir = std::env::temp_dir().join(format!("dermave-nonce-{}", std::process::id()));
+        std::env::set_var("LOCALAPPDATA", &dir);
+        let _ = fs::remove_file(nonce_path());
+
+        // Belum ada nonce: semua ditolak.
+        assert!(!consume_browser_nonce("apapun"));
+
+        let nonce = create_browser_nonce().expect("nonce dibuat");
+        assert!(!consume_browser_nonce("nonce-lain-yang-panjang-1234"));
+        assert!(consume_browser_nonce(&nonce));
+        // Nonce yang sama tidak boleh dipakai dua kali.
+        assert!(!consume_browser_nonce(&nonce));
+
+        // Nonce kedaluwarsa ditolak.
+        let expired = create_browser_nonce().expect("nonce dibuat");
+        let path = nonce_path();
+        let record = serde_json::json!({ "nonce": expired, "exp": now_ms() - 1000 });
+        fs::write(&path, record.to_string()).expect("tulis nonce");
+        assert!(!consume_browser_nonce(&expired));
+
+        let _ = fs::remove_dir_all(&dir);
+    }
 }

@@ -1,21 +1,26 @@
 /**
  * Login lewat browser untuk aplikasi desktop.
  *
- * Aplikasi membuka halaman login di browser sistem (`?from=desktop`). Setelah
- * staf masuk, halaman itu meminta token sesi ke `/api/auth/desktop-token` lalu
- * mengalihkan ke `dermave://auth?token=...`. Aplikasi desktop menerima tautan
- * itu, menyimpan token, dan memverifikasinya lewat `/api/auth/me` dengan header
- * `Authorization: Bearer`. Cookie WebView2 tidak dipakai, jadi masalah cookie
- * di WebView2 tidak lagi menghalangi login.
+ * Aplikasi membuka halaman login di browser sistem
+ * (`?from=desktop&state=<NONCE>&device=<ID>`). Setelah staf masuk, halaman itu
+ * meminta token sesi ke `/api/auth/desktop-token` (dengan header
+ * `X-Derma-Device`) lalu mengalihkan ke
+ * `dermave://auth?token=<TOKEN>&state=<NONCE>`. Rust memeriksa nonce, menyimpan
+ * token di Windows Credential Manager, dan membuka halaman login. Cookie
+ * WebView2 tidak dipakai, jadi masalah cookie di WebView2 tidak menghalangi.
  */
 
-/** Parameter query yang membawa token dari aplikasi desktop ke halaman login. */
-export const DESKTOP_TOKEN_PARAM = 'dv_token';
 /** Penanda halaman login yang dibuka dari aplikasi desktop. */
 export const DESKTOP_FROM_PARAM = 'desktop';
+/** Nonce sekali pakai dari aplikasi (berlaku 5 menit). */
+export const DESKTOP_STATE_PARAM = 'state';
+/** Device ID pemasangan aplikasi; token terikat pada nilai ini. */
+export const DESKTOP_DEVICE_PARAM = 'device';
 
 /** Token sesi: base64url + titik pemisah tanda tangan, panjang wajar. */
 const TOKEN_PATTERN = /^[A-Za-z0-9._~-]{20,4096}$/;
+/** Nonce dan Device ID: huruf, angka, dan tanda hubung saja. */
+const ID_PATTERN = /^[A-Za-z0-9-]{16,80}$/;
 
 /** Bersihkan token mentah; null bila bentuknya tidak dikenal. */
 export const sanitizeDesktopToken = (raw: string | null | undefined): string | null => {
@@ -32,18 +37,35 @@ export const sanitizeDesktopToken = (raw: string | null | undefined): string | n
   return TOKEN_PATTERN.test(value) ? value : null;
 };
 
-/** Baca token deep link dari query halaman login. */
-export const readDesktopTokenFromSearch = (search: string): string | null => {
-  const params = new URLSearchParams(search);
-  return sanitizeDesktopToken(params.get(DESKTOP_TOKEN_PARAM));
+/** Bersihkan nonce/ID perangkat dari query; null bila bentuknya tidak dikenal. */
+export const sanitizeDesktopId = (raw: string | null | undefined): string | null => {
+  const value = String(raw ?? '').trim();
+  return ID_PATTERN.test(value) ? value : null;
 };
 
-/** URL halaman login yang dibuka di browser sistem (origin server aktif). */
+export interface DesktopHandoffParams {
+  state: string | null;
+  device: string | null;
+}
+
+/** Baca parameter handoff dari query halaman login. */
+export const readDesktopHandoffParams = (search: string): DesktopHandoffParams => {
+  const params = new URLSearchParams(search);
+  return {
+    state: sanitizeDesktopId(params.get(DESKTOP_STATE_PARAM)),
+    device: sanitizeDesktopId(params.get(DESKTOP_DEVICE_PARAM)),
+  };
+};
+
+/** Halaman login yang dibuka di browser sistem (dipakai juga oleh Rust). */
 export const buildBrowserLoginUrl = (origin: string): string => {
   const base = String(origin ?? '').replace(/\/+$/, '');
   return `${base}/staff-portal?from=${DESKTOP_FROM_PARAM}`;
 };
 
-/** Deep link balik ke aplikasi desktop yang membawa token sesi. */
-export const buildAuthDeepLink = (token: string): string =>
-  `dermave://auth?token=${encodeURIComponent(token)}`;
+/** Deep link balik ke aplikasi desktop: token + nonce yang sama. */
+export const buildAuthDeepLink = (token: string, state: string): string =>
+  `dermave://auth?token=${encodeURIComponent(token)}&state=${encodeURIComponent(state)}`;
+
+/** Halaman login yang dibuka aplikasi setelah deep link diterima. */
+export const DESKTOP_AUTH_HREF = '/staff-portal?desktop_auth=1';

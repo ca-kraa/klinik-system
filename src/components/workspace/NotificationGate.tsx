@@ -4,6 +4,7 @@ import { Bell, BellOff, LogOut, RefreshCw, VolumeX } from 'lucide-react';
 import { $sessionId, logout } from '../../stores/clinic';
 import { useI18n } from '../../lib/i18n';
 import { preloadNotifAudio, unlockNotifAudio } from '../../lib/notifAudio';
+import { ensureNotificationPermission, isTauriRuntime } from '../../lib/notifications';
 
 type PermissionState = 'default' | 'granted' | 'denied' | 'unsupported';
 
@@ -44,9 +45,20 @@ export default function NotificationGate() {
       return;
     }
     preloadNotifAudio();
-    setPermission(readPermission());
     setRetryNotice(false);
     setLoaded(true);
+    // Aplikasi desktop Tauri: lewati gerbang izin browser (WebView2 selalu
+    // menolak Notification.requestPermission). Izin diminta lewat API native.
+    if (isTauriRuntime()) {
+      setPermission('granted');
+      void ensureNotificationPermission();
+      const onAudioUnavailable = () => setAudioUnavailable(true);
+      window.addEventListener('dv:notif-audio-unavailable', onAudioUnavailable);
+      return () => {
+        window.removeEventListener('dv:notif-audio-unavailable', onAudioUnavailable);
+      };
+    }
+    setPermission(readPermission());
     const onChange = () => setPermission(readPermission());
     const onAudioUnavailable = () => setAudioUnavailable(true);
     window.addEventListener('focus', onChange);
@@ -90,6 +102,16 @@ export default function NotificationGate() {
   const request = async () => {
     // Klik ini adalah gestur pengguna: sekaligus membuka kunci audio.
     unlockNotifAudio();
+    if (isTauriRuntime()) {
+      setBusy(true);
+      const granted = await ensureNotificationPermission();
+      setBusy(false);
+      if (granted) {
+        setPermission('granted');
+        markSeen(sessionId);
+      }
+      return;
+    }
     if (typeof Notification === 'undefined') {
       setPermission('unsupported');
       return;

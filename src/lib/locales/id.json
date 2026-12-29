@@ -534,6 +534,7 @@
   "login.handoffFailed": "Sesi tidak dapat dibuat. Ulangi login lewat browser.",
   "login.handoffRetry": "Coba lagi",
   "login.errDeepLink": "Login dari browser gagal diverifikasi. Silakan masuk lagi.",
+  "login.errDeepLinkState": "Tautan login dari browser tidak valid atau sudah kedaluwarsa. Ulangi login lewat browser.",
   "error.home": "Kembali ke beranda",
   "error.booking": "Cek status booking",
   "error.back": "Kembali",

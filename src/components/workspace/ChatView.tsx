@@ -5,6 +5,7 @@ import { $sessionId, $staff } from '../../stores/clinic';
 import type { StaffRole } from '../../stores/seed';
 import { useI18n, type TranslationKey } from '../../lib/i18n';
 import { isDesktopApp } from '../../lib/platform';
+import { showSystemNotification } from '../../lib/notifications';
 import { SessionCheck, useWorkspaceAccess } from './WorkspaceGate';
 import AccessDenied from './AccessDenied';
 import {
@@ -49,19 +50,6 @@ const playChatSound = () => {
   }
 };
 
-const showSystemNotification = (title: string, body: string, tag: string) => {
-  if (typeof window === 'undefined' || !('Notification' in window)) return;
-  if (Notification.permission !== 'granted') return;
-  try {
-    const notification = new Notification(title, { body: body.slice(0, 100), tag });
-    notification.onclick = () => {
-      window.focus();
-      notification.close();
-    };
-  } catch {
-    // Notifikasi sistem tidak tersedia.
-  }
-};
 
 const initialsOf = (name: string) =>
   name
@@ -164,7 +152,7 @@ export default function ChatView() {
     (message: ChatMessage) => {
       if (message.fromStaffId === selfRef.current) return;
       playChatSound();
-      showSystemNotification(message.fromName, message.text, `chat-${message.id}`);
+      void showSystemNotification(message.fromName, message.text.slice(0, 100), `chat-${message.id}`);
     },
     [],
   );

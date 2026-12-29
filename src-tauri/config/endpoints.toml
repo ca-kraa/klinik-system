@@ -4,8 +4,9 @@
 # src-tauri/tauri.conf.json; samakan update_endpoint & update_pubkey di sana.
 # Panduan lengkap: docs/CONFIG.md dan docs/AUTO-UPDATE.md.
 
-# Basis API server (web / LAN; aplikasi desktop memakai server lokal).
-api_base_url = "https://cakwe.id/api"
+# Basis API produksi (web + aplikasi desktop Tauri; terhubung ke D1 klinik-db).
+# Nilai di klien diatur lewat PUBLIC_API_BASE_URL saat build (default https://cakwe.id).
+api_base_url = "https://cakwe.id"
 
 # Manifest pembaruan Tauri Updater (format latest.json).
 update_endpoint = "https://cakwe.id/updates/latest.json"

@@ -3,6 +3,7 @@ import type { TransactionPage } from './transactions';
 import { doneProgress, startProgress } from './progress';
 import { sanitizeDesktopToken } from './desktopAuth';
 import { withAppHeaders } from './platform';
+import { apiBaseUrl, apiUrl } from './apiBase';
 import { pushToast } from '../components/ui/react/Toast';
 import { translateNow } from './i18n';
 import type {
@@ -46,7 +47,11 @@ const fetchWithTimeout = async (
     else external.addEventListener('abort', forwardAbort, { once: true });
   }
   try {
-    return await fetch(input, { ...init, headers: withAppHeaders(init.headers), signal: controller.signal });
+    return await fetch(apiUrl(input), {
+      ...init,
+      headers: withAppHeaders(init.headers),
+      signal: controller.signal,
+    });
   } finally {
     clearTimeout(timer);
     external?.removeEventListener('abort', forwardAbort);
@@ -96,7 +101,7 @@ export const apiFetch = async (
       !input.startsWith('/api/auth/')
     ) {
       try {
-        const refreshed = await fetch('/api/auth/refresh', {
+        const refreshed = await fetch(apiUrl('/api/auth/refresh'), {
           method: 'POST',
           credentials: 'include',
           cache: 'no-store',
@@ -269,7 +274,7 @@ export const fetchActiveSession = async (): Promise<ActiveSessionResult> => {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), SESSION_CHECK_TIMEOUT_MS);
   try {
-    const me = await fetch(`${ENDPOINT}/auth/me`, {
+    const me = await fetch(apiUrl(`${ENDPOINT}/auth/me`), {
       credentials: 'same-origin',
       cache: 'no-store',
       headers: withAppHeaders(),
@@ -282,7 +287,7 @@ export const fetchActiveSession = async (): Promise<ActiveSessionResult> => {
     }
     if (me.status === 404 || me.status === 405) return { status: 'unreachable' };
     if (me.status !== 401) return { status: 'none' };
-    const refreshed = await fetch(`${ENDPOINT}/auth/refresh`, {
+    const refreshed = await fetch(apiUrl(`${ENDPOINT}/auth/refresh`), {
       method: 'POST',
       credentials: 'same-origin',
       cache: 'no-store',
@@ -336,9 +341,12 @@ export const loginRemote = async (
  * yang dibuka di browser sistem setelah staf berhasil masuk; token lalu
  * diteruskan ke aplikasi lewat deep link `dermave://auth?token=...`.
  */
-export const requestDesktopToken = async (): Promise<string | null> => {
+export const requestDesktopToken = async (device: string): Promise<string | null> => {
   try {
-    const response = await apiFetch(`${ENDPOINT}/auth/desktop-token`, { method: 'POST' });
+    const response = await apiFetch(`${ENDPOINT}/auth/desktop-token`, {
+      method: 'POST',
+      headers: { 'X-Derma-Device': device },
+    });
     if (!response.ok) return null;
     const data = (await response.json().catch(() => ({}))) as { token?: string };
     return sanitizeDesktopToken(data.token);
@@ -555,7 +563,7 @@ export const api = {
 
   unlockDisplay: async (code: string): Promise<DisplayUnlock | null> => {
     try {
-      const response = await fetch(`${ENDPOINT}/public/display/unlock`, {
+      const response = await fetch(apiUrl(`${ENDPOINT}/public/display/unlock`), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ code }),
@@ -704,8 +712,10 @@ export const fetchSignedReceiptLink = async (invoiceId: string): Promise<string>
     if (!response.ok) return '';
     const data = (await response.json()) as { url?: string };
     if (typeof data.url !== 'string' || !data.url) return '';
-    const origin = typeof window !== 'undefined' ? window.location.origin.replace(/\/$/, '') : '';
-    return `${origin}${data.url}`;
+    const base =
+      apiBaseUrl() ||
+      (typeof window !== 'undefined' ? window.location.origin.replace(/\/$/, '') : '');
+    return `${base}${data.url}`;
   } catch {
     return '';
   }

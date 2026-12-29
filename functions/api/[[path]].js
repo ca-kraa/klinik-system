@@ -124,16 +124,39 @@ const loginPayload = (member) => ({
   mustChangePassword: needsOnboarding(member),
 });
 
+/** Sidik Device ID untuk token handoff aplikasi desktop. */
+const deviceKeyOf = (deviceId) =>
+  createHash('sha256').update(String(deviceId ?? '').trim()).digest('base64url').slice(0, 24);
+const DEVICE_HEADER = 'x-derma-device';
+
+/** Token sesi dari header `Authorization: Bearer` (aplikasi desktop). */
+const bearerTokenOf = (request) => {
+  const header = String(request.headers.get('authorization') ?? '').trim();
+  return /^bearer\s+/i.test(header) ? header.slice(7).trim() : '';
+};
+
 async function resolveSession(env, request) {
   const cookies = S.parseCookies(request.headers.get('cookie') || '');
   const result = { staff: null, display: false, cookies, refresh: null, hasRefresh: false };
-  const token = cookies.dv_session;
+  // Bearer diutamakan: aplikasi desktop tidak memakai cookie WebView2.
+  const token = bearerTokenOf(request) || cookies.dv_session;
   if (token) {
     const data = S.openJson(env, token);
     if (data?.kind === 'session' && data.exp > Date.now()) {
       const { state } = await S.getDoc(env);
       const member = state.staff.find((row) => row.id === data.sub);
-      if (member && member.active !== false && credentialVersion(member) === data.pv) {
+      // Token desktop hanya sah dari perangkat asalnya; token dengan peran
+      // lama atau password lama juga ditolak di sini.
+      const deviceOk =
+        !data.dev ||
+        deviceKeyOf(String(request.headers.get(DEVICE_HEADER) ?? '')) === data.dev;
+      if (
+        member &&
+        member.active !== false &&
+        credentialVersion(member) === data.pv &&
+        data.role === member.role &&
+        deviceOk
+      ) {
         result.staff = {
           staffId: member.id,
           id: member.id,
@@ -642,6 +665,18 @@ add('POST', '/auth/refresh', { public: true }, async ({ env, request, session })
   res.headers.append('Set-Cookie', S.secureCookie('dv_session', sessionPayload(env, member, ttl), ttl / 1000));
   res.headers.append('Set-Cookie', S.secureCookie('dv_refresh', refreshPayload(env, member, ttl), ttl / 1000));
   return res;
+});
+
+// Token sesi Bearer untuk aplikasi desktop (handoff login lewat browser).
+// Umur 12 jam dan terikat pada Device ID dari header X-Derma-Device.
+add('POST', '/auth/desktop-token', { staff: true }, async ({ env, request, staff }) => {
+  const device = String(request.headers.get(DEVICE_HEADER) ?? '').trim();
+  if (device.length < 16 || device.length > 128) {
+    return S.apiError(400, 'invalid_request', 'Header X-Derma-Device wajib diisi.');
+  }
+  const ttl = 12 * 60 * 60 * 1000;
+  const token = sessionPayload(env, staff.member, ttl, { dev: deviceKeyOf(device) });
+  return S.json({ ok: true, token, role: staff.role, expiresIn: ttl / 1000 });
 });
 
 add('POST', '/auth/logout', { public: true }, () => {
@@ -2571,18 +2606,58 @@ const isWebBlocked = (method, path, request) => {
   return true;
 };
 
+/** Origin aplikasi desktop Tauri yang diizinkan memanggil API lintas origin. */
+const TAURI_ORIGINS = new Set([
+  'tauri://localhost',
+  'http://tauri.localhost',
+  'https://tauri.localhost',
+]);
+const LOCAL_ORIGIN = /^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/i;
+const CORS_ALLOW_METHODS = 'GET, POST, PUT, PATCH, DELETE, OPTIONS';
+const CORS_ALLOW_HEADERS =
+  'Content-Type, Authorization, X-API-Key, X-Derma-App, X-Derma-Device';
+
+const allowedCorsOrigin = (request) => {
+  const origin = String(request.headers.get('Origin') ?? '').trim();
+  if (!origin) return '';
+  if (TAURI_ORIGINS.has(origin) || LOCAL_ORIGIN.test(origin)) return origin;
+  if (origin === 'https://cakwe.id') return origin;
+  return '';
+};
+
+/** Salin respons + tambahkan header CORS bila origin pemanggil diizinkan. */
+const withCors = (response, origin) => {
+  if (!origin) return response;
+  const headers = new Headers(response.headers);
+  headers.set('Access-Control-Allow-Origin', origin);
+  headers.set('Access-Control-Allow-Credentials', 'true');
+  headers.set('Access-Control-Allow-Methods', CORS_ALLOW_METHODS);
+  headers.set('Access-Control-Allow-Headers', CORS_ALLOW_HEADERS);
+  headers.set('Vary', 'Origin');
+  return new Response(response.body, { status: response.status, headers });
+};
+
 export async function onRequest(context) {
   const { request, env } = context;
   const url = new URL(request.url);
   const method = request.method.toUpperCase();
   const path = url.pathname.replace(/^\/api/, '') || '/';
+  const corsOrigin = allowedCorsOrigin(request);
+  const reply = (response) => withCors(response, corsOrigin);
 
   if (method === 'OPTIONS') {
     return new Response(null, {
       status: 204,
       headers: {
-        'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
-        'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-API-Key, X-Derma-App',
+        'Access-Control-Allow-Methods': CORS_ALLOW_METHODS,
+        'Access-Control-Allow-Headers': CORS_ALLOW_HEADERS,
+        ...(corsOrigin
+          ? {
+              'Access-Control-Allow-Origin': corsOrigin,
+              'Access-Control-Allow-Credentials': 'true',
+              'Vary': 'Origin',
+            }
+          : {}),
       },
     });
   }
@@ -2590,10 +2665,12 @@ export async function onRequest(context) {
   // Mode darurat web: browser biasa hanya boleh membaca data. Aplikasi desktop
   // Tauri mengirim header X-Derma-App: tauri-desktop dan mendapat akses penuh.
   if (isWebBlocked(method, path, request)) {
-    return S.apiError(
-      403,
-      'app_only',
-      'Gunakan aplikasi desktop DERMA VE untuk fitur ini.',
+    return reply(
+      S.apiError(
+        403,
+        'app_only',
+        'Gunakan aplikasi desktop DERMA VE untuk fitur ini.',
+      ),
     );
   }
 
@@ -2614,7 +2691,7 @@ export async function onRequest(context) {
       });
       break;
     }
-    if (!matched) return S.apiError(404, 'not_found');
+    if (!matched) return reply(S.apiError(404, 'not_found'));
 
     const session = await resolveSession(env, request);
     const staff = session.staff;
@@ -2622,17 +2699,19 @@ export async function onRequest(context) {
 
     if (!opts.public) {
       if (opts.staffOrDisplay) {
-        if (!staff && !session.display) return S.apiError(401, 'unauthorized');
+        if (!staff && !session.display) return reply(S.apiError(401, 'unauthorized'));
       } else if (opts.roles) {
-        if (!staff) return S.apiError(401, 'unauthorized');
-        if (!opts.roles.includes(staff.role)) return S.apiError(403, 'forbidden');
+        if (!staff) return reply(S.apiError(401, 'unauthorized'));
+        if (!opts.roles.includes(staff.role)) return reply(S.apiError(403, 'forbidden'));
       } else if (opts.staff) {
-        if (!staff) return S.apiError(401, 'unauthorized');
+        if (!staff) return reply(S.apiError(401, 'unauthorized'));
       }
       if (staff && !opts.allowMustChange && !opts.skipMustChange) {
         const routeKey = `${method} ${path}`;
         if (!MUST_CHANGE_ALLOWED.has(routeKey) && needsOnboarding(staff.member)) {
-          return S.apiError(403, 'must_change_password', 'Wajib mengganti password sebelum melanjutkan.');
+          return reply(
+            S.apiError(403, 'must_change_password', 'Wajib mengganti password sebelum melanjutkan.'),
+          );
         }
       }
     }
@@ -2671,9 +2750,9 @@ export async function onRequest(context) {
     const headers = new Headers(response.headers);
     headers.set('X-Content-Type-Options', 'nosniff');
     headers.set('Referrer-Policy', 'no-referrer');
-    return new Response(response.body, { status: response.status, headers });
+    return reply(new Response(response.body, { status: response.status, headers }));
   } catch (error) {
     console.error('[api]', error?.stack || error);
-    return S.apiError(500, 'server_error', 'Terjadi kesalahan server.');
+    return reply(S.apiError(500, 'server_error', 'Terjadi kesalahan server.'));
   }
 }

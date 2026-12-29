@@ -1,3 +1,6 @@
+import { apiUrl } from './apiBase';
+import { withAppHeaders } from './platform';
+
 export const MAX_PRESCRIPTION_BYTES = 10 * 1024 * 1024;
 
 /**
@@ -81,8 +84,9 @@ export const uploadPrescriptionPhoto = (
     form.append('file', file, file.name || 'resep.jpg');
 
     const request = new XMLHttpRequest();
-    request.open('POST', '/api/upload/resep');
+    request.open('POST', apiUrl('/api/upload/resep'));
     request.withCredentials = true;
+    withAppHeaders().forEach((value, key) => request.setRequestHeader(key, value));
     request.responseType = 'json';
     // Batas waktu unggah agar loading foto tidak menggantung selamanya.
     request.timeout = 15_000;

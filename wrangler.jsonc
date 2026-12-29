@@ -6,8 +6,8 @@
   "compatibility_flags": ["nodejs_compat"],
 
   // Binding D1 dan R2 dipakai Pages Functions (functions/api/[[path]].js).
-  // Aplikasi desktop tetap memakai Express lokal (server/). Lihat
-  // docs/CLOUDFLARE.md bagian 2 dan 7.
+  // Aplikasi desktop Tauri memanggil API Pages ini (Bearer token) dengan
+  // origin http://127.0.0.1 / tauri://localhost; lihat docs/CLOUDFLARE.md.
   "d1_databases": [
     {
       "binding": "DB",
