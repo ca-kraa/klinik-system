@@ -54,7 +54,9 @@
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@yao-pkg/pkg": "^6.9.0",
+    "pe-library": "^2.0.3",
     "prisma": "^6.19.3",
+    "resedit": "^3.1.1",
     "typescript": "^6.0.3",
     "wrangler": "^4.177.0"
   }

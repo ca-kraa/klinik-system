@@ -19,6 +19,14 @@ const SIDECAR_TIMEOUT_MS = 15_000;
 
 const sleep = (ms: number) => new Promise<void>((resolve) => window.setTimeout(resolve, ms));
 
+/** Beri tahu shell Tauri bahwa halaman siap dirender (tutup splash native). */
+const notifyAppReady = (): void => {
+  if (!isDesktopApp()) return;
+  void import('@tauri-apps/api/core')
+    .then(({ invoke }) => invoke('app_ready'))
+    .catch(() => undefined);
+};
+
 /** Tampilkan isi halaman lagi setelah splash selesai. */
 const releaseBootLock = (): void => {
   document.documentElement.classList.remove('dv-booting');
@@ -58,7 +66,10 @@ export default function Splash() {
     if (startedRef.current || !isDesktopApp()) return;
     startedRef.current = true;
     try {
-      if (window.sessionStorage.getItem(SPLASH_DONE_KEY)) return;
+      if (window.sessionStorage.getItem(SPLASH_DONE_KEY)) {
+        notifyAppReady();
+        return;
+      }
     } catch {
       // sessionStorage tidak tersedia: tetap tampilkan splash.
     }
@@ -74,7 +85,10 @@ export default function Splash() {
     setVisible(true);
 
     const failTimer = window.setTimeout(() => {
-      if (!cancelled) setStep('error');
+      if (!cancelled) {
+        setStep('error');
+        notifyAppReady();
+      }
     }, SIDECAR_TIMEOUT_MS);
 
     const finish = async (finalStep: SplashStep) => {
@@ -92,6 +106,7 @@ export default function Splash() {
       }
       setVisible(false);
       releaseBootLock();
+      notifyAppReady();
     };
 
     void (async () => {
@@ -166,6 +181,7 @@ export default function Splash() {
           onClick={() => {
             setVisible(false);
             releaseBootLock();
+            notifyAppReady();
           }}
           className="tap inline-flex h-9 items-center rounded-md border border-border bg-surface px-3 text-[12px] font-semibold text-ink hover:bg-surface-alt"
         >

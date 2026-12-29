@@ -27,6 +27,14 @@ Aplikasi langsung membuka `/staff-portal`: tanpa sesi tampil halaman login,
 bila sesi masih aktif langsung ke workspace sesuai peran. Pembaruan aplikasi
 memakai Tauri Updater (lihat `docs/AUTO-UPDATE.md`).
 
+Saat dibuka, aplikasi menampilkan splash native kecil (360×220, tanpa bingkai,
+selalu di atas) sampai frontend mengirim sinyal siap, lalu menutup splash dan
+menampilkan jendela utama. Startup dan galat dicatat ke
+`%LOCALAPPDATA%\DermaVe\startup.log`; galat fatal (sidecar/WebView2 gagal)
+ditampilkan lewat dialog Windows. Peluncuran kedua memfokuskan jendela yang
+sudah berjalan. Sidecar lama `dermave-server-*.exe` dihapus otomatis saat mulai
+(prosesnya dihentikan lebih dulu) dan sidecar hasil build diberi icon DERMA VE.
+
 - **Rust shell** (`src-tauri/src/main.rs`): menjalankan sidecar, membaca baris
   `LISTENING_PORT=<port>` dari stdout, menunggu `/api/ping` siap (maks. 15
   detik), lalu mengarahkan jendela ke `http://127.0.0.1:<port>/`. Jendela

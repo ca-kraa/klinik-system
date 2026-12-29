@@ -27,4 +27,6 @@ npx @yao-pkg/pkg --sea \
   --output "$OUT" \
   build/server-bundle.cjs
 
+echo "[sidecar 3/3] Pasang icon DERMA VE ke sidecar..."
+node scripts/set-sidecar-icon.mjs "$OUT"
 echo "[sidecar 3/3] Selesai: $OUT"
