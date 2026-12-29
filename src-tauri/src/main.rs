@@ -9,7 +9,7 @@ use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
-use tauri::{Manager, RunEvent, Url, WebviewUrl, WebviewWindowBuilder, WindowEvent};
+use tauri::{Emitter, Manager, RunEvent, Url, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 use tauri_plugin_deep_link::DeepLinkExt;
 use tauri_plugin_opener::OpenerExt;
 use tauri_plugin_updater::UpdaterExt;
@@ -483,6 +483,9 @@ fn handle_auth_deep_link(app: &tauri::AppHandle, url: &Url) -> bool {
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.set_focus();
     }
+    // Beri tahu frontend bahwa callback login browser telah diterima. Frontend
+    // tetap memverifikasi token sendiri agar status/error terlihat jelas.
+    let _ = app.emit("desktop-auth", accepted);
     true
 }
 

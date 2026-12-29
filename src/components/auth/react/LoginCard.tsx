@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, Globe, IdCard, Lock, ShieldCheck } from 'lucide-react';
 import {
   $sessionId,
@@ -160,6 +160,63 @@ export default function LoginCard() {
   // Tombol kembali hanya untuk web: di aplikasi desktop tidak ada halaman
   // pemasaran untuk dituju. `null` berarti platform belum diketahui (SSR).
   const [desktopApp, setDesktopApp] = useState<boolean | null>(null);
+  const desktopAuthInFlight = useRef(false);
+  const desktopAuthDone = useRef(false);
+
+  const verifyDesktopAuth = useCallback(async () => {
+    if (!isDesktopApp()) return;
+    if (desktopAuthInFlight.current || desktopAuthDone.current) return;
+    desktopAuthInFlight.current = true;
+    setVerifyingAccount(true);
+    setError('');
+    let redirecting = false;
+    try {
+      await loadDesktopDevice();
+      await loadDesktopSession();
+      const result = await fetchActiveSession();
+      if (result.status === 'active') {
+        const session = result.staff;
+        adoptSession({
+          id: session.id,
+          uuid: session.uuid,
+          name: session.name ?? '',
+          role: session.role,
+          mustChangePassword:
+            session.mustChangePassword === true || !String(session.name ?? '').trim(),
+          avatarUrl: session.avatarUrl,
+        });
+        desktopAuthDone.current = true;
+        const next = nextHref();
+        rememberDeepLinkTarget(next);
+        const needsOnboarding =
+          session.mustChangePassword === true || !String(session.name ?? '').trim();
+        redirecting = true;
+        window.location.replace(
+          needsOnboarding
+            ? changePasswordHref(next, false)
+            : resumeTarget(next, ROLE_HOME[session.role as StaffRole] ?? '/workspace/register'),
+        );
+        return;
+      }
+      if (result.status === 'none') {
+        await clearDesktopStoredSession();
+        clearLocalStateCache();
+        setError(t('login.errDeepLink'));
+        return;
+      }
+      if (result.status === 'unreachable') {
+        setError(t('login.errNetwork'));
+        return;
+      }
+    } catch {
+      setError(t('login.errUnknown'));
+    } finally {
+      if (!redirecting) {
+        desktopAuthInFlight.current = false;
+        setVerifyingAccount(false);
+      }
+    }
+  }, [t]);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -205,7 +262,13 @@ export default function LoginCard() {
 
     const desktopAuthCallback =
       new URLSearchParams(window.location.search).get('desktop_auth') === '1';
-    if (desktopAuthCallback) setVerifyingAccount(true);
+    if (desktopAuthCallback) {
+      setVerifyingAccount(true);
+      void verifyDesktopAuth();
+      return () => {
+        active = false;
+      };
+    }
     setCheckingSession(true);
     const pageHandoff =
       new URLSearchParams(window.location.search).get('from') === DESKTOP_FROM_PARAM;
@@ -307,6 +370,29 @@ export default function LoginCard() {
       active = false;
     };
   }, []);
+
+  // Dengarkan callback deep link dari Rust (warm start) agar verifikasi token
+  // tetap berjalan walau halaman login sudah terbuka.
+  useEffect(() => {
+    if (!isDesktopApp()) return;
+    let unlisten: (() => void) | undefined;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const { listen } = await import('@tauri-apps/api/event');
+        if (cancelled) return;
+        unlisten = await listen('desktop-auth', () => {
+          void verifyDesktopAuth();
+        });
+      } catch {
+        // Abaikan: listener tidak tersedia di web biasa.
+      }
+    })();
+    return () => {
+      cancelled = true;
+      if (unlisten) unlisten();
+    };
+  }, [verifyDesktopAuth]);
 
   // Login lewat browser: minta token sesi ke server, tampilkan status, lalu buka
   // `dermave://auth?token=...`. Bila browser menolak protokol kustom, tombol
