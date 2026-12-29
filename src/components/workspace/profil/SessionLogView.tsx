@@ -158,7 +158,7 @@ export default function SessionLogView() {
           </p>
         ) : (
           <>
-            {/* Tampilan desktop */}
+            {}
             <div className="scroll-slim hidden overflow-x-auto md:block">
               <table className="w-full min-w-[620px] border-collapse text-left text-sm">
                 <thead>
@@ -202,7 +202,7 @@ export default function SessionLogView() {
               </table>
             </div>
 
-            {/* Tampilan mobile / tablet kecil */}
+            {}
             <ul className="divide-y divide-border md:hidden">
               {visibleRows.map((entry) => {
                 const kind = actionOf(entry);

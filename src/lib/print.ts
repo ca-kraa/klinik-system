@@ -103,7 +103,7 @@ const watchPrintWindow = (win: Window, onClosed?: () => void): void => {
   }, 400);
 };
 
-/** Cetak dokumen HTML utuh di jendela popup; jendela menutup sendiri setelah dialog cetak selesai. */
+
 export const printHtmlWindow = (
   title: string,
   html: string,
@@ -123,7 +123,7 @@ export const printHtmlWindow = (
   return true;
 };
 
-/** Buka dokumen HTML read-only di tab baru (bukan popup berukuran tetap). */
+
 export const viewHtmlTab = (html: string): boolean => {
   const url = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
   const win = window.open(url, '_blank');
@@ -137,7 +137,7 @@ export const viewHtmlTab = (html: string): boolean => {
   return true;
 };
 
-/** Dokumen HTML lengkap (head + body) dari potongan body dokumen. */
+
 export const buildDocumentHtml = (
   title: string,
   bodyHtml: string,
@@ -150,8 +150,8 @@ export const viewDocument = (
   bodyHtml: string,
   extraStyles = '',
 ): boolean => {
-  // Blob + window.open tanpa fitur membuka tab browser biasa (bukan popup
-  // berukuran tetap). Halaman statis ini read-only: tidak ada input/form.
+  
+  
   return viewHtmlTab(buildDocumentHtml(title, bodyHtml, extraStyles));
 };
 

@@ -1,17 +1,4 @@
-/**
- * Lapisan tabel ternormalisasi untuk DERMA VE.
- *
- * Semua koleksi state praktik (staff, layanan, pasien, booking, resep, tagihan,
- * stok, pengaturan, dll.) disimpan sebagai baris di tabel SQLite/D1, bukan lagi
- * satu dokumen JSON di ClinicState. Modul ini murni (tanpa dependensi Node)
- * supaya bisa dipakai oleh Pages Functions (D1) dan server lokal (node:sqlite).
- *
- * Bentuk state di memori tetap sama seperti kontrak API/frontend. Adapter
- * masing-masing backend hanya perlu:
- *   - menjalankan SCHEMA_SQL,
- *   - memilih semua baris dari TABLE_NAMES lalu memanggil assembleState(),
- *   - memanggil buildWriteStatements() lalu mengeksekusi statements.
- */
+
 
 const f = (column, key, type = 'text', opts = {}) => ({ column, key, type, ...opts });
 
@@ -286,7 +273,7 @@ const extraDdl = [
 );`,
 ];
 
-/** JSON stabil (urutan kunci diabaikan) untuk membandingkan state sebelum/sesudah migrasi. */
+
 export function stableStringify(value) {
   if (value === undefined) return 'null';
   if (value === null || typeof value !== 'object') return JSON.stringify(value);
@@ -365,7 +352,7 @@ const rowToObject = (spec, row, skipFirst = false) => {
     try {
       Object.assign(object, JSON.parse(row.extra));
     } catch {
-      // Abaikan kolom extra yang rusak.
+      
     }
   }
   spec.fields.forEach((field, index) => {
@@ -392,7 +379,7 @@ const upsertMetaStatement = (params) => ({
   params,
 });
 
-/** Susun state dari baris tabel (rowsByTable: nama tabel -> array baris). */
+
 export function assembleState(rowsByTable) {
   const state = {};
   for (const spec of DATA_TABLES) {
@@ -489,7 +476,7 @@ export function assembleState(rowsByTable) {
   return { state, version, meta };
 }
 
-/** Buat semua statement DELETE + INSERT untuk menulis state ke tabel. */
+
 export function buildWriteStatements(state, version, meta = {}) {
   const statements = [];
   const source = state && typeof state === 'object' ? state : {};
@@ -573,7 +560,6 @@ const sqlLiteral = (value) => {
   return `'${String(value).replace(/'/g, "''")}'`;
 };
 
-/** Render statements menjadi skrip SQL (dipakai skrip migrasi D1). */
 export function statementsToSql(statements) {
   return statements
     .map(({ sql, params }) => {

@@ -46,7 +46,7 @@ const seedStaff = () => [
     role: 'superadmin',
     active: true,
     passwordHash: hashPassword(SEED_ADMIN_PASSWORD),
-    // Password awal "admin" tidak boleh dipakai permanen di server produksi.
+    
     mustChangePassword: true,
   },
 ];
@@ -82,8 +82,8 @@ export const createSeedState = () => ({
   displayCode: '123456',
 });
 
-// Akun admin bawaan memakai password "admin". Bila hash yang tersimpan masih
-// cocok dengan password itu, paksa ganti password saat login berikutnya.
+
+
 const DEFAULT_ADMIN_PASSWORD = 'admin';
 
 const flagDefaultAdminPassword = (state) => {
@@ -99,7 +99,7 @@ const flagDefaultAdminPassword = (state) => {
   };
 };
 
-/** Migrasi idempoten nomor lokal (08…) ke E.164 untuk data yang sudah ada. */
+
 const normalizePhones = (state) => {
   let changed = false;
   const migrate = (row, label) => {
@@ -125,7 +125,7 @@ const normalizePhones = (state) => {
   return changed ? { ...state, patients, bookings } : state;
 };
 
-/** Pastikan semua booking lama punya publicId acak untuk akses tiket publik. */
+
 const backfillPublicIds = (state) => {
   if (!Array.isArray(state.bookings)) return state;
   let changed = false;
@@ -139,7 +139,7 @@ const backfillPublicIds = (state) => {
   return changed ? { ...state, bookings } : state;
 };
 
-/** ID transaksi lama dinormalkan ke huruf besar. */
+
 const normalizeTransactionIds = (state) => {
   if (!Array.isArray(state.invoices)) return state;
   let changed = false;
@@ -153,7 +153,7 @@ const normalizeTransactionIds = (state) => {
   return changed ? { ...state, invoices } : state;
 };
 
-/** Setiap akun staf wajib punya UUID unik; backfill data lama tanpa duplikat. */
+
 const withStaffUuids = (state) => {
   if (!Array.isArray(state.staff)) return state;
   let changed = false;
@@ -174,21 +174,21 @@ export const migrateState = (state) => {
   if (!state || typeof state !== 'object' || Array.isArray(state)) return state;
   const revision = Number(state.dataRevision ?? 0);
   if (revision < DATA_REVISION) {
-    // Revisi 5 membersihkan data lama: mulai dari state bersih berisi satu akun admin.
+    
     return createSeedState();
   }
-  // State lama belum punya katalog layanan; isi sekali tanpa menghapus data lain.
+  
   const withServices = Array.isArray(state.services)
     ? {
         ...state,
-        // Lengkapi service lama dengan handledBy tanpa menimpa pilihan admin.
+        
         services: state.services.map((service) => ({
           ...service,
           handledBy: service?.handledBy === 'therapist' ? 'therapist' : defaultHandledBy(service?.name),
         })),
       }
     : { ...state, services: SEED_SERVICES.map((service) => ({ ...service })) };
-  // Tambahkan 3 layanan baru bila belum ada pada state lama.
+  
   for (const seedItem of SEED_SERVICES) {
     if (['Infus Vitamin C', 'Injeksi Vitamin C', 'Electrocauter'].includes(seedItem.name)) {
       if (!withServices.services.some((row) => row.id === seedItem.id || row.name === seedItem.name)) {

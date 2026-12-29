@@ -24,16 +24,13 @@ type JsonObject = Record<string, unknown>;
 const ENDPOINT = '/api';
 const timers = new Map<string, number>();
 
-/** Batas waktu permintaan publik (ms) agar loading tidak menggantung selamanya. */
+
 export const REQUEST_TIMEOUT_MS = 12_000;
 const UPLOAD_TIMEOUT_MS = 60_000;
-/** Cek sesi staf harus cepat selesai; lewat dari ini halaman login tampil. */
+
 const SESSION_CHECK_TIMEOUT_MS = 3_000;
 
-/**
- * fetch dengan batas waktu. Signal dari pemanggil (mis. AbortController efek)
- * tetap dihormati, dan timer selalu dibersihkan di finally.
- */
+
 const fetchWithTimeout = async (
   input: string,
   init: RequestInit = {},
@@ -62,7 +59,7 @@ const fetchWithTimeout = async (
 const segment = (value: string): string => encodeURIComponent(value);
 const CHANGE_PASSWORD_HREF = '/staff-portal/ganti-password';
 
-/** Server menolak endpoint lain selama password awal belum diganti. */
+
 const redirectOnMustChangePassword = async (response: Response): Promise<void> => {
   if (response.status !== 403 || typeof window === 'undefined') return;
   if (window.location.pathname.startsWith(CHANGE_PASSWORD_HREF)) return;
@@ -71,21 +68,17 @@ const redirectOnMustChangePassword = async (response: Response): Promise<void> =
     if (data.error?.code !== 'must_change_password') return;
     window.location.replace(CHANGE_PASSWORD_HREF);
   } catch {
-    // Respons bukan JSON; biarkan pemanggil menanganinya.
+    
   }
 };
 
-/**
- * Fetch terpusat untuk endpoint /api. Cookie sesi selalu ikut. Bila server
- * menjawab 401 (sesi kedaluwarsa atau dev server restart), minta token baru
- * lewat /api/auth/refresh lalu ulangi permintaan yang sama sekali lagi.
- */
+
 export const apiFetch = async (
   input: string,
   init: RequestInit = {},
 ): Promise<Response> => {
-  // Aplikasi desktop: token hanya ada di Windows Credential Manager. Muat ke
-  // memori dulu agar header Authorization & X-Derma-Device ikut terkirim.
+  
+  
   if (isDesktopApp()) await ensureDesktopSessionLoaded();
   const methods = (init.method ?? 'GET').toUpperCase();
   const track = methods !== 'GET';
@@ -113,7 +106,7 @@ export const apiFetch = async (
         });
         if (refreshed.ok) response = await run();
       } catch {
-        // Biarkan respons 401 asli dipakai pemanggil.
+        
       }
     }
     await redirectOnMustChangePassword(response);
@@ -149,7 +142,7 @@ const writeQueue = (items: OfflineQueueItem[]): void => {
   try {
     window.localStorage.setItem(OFFLINE_QUEUE_KEY, JSON.stringify(items));
   } catch {
-    // localStorage penuh/tidak tersedia: abaikan.
+    
   }
 };
 
@@ -169,7 +162,7 @@ export const offlineQueueSize = (): number => readQueue().length;
 
 let flushingQueue = false;
 
-/** Kirim ulang antrean aksi offline berurutan saat koneksi kembali. */
+
 export const flushOfflineQueue = async (): Promise<void> => {
   if (flushingQueue || typeof window === 'undefined') return;
   let items = readQueue();
@@ -186,7 +179,7 @@ export const flushOfflineQueue = async (): Promise<void> => {
           body: item.body === undefined ? undefined : JSON.stringify(item.body),
         });
       } catch {
-        // Masih offline: hentikan replay, sisa antrean disimpan.
+        
         break;
       }
       if (response.status === 401) break;
@@ -252,7 +245,7 @@ export interface RemoteLogin {
   role?: StaffRole;
   mustChangePassword?: boolean;
   avatarUrl?: string;
-  /** Token Bearer desktop (diterbitkan backend bila request dari aplikasi). */
+  
   desktopToken?: string;
 }
 
@@ -270,16 +263,13 @@ export type ActiveSessionResult =
   | { status: 'none' }
   | { status: 'unreachable' };
 
-/**
- * Cek sesi staf yang masih aktif di server. Bila cookie sesi pendek sudah
- * habis, coba perbarui lewat cookie refresh sebelum menyatakan sesi berakhir.
- */
+
 export const fetchActiveSession = async (): Promise<ActiveSessionResult> => {
-  // Aplikasi desktop: pastikan token dari Windows Credential Manager sudah
-  // dimuat ke memori sebelum mengecek sesi, agar header auth ikut terkirim.
+  
+  
   if (isDesktopApp()) await ensureDesktopSessionLoaded();
-  // Satu batas waktu untuk seluruh cek sesi (me + refresh) agar halaman login
-  // tidak pernah tertahan di skeleton lebih dari ~3 detik.
+  
+  
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), SESSION_CHECK_TIMEOUT_MS);
   try {
@@ -364,7 +354,7 @@ const backendMessageOf = (data: unknown): string | undefined => {
   return undefined;
 };
 
-/** Deteksi CORS: fetch biasa gagal, tetapi probe `no-cors` ke server berhasil. */
+
 const isCorsBlocked = async (): Promise<boolean> => {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 4_000);
@@ -384,11 +374,7 @@ const isCorsBlocked = async (): Promise<boolean> => {
   }
 };
 
-/**
- * Login langsung ke `POST https://dermave.id/api/auth/login`. Semua kegagalan
- * dikembalikan sebagai hasil bertipe agar UI bisa menampilkan pesan spesifik
- * (timeout, jaringan, CORS, 401, 403, 5xx, atau status + pesan backend).
- */
+
 export const loginRemote = async (
   staffId: string,
   password: string,
@@ -412,13 +398,13 @@ export const loginRemote = async (
       credentials: 'include',
       signal: controller.signal,
     });
-    // Respons HTTP apa pun berarti server terjangkau (online).
+    
     markConnectionReachable();
     let data: unknown = null;
     try {
       data = await response.json();
     } catch {
-      // Respons bukan JSON; status HTTP tetap dipakai.
+      
     }
     const record = (data && typeof data === 'object' ? data : {}) as RemoteLogin & {
       error?: { code?: string; message?: string };
@@ -452,11 +438,7 @@ export const loginRemote = async (
   }
 };
 
-/**
- * Minta token sesi Bearer untuk aplikasi desktop. Dipanggil dari halaman login
- * yang dibuka di browser sistem setelah staf berhasil masuk; token lalu
- * diteruskan ke aplikasi lewat deep link `dermave://auth?token=...`.
- */
+
 export const requestDesktopToken = async (device: string): Promise<string | null> => {
   try {
     const response = await apiFetch(`${ENDPOINT}/auth/desktop-token`, {
@@ -804,7 +786,7 @@ export interface TransactionQuery {
   pageSize?: number;
 }
 
-/** Daftar transaksi LUNAS dari server (terfilter, terpaginasi). Null bila gagal. */
+
 export const fetchTransactions = async (
   query: TransactionQuery,
 ): Promise<TransactionPage | null> => {
@@ -826,7 +808,7 @@ export const fetchTransactions = async (
   }
 };
 
-/** Tautan unduh nota PDF bertanda tangan (signed, kedaluwarsa singkat) memakai host aktif. */
+
 export const fetchSignedReceiptLink = async (invoiceId: string): Promise<string> => {
   try {
     const response = await apiFetch(`/api/invoices/${encodeURIComponent(invoiceId)}/receipt-link`, {

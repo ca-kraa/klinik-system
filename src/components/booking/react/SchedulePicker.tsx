@@ -59,7 +59,7 @@ import { formatIDR } from '../../../lib/format';
 const primary =
   'flex h-11 w-full items-center justify-center gap-2 rounded-sm border border-brand bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg';
 
-// Satu grid untuk semua sesi (pagi/siang/sore) agar tombol jam selalu simetris.
+
 const SLOT_GRID = 'grid grid-cols-3 gap-2.5 sm:grid-cols-4';
 
 function ScheduleError({
@@ -91,15 +91,15 @@ function ScheduleError({
 
 export default function SchedulePicker() {
   const { lang, t } = useI18n();
-  // Tanggal, jam praktik, dan kursi bergantung pada perangkat (localStorage &
-  // zona waktu), jadi UI-nya baru dirender setelah hidrasi. HTML server berisi
-  // skeleton agar tidak ada nilai dinamis yang ikut diprerender.
+  
+  
+  
   const hydrated = useHydrated();
   const bookings = useHydratedStore($bookings);
   const slots = useHydratedStore($slots);
   const settings = useHydratedStore($settings);
-  // Jam dinding praktik hanya diambil ulang tiap menit; daftar slot yang lewat
-  // ikut menyusut tanpa perlu re-render terus-menerus.
+  
+  
   const [clockTick, setClockTick] = useState(0);
 
   const [month, setMonth] = useState<Date | null>(null);
@@ -165,14 +165,14 @@ export default function SchedulePicker() {
   const prevStepRef = useRef(step);
   const [stepDir, setStepDir] = useState<'forward' | 'backward' | 'idle'>('idle');
 
-  // Debounce pencarian agar transisi hasil tidak berkedip saat mengetik cepat.
+  
   useEffect(() => {
     const timer = window.setTimeout(() => setServiceSearch(serviceQuery), 220);
     return () => window.clearTimeout(timer);
   }, [serviceQuery]);
 
-  // Setiap pencarian/filter/kategori berubah, kembalikan ke keadaan default:
-  // saat filter aktif semua kategori cocok terbuka; tanpa filter hanya kategori pertama.
+  
+  
   useEffect(() => {
     setOpenOverride({});
   }, [filterActive, categoryKey]);
@@ -183,7 +183,7 @@ export default function SchedulePicker() {
     prevStepRef.current = step;
   }, [step]);
 
-  // Layanan terapis: transisi otomatis ke langkah 2 dengan gulir halus ke atas.
+  
   useEffect(() => {
     if (!selectedService || selectedService.handledBy !== 'therapist') return;
     const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
@@ -191,11 +191,11 @@ export default function SchedulePicker() {
       window.scrollTo({ top: 0, behavior: reduce ? 'auto' : 'smooth' });
     }, 60);
     return () => window.clearTimeout(timer);
-    // selectedService.id cukup: layanan terpilih baru memicu transisi.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    
+    
   }, [selectedService?.id]);
 
-  // Layanan dokter: gulir ke panel konfirmasi WhatsApp di dalam kartu layanan.
+  
   useEffect(() => {
     if (!panelServiceId) return;
     const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
@@ -245,8 +245,8 @@ export default function SchedulePicker() {
     return consultationSlotsOn(settings, date);
   }, [availability, settings, date, handledBy]);
 
-  // Sinkronisasi pengaturan publik dibatasi waktu di api.ts. Status loading
-  // selalu ditutup di finally; kegagalan/timeout menampilkan error + Coba Lagi.
+  
+  
   useEffect(() => {
     let cancelled = false;
     setSettingsSynced(false);
@@ -310,10 +310,10 @@ export default function SchedulePicker() {
     }
   }, [settingsSynced, settingsError]);
 
-  // Root cause skeleton macet: status loading dulu dihitung dari
-  // `availability?.date !== date`, sehingga respons gagal (null) dianggap
-  // masih memuat selamanya. Sekarang loading/error dikelola state eksplisit
-  // dan selalu ditutup di finally; retry hanya terjadi saat tombol diklik.
+  
+  
+  
+  
   useEffect(() => {
     if (!date || !handledBy) {
       setAvailability(null);
@@ -329,8 +329,8 @@ export default function SchedulePicker() {
       setAvailabilityError(false);
       return;
     }
-    // Skeleton slot hanya muncul sebentar; minimal 280 ms mencegah kedip, dan
-    // AbortController membatalkan permintaan bila tanggal diganti lagi.
+    
+    
     const controller = new AbortController();
     let active = true;
     const load = async () => {
@@ -390,9 +390,9 @@ export default function SchedulePicker() {
     return Array.from(new Set([...settings.closedDays, ...inactive]));
   }, [settings]);
 
-  // Kelompokkan jam praktik agar daftar tetap terbaca di layar sempit. Slot
-  // yang sudah lewat (zona waktu praktik + buffer) disembunyikan, bukan sekadar
-  // dinonaktifkan; sumber data `slotTimes` tidak diubah.
+  
+  
+  
   const sessions = useMemo(() => {
     if (!date) return [];
     const visible = slotTimes.filter((slot) => {
@@ -413,14 +413,14 @@ export default function SchedulePicker() {
         }),
       }))
       .filter((session) => session.slots.length > 0);
-    // clockTick memaksa filter dihitung ulang tiap menit.
+    
   }, [date, slotTimes, remoteSlots, settings.timezone, clockTick, lang]);
   const visibleCount = sessions.reduce((total, session) => total + session.slots.length, 0);
   const filled = visibleCount - availableCount;
 
-  // Slot pilihan bisa hilang karena lewat waktu atau diambil pasien lain:
-  // bersihkan pilihan dan beri tahu, jangan biarkan tombol Book mengarah ke
-  // slot yang sudah tidak tersedia.
+  
+  
+  
   useEffect(() => {
     if (!time || !date || loadingAvailability || availabilityFailed) return;
     const remote = remoteSlots?.find((row) => row.time === time);

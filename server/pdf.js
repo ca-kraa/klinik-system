@@ -10,7 +10,7 @@ const browserCandidates = () => {
     env.PDF_CHROME_PATH,
     env.CHROME_PATH,
     env.PUPPETEER_EXECUTABLE_PATH,
-    // Chromium lokal (opsional) di %LOCALAPPDATA%\DermaVe\chromium.
+    
     process.platform === 'win32' && env.LOCALAPPDATA
       ? path.join(env.LOCALAPPDATA, 'DermaVe', 'chromium', 'chrome-win64', 'chrome.exe')
       : '',
@@ -20,7 +20,7 @@ const browserCandidates = () => {
     process.platform === 'win32' && env.LOCALAPPDATA
       ? path.join(env.LOCALAPPDATA, 'DermaVe', 'chromium', 'chrome.exe')
       : '',
-    // Chromium yang dibundel di folder aplikasi.
+    
     path.join(path.dirname(process.execPath), 'chromium', 'chrome-win64', 'chrome.exe'),
     path.join(path.dirname(process.execPath), 'chromium', 'chrome.exe'),
     process.platform === 'win32' && env.PROGRAMFILES
@@ -50,7 +50,7 @@ const findBrowserExecutable = () => {
     try {
       if (fs.existsSync(candidate)) return candidate;
     } catch {
-      // Coba kandidat berikutnya.
+      
     }
   }
   return null;
@@ -64,7 +64,7 @@ const ensureOwnerPassword = (dataDir) => {
     const saved = fs.readFileSync(file, 'utf8').trim();
     if (saved) return saved;
   } catch {
-    // Buat secret server baru di bawah .data.
+    
   }
   const secret = randomBytes(32).toString('base64url');
   fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -77,7 +77,7 @@ const waitForPageAssets = async (page) => {
     try {
       await document.fonts?.ready;
     } catch {
-      // Lanjutkan dengan font yang tersedia.
+      
     }
     await Promise.all(
       Array.from(document.images).map(async (image) => {
@@ -87,12 +87,12 @@ const waitForPageAssets = async (page) => {
             image.addEventListener('error', () => resolve(null), { once: true });
           });
         }
-        // Tunggu gambar selesai didekode agar Chrome tidak memotong waktu
-        // render foto klinis/tanda tangan saat page.pdf dipanggil.
+        
+        
         try {
           await image.decode?.();
         } catch {
-          // Gambar gagal didekode; lanjutkan agar dokumen lain tetap dibuat.
+          
         }
       }),
     );
@@ -102,11 +102,7 @@ const waitForPageAssets = async (page) => {
   });
 };
 
-/**
- * Layanan PDF vector: HTML/CSS template dirender oleh Chrome headless
- * (page.pdf), lalu dienkripsi qpdf-wasm dengan izin cetak + salin saja.
- * Tidak ada rasterisasi halaman, teks, tabel, atau SVG.
- */
+
 export function createPdfService({ dataDir = '.data', logger = console } = {}) {
   const ownerPassword = ensureOwnerPassword(dataDir);
   let browserPromise = null;
@@ -146,10 +142,7 @@ export function createPdfService({ dataDir = '.data', logger = console } = {}) {
     }
   };
 
-  /**
-   * Render dokumen HTML menjadi PDF A4 vector lalu kunci izin edit.
-   * footerTemplate dipakai untuk nomor halaman rekam medis (format Puppeteer).
-   */
+  
   const renderPdf = async (
     html,
     {

@@ -41,11 +41,7 @@ const isNewerVersion = (candidate: string, current: string): boolean => {
   return false;
 };
 
-/**
- * Kartu pembaruan aplikasi desktop (Tauri Updater).
- * Konfigurasi (endpoint, secret terenkripsi, header) disimpan di SQLite lewat
- * server lokal dan hanya bisa dikelola Super Admin di aplikasi desktop.
- */
+
 export default function UpdateCard({ canManage = false }: Props) {
   const { t } = useI18n();
   const desktop = isDesktopApp();
@@ -96,7 +92,7 @@ export default function UpdateCard({ canManage = false }: Props) {
         const current = await getVersion();
         if (!cancelled) setVersion(current);
       } catch {
-        // Versi tidak tersedia; tampilan tetap berjalan tanpa nomor versi.
+        
       }
       try {
         const response = await apiFetch('/api/local/app-config/update');
@@ -105,7 +101,7 @@ export default function UpdateCard({ canManage = false }: Props) {
           if (!cancelled) applyConfig(data);
         }
       } catch {
-        // Gagal memuat konfigurasi; form tetap bisa diisi manual.
+        
       }
     })();
     return () => {
@@ -192,8 +188,8 @@ export default function UpdateCard({ canManage = false }: Props) {
     setError('');
     setProgress(0);
     try {
-      // Endpoint + header selalu diambil dari konfigurasi SQLite (bukan
-      // endpoint statis di tauri.conf.json).
+      
+      
       const preparedResponse = await apiFetch('/api/local/app-config/update/prepare', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },

@@ -44,7 +44,7 @@ const measure = (element: HTMLElement, itemCount: number, lockedAbove?: boolean)
   };
 };
 
-/** Dropdown aksi berbasis React Portal (position fixed, z-[100]) agar tidak terpotong overflow tabel. */
+
 export default function ActionMenu({
   label,
   items,

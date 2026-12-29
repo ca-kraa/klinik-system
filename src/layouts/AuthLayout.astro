@@ -30,9 +30,9 @@ const { title = `Internal Clinical Operations — ${CLINIC.name}` } = Astro.prop
     <ClientRouter />
     <DesktopShell />
     <script is:inline>
-      // Aplikasi desktop: sembunyikan isi halaman sampai preloader tampil, agar
-      // peluncuran langsung terlihat sebagai splash lalu halaman login (bukan
-      // form yang berkedip lebih dulu). Preloader menghapus kelas ini.
+      
+      
+      
       (() => {
         const win = window;
         const desktop =
@@ -43,11 +43,11 @@ const { title = `Internal Clinical Operations — ${CLINIC.name}` } = Astro.prop
         try {
           if (sessionStorage.getItem('dv_splash_done')) return;
         } catch {
-          // sessionStorage tidak tersedia: tetap pakai splash.
+          
         }
         const root = document.documentElement;
         root.classList.add('dv-booting');
-        // Pengaman: bila preloader gagal dimuat, halaman login tetap tampil.
+        
         window.setTimeout(() => root.classList.remove('dv-booting'), 15_000);
       })();
     </script>
@@ -72,7 +72,7 @@ const { title = `Internal Clinical Operations — ${CLINIC.name}` } = Astro.prop
       import { $sessionId } from '../stores/clinic';
       import { startSync } from '../lib/sync';
 
-      // Halaman login tidak punya sesi: jangan memanggil /api/state (401) sebelum login.
+      
       if ($sessionId.get()) startSync();
     </script>
   </body>

@@ -9,14 +9,14 @@ export type NetworkStatus = 'online' | 'offline';
 export interface NetworkState {
   status: NetworkStatus;
   quality: NetworkQuality;
-  /** Estimasi latensi dari Network Information API perangkat (ms), bila tersedia. */
+  
   latency: number | null;
   at: number;
 }
 
 const INITIAL: NetworkState = {
-  // Jangan mulai dari status offline: status offline hanya dari pemeriksaan
-  // koneksi on-demand, bukan tebakan awal dari navigator.onLine.
+  
+  
   status: 'online',
   quality: 'good',
   latency: null,
@@ -32,7 +32,7 @@ export const qualityOf = (latency: number): NetworkQuality => {
   return 'poor';
 };
 
-/** 1–4 bar untuk indikator sinyal; 0 saat offline. */
+
 export const barsOf = (state: NetworkState): number => {
   if (state.status !== 'online') return 0;
   switch (state.quality) {
@@ -55,7 +55,7 @@ interface NetworkInformationLike extends EventTarget {
   rtt?: number;
 }
 
-/** Info koneksi perangkat bila browser mendukung Network Information API. */
+
 const connectionInfo = (): NetworkInformationLike | null => {
   if (typeof navigator === 'undefined') return null;
   const connection = (navigator as Navigator & { connection?: NetworkInformationLike }).connection;
@@ -69,11 +69,7 @@ const offlineState = (): NetworkState => ({
   at: Date.now(),
 });
 
-/**
- * Status jaringan mengikuti pemeriksaan koneksi on-demand ($connection),
- * bukan navigator.onLine yang tidak bisa dipercaya. Latensi hanya ditampilkan
- * bila perangkat menyediakan navigator.connection.rtt.
- */
+
 const readDeviceState = (): NetworkState => {
   if (typeof navigator === 'undefined') return offlineState();
   if ($connection.get() === 'offline') return offlineState();
@@ -90,10 +86,7 @@ const readDeviceState = (): NetworkState => {
   };
 };
 
-/**
- * Memantau status jaringan perangkat. Singleton per halaman agar listener
- * tidak terpasang ganda saat komponen di-remount.
- */
+
 export function startPing(): void {
   if (typeof window === 'undefined') return;
   const globalKey = '__dvClinicPingStarted';
@@ -119,7 +112,7 @@ export function startPing(): void {
   connectionInfo()?.addEventListener?.('change', onConnectionChange);
   const unsubscribe = $connection.subscribe(() => sync());
 
-  // Status awal dari cache koneksi (tanpa request tambahan).
+  
   $network.set(readDeviceState());
 
   window.addEventListener(

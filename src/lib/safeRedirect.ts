@@ -1,8 +1,4 @@
-/**
- * Hanya izinkan tujuan redirect internal. Nilai `next` berasal dari query
- * string, jadi tolak URL absolut, protocol-relative, backslash (yang dibaca
- * browser seperti slash), dan karakter kontrol untuk mencegah open redirect.
- */
+
 export const safeNextPath = (
   raw: string | null | undefined,
   origin = typeof window !== 'undefined' ? window.location.origin : 'http://localhost',

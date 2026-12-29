@@ -9,14 +9,14 @@ export const DOCTOR = {
   services: ['Konsultasi Kulit', 'Konsultasi Kelamin', 'Tindakan Estetika'],
 };
 
-// Akses harus statis agar Vite bisa mengganti nilainya di klien; fallback
-// process.env dipakai saat modul yang sama diimpor server Node.
+
+
 const viteClinicName = (import.meta.env?.PUBLIC_CLINIC_NAME as string | undefined) ?? '';
 const nodeClinicName =
   (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.PUBLIC_CLINIC_NAME ?? '';
 const envClinicName = (viteClinicName || nodeClinicName).trim();
 
-/** SIP aktif dari pengaturan lokal (fallback ke nilai awal praktik). */
+
 export const currentSip = (): string => {
   try {
     if (typeof window !== 'undefined') {
@@ -29,7 +29,7 @@ export const currentSip = (): string => {
       }
     }
   } catch {
-    // abaikan; pakai default
+    
   }
   return DOCTOR.sip;
 };

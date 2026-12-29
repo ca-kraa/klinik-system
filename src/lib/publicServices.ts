@@ -13,7 +13,7 @@ export interface PublicServiceGroup {
 
 const rows = Array.isArray(rawServices) ? (rawServices as Record<string, unknown>[]) : [];
 
-/** Katalog publik: hanya nama & kategori, tanpa harga atau catatan internal. */
+
 export const PUBLIC_SERVICES: PublicService[] = rows
   .filter((row) => row && row.active !== false)
   .map((row, index) => ({

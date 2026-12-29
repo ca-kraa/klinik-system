@@ -1,7 +1,7 @@
 import type { APIRoute } from 'astro';
 
-// Path final (dengan garis miring) agar sesuai canonical dan tidak terkena
-// redirect 308 dari Cloudflare Pages.
+
+
 const PAGES = [
   { path: '/', changefreq: 'weekly', priority: '1.0' },
   { path: '/booking/', changefreq: 'weekly', priority: '0.9' },

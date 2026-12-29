@@ -9,12 +9,7 @@ import {
   stableStringify,
 } from './normalized-tables.js';
 
-/**
- * Penyimpanan lokal SQLite untuk mode local-first (EXE).
- * - Tabel ClinicState: satu dokumen JSON (sama dengan D1) + versi.
- * - Tabel ClinicAudit: log audit.
- * - WAL + synchronous=NORMAL agar data tahan mati listrik.
- */
+
 export function openLocalDatabase({ file, logger = console } = {}) {
   if (!file) throw new Error('openLocalDatabase: file wajib diisi');
   fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -57,7 +52,7 @@ export function openLocalDatabase({ file, logger = console } = {}) {
        updatedAt = excluded.updatedAt`,
   );
 
-  // Tabel ternormalisasi (pengganti dokumen tunggal ClinicState.json).
+  
   db.exec(SCHEMA_SQL);
 
   const selectState = db.prepare('SELECT version, json FROM ClinicState WHERE id = 1');
@@ -86,7 +81,7 @@ export function openLocalDatabase({ file, logger = console } = {}) {
       try {
         db.exec('ROLLBACK');
       } catch {
-        // Transaksi mungkin sudah dibatalkan.
+        
       }
       throw error;
     }
@@ -125,7 +120,7 @@ export function openLocalDatabase({ file, logger = console } = {}) {
       return;
     }
 
-    // Tabel kosong: migrasikan ClinicState.json lama, atau buat seed baru.
+    
     let row = null;
     try {
       row = selectState.get();
@@ -182,12 +177,12 @@ export function openLocalDatabase({ file, logger = console } = {}) {
       try {
         db.exec('PRAGMA wal_checkpoint(TRUNCATE);');
       } catch {
-        // Checkpoint gagal tidak boleh menghalangi shutdown.
+        
       }
       try {
         db.close();
       } catch {
-        // Sudah tertutup.
+        
       }
     },
   };
@@ -202,7 +197,7 @@ export function openLocalDatabase({ file, logger = console } = {}) {
   };
 }
 
-/** Audit log di tabel ClinicAudit dengan antarmuka sama seperti createAuditLog. */
+
 export function createSqliteAudit({ db, limit = 500 } = {}) {
   if (!db) throw new Error('createSqliteAudit: db wajib diisi');
   const insert = db.prepare(

@@ -131,7 +131,7 @@ export default function PatientDataView() {
     address: '',
   });
 
-  // Deep link `view-patient`: cari pasien lewat No. RM lalu buka detailnya.
+  
   useEffect(() => {
     const handler = (event: Event) => {
       const intent = (event as CustomEvent<DeepLinkIntent>).detail;
@@ -194,7 +194,7 @@ export default function PatientDataView() {
       return;
     }
     const nikOwner = nik ? findPatientByNik(nik) : undefined;
-    // Satu pasien = satu No. RM: NIK dan No. HP tidak boleh dipakai pasien lain.
+    
     if (phoneOwner && phoneOwner.rm !== editTarget.rm) {
       setEditError(t('patients.errPhoneTaken', { name: phoneOwner.name, rm: phoneOwner.rm }));
       return;
@@ -342,7 +342,7 @@ export default function PatientDataView() {
   if (!me) return <AccessDenied signedIn={false} />;
   if (!allowed) return <AccessDenied signedIn role={me.role} />;
 
-  // Front desk hanya mengelola identitas pasien, bukan isi rekam medis.
+  
   const canViewRecords = me.role !== 'register';
 
   return (

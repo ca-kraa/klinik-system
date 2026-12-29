@@ -7,10 +7,7 @@ import type { PdfOptions } from './print.ts';
 export type { PdfResult };
 export { recordPdfFilename };
 
-/**
- * Unduh rekam medis dari endpoint server. Server merender template HTML/CSS
- * yang sama dengan tombol Cetak menjadi PDF vector, lalu mengunci izin edit.
- */
+
 export const downloadMedicalRecordPdf = async (
   booking: Booking,
   visit: PastVisit,

@@ -25,7 +25,7 @@ interface Props {
   alt: string;
 }
 
-/** Foto resep dengan loading khusus, lightbox zoom, dan rotasi 90°. */
+
 export default function PrescriptionPhotoViewer({ src, name, alt }: Props) {
   const { t } = useI18n();
   const [attempt, setAttempt] = useState(0);

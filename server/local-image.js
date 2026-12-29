@@ -24,16 +24,11 @@ const detectImageMime = (buffer) => {
 
 export { detectImageMime };
 
-/**
- * Proses gambar unggahan: pakai sharp bila tersedia (konversi WebP + resize).
- * Di dalam .exe (pkg) modul native sharp tidak tersedia; fallback memvalidasi
- * magic bytes dan menyimpan byte asli dengan nama .webp. Content-Type saat
- * disajikan dideteksi dari isi berkas.
- */
+
 export async function processImage(buffer, { width, height, fit = 'inside', quality = 84 } = {}) {
   let sharp = null;
   try {
-    // Nama modul disusun runtime agar bundler .exe tidak ikut mengemas modul native sharp.
+    
     const moduleName = ['sha', 'rp'].join('');
     const mod = await import(moduleName);
     sharp = mod.default ?? mod;

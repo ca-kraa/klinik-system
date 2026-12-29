@@ -25,10 +25,7 @@ interface Props {
   canPrint?: boolean;
 }
 
-/**
- * Pratinjau rekam medis read-only dengan tata letak yang sama seperti halaman
- * dokter: dokumen HTML/CSS yang sama untuk pratinjau, cetak, dan Unduh PDF.
- */
+
 export default function RecordDocumentModal({
   open,
   onClose,

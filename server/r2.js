@@ -5,7 +5,7 @@ import { envValue } from './env.js';
 
 const CF_API = 'https://api.cloudflare.com/client/v4';
 
-// Mode local-first (EXE): media disimpan di filesystem lokal, bukan R2.
+
 const localMediaDir = () => String(process.env.LOCAL_MEDIA_DIR ?? '').trim();
 const localMode = () => Boolean(localMediaDir());
 const localPathOf = (key) => {
@@ -22,13 +22,10 @@ const apiToken = () => envValue('CLOUDFLARE_API_TOKEN');
 
 export const r2Bucket = () => envValue('CLOUDFLARE_R2_BUCKET', 'klinik-media');
 
-/** Konfigurasi R2 dianggap siap bila account ID dan API token tersedia. */
+
 export const r2Configured = () => localMode() || Boolean(accountId() && apiToken());
 
-/**
- * Laporan env yang aman dicetak ke log: hanya status dan panjang nilai,
- * tidak pernah memuat isi token.
- */
+
 export const r2EnvReport = () => {
   const id = accountId();
   const token = apiToken();
@@ -72,7 +69,7 @@ const objectUrl = (key, bucket = r2Bucket()) =>
 const firstCloudflareError = (data) =>
   Array.isArray(data?.errors) && data.errors.length ? data.errors[0] : null;
 
-/** Ambil status, kode, dan pesan asli Cloudflare tanpa membocorkan token. */
+
 const cloudflareDetails = (status, data, fallbackMessage) => {
   const first = firstCloudflareError(data);
   return {
@@ -84,7 +81,7 @@ const cloudflareDetails = (status, data, fallbackMessage) => {
   };
 };
 
-/** Pesan developer yang lebih jelas untuk kode error Cloudflare yang umum. */
+
 const developerMessage = ({ cloudflareStatus, cloudflareCode, cloudflareMessage }) => {
   switch (Number(cloudflareCode)) {
     case 10000:
@@ -120,8 +117,8 @@ const failure = (code, details, { friendly = USER_FRIENDLY } = {}) => {
   };
 };
 
-// Status bucket di-cache per akun/bucket agar pengecekan hanya terjadi pada
-// unggahan pertama, bukan setiap kali foto resep diunggah.
+
+
 const bucketChecks = new Map();
 
 const createBucketIfNeeded = async (bucket) => {
@@ -170,7 +167,7 @@ const createBucketIfNeeded = async (bucket) => {
   }
   const createdData = await created.json().catch(() => ({}));
   if (created.ok) return { ok: true };
-  // Balapan dua unggahan pertama: bucket sudah dibuat oleh proses lain.
+  
   const rawMessage = String(firstCloudflareError(createdData)?.message ?? '');
   if (created.status === 409 || /already exists|sudah ada/i.test(rawMessage)) {
     return { ok: true };
@@ -178,7 +175,7 @@ const createBucketIfNeeded = async (bucket) => {
   return failure('r2_bucket_create_failed', cloudflareDetails(created.status, createdData, 'Gagal membuat bucket R2.'));
 };
 
-/** Pastikan bucket ada; buat otomatis lewat API Cloudflare bila belum ada. */
+
 export const ensureR2Bucket = async () => {
   if (localMode()) {
     await fsp.mkdir(localMediaDir(), { recursive: true });
@@ -227,7 +224,7 @@ const uploadFailure = (status, data, fallback) => {
   };
 };
 
-/** Unggah objek ke R2 memakai REST API Cloudflare (Bearer API token). */
+
 export const uploadR2Object = async (key, body, contentType = 'image/webp') => {
   if (localMode()) {
     const target = localPathOf(key);
@@ -276,7 +273,7 @@ export const uploadR2Object = async (key, body, contentType = 'image/webp') => {
   }
 };
 
-/** Daftar objek di R2 untuk arsip foto (mis. prefix `resep/`). */
+
 export const listR2Objects = async (prefix = 'resep/') => {
   if (localMode()) {
     try {
@@ -372,7 +369,7 @@ export const listR2Objects = async (prefix = 'resep/') => {
   }
 };
 
-/** Hapus objek R2 secara permanen (404 dianggap sudah terhapus). */
+
 export const deleteR2Object = async (key) => {
   if (localMode()) {
     const target = localPathOf(key);
@@ -430,7 +427,7 @@ export const deleteR2Object = async (key) => {
   }
 };
 
-/** Ambil objek dari R2 untuk endpoint media internal. */
+
 export const getR2Object = async (key) => {
   if (localMode()) {
     const target = localPathOf(key);
@@ -499,10 +496,7 @@ export const getR2Object = async (key) => {
   }
 };
 
-/**
- * Validasi kredensial R2 saat server mulai. Aman dipanggil tanpa kredensial:
- * hasilnya hanya laporan status, bukan error fatal.
- */
+
 export const checkR2AtStartup = async () => {
   if (localMode()) {
     fs.mkdirSync(localMediaDir(), { recursive: true });

@@ -1,11 +1,6 @@
-/**
- * Notifikasi sistem untuk dua runtime:
- * - Aplikasi desktop Tauri (Windows): plugin notifikasi native. WebView2 tidak
- *   mendukung izin `Notification` browser, jadi modal izin browser dilewati.
- * - Web: Web Notification API seperti sebelumnya.
- */
 
-/** Deteksi runtime Tauri sesuai konvensi Tauri v2. */
+
+
 export const isTauriRuntime = (): boolean =>
   typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 
@@ -17,7 +12,7 @@ const tagToId = (tag: string): number => {
   return Math.abs(hash) || 1;
 };
 
-/** Minta izin notifikasi native Tauri (desktop) atau browser (web). */
+
 export const ensureNotificationPermission = async (): Promise<boolean> => {
   if (typeof window === 'undefined') return false;
   if (isTauriRuntime()) {
@@ -41,7 +36,7 @@ export const ensureNotificationPermission = async (): Promise<boolean> => {
   }
 };
 
-/** Izin notifikasi saat ini tanpa memunculkan dialog. */
+
 export const notificationPermissionGranted = async (): Promise<boolean> => {
   if (typeof window === 'undefined') return false;
   if (isTauriRuntime()) {
@@ -56,7 +51,7 @@ export const notificationPermissionGranted = async (): Promise<boolean> => {
   return Notification.permission === 'granted';
 };
 
-/** Tampilkan notifikasi sistem. Suara tetap ditangani pemanggil. */
+
 export const showSystemNotification = async (
   title: string,
   body: string,
@@ -93,7 +88,7 @@ export const showSystemNotification = async (
     };
     return true;
   } catch {
-    // Beberapa browser mobile menolak konstruktor Notification.
+    
     return false;
   }
 };

@@ -14,9 +14,9 @@ export default function PulseStrip() {
   const hydrated = useHydrated();
 
   if (!hydrated) {
-    // No `data-reveal` on PulseStrip: it sits directly under the hero and must
-    // be visible at once. Gating it behind the reveal observer left an invisible
-    // 44px band that still reserved space above the doctor card.
+    
+    
+    
     return (
       <SkeletonScreen label={t('common.loading')}>
         <section className="mx-auto w-full max-w-[1200px] px-5 sm:px-8">

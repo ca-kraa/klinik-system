@@ -16,7 +16,7 @@ const filenameFromDisposition = (header: string | null): string | null => {
     try {
       return decodeURIComponent(utf8);
     } catch {
-      // Pakai fallback berikutnya.
+      
     }
   }
   const plain = header.match(/filename="?([^";]+)"?/i)?.[1];
@@ -44,7 +44,7 @@ const parseErrorBody = async (
   }
 };
 
-/** Ambil PDF dari endpoint server dan kembalikan detail kegagalan untuk ditampilkan. */
+
 export const downloadPdfDetailed = async (
   url: string,
   fallbackFilename: string,
@@ -91,7 +91,7 @@ export const downloadPdfDetailed = async (
   }
 };
 
-/** Ambil PDF dari endpoint server dan simpan sebagai file unduhan. */
+
 export const downloadPdfFromEndpoint = async (
   url: string,
   fallbackFilename: string,

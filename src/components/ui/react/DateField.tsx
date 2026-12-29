@@ -28,7 +28,7 @@ const displayOf = (iso: string): string => formatDmy(iso);
 
 const shortOf = (iso: string): string => formatDmy(iso);
 
-/** Rapikan ketikan menjadi DD-MM-YYYY saat pengguna mengetik. */
+
 const maskDmy = (raw: string): string => {
   const digits = raw.replace(/\D/g, '').slice(0, 8);
   if (digits.length <= 2) return digits;
@@ -44,7 +44,7 @@ const pad = (value: number): string => String(value).padStart(2, '0');
 const isoOf = (date: Date): string =>
   `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 
-/** Validasi ketat DD-MM-YYYY termasuk jumlah hari tiap bulan dan tahun kabisat. */
+
 const parseTyped = (raw: string): { date: string; month: number; year: number } | null => {
   const value = raw.trim();
   const match = value.match(/^(\d{2})-(\d{2})-(\d{4})$/);
@@ -245,8 +245,8 @@ export default function DateField({
       setView('days');
       setTyped(value ? displayOf(value) : '');
       setTypedError('');
-      // Bila ruang di bawah field tidak cukup (mis. di dalam drawer yang
-      // bisa di-scroll), buka kalender ke atas agar tidak terpotong.
+      
+      
       const next = measureMenu();
       if (next) setMenu(next);
       setRendered(true);

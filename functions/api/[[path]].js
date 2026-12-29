@@ -83,7 +83,7 @@ const frontDeskBookingError = (booking) => {
   return null;
 };
 
-// ── Session & cookie ──────────────────────────────────────────────────────────
+
 const sessionPayload = (env, member, ttl = S.SESSION_TTL_MS, extra = {}) =>
   S.sealJson(env, {
     kind: 'session',
@@ -98,7 +98,7 @@ const sessionPayload = (env, member, ttl = S.SESSION_TTL_MS, extra = {}) =>
 const SESSION_REMEMBER_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const SESSION_SHORT_TTL_MS = 12 * 60 * 60 * 1000;
 
-/** TTL sesi: tanpa Ingat saya = 12 jam; terapis + Ingat saya = sesi persisten 90 hari; lainnya 30 hari. */
+
 const sessionTtlOf = (member, rememberMe) => {
   if (!rememberMe) return SESSION_SHORT_TTL_MS;
   return member?.role === 'terapis' ? S.REMEMBER_TTL_MS : SESSION_REMEMBER_TTL_MS;
@@ -124,7 +124,7 @@ const loginPayload = (member) => ({
   mustChangePassword: needsOnboarding(member),
 });
 
-/** Token Bearer desktop untuk respons login/ganti password dari aplikasi Tauri. */
+
 function desktopTokenFor(env, request, member) {
   if (!isAppRequest(request)) return null;
   const device = String(request.headers.get(DEVICE_HEADER) ?? '').trim();
@@ -133,12 +133,12 @@ function desktopTokenFor(env, request, member) {
   return sessionPayload(env, member, ttl, { dev: deviceKeyOf(device) });
 }
 
-/** Sidik Device ID untuk token handoff aplikasi desktop. */
+
 const deviceKeyOf = (deviceId) =>
   createHash('sha256').update(String(deviceId ?? '').trim()).digest('base64url').slice(0, 24);
 const DEVICE_HEADER = 'x-derma-device';
 
-/** Token sesi dari header `Authorization: Bearer` (aplikasi desktop). */
+
 const bearerTokenOf = (request) => {
   const header = String(request.headers.get('authorization') ?? '').trim();
   return /^bearer\s+/i.test(header) ? header.slice(7).trim() : '';
@@ -147,15 +147,15 @@ const bearerTokenOf = (request) => {
 async function resolveSession(env, request) {
   const cookies = S.parseCookies(request.headers.get('cookie') || '');
   const result = { staff: null, display: false, cookies, refresh: null, hasRefresh: false };
-  // Bearer diutamakan: aplikasi desktop tidak memakai cookie WebView2.
+  
   const token = bearerTokenOf(request) || cookies.dv_session;
   if (token) {
     const data = S.openJson(env, token);
     if (data?.kind === 'session' && data.exp > Date.now()) {
       const { state } = await S.getDoc(env);
       const member = state.staff.find((row) => row.id === data.sub);
-      // Token desktop hanya sah dari perangkat asalnya; token dengan peran
-      // lama atau password lama juga ditolak di sini.
+      
+      
       const deviceOk =
         !data.dev ||
         deviceKeyOf(String(request.headers.get(DEVICE_HEADER) ?? '')) === data.dev;
@@ -188,7 +188,7 @@ async function resolveSession(env, request) {
   return result;
 }
 
-// Rate limit sederhana per isolate Worker (best effort).
+
 const buckets = new Map();
 const hit = (key, limit, windowMs) => {
   const now = Date.now();
@@ -203,7 +203,7 @@ const clientIp = (request) =>
     .split(',')[0]
     .trim();
 
-// ── Util lain ─────────────────────────────────────────────────────────────────
+
 const applyState = async (env, fn) => {
   const { state } = await S.getDoc(env);
   const out = await fn(state);
@@ -289,7 +289,7 @@ const nextTransactionId = (invoices) => {
   return `DRV-${Math.floor(Date.now() / 1000)}-${suffix}`.toUpperCase();
 };
 
-// ── Router ────────────────────────────────────────────────────────────────────
+
 const routes = [];
 const add = (method, pattern, opts, handler) => {
   const keys = [];
@@ -310,7 +310,7 @@ const add = (method, pattern, opts, handler) => {
   routes.push({ method, regex: new RegExp(`^${source}$`), keys, opts, handler });
 };
 
-// ── Publik ────────────────────────────────────────────────────────────────────
+
 add('GET', '/public/settings', { public: true }, async ({ env, request }) => {
   if (!hit(`public-settings:${clientIp(request)}`, 120, 60 * 1000))
     return S.apiError(429, 'rate_limited', 'Terlalu banyak permintaan. Coba lagi nanti.');
@@ -617,7 +617,7 @@ add('POST', '/public/bookings', { public: true }, async ({ env, request }) => {
   );
 });
 
-// ── Auth ──────────────────────────────────────────────────────────────────────
+
 add('POST', '/auth/login', { public: true }, async ({ env, request }) => {
   const body = await request.json().catch(() => ({}));
   const identifier = String(body.staffId || body.username || '').trim();
@@ -679,8 +679,8 @@ add('POST', '/auth/refresh', { public: true }, async ({ env, request, session })
   return res;
 });
 
-// Token sesi Bearer untuk aplikasi desktop (handoff login lewat browser).
-// Umur 12 jam dan terikat pada Device ID dari header X-Derma-Device.
+
+
 add('POST', '/auth/desktop-token', { staff: true }, async ({ env, request, staff }) => {
   const device = String(request.headers.get(DEVICE_HEADER) ?? '').trim();
   if (device.length < 16 || device.length > 128) {
@@ -766,9 +766,9 @@ add('POST', '/auth/password', { staff: true, allowMustChange: true }, async ({ e
   if (member === 'same_password')
     return S.apiError(409, 'same_password', 'Password baru tidak boleh sama dengan password lama.');
   if (member === 'username_taken') return S.apiError(409, 'username_taken', 'Username sudah dipakai staf lain.');
-  // Password berubah sehingga sesi lama otomatis tidak sah (pv berubah).
-  // Terbitkan sesi baru agar staf tidak dilempar keluar setelah ganti password,
-  // termasuk pada alur onboarding login pertama.
+  
+  
+  
   const ttl = sessionTtlOf(member, true);
   const passwordPayload = { ok: true, ...loginPayload(member) };
   const desktopToken = desktopTokenFor(env, request, member);
@@ -822,8 +822,8 @@ add('GET', '/auth/sessions', { staff: true }, async ({ env, query, staff }) => {
   return S.json({ items });
 });
 
-// ── State ─────────────────────────────────────────────────────────────────────
-// Ping ringan tanpa akses D1 sama sekali.
+
+
 add('GET', '/ping', { public: true }, () => S.json({ ok: true }));
 
 add('GET', '/state', { staffOrDisplay: true }, async ({ env, session }) => {
@@ -832,7 +832,7 @@ add('GET', '/state', { staffOrDisplay: true }, async ({ env, session }) => {
   return S.json({ version: doc.version, state: S.stateForRole(doc.state, session.staff.role) });
 });
 
-// Delta sync: kirim state hanya bila versi berubah.
+
 add('GET', '/sync', { staffOrDisplay: true }, async ({ env, session, query }) => {
   const since = Number(query.get('since') ?? NaN);
   const doc = await S.getDoc(env);
@@ -855,8 +855,8 @@ add('PUT', '/state', { roles: ['superadmin'] }, async ({ env, request }) => {
   await applyState(env, (draft) => {
     const current = draft;
     const nextState = S.normalizeState(body.state);
-    // Snapshot klien tidak menyertakan dataRevision. Tanpa ini migrateState
-    // menganggap state lama dan mereset seluruh data, termasuk password admin.
+    
+    
     if (current.dataRevision !== undefined) nextState.dataRevision = current.dataRevision;
     const previous = new Map((current.staff ?? []).map((member) => [member.id, member]));
     nextState.staff = (nextState.staff ?? []).map((member) => {
@@ -878,7 +878,7 @@ add('PUT', '/state', { roles: ['superadmin'] }, async ({ env, request }) => {
 
 add('GET', '/events', { public: true }, () => S.apiError(404, 'not_found', 'SSE tidak tersedia; gunakan polling.'));
 
-// ── Integrasi API key (hanya baca) ────────────────────────────────────────────
+
 const apiKeys = async (env) => {
   try {
     const { state } = await S.getDoc(env);
@@ -888,7 +888,7 @@ const apiKeys = async (env) => {
   }
 };
 
-// ── Staff ─────────────────────────────────────────────────────────────────────
+
 add('GET', '/staff', { roles: ['superadmin'] }, async ({ env }) => {
   const { state } = await S.getDoc(env);
   return S.json({ items: (state.staff ?? []).map(sanitizeStaff) });
@@ -1015,12 +1015,12 @@ add('DELETE', '/staff/:id', { roles: ['superadmin'] }, async ({ env, params, sta
     return 'ok';
   });
   if (result === 'not_found') return NOT_FOUND();
-  // Sesi cookie staf yang sudah dihapus otomatis tidak lagi valid karena
-  // resolveSession() mencari anggota di state.staff.
+  
+  
   return S.json({ ok: true });
 });
 
-// ── Patients ──────────────────────────────────────────────────────────────────
+
 add('GET', '/patients', { roles: ['register', 'dokter', 'apoteker', 'superadmin'] }, async ({ env, query, staff }) => {
   const q = String(query.get('q') ?? '').trim().toLowerCase();
   const includeDeleted = query.get('includeDeleted') === '1' && staff?.role === 'superadmin';
@@ -1150,7 +1150,7 @@ add('POST', '/patients/:rm/restore', { roles: ['superadmin'] }, async ({ env, pa
   return S.json({ ok: true, patient: result });
 });
 
-// ── Bookings ──────────────────────────────────────────────────────────────────
+
 add('GET', '/bookings', { roles: ['register', 'dokter', 'apoteker', 'superadmin'] }, async ({ env }) => {
   const { state } = await S.getDoc(env);
   return S.json({ items: state.bookings ?? [], total: (state.bookings ?? []).length });
@@ -1434,7 +1434,7 @@ add('POST', '/bookings/:code/therapist/finish', { roles: ['terapis', 'superadmin
   return S.json({ booking: result, invoice });
 });
 
-// ── Slots & availability ──────────────────────────────────────────────────────
+
 add('POST', '/slots', { roles: ['register', 'dokter', 'apoteker', 'superadmin'] }, async ({ env, request }) => {
   const body = await request.json().catch(() => ({}));
   const date = String(body.date ?? '');
@@ -1458,7 +1458,7 @@ add('GET', '/availability', { roles: ['register', 'dokter', 'apoteker', 'superad
   return S.json(S.availabilityOf(state, date, category));
 });
 
-// ── Rekam medis & SOAP ────────────────────────────────────────────────────────
+
 add('GET', '/medical-records/:code', { roles: ['dokter', 'apoteker', 'superadmin'] }, async ({ env, params }) => {
   const { state } = await S.getDoc(env);
   return S.json({ record: state.medicalRecords?.[params.code] ?? null });
@@ -1494,7 +1494,7 @@ add('PUT', '/soap/:code', { roles: ['dokter', 'superadmin'] }, async ({ env, req
   return S.json({ soap: saved });
 });
 
-// ── Prescriptions ─────────────────────────────────────────────────────────────
+
 add('GET', '/prescriptions', { roles: ['dokter', 'apoteker', 'superadmin'] }, async ({ env, query }) => {
   const status = query.get('status');
   const { state } = await S.getDoc(env);
@@ -1560,8 +1560,8 @@ add('PATCH', '/prescriptions/:id', { roles: ['dokter', 'apoteker', 'superadmin']
         if (step.item.count !== null && step.item.count !== undefined) {
           step.item.count = Number(step.item.count) + step.delta;
         }
-        // Super Admin menyimpan mutasi lewat sinkronisasi PUT /state; peran lain
-        // dicatat server di sini agar riwayat stok tetap masuk.
+        
+        
         if (staff?.role !== 'superadmin') {
           draft.stockMovements.push({
             id: `sm-${Date.now()}-${randomBytes(3).toString('hex')}`,
@@ -1591,7 +1591,7 @@ add('PATCH', '/prescriptions/:id', { roles: ['dokter', 'apoteker', 'superadmin']
   return S.json({ prescription: result });
 });
 
-// ── Transaksi & riwayat terapis ───────────────────────────────────────────────
+
 add('GET', '/transactions', { roles: ['register', 'superadmin'] }, async ({ env, query }) => {
   const from = String(query.get('from') ?? '').trim();
   const to = String(query.get('to') ?? '').trim();
@@ -1637,7 +1637,7 @@ add('GET', '/therapist-history', { roles: ['terapis', 'superadmin'] }, async ({ 
   return S.json(page);
 });
 
-// ── Invoices ──────────────────────────────────────────────────────────────────
+
 add('GET', '/invoices', { roles: ['register', 'dokter', 'apoteker', 'superadmin'] }, async ({ env }) => {
   const { state } = await S.getDoc(env);
   return S.json({ items: state.invoices ?? [], total: (state.invoices ?? []).length });
@@ -1828,7 +1828,7 @@ add('POST', '/invoices/:id/receipt-link', { roles: ['apoteker', 'register', 'sup
   });
 });
 
-// ── Panggilan antrean ─────────────────────────────────────────────────────────
+
 add('GET', '/calls/current', { roles: ['register', 'dokter', 'apoteker', 'superadmin'] }, async ({ env }) => {
   const { state } = await S.getDoc(env);
   return S.json({
@@ -1872,7 +1872,7 @@ add('DELETE', '/calls', { roles: ['register', 'dokter', 'apoteker', 'superadmin'
   return S.json({ ok: true });
 });
 
-// ── Pengaturan ────────────────────────────────────────────────────────────────
+
 add('GET', '/settings', { roles: ['register', 'dokter', 'apoteker', 'terapis', 'superadmin'] }, async ({ env }) => {
   const { state } = await S.getDoc(env);
   return S.json({ settings: S.settingsOf(state), displayCode: state.displayCode ?? '' });
@@ -1906,7 +1906,7 @@ add('PUT', '/settings', { roles: ['superadmin'] }, async ({ env, request }) => {
   return S.json(saved);
 });
 
-// ── Stok & katalog obat ───────────────────────────────────────────────────────
+
 add('GET', '/stock', { roles: ['apoteker', 'superadmin'] }, async ({ env }) => {
   const { state } = await S.getDoc(env);
   return S.json({ items: state.stock ?? [], total: (state.stock ?? []).length });
@@ -1986,7 +1986,7 @@ add('POST', '/stock/:name/restore', { roles: ['superadmin'] }, async ({ env, par
   return S.json({ ok: true, item: result });
 });
 
-// ── Layanan praktik ────────────────────────────────────────────────────────────
+
 add('GET', '/services', { roles: ['dokter', 'apoteker', 'superadmin', 'register', 'terapis'] }, async ({ env }) => {
   const { state } = await S.getDoc(env);
   return S.json({ items: state.services ?? [], total: (state.services ?? []).length });
@@ -2039,7 +2039,7 @@ add('POST', '/services/:id/restore', { roles: ['superadmin'] }, async ({ env, pa
   return S.json({ ok: true, service: result });
 });
 
-// ── Reset & API key & audit ───────────────────────────────────────────────────
+
 add('POST', '/reset', { roles: ['superadmin'] }, async ({ env }) => {
   await applyState(env, (draft) => {
     const fresh = S.normalizeState(createSeedState(env));
@@ -2102,7 +2102,7 @@ add('GET', '/audit', { roles: ['superadmin'] }, async ({ env, query }) => {
   return S.json({ items });
 });
 
-// ── Upload avatar & media R2 ──────────────────────────────────────────────────
+
 add('POST', '/upload/avatar', { staff: true, allowMustChange: true }, async ({ env, request }) => {
   if (!hit(`upload-avatar:${clientIp(request)}`, 12, 15 * 60 * 1000))
     return S.apiError(429, 'rate_limited', 'Terlalu banyak permintaan. Coba lagi nanti.');
@@ -2176,7 +2176,7 @@ add('GET', '/recipe-photos', { roles: ['apoteker', 'superadmin'] }, async ({ env
   return S.json({ items });
 });
 
-// ── PDF vector (Cloudflare Browser Rendering, template sama dengan Cetak) ────
+
 const PHOTO_MIME_BY_EXT = { webp: 'image/webp', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png' };
 
 const paymentMethodLabel = (method) =>
@@ -2231,7 +2231,7 @@ const renderPdf = async (
         try {
           await document.fonts?.ready;
         } catch {
-          // Lanjutkan dengan font yang tersedia.
+          
         }
         await Promise.all(
           Array.from(document.images).map(async (image) => {
@@ -2244,7 +2244,7 @@ const renderPdf = async (
             try {
               await image.decode?.();
             } catch {
-              // Gambar gagal didekode; lanjutkan agar dokumen lain tetap dibuat.
+              
             }
           }),
         );
@@ -2285,7 +2285,7 @@ const embedPhotoSource = async (env, src) => {
     try {
       key = decodeURIComponent(key);
     } catch {
-      // Key mentah akan ditolak oleh validasi di bawah.
+      
     }
     if (!/^(resep|avatars|klinis|clinical)\/[A-Za-z0-9-]+\.(webp|jpe?g|png)$/i.test(key)) return '';
     const object = await env.MEDIA_BUCKET?.get(key);
@@ -2385,7 +2385,7 @@ const sendNotaPdf = async (env, state, invoiceId, cashierFallback) => {
   try {
     id = decodeURIComponent(id);
   } catch {
-    // Nilai mentah akan ditolak saat pencarian.
+    
   }
   const wanted = id.toUpperCase();
   const upper = (value) => String(value ?? '').trim().toUpperCase();
@@ -2409,7 +2409,7 @@ add('GET', '/pdf/ticket/:id', { public: true }, async ({ env, params, request, o
   try {
     id = decodeURIComponent(id);
   } catch {
-    // Biarkan nilai mentah; pencocokan di bawah akan menolak bila tidak cocok.
+    
   }
   const wanted = id.toUpperCase();
   if (!wanted || wanted.length > 60) return S.apiError(404, 'not_found', 'Tiket tidak ditemukan.');
@@ -2473,7 +2473,7 @@ add('GET', '/pdf/kartu-stok/:name', { roles: ['apoteker', 'superadmin'] }, async
   try {
     name = decodeURIComponent(name);
   } catch {
-    // Nilai mentah dipakai apa adanya.
+    
   }
   const { state } = await S.getDoc(env);
   const stockItem = (state.stock ?? []).find((row) => row.name === name);
@@ -2522,7 +2522,7 @@ add('GET', '/pdf/medical-record/:id', { roles: ['dokter', 'superadmin'] }, async
   try {
     id = decodeURIComponent(id);
   } catch {
-    // Nilai mentah akan ditolak saat pencarian.
+    
   }
   const wanted = id.toUpperCase();
   if (!wanted) return S.apiError(404, 'not_found', 'Rekam medis tidak ditemukan.');
@@ -2594,7 +2594,7 @@ add('GET', '/pdf/medical-record/:id', { roles: ['dokter', 'superadmin'] }, async
   return sendPdfResponse(result.bytes, recordPdfFilename(booking.rm ?? booking.code, booking.name));
 });
 
-// ── Pintu masuk Pages Function ────────────────────────────────────────────────
+
 const MUST_CHANGE_ALLOWED = new Set([
   'GET /auth/me',
   'GET /staff/username-check',
@@ -2606,13 +2606,10 @@ const MUST_CHANGE_ALLOWED = new Set([
 const isAppRequest = (request) =>
   String(request.headers.get('X-Derma-App') ?? '').trim().toLowerCase() === 'tauri-desktop';
 
-/** Endpoint yang tetap boleh dipanggil dari web (login, publik, panggilan antrean). */
+
 const WEB_ALLOWED_MUTATIONS = ['/auth/', '/public/', '/booking/', '/upload/resep', '/calls'];
 
-/**
- * Web (tanpa header aplikasi) bersifat darurat: PDF dan semua mutasi workspace
- * ditolak agar Worker tidak kena limit resource. Permintaan GET tetap boleh.
- */
+
 const isWebBlocked = (method, path, request) => {
   if (isAppRequest(request)) return false;
   if (path.startsWith('/pdf/')) return true;
@@ -2621,7 +2618,7 @@ const isWebBlocked = (method, path, request) => {
   return true;
 };
 
-/** Origin aplikasi desktop Tauri yang diizinkan memanggil API lintas origin. */
+
 const TAURI_ORIGINS = new Set([
   'tauri://localhost',
   'http://tauri.localhost',
@@ -2640,7 +2637,7 @@ const allowedCorsOrigin = (request) => {
   return '';
 };
 
-/** Salin respons + tambahkan header CORS bila origin pemanggil diizinkan. */
+
 const withCors = (response, origin) => {
   if (!origin) return response;
   const headers = new Headers(response.headers);
@@ -2677,8 +2674,8 @@ export async function onRequest(context) {
     });
   }
 
-  // Mode darurat web: browser biasa hanya boleh membaca data. Aplikasi desktop
-  // Tauri mengirim header X-Derma-App: tauri-desktop dan mendapat akses penuh.
+  
+  
   if (isWebBlocked(method, path, request)) {
     return reply(
       S.apiError(

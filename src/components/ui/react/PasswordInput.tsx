@@ -22,10 +22,7 @@ interface PasswordInputProps {
   minLength?: number;
 }
 
-/**
- * Input password dengan tombol mata yang benar-benar mengganti tipe input.
- * Tombol bertipe button agar tidak mengirim form dan berukuran 44px di mobile.
- */
+
 export default function PasswordInput({
   value,
   onChange,

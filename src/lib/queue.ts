@@ -38,8 +38,8 @@ export const nextMemberNo = (patients: Patient[], extraTaken: string[] = []): st
 export const newTransactionId = (): string =>
   `DRV-${Math.floor(Date.now() / 1000)}-${randomSuffix()}`.toUpperCase();
 
-// ID tiket publik: 6 karakter acak tanpa huruf/angka yang mudah tertukar
-// (O/0, I/1). Pendek agar mudah dibaca ulang dari tiket cetak.
+
+
 const TICKET_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const TICKET_LENGTH = 6;
 

@@ -14,7 +14,7 @@ interface Props {
 const PREVIEW_SIZE = 480;
 const OUTPUT_SIZE = 512;
 
-/** Modal pangkas foto profil 1:1 sebelum diunggah ke R2 (khusus avatar). */
+
 export default function AvatarCropModal({ file, busy = false, onCancel, onConfirm }: Props) {
   const { t } = useI18n();
   const canvasRef = useRef<HTMLCanvasElement>(null);

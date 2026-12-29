@@ -10,7 +10,7 @@ interface Props {
   ariaLabel?: string;
 }
 
-/** Thumbnail foto klinis dengan indikator zoom yang konsisten di semua halaman. */
+
 export default function ClinicalPhotoThumb({
   src,
   filename,

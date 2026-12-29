@@ -1,7 +1,7 @@
 const WIDGET_SRC = 'https://cdn.jsdelivr.net/npm/sienna-accessibility/dist/sienna-accessibility.umd.js';
 const WIDGET_SCRIPT_ATTR = 'data-dv-a11y-widget';
 
-/** Halaman publik pasien yang boleh memuat widget aksesibilitas. */
+
 export const isAccessibilityWidgetPage = (pathname: string): boolean => {
   if (!pathname) return false;
   const path = pathname.toLowerCase();
@@ -19,8 +19,7 @@ const containerPresent = (): boolean =>
 
 let cancelPendingInject: (() => void) | null = null;
 
-/** Tunda injeksi script pihak ketiga sampai pengguna berinteraksi (atau 12 detik)
- * agar tidak menahan render awal dan Total Blocking Time. */
+
 const scheduleInject = (run: () => void): void => {
   cancelPendingInject?.();
   if (typeof window === 'undefined') {
@@ -51,7 +50,7 @@ const scheduleInject = (run: () => void): void => {
   };
 };
 
-/** Muat widget aksesibilitas bila belum terpasang. */
+
 export const loadAccessibilityWidget = (): void => {
   if (typeof document === 'undefined') return;
   if (scriptPresent() || containerPresent() || cancelPendingInject) return;
@@ -69,7 +68,7 @@ export const loadAccessibilityWidget = (): void => {
   });
 };
 
-/** Bersihkan DOM, style, dan script widget agar tidak terbawa ke area internal. */
+
 export const removeAccessibilityWidget = (): void => {
   if (typeof document === 'undefined') return;
   cancelPendingInject?.();
@@ -91,7 +90,7 @@ export const removeAccessibilityWidget = (): void => {
   scrub(document.body);
 };
 
-/** Sinkronkan status widget mengikuti halaman aktif (publik vs internal). */
+
 export const syncAccessibilityWidget = (pathname: string): void => {
   if (isAccessibilityWidgetPage(pathname)) loadAccessibilityWidget();
   else removeAccessibilityWidget();

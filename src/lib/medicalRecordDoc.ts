@@ -19,13 +19,13 @@ export interface RecordSection {
   letter: string;
   title: string;
   rows: RecordRow[];
-  /** Bagian dengan tata letak grid dua kolom (mis. tanda vital). */
+  
   grid?: boolean;
 }
 
 const filled = (value?: string): boolean => !!value && value.trim().length > 0;
 
-/** Tanggal ISO (YYYY-MM-DD) menjadi DD-MM-YYYY; nilai non-ISO dibiarkan. */
+
 const formatDmyDate = (iso: string): string => {
   const value = String(iso ?? '');
   return /^\d{4}-\d{2}-\d{2}/.test(value)
@@ -41,7 +41,7 @@ const lines = (value?: string): string =>
         .join('<br />')
     : '';
 
-/** Alergi/alamat panjang dirangkum satu baris agar tidak memakan tinggi dokumen. */
+
 const compactList = (value: string): string =>
   value
     .split(/[\n;·]+/)
@@ -49,8 +49,8 @@ const compactList = (value: string): string =>
     .filter(Boolean)
     .join(', ');
 
-// Data obat/terapi bisa tersimpan di daftar item (formulir) atau di teks bebas.
-// Gabungkan keduanya agar dokumen riwayat tidak kehilangan isian formulir.
+
+
 const medicationText = (record: MedicalRecord): string => {
   const rows = (record.currentMedications ?? [])
     .map((item) =>
@@ -127,7 +127,7 @@ export const recordSections = (record: MedicalRecord): RecordSection[] => {
         ['Riwayat penyakit sekarang', record.presentIllness],
         ['Riwayat penyakit dahulu', record.pastHistory],
         ['Riwayat keluarga', record.familyHistory],
-        // Alergi wajib selalu tampil, termasuk saat tidak ada riwayat.
+        
         [
           'Alergi',
           filled(record.allergies)
@@ -141,8 +141,8 @@ export const recordSections = (record: MedicalRecord): RecordSection[] => {
       letter: 'C',
       title: 'PEMERIKSAAN FISIK',
       grid: true,
-      // Delapan field selalu tampil supaya grid 2 kolom x 4 baris tetap rapi;
-      // field kosong ditandai "—" alih-alih menghilang dan menggeser sel lain.
+      
+      
       rows: (
         [
           ['Keadaan umum', record.generalCondition],
@@ -252,9 +252,9 @@ export const visitSections = (record: MedicalRecord | undefined, visit: PastVisi
         },
       ];
 
-// ---------------------------------------------------------------------------
-// Peta lokasi lesi (inline SVG; sumber geometri sama dengan Body Map web)
-// ---------------------------------------------------------------------------
+
+
+
 
 const BODY_OFFSET_X = 80;
 const FIGURE_WIDTH = 360;
@@ -480,7 +480,7 @@ table.rows.vital-grid td { width: 28%; overflow-wrap: anywhere; }
 const identityCell = (label: string, value?: string, mono = false): string =>
   `<th>${escapeHtml(label)}</th><td class="${mono ? 'mono nowrap' : ''}">${escapeHtml(value || '—')}</td>`;
 
-/** Pasangan field grid 2 kolom; memakai tabel agar aman saat dicetak dan di-PDF. */
+
 const vitalRows = (rows: RecordRow[]): string => {
   const result: string[] = [];
   for (let index = 0; index < rows.length; index += 2) {
@@ -510,7 +510,7 @@ const sectionBlock = (section: RecordSection): string => `
     }
   </div>`;
 
-/** Body HTML dokumen rekam medis; dipakai sama persis oleh pratinjau, cetak, dan unduhan PDF. */
+
 export const buildVisitRecordBody = (
   booking: Booking,
   visit: PastVisit,
@@ -531,8 +531,8 @@ export const buildVisitRecordBody = (
   const map = record ? bodyMapBlock(record) : '';
   const photoBlock = record ? photoGridBlock(record) : '';
 
-  // Peta lokasi lesi selalu tampil, tepat setelah pemeriksaan dermatologi;
-  // foto klinis diletakkan setelah pemeriksaan estetika (atau di akhir).
+  
+  
   let mapPlaced = false;
   let photoPlaced = false;
   const sectionsHtml = sections
@@ -634,7 +634,7 @@ export const buildVisitRecordBody = (
   `;
 };
 
-/** Dokumen HTML utuh (sumber sama untuk Pratinjau, Cetak, dan PDF server). */
+
 export const buildMedicalRecordDocumentHtml = (
   booking: Booking,
   visit: PastVisit,

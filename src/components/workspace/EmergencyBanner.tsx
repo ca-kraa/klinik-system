@@ -3,7 +3,7 @@ import { ExternalLink } from 'lucide-react';
 import { isWebEmergency, openDeepLink } from '../../lib/platform';
 import { useI18n } from '../../lib/i18n';
 
-/** Peringatan mode darurat untuk akses lewat browser web (bukan aplikasi desktop). */
+
 export default function EmergencyBanner() {
   const { t } = useI18n();
   const [web, setWeb] = useState(false);

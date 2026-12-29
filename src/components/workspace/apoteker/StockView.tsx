@@ -339,7 +339,7 @@ export default function StockView() {
 
   const { mounted, me, allowed } = useWorkspaceAccess(['apoteker', 'superadmin']);
 
-  // Hook pagination harus dipanggil sebelum early return agar urutan hook stabil.
+  
   const clean = query.trim().toLowerCase();
   const visible = clean
     ? stock.filter((item) => {
@@ -560,10 +560,10 @@ export default function StockView() {
       code,
       route: draft.route,
       dosage: draft.dosage,
-      // Aturan pakai ditulis dokter pada resep, bukan saat menambah obat.
+      
       application: '',
       price: Number(draft.price) || 0,
-      // Stok awal opsional: kosong berarti stok tidak terbatas (null).
+      
       count,
       unit: draft.unit,
       dosageOptions: draft.dosageOptions,

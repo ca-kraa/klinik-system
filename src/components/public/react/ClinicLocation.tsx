@@ -29,8 +29,8 @@ export default function ClinicLocation() {
       )}`
     : '';
 
-  // Group consecutive open days so the hours read compactly,
-  // e.g. "Senin – Sabtu · 09.00 – 21.00 WIB".
+  
+  
   const dayName = (value: number) => t(`weekday.${value}` as TranslationKey);
   const openDays = WEEKDAYS.map((day, position) => ({ ...day, position })).filter(
     (day) => !settings.closedDays.includes(day.value),
@@ -45,8 +45,8 @@ export default function ClinicLocation() {
     }
   });
 
-  // Peta Google baru dimuat saat bagian lokasi mendekati viewport agar iframe
-  // pihak ketiga tidak berebut bandwidth dengan LCP beranda.
+  
+  
   useEffect(() => {
     const node = sectionRef.current;
     if (!node || inView) return;

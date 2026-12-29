@@ -1,7 +1,4 @@
-/**
- * Deteksi kode negara dari locale/zona waktu browser. Tidak memakai library
- * telepon apa pun dan hanya boleh dipanggil di klien.
- */
+
 const TIMEZONE_COUNTRY: Record<string, string> = {
   'Asia/Jakarta': 'id',
   'Asia/Pontianak': 'id',
@@ -49,13 +46,13 @@ export const detectCountryCode = (): string => {
     const region = regionOf(Intl.DateTimeFormat().resolvedOptions().locale);
     if (region) return region;
   } catch {
-    // lanjut ke zona waktu
+    
   }
   try {
     const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
     if (timezone && TIMEZONE_COUNTRY[timezone]) return TIMEZONE_COUNTRY[timezone];
   } catch {
-    // abaikan
+    
   }
   return 'id';
 };

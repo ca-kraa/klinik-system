@@ -225,7 +225,7 @@ const GROUPS: NavGroup[] = [
   },
 ];
 
-// Dokter hanya membuka menu klinis yang relevan untuknya.
+
 const GROUP_LABEL_KEYS: Record<string, TranslationKey> = {
   frontdesk: 'nav.group.frontdesk',
   klinis: 'nav.group.klinis',
@@ -266,7 +266,7 @@ const ROLE_KEYS: Record<StaffRole, TranslationKey> = {
 const DOKTER_KEYS: NavKey[] = ['dokter', 'pasien', 'layanan', 'pengaturan', 'dokumentasi', 'sesi'];
 
 const visibleToRole = (item: NavItem, role: StaffRole): boolean => {
-  // Chat LAN hanya ada di aplikasi desktop.
+  
   if (item.key === 'chat' && !isDesktopApp()) return false;
   if (!item.roles.includes(role)) return false;
   if (role === 'dokter') return DOKTER_KEYS.includes(item.key);
@@ -294,8 +294,8 @@ export default function Sidebar({ active }: { active: NavKey }) {
   const me = mounted ? staff.find((member) => member.id === sessionId) ?? null : null;
   const [chatUnread, setChatUnread] = useState(0);
 
-  // Badge unread chat hanya di aplikasi desktop; web tidak memanggil endpoint chat.
-  // Tanpa polling berkala: muat saat mount/fokus dan ikut event dari ChatView.
+  
+  
   useEffect(() => {
     if (!mounted || !isDesktopApp() || !me) return;
     let cancelled = false;
@@ -323,7 +323,7 @@ export default function Sidebar({ active }: { active: NavKey }) {
     };
   }, [mounted, me]);
 
-  // Tutup drawer saat pindah halaman, klik backdrop, Esc, atau kembali ke desktop.
+  
   useEffect(() => {
     $sidebarOpen.set(false);
   }, [active]);
@@ -354,8 +354,8 @@ export default function Sidebar({ active }: { active: NavKey }) {
       })).filter((group) => group.items.length > 0)
     : [];
 
-  // Sub-header kategori hanya untuk Super Admin. Peran lain melihat daftar
-  // menu yang diizinkan tanpa pengelompokan agar tampilan lebih ringkas.
+  
+  
   const showGroupHeaders = me?.role === 'superadmin';
   const flatItems = groups.flatMap((group) => group.items);
   const today = todayIso(settings.timezone);
@@ -395,7 +395,7 @@ export default function Sidebar({ active }: { active: NavKey }) {
     });
   };
 
-  // Panggilan dibuka sebagai jendela kecil terpisah di aplikasi desktop.
+  
   const openDisplayWindow = async (event: { preventDefault: () => void }) => {
     event.preventDefault();
     $sidebarOpen.set(false);

@@ -707,7 +707,7 @@ export const docPageText = (page: DocPage, lang: 'id' | 'en'): string => {
 
 export const DOC_PAGE_IDS = DOC_PAGES.map((page) => page.id);
 
-/** Susun seluruh panduan menjadi teks prompt siap tempel ke asisten AI. */
+
 export const buildDocsPrompt = (lang: 'id' | 'en'): string => {
   const lines: string[] = [];
   lines.push(

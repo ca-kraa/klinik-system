@@ -19,7 +19,7 @@ export default function SiapBayarView() {
   const [deepInvoice, setDeepInvoice] = useState<string | null>(null);
   const { mounted, me, allowed } = useWorkspaceAccess(['register', 'dokter', 'superadmin']);
 
-  // Deep link `open-payment`: buka drawer pembayaran untuk invoice tersebut.
+  
   useEffect(() => {
     const handler = (event: Event) => {
       const intent = (event as CustomEvent<DeepLinkIntent>).detail;

@@ -31,7 +31,7 @@ const parseCookies = (header = '') =>
       return acc;
     }, {});
 
-/** Token sesi dari header `Authorization: Bearer` (jalur aplikasi desktop). */
+
 export const bearerTokenOf = (req) => {
   const header = String(req?.headers?.authorization ?? '').trim();
   if (!/^bearer\s+/i.test(header)) return '';
@@ -43,11 +43,7 @@ const isSecure = (req, trustProxy) =>
   (trustProxy === true &&
     String(req.headers['x-forwarded-proto'] ?? '').split(',')[0].trim() === 'https');
 
-/**
- * Auth stateless: sesi, refresh, dan display disimpan di cookie HMAC-signed.
- * Tidak ada tabel sesi; ganti password mengubah credential version (pv)
- * sehingga token lama otomatis gugur.
- */
+
 export function createStatelessAuth({ secret, trustProxy = false } = {}) {
   const key = String(secret || '');
   if (!key) throw new Error('createStatelessAuth: secret wajib diisi');
@@ -91,7 +87,7 @@ export function createStatelessAuth({ secret, trustProxy = false } = {}) {
       pv: data.pv,
       ttl: data.ttl,
       expiresAt: data.exp,
-      // Sidik perangkat; hanya ada pada token handoff aplikasi desktop.
+      
       device: typeof data.dev === 'string' && data.dev ? data.dev : undefined,
     };
   };
@@ -110,19 +106,19 @@ export function createStatelessAuth({ secret, trustProxy = false } = {}) {
       });
     },
 
-    /** Baca sesi dari token mentah (cookie, bearer, atau query SSE). */
+    
     fromToken,
 
     get(req) {
-      // Aplikasi desktop memakai bearer token hasil login lewat browser;
-      // browser web tetap memakai cookie sesi HttpOnly.
+      
+      
       const token =
         bearerTokenOf(req) || parseCookies(req.headers.cookie)[SESSION_COOKIE];
       return fromToken(token);
     },
 
     destroy(req) {
-      // Stateless: cookie dihapus oleh klien lewat clearCookie.
+      
       void req;
     },
 
@@ -162,7 +158,7 @@ export function createStatelessAuth({ secret, trustProxy = false } = {}) {
     },
 
     revokeStaff() {
-      // Tidak ada sesi server-side; versi kredensial/cekh aktivasi di gate cukup.
+      
     },
 
     cookie(token, req, ttl = SESSION_TTL_MS) {

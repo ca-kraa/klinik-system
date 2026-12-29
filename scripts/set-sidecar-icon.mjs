@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Pasang icon DERMA VE ke sidecar dermave-server (resource PE) agar tidak
-// memakai icon Node.js bawaan. Pemakaian: node scripts/set-sidecar-icon.mjs <file.exe> [...]
+
+
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -28,8 +28,8 @@ for (const target of targets) {
     continue;
   }
   const data = fs.readFileSync(file);
-  // Sidecar hasil pkg membawa sertifikat bawaan Node; ganti resource tetap aman
-  // karena file exe ini tidak ditandatangani ulang untuk distribusi.
+  
+  
   const exe = PELibrary.NtExecutable.from(data, { ignoreCert: true });
   const res = PELibrary.NtExecutableResource.from(exe);
   const groups = ResEdit.Resource.IconGroupEntry.fromEntries(res.entries);

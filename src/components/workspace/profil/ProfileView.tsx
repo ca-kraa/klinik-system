@@ -45,8 +45,8 @@ export default function ProfileView() {
   const { t } = useI18n();
 
   useEffect(() => {
-    // Route statis: dukung query `?id=<uuid>` dan URL lama `/workspace/profil/<uuid>`
-    // (yang di-rewrite Cloudflare Pages ke halaman ini tanpa mengubah path).
+    
+    
     const fromQuery = new URLSearchParams(window.location.search).get('id');
     if (fromQuery) {
       setDetailUuid(fromQuery);
@@ -95,7 +95,7 @@ export default function ProfileView() {
       setPhotoError('Ukuran foto maksimal 5 MB.');
       return;
     }
-    // Avatar wajib melewati crop 1:1 sebelum diunggah ke R2.
+    
     setCropFile(file);
   };
 

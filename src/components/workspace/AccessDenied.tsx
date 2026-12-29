@@ -8,11 +8,7 @@ interface AccessDeniedProps {
   role?: StaffRole;
 }
 
-/**
- * Route guard untuk akses yang tidak sesuai peran. Sengaja tidak menampilkan
- * layar error: pengguna langsung dialihkan diam-diam ke halaman utama perannya
- * (seperti middleware), sehingga tidak ada kedipan layar "Akses dibatasi".
- */
+
 export default function AccessDenied({ signedIn, role }: AccessDeniedProps) {
   useEffect(() => {
     if (!signedIn) {

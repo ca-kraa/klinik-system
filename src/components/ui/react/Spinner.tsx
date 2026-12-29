@@ -3,7 +3,7 @@ interface SpinnerProps {
   label?: string;
 }
 
-/** Indikator loading kecil untuk tombol aksi. */
+
 export default function Spinner({ className = '', label }: SpinnerProps) {
   return (
     <span

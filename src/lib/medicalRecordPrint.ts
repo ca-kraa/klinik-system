@@ -22,16 +22,13 @@ const waitForImages = async (doc: Document): Promise<void> => {
       try {
         await image.decode?.();
       } catch {
-        // Gambar gagal didekode; cetak sisanya.
+        
       }
     }),
   );
 };
 
-/**
- * Cetak rekam medis memakai dokumen HTML/CSS yang sama dengan PDF vector
- * server, sehingga urutan header, tabel, peta lesi SVG, dan tanda tangan sama.
- */
+
 export const printMedicalRecord = async (
   booking: Booking,
   visit: PastVisit,
@@ -57,7 +54,7 @@ export const printMedicalRecord = async (
   try {
     await win.document.fonts?.ready;
   } catch {
-    // Lanjutkan dengan font yang tersedia.
+    
   }
   await waitForImages(win.document);
   await new Promise((resolve) => win.setTimeout(resolve, 250));

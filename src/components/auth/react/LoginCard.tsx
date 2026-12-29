@@ -60,7 +60,7 @@ const initialsOf = (name: string): string =>
     .map((word) => word.charAt(0))
     .join('')
     .toUpperCase() || '?';
-/** Halaman ganti password; login lewat browser harus kembali ke handoff. */
+
 const changePasswordHref = (next: string | null, handoff: boolean): string => {
   const handoffTarget =
     handoff && typeof window !== 'undefined'
@@ -73,11 +73,7 @@ const changePasswordHref = (next: string | null, handoff: boolean): string => {
 const nextHref = (): string | null =>
   safeNextPath(new URLSearchParams(window.location.search).get('next'));
 
-/**
- * Deep link yang mendarat di halaman login membawa tujuan lengkap di `next`.
- * Simpan sebagai pending intent (24 jam) agar tetap dilanjutkan walau aplikasi
- * ditutup sebelum staf sempat login.
- */
+
 const rememberDeepLinkTarget = (next: string | null): void => {
   if (!next) return;
   try {
@@ -85,11 +81,11 @@ const rememberDeepLinkTarget = (next: string | null): void => {
     const intent = readIntentFromSearch(target.search, target.pathname);
     if (intent?.action) savePendingIntent(intent);
   } catch {
-    // Tujuan tidak valid: abaikan.
+    
   }
 };
 
-/** Tujuan setelah login: `next` > pending deep link > halaman peran. */
+
 const resumeTarget = (next: string | null, fallback: string): string => {
   if (next) return next;
   const pending = readPendingIntent();
@@ -134,8 +130,8 @@ export default function LoginCard() {
   const [busy, setBusy] = useState(false);
   const [passwordUpdated, setPasswordUpdated] = useState(false);
   const [expiredNotice, setExpiredNotice] = useState(false);
-  // Halaman login ini dibuka di browser sistem lewat `?from=desktop`: setelah
-  // masuk, token sesi dikirim balik ke aplikasi desktop, bukan ke workspace web.
+  
+  
   const [browserHandoff, setBrowserHandoff] = useState(false);
   const [handoff, setHandoff] = useState<'idle' | 'confirm' | 'busy' | 'ready' | 'failed'>('idle');
   const [handoffLink, setHandoffLink] = useState('');
@@ -147,18 +143,18 @@ export default function LoginCard() {
     avatarUrl?: string;
   } | null>(null);
   const [switching, setSwitching] = useState(false);
-  // Nonce + Device ID dari aplikasi (hanya ada di halaman `?from=desktop`).
+  
   const [handoffParams, setHandoffParams] = useState<{
     state: string | null;
     device: string | null;
   }>({ state: null, device: null });
   const [browserBusy, setBrowserBusy] = useState(false);
-  // Form login dirender sejak awal, bukan skeleton. Kalau hidrasi lambat atau
-  // gagal (WebView2), HTML pertama tetap berisi form yang bisa dipakai.
+  
+  
   const [checkingSession, setCheckingSession] = useState(false);
   const [verifyingAccount, setVerifyingAccount] = useState(false);
-  // Tombol kembali hanya untuk web: di aplikasi desktop tidak ada halaman
-  // pemasaran untuk dituju. `null` berarti platform belum diketahui (SSR).
+  
+  
   const [desktopApp, setDesktopApp] = useState<boolean | null>(null);
   const desktopAuthInFlight = useRef(false);
   const desktopAuthDone = useRef(false);
@@ -224,12 +220,12 @@ export default function LoginCard() {
     if (notice === 'password-updated') setPasswordUpdated(true);
     setDesktopApp(isDesktopApp());
     setBrowserHandoff(params.get('from') === DESKTOP_FROM_PARAM);
-    // Nonce + Device ID dari aplikasi dipakai untuk mengikat token handoff.
+    
     setHandoffParams(readDesktopHandoffParams(window.location.search));
-    // Rust menolak deep link dengan nonce yang salah/kedaluwarsa, lalu membuka
-    // halaman login ini dengan penanda galat.
+    
+    
     if (params.get('auth_error') === 'state') setError(t('login.errDeepLinkState'));
-    // Sesi ditolak backend (401/403): tampilkan endpoint penyebabnya.
+    
     const rejectedEndpoint = params.get('rejected');
     if (params.get('expired') === '1' && rejectedEndpoint) {
       const rejectedStatus = params.get('status') ?? '401';
@@ -238,9 +234,9 @@ export default function LoginCard() {
     rememberDeepLinkTarget(nextHref());
   }, []);
 
-  // Periksa sesi di latar belakang setelah form tampil. Bila sesi masih aktif,
-  // staf langsung diarahkan ke halaman perannya. Pemeriksaan dibatasi ~3 detik
-  // di fetchActiveSession dan tidak pernah menyembunyikan form login.
+  
+  
+  
   useEffect(() => {
     let active = true;
     let redirecting = false;
@@ -282,9 +278,9 @@ export default function LoginCard() {
       let result: Awaited<ReturnType<typeof fetchActiveSession>>;
       let desktopHadToken = false;
       try {
-        // Aplikasi desktop: token diambil dari Windows Credential Manager lewat
-        // Rust dan hanya disimpan di memori. Device ID selalu dimuat dulu agar
-        // header X-Derma-Device ikut terkirim ke backend produksi.
+        
+        
+        
         if (isDesktopApp()) {
           await loadDesktopDevice();
           desktopHadToken = await loadDesktopSession();
@@ -307,8 +303,8 @@ export default function LoginCard() {
             avatarUrl: session.avatarUrl,
           });
           if (pageHandoff) {
-            // Login lewat browser: jangan langsung kirim token. Tampilkan dulu
-            // konfirmasi profil agar staf tahu akun mana yang akan dipakai.
+            
+            
             const displayName = String(session.name ?? '').trim() || session.id;
             setHandoffStaff({
               id: session.id,
@@ -327,8 +323,8 @@ export default function LoginCard() {
             setError(t('login.errDeepLink'));
           }
           const hadLocal = Boolean($sessionId.get());
-          // Token desktop ditolak/tidak sah di backend produksi: hapus dari
-          // Credential Manager dan bersihkan cache state lokal lama.
+          
+          
           if (isDesktopApp()) {
             await clearDesktopStoredSession();
             clearLocalStateCache();
@@ -344,14 +340,14 @@ export default function LoginCard() {
         }
         if (result.status === 'unreachable' && isDesktopApp()) {
           if (desktopAuthCallback) setError(t('login.errNetwork'));
-          // Aplikasi desktop tidak memakai sesi lokal lama saat backend tidak
-          // terjangkau; cache lokal dibersihkan agar data lama tidak tampil.
+          
+          
           const hadLocal = Boolean($sessionId.get());
           clearLocalStateCache();
           if (hadLocal) setExpiredNotice(true);
           return;
         }
-        // Tanpa backend (mode localStorage): pakai sesi lokal yang masih sah.
+        
         const localId = $sessionId.get();
         const member = localId
           ? $staff.get().find((row) => row.id === localId && row.active !== false)
@@ -377,8 +373,8 @@ export default function LoginCard() {
     };
   }, []);
 
-  // Dengarkan callback deep link dari Rust (warm start) agar verifikasi token
-  // tetap berjalan walau halaman login sudah terbuka.
+  
+  
   useEffect(() => {
     if (!isDesktopApp()) return;
     let unlisten: (() => void) | undefined;
@@ -391,7 +387,7 @@ export default function LoginCard() {
           void verifyDesktopAuth();
         });
       } catch {
-        // Abaikan: listener tidak tersedia di web biasa.
+        
       }
     })();
     return () => {
@@ -400,17 +396,17 @@ export default function LoginCard() {
     };
   }, [verifyDesktopAuth]);
 
-  // Login lewat browser: minta token sesi ke server, tampilkan status, lalu buka
-  // `dermave://auth?token=...`. Bila browser menolak protokol kustom, tombol
-  // manual di kartu tetap bisa dipakai.
+  
+  
+  
   useEffect(() => {
     if (!handoffAttempt) return;
     let active = true;
     setHandoff('busy');
     const { state, device } = handoffParams;
     void (async () => {
-      // Tanpa nonce + Device ID, aplikasi akan menolak deep link. Jangan buat
-      // token yang tidak bisa dipakai.
+      
+      
       if (!state || !device) {
         setHandoff('failed');
         return;
@@ -431,8 +427,8 @@ export default function LoginCard() {
     };
   }, [handoffAttempt]);
 
-  // Aplikasi desktop membuka halaman login ini di browser sistem agar staf tidak
-  // bergantung pada cookie WebView2. Port server lokal ditentukan oleh Rust.
+  
+  
   const openBrowserLogin = async () => {
     if (browserBusy) return;
     setBrowserBusy(true);
@@ -467,12 +463,12 @@ export default function LoginCard() {
     unlockNotifAudio();
     let navigating = false;
     try {
-      // Pastikan Device ID sudah termuat agar header X-Derma-Device ikut
-      // dikirim dan backend produksi menerbitkan token desktop pada respons login.
+      
+      
       if (isDesktopApp() && !readDesktopDevice()) await loadDesktopDevice();
       const result = await loginRemote(staffId, password, rememberMe);
       if ('failure' in result) {
-        // Mode web tanpa backend: tetap izinkan verifikasi staf lokal.
+        
         if (!isDesktopApp() && (result.failure === 'network' || result.failure === 'timeout')) {
           const id = staffId.trim().toUpperCase();
           const lower = staffId.trim().toLowerCase();
@@ -501,8 +497,8 @@ export default function LoginCard() {
       }
       const remote = result;
       if (remote.ok && remote.id && remote.role) {
-        // Aplikasi desktop memakai Bearer token ke backend produksi (D1), bukan
-        // cookie WebView2. Simpan token dari respons login ke Credential Manager.
+        
+        
         if (isDesktopApp()) {
           let stored = false;
           if (remote.desktopToken) {
@@ -520,7 +516,7 @@ export default function LoginCard() {
             setError(t('login.errDesktopSession'));
             return;
           }
-          // Buang cache lama (mis. akun dari server lokal) sebelum memakai data D1.
+          
           clearLocalStateCache();
         }
         const remoteName = remote.name ?? '';
@@ -540,8 +536,8 @@ export default function LoginCard() {
           return;
         }
         if (browserHandoff) {
-          // Halaman ini dibuka dari aplikasi desktop: tampilkan kartu konfirmasi
-          // profil dulu; deep link baru dibuat setelah staf menekan Lanjutkan.
+          
+          
           setHandoffStaff({
             id: remote.id,
             name: remoteName.trim() || remote.id,
@@ -579,7 +575,7 @@ export default function LoginCard() {
     try {
       await logoutSession();
     } catch {
-      // Tetap tampilkan form login walau logout jaringan gagal.
+      
     }
     setHandoffStaff(null);
     setHandoffLink('');
@@ -590,10 +586,10 @@ export default function LoginCard() {
     setSwitching(false);
   };
 
-  // Tautan kembali hanya untuk web: aplikasi desktop langsung membuka login,
-  // tanpa halaman pemasaran untuk dituju. Di web tombol tampil melayang di
-  // pojok kiri atas (di luar kartu) dan tetap ada selama sesi diperiksa agar
-  // halaman tidak pernah terkunci tanpa jalan keluar.
+  
+  
+  
+  
   const backLink =
     desktopApp === false ? (
       <a
@@ -605,7 +601,7 @@ export default function LoginCard() {
       </a>
     ) : null;
 
-  // Login lewat browser: tampilkan konfirmasi profil sebelum membuat deep link.
+  
   if (handoff === 'confirm' && handoffStaff) {
     return (
       <>
@@ -655,8 +651,8 @@ export default function LoginCard() {
     );
   }
 
-  // Halaman login yang dibuka dari aplikasi desktop (browser sistem) berhenti
-  // di sini: token sesi sudah diteruskan, jadi form tidak ditampilkan lagi.
+  
+  
   if (handoff !== 'idle') {
     return (
       <>

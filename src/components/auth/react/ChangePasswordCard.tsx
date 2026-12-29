@@ -241,7 +241,7 @@ export default function ChangePasswordCard() {
       window.location.replace(LOGIN_NOTICE_HREF);
       return;
     }
-    // Token lama dicabut saat password berubah; simpan token desktop baru.
+    
     if (isDesktopApp() && result.desktopToken) {
       await storeDesktopStoredSession(result.desktopToken);
     }

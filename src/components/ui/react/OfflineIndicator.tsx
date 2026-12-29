@@ -7,15 +7,7 @@ import {
   initConnectionMonitor,
 } from '../../../lib/connection';
 
-/**
- * Indikator koneksi ringan tanpa polling. Pemeriksaan hanya:
- * - sekali saat aplikasi dibuka (di-cache di connection.ts),
- * - saat event perangkat online/offline,
- * - saat pengguna menekan tombol "Cek Koneksi" (hanya tampil saat offline).
- *
- * Server yang menjawab 4xx/5xx tetap dianggap online; status offline hanya
- * muncul bila pemeriksaan ke server gagal di level jaringan.
- */
+
 export default function OfflineIndicator() {
   const { t } = useI18n();
   const connection = useStore($connection);
@@ -25,8 +17,8 @@ export default function OfflineIndicator() {
   useEffect(() => {
     setMounted(true);
     initConnectionMonitor();
-    // Satu pemeriksaan awal saat aplikasi dibuka. Hasil di-cache; pemanggilan
-    // berikutnya (Splash/komponen lain) memakai hasil yang sama.
+    
+    
     void checkConnection();
   }, []);
 

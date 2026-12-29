@@ -1,11 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 
-/**
- * Batang progres tipis di paling atas layar (gaya NProgress). Tampil saat
- * navigasi halaman (ClientRouter) dan saat aksi async memanggil startProgress().
- */
-// Navigasi yang gagal/menggantung tidak selalu memicu astro:page-load; batas
-// waktu ini memastikan batang progres tetap selesai di jalur gagal.
+
+
+
 const NAVIGATION_FALLBACK_MS = 15_000;
 
 export default function RouteProgress() {
@@ -57,14 +54,14 @@ export default function RouteProgress() {
     };
 
     const startEvent = () => {
-      // Beberapa aksi async bisa tumpang tindih; event start hanya menandai aktif.
+      
       if (active.current) return;
       start();
     };
 
     const beforePreparation = (event: Event) => {
       start();
-      // Bila pengambilan halaman gagal/timeout, selesaikan batang progres.
+      
       const loader = (event as CustomEvent<{ loader?: Promise<unknown> }>).detail?.loader;
       if (loader && typeof loader.then === 'function') {
         loader.then(

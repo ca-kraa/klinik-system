@@ -35,7 +35,7 @@ const send = async (payload) => {
     }
     return true;
   } catch (error) {
-    // Notifikasi tidak boleh menggagalkan pembayaran.
+    
     console.warn(`[discord] gagal mengirim notifikasi: ${error?.message ?? error}`);
     return false;
   }

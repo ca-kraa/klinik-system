@@ -6,13 +6,13 @@ interface ModalProps {
   open: boolean;
   onClose?: () => void;
   children: ReactNode;
-  /** Label aksesibel bila tidak memakai `labelledBy`. */
+  
   label?: string;
-  /** id elemen judul di dalam modal. */
+  
   labelledBy?: string;
-  /** Kelas z-index pembungkus, mis. `z-[70]`. */
+  
   zClass?: string;
-  /** Kelas panel; tentukan lebar, padding, dan tinggi maksimum di sini. */
+  
   panelClassName?: string;
   closeOnEscape?: boolean;
   closeOnBackdrop?: boolean;
@@ -20,12 +20,7 @@ interface ModalProps {
 
 const EXIT_MS = 200;
 
-/**
- * Modal dengan animasi buka dan tutup: backdrop memudar sementara panel
- * melakukan fade + scale. Elemen tetap ter-mount selama animasi keluar supaya
- * transisinya tidak terpotong. `prefers-reduced-motion` dimatikan lewat aturan
- * global di `styles/global.css`.
- */
+
 export default function Modal({
   open,
   onClose,
@@ -43,9 +38,9 @@ export default function Modal({
 
   useEffect(() => {
     if (open) {
-      // Render dulu keadaan awal (opacity-0 scale-95), lalu aktifkan keadaan
-      // akhir setelah dua frame agar browser sempat melukis awal dan transisi
-      // buka tidak tampil sebagai snap instan.
+      
+      
+      
       setMounted(true);
       setVisible(false);
       let second = 0;
@@ -58,7 +53,7 @@ export default function Modal({
       };
     }
     setVisible(false);
-    // Panel baru dilepas setelah transisi keluar selesai.
+    
     const timer = window.setTimeout(() => setMounted(false), EXIT_MS);
     return () => window.clearTimeout(timer);
   }, [open]);

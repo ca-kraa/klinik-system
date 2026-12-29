@@ -23,10 +23,7 @@ interface Props {
   className?: string;
 }
 
-/**
- * Dua aksi WhatsApp: kirim pesan template (modal pratinjau) atau langsung
- * membuka chat tanpa pesan. Nomor invalid tidak pernah membuka tautan.
- */
+
 export default function WhatsAppActions({
   phone,
   name,

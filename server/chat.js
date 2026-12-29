@@ -3,13 +3,7 @@ import os from 'node:os';
 import { randomUUID } from 'node:crypto';
 import { WebSocketServer, WebSocket } from 'ws';
 
-/**
- * LAN chat DERMA VE (desktop app saja).
- * - UDP broadcast port 45454 tiap 5 detik untuk menemukan instans lain di LAN.
- * - WebSocket P2P port 8090 (auto-naik bila terpakai) untuk kirim pesan.
- * - Riwayat pesan disimpan di tabel SQLite ChatMessages, dibersihkan > 7 hari.
- * Tidak ada trafik ke Cloudflare/D1.
- */
+
 const DISCOVERY_PORT = Number(process.env.DERMAVE_CHAT_UDP_PORT) || 45454;
 const WS_BASE_PORT = Number(process.env.DERMAVE_CHAT_WS_PORT) || 8090;
 const BROADCAST_MS = 5_000;
@@ -78,7 +72,7 @@ export function createChatService({ db, logger = console } = {}) {
     'SELECT * FROM ChatMessages WHERE from_staff_id = ? AND delivered_at IS NULL ORDER BY created_at ASC',
   );
 
-  /** @type {Map<string, {staffId:string, staffName:string, role:string, avatar:string|null, wsPort:number, address:string, lastSeen:number, appVersion:string}>} */
+  
   const peers = new Map();
   let self = null;
   let udpSocket = null;
@@ -121,7 +115,7 @@ export function createChatService({ db, logger = console } = {}) {
       try {
         udpSocket.send(payload, 0, payload.length, DISCOVERY_PORT, address);
       } catch {
-        // Interface tidak mendukung broadcast; lewati.
+        
       }
     }
   };
@@ -169,7 +163,7 @@ export function createChatService({ db, logger = console } = {}) {
         try {
           socket.close();
         } catch {
-          // abaikan
+          
         }
         resolve(ok);
       };
@@ -194,7 +188,7 @@ export function createChatService({ db, logger = console } = {}) {
           const payload = JSON.parse(String(raw));
           if (payload?.type === 'ack' && payload.id === message.id) finish(true);
         } catch {
-          // abaikan payload rusak
+          
         }
       });
       socket.on('close', () => {
@@ -316,14 +310,14 @@ export function createChatService({ db, logger = console } = {}) {
             appVersion: String(data.appVersion ?? ''),
           });
         } catch {
-          // Paket bukan JSON chat; abaikan.
+          
         }
       });
       udpSocket.bind(DISCOVERY_PORT, '0.0.0.0', () => {
         try {
           udpSocket.setBroadcast(true);
         } catch {
-          // abaikan
+          
         }
         broadcastPresence();
       });
@@ -345,7 +339,7 @@ export function createChatService({ db, logger = console } = {}) {
         try {
           server.close();
         } catch {
-          // abaikan
+          
         }
         if (error.code === 'EADDRINUSE' && attempt < 20) {
           void startWs(attempt + 1).then(resolve);
@@ -376,11 +370,11 @@ export function createChatService({ db, logger = console } = {}) {
               try {
                 socket.send(JSON.stringify({ type: 'ack', id: incoming.id }));
               } catch {
-                // abaikan
+                
               }
             }
           } catch {
-            // abaikan payload rusak
+            
           }
         });
       });
@@ -413,20 +407,20 @@ export function createChatService({ db, logger = console } = {}) {
     try {
       udpSocket?.close();
     } catch {
-      // abaikan
+      
     }
     for (const socket of clientSockets) {
       try {
         socket.close();
       } catch {
-        // abaikan
+        
       }
     }
     clientSockets.clear();
     try {
       wsServer?.close();
     } catch {
-      // abaikan
+      
     }
   };
 

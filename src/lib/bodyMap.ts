@@ -6,7 +6,7 @@ export interface BodyZoneShape {
   id?: string;
   element: BodyShapeElement;
   attrs: Record<string, string | number>;
-  /** Titik anatomi untuk dot & garis penunjuk pada PDF. */
+  
   point?: [number, number];
 }
 
@@ -113,7 +113,7 @@ export const describeBodyMap = (ids: string[]): string =>
     .map((group) => group.label)
     .join(', ');
 
-/** Siluet bersama untuk kedua tampak (tanpa zona interaktif). */
+
 export const BODY_OUTLINE: BodyZoneShape[] = [
   { element: 'circle', attrs: { cx: 100, cy: 34, r: 20 } },
   { element: 'rect', attrs: { x: 92, y: 54, width: 16, height: 12, rx: 3 } },
@@ -279,7 +279,7 @@ export const BODY_VIEW_ZONES: Record<BodyView, BodyZoneShape[]> = {
   ],
 };
 
-/** Titik tengah zona untuk label/callout; fallback ke pusat siluet. */
+
 export const zonePoint = (shape: BodyZoneShape): [number, number] => {
   if (shape.point) return shape.point;
   const { cx, cy, x, y, width, height } = shape.attrs as Record<string, number>;

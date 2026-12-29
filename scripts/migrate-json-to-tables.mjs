@@ -1,15 +1,5 @@
 #!/usr/bin/env node
-/**
- * Migrasi data DERMA VE dari ClinicState.json ke tabel ternormalisasi (D1).
- *
- * - Default: dry-run (hanya membaca dan mencetak ringkasan, tanpa menulis).
- * - Apply: MIGRATION_MODE=apply node scripts/migrate-json-to-tables.mjs
- *          atau node scripts/migrate-json-to-tables.mjs --apply
- *
- * Aman diulang (idempoten): setiap tabel di-DELETE lalu di-INSERT ulang dari
- * state. Backup ClinicState.json disimpan di folder temp sistem sebelum menulis.
- * ClinicState tetap disimpan sebagai cadangan/rollback dan tidak dihapus.
- */
+
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -30,7 +20,7 @@ const wranglerJson = (args) => {
   const fullArgs = ['wrangler', ...args, '--json'];
   let out;
   if (process.platform === 'win32') {
-    // Windows: jalankan lewat bash agar argumen SQL (spasi/tanda kutip) aman.
+    
     const quote = (value) => `"${String(value).replace(/"/g, '\\"')}"`;
     out = execFileSync('bash', ['-lc', `npx ${fullArgs.map(quote).join(' ')}`], {
       encoding: 'utf8',
@@ -96,7 +86,6 @@ const main = () => {
     return;
   }
 
-  // Tabel Staff lama (skema Prisma) kosong dan berbeda kolom: hapus sekali.
   const staffInfo = d1Query('PRAGMA table_info("Staff")').map((row) => row.name);
   const staffCount = d1Query('SELECT COUNT(*) AS c FROM "Staff"')[0]?.c ?? 0;
   const legacyStaff = staffInfo.length > 0 && !staffInfo.includes('mustChangePassword');

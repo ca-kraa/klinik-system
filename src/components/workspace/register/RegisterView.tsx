@@ -84,7 +84,7 @@ const initialsOf = (name: string) =>
     .join('')
     .toUpperCase();
 
-/** Posisi pasien di alur layanan, diturunkan dari status + tahap kunjungan. */
+
 const stageOf = (booking: Booking): PatientStage => {
   if (booking.status === 'Completed') {
     return { labelKey: 'status.completed', tone: 'bg-ok-bg text-ok-ink' };
@@ -107,8 +107,8 @@ const stageOf = (booking: Booking): PatientStage => {
   if (booking.status === 'Checked-In') {
     return { labelKey: 'register.stageWaitingDoctor', tone: 'bg-surface-alt text-ink' };
   }
-  // Booking manual maupun online langsung tampil di antrean sebagai
-  // "Menunggu Verifikasi" tanpa perlu dipindai lebih dulu.
+  
+  
   if (booking.status === 'Booked') {
     return { labelKey: 'register.stagePendingVerification', tone: 'bg-warn-bg text-warn-ink' };
   }
@@ -158,20 +158,20 @@ const PATIENT_MODE_OPTIONS: Array<{ value: string; labelKey: TranslationKey }> =
   { value: 'member', labelKey: 'register.modeMember' },
 ];
 
-// Nilai dari PhoneInput selalu E.164; Front Desk mewajibkan nomor Indonesia.
+
 const phoneLooksValid = (value: string): boolean => /^\+62\d{8,13}$/.test(value.trim());
 
-/** Samakan kode tiket/antrean: tanpa spasi, huruf besar. */
+
 const normalizeCode = (value: string): string => value.trim().toUpperCase().replace(/\s+/g, '');
 
-/** Terima No. RM lengkap, berspasi, atau 9 digit tanpa awalan. */
+
 const normalizeRm = (value: string): string => {
   const raw = value.trim().toUpperCase().replace(/\s+/g, '');
   if (/^\d{9}$/.test(raw)) return `RM-${raw.slice(0, 6)}-${raw.slice(6)}`;
   return raw;
 };
 
-/** Tanggal lahir ISO (YYYY-MM-DD) harus valid dan tidak di masa depan. */
+
 const isValidBirthIso = (iso: string): boolean => {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return false;
   const [year, month, day] = iso.split('-').map(Number);
@@ -189,7 +189,7 @@ const isValidBirthIso = (iso: string): boolean => {
   return date.getTime() <= endOfToday.getTime() && date.getTime() >= oldest.getTime();
 };
 
-/** Data pasien lama lengkap dipakai untuk mengunci identitas di formulir. */
+
 const patientRecordComplete = (patient: Patient): boolean =>
   patient.name.trim().length >= 3 &&
   /^\d{16}$/.test((patient.nik ?? '').trim()) &&
@@ -224,7 +224,7 @@ function RequiredMark() {
   );
 }
 
-/** Penanda kecil di label untuk field yang belum valid setelah submit. */
+
 function FieldBadge({ show, label }: { show: boolean; label?: string }) {
   const { t } = useI18n();
   if (!show) return null;
@@ -235,7 +235,7 @@ function FieldBadge({ show, label }: { show: boolean; label?: string }) {
   );
 }
 
-/** Pesan error inline di bawah field yang gagal validasi. */
+
 function FieldError({ message }: { message?: string }) {
   if (!message) return null;
   return (
@@ -257,7 +257,7 @@ function SexField({
   value: string;
   onChange: (value: string) => void;
   error?: string;
-  /** Atribut data-field agar drawer bisa menggulir ke bagian ini. */
+  
   field?: string;
   disabled?: boolean;
 }) {
@@ -395,7 +395,7 @@ export default function RegisterView() {
   const [therapistError, setTherapistError] = useState('');
   const omniRef = useRef<HTMLInputElement>(null);
 
-  // Deep link `view-booking`: taruh kode booking di kolom pencarian antrean.
+  
   useEffect(() => {
     const handler = (event: Event) => {
       const intent = (event as CustomEvent<DeepLinkIntent>).detail;
@@ -414,12 +414,12 @@ export default function RegisterView() {
     setQueueFilter('all');
     omniRef.current?.focus();
   }, [deepBooking]);
-  // Tombol aksi utama dipindah ke Topbar lewat portal agar sejajar dengan
-  // indikator koneksi dan tidak memakan tinggi halaman.
+  
+  
   const [actionsHost, setActionsHost] = useState<HTMLElement | null>(null);
   useEffect(() => {
-    // Topbar bisa dirender ulang atau diganti oleh ClientRouter; selalu ikat
-    // ulang ke wadah aksi agar tombol "Daftarkan Pasien" tidak hilang.
+    
+    
     const syncHost = () => {
       const next = document.getElementById('topbar-actions');
       setActionsHost((current) => (current === next ? current : next));
@@ -429,7 +429,7 @@ export default function RegisterView() {
     observer.observe(document.body, { childList: true, subtree: true });
     return () => observer.disconnect();
   }, []);
-  // Antrean Register terbaru di atas (DESC) agar pasien yang baru masuk langsung terlihat.
+  
   const today = queueOf(bookings, 'today')
     .slice()
     .sort(
@@ -474,8 +474,8 @@ export default function RegisterView() {
       queuePage.setPage(1);
     }, 250);
     return () => window.clearTimeout(timer);
-    // queuePage.setPage stabil dari hook pagination.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    
+    
   }, [omniQuery]);
 
   useEffect(() => {
@@ -518,32 +518,29 @@ export default function RegisterView() {
   const [form, setForm] = useState(EMPTY_PATIENT_FORM);
   const [previewMemberNo, setPreviewMemberNo] = useState('');
 
-  // Default tujuan registrasi adalah Poli/Dokter; Tebus Obat hanya bila dipilih
-  // eksplisit oleh petugas.
+  
+  
   const [walkCategory, setWalkCategory] = useState<VisitCategory | ''>('Kulit');
   const [walkConcern, setWalkConcern] = useState('');
   const [walkError, setWalkError] = useState('');
   const [walkSexError, setWalkSexError] = useState('');
   const [walkFieldErrors, setWalkFieldErrors] = useState<Record<string, string>>({});
   const [duplicateTarget, setDuplicateTarget] = useState<Patient | null>(null);
-  /** Field yang gagal validasi; dipakai untuk badge dan auto-scroll. */
+  
   const [walkInvalidFields, setWalkInvalidFields] = useState<string[]>([]);
   const patientResults = patientQuery.trim().length >= 2 ? searchPatients(patientQuery).slice(0, 5) : [];
   const activePatient = selectedPatient ?? savedPatient;
-  // Begitu pasien ditemukan/dipilih, identitas dikunci; hanya tujuan kunjungan
-  // dan keluhan yang masih boleh diubah petugas sebelum nomor antrean dibuat.
+  
+  
   const identityLocked = Boolean(activePatient) && patientRecordComplete(activePatient!);
-  // Selama pasien masih di alur layanan (menunggu dokter/obat/pembayaran),
-  // nomor antrean baru ditolak agar tidak ada antrean ganda.
+  
+  
   const activeQueue = activePatient
     ? findActiveQueue({ rm: activePatient.rm, phone: form.phone, nik: form.nik })
     : undefined;
   const queueBlocked = Boolean(activeQueue) && !generated;
 
-  /**
-   * Aturan field wajib Front Desk dalam satu tempat, dipakai untuk validasi
-   * submit, status disabled tombol, dan validasi inline saat blur.
-   */
+  
   const collectPatientProblems = (
     values: typeof EMPTY_PATIENT_FORM,
     ignoreRm?: string,
@@ -702,7 +699,7 @@ export default function RegisterView() {
 
   const allTherapists = staff.filter((member) => member.role === 'terapis');
   const activeTherapists = allTherapists.filter((member) => member.active !== false);
-  /** Pasien aktif (belum selesai) yang sedang ditangani seorang terapis hari ini. */
+  
   const therapistQueueOf = (memberId: string) =>
     bookings.filter(
       (booking) =>
@@ -711,7 +708,7 @@ export default function RegisterView() {
         booking.status !== 'Completed' &&
         dateOfBooking(booking) === todayDate,
     );
-  // Otomatis: terapis aktif dengan antrean paling sedikit, lalu alfabetis.
+  
   const autoTherapist =
     [...activeTherapists].sort(
       (a, b) =>
@@ -789,11 +786,7 @@ export default function RegisterView() {
     setTherapistOpen(false);
   };
 
-  /**
-   * Satu pintu masuk untuk hasil pencarian/scan. Data dibaca langsung dari
-   * store (bukan snapshot render) agar hasil scan setelah check-in atau sync
-   * real-time tidak memakai daftar booking yang basi.
-   */
+  
   const runVerify = (raw: string, fromScan = false) => {
     const clean = parseQrPayload(raw).trim();
     if (!clean) return;
@@ -841,7 +834,7 @@ export default function RegisterView() {
     pushToast(t('register.notFound', { code: key }), 'error');
   };
 
-  /** Buka drawer verifikasi yang sesuai dengan status booking. */
+  
   const openVerification = (booking: Booking) => {
     if (booking.category === 'Resep') {
       setRxTarget(booking);
@@ -866,8 +859,8 @@ export default function RegisterView() {
 
   const changeOmni = (value: string) => {
     setOmniQuery(value);
-    // Pemindai QR mengetik payload utuh (TVS|… / KODE|…); langsung arahkan
-    // ke alur verifikasi yang sama tanpa menunggu Enter.
+    
+    
     if (/KODE\|/i.test(value) || /^TVS\|/i.test(value.trim())) {
       const code = parseQrPayload(value);
       if (code) {
@@ -931,7 +924,7 @@ export default function RegisterView() {
     : [];
   const completeFormValid = Boolean(completeTarget) && completeProblems.length === 0;
 
-  /** Validasi inline field verifikasi/check-in saat pengguna meninggalkan field. */
+  
   const touchCompleteField = (field: string, override?: Partial<typeof completeForm>) => {
     if (!completeTarget) return;
     const values = override ? { ...completeForm, ...override } : completeForm;
@@ -973,11 +966,11 @@ export default function RegisterView() {
       occupation: completeForm.occupation,
       maritalStatus: completeForm.maritalStatus,
     };
-    // Booking online bisa membawa No. RM yang belum tersinkron ke daftar
-    // pasien di perangkat ini. Selesaikan lewat identitas booking (RM, HP,
-    // NIK), lalu perbarui pasien yang ada atau buat catatan baru — jangan
-    // gagal dengan "Data pasien tidak ditemukan" saat petugas sedang
-    // melengkapi data.
+    
+    
+    
+    
+    
     const existingPatient =
       (completeTarget.rm ? findPatientByRm(completeTarget.rm) : undefined) ??
       findPatientByPhone(completeForm.phone.trim()) ??
@@ -1013,8 +1006,8 @@ export default function RegisterView() {
 
   const setField = (key: keyof typeof form, value: string) => {
     setForm((current) => ({ ...current, [key]: value }));
-    // Pesan validasi hanya berlaku sampai field diperbaiki; jangan biarkan
-    // alert lama menempel saat pengguna melanjutkan pengisian.
+    
+    
     setWalkError('');
     setDuplicateTarget(null);
     if (key === 'sex') setWalkSexError('');
@@ -1029,7 +1022,7 @@ export default function RegisterView() {
     });
   };
 
-  /** Gulir drawer ke field yang gagal validasi, lalu fokuskan kontrolnya. */
+  
   const scrollDrawerField = (field: string) => {
     requestAnimationFrame(() => {
       const dialogs = document.querySelectorAll<HTMLElement>('[role="dialog"]');
@@ -1120,8 +1113,8 @@ export default function RegisterView() {
   });
 
   const validatePatient = (): boolean => {
-    // Kumpulkan semua masalah sekaligus agar setiap field kosong langsung
-    // mendapat badge, lalu drawer menggulir ke field pertama yang bermasalah.
+    
+    
     setWalkSexError('');
     const problems = collectPatientProblems(form, activePatient?.rm);
     const duplicateNik = /^\d{16}$/.test(form.nik.trim())
@@ -1156,7 +1149,7 @@ export default function RegisterView() {
   const walkVisitValid = walkVisitProblems.length === 0;
   const walkFormValid = walkPatientValid && walkVisitValid;
 
-  /** Tampilkan error inline pada field yang ditinggalkan tanpa menggulir drawer. */
+  
   const touchWalkField = (field: string, override?: Partial<typeof form>) => {
     const values = override ? { ...form, ...override } : form;
     const problems = [...collectPatientProblems(values, activePatient?.rm), ...collectVisitProblems()];
@@ -1271,8 +1264,8 @@ export default function RegisterView() {
       time: autoSlot,
       online: false,
     });
-    // Registrasi dari meja front desk langsung check-in: pasien tidak perlu
-    // melakukan check-in manual setelah menerima nomor antrean.
+    
+    
     updateBookingStatus(booking.code, 'Checked-In');
     const checkedIn = $bookings.get().find((row) => row.code === booking.code) ?? booking;
     setSelectedPatient(patient);
@@ -1280,10 +1273,7 @@ export default function RegisterView() {
     pushToast(`${booking.code} dibuat untuk ${patient.name} (${patient.rm}) dan sudah check-in.`);
   };
 
-  /**
-   * Tebus obat mandiri: hanya nomor antrean, tanpa No. RM dan tanpa rekam
-   * medis. Pasien langsung check-in agar masuk antrean apotek.
-   */
+  
   const submitObatMandiri = () => {
     if (clinicClosedToday) {
       setObatError(t('register.closedError'));
@@ -2449,8 +2439,8 @@ export default function RegisterView() {
               setCompleteError('');
               setCompleteSexError('');
               setCompleteFieldErrors({});
-              // Beri jeda agar drawer verifikasi selesai bergeser keluar
-              // sebelum pemindai dibuka (hindari dua overlay bertumpuk).
+              
+              
               window.setTimeout(() => setScanOpen(true), 220);
             }}
             aria-label={t('register.scanOther')}
@@ -2808,8 +2798,8 @@ export default function RegisterView() {
         open={scanOpen}
         onClose={() => setScanOpen(false)}
         onDetected={(raw) => {
-          // Tutup pemindai lebih dulu, lalu verifikasi setelah animasi keluar
-          // selesai agar drawer verifikasi tidak bertumpuk dengan pemindai.
+          
+          
           setScanOpen(false);
           window.setTimeout(() => runVerify(raw, true), 220);
         }}

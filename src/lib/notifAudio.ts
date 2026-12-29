@@ -1,8 +1,4 @@
-/**
- * Suara notifikasi per jenis event. Setiap event memakai file MP3 sendiri di
- * /audio/ dan jatuh kembali ke /audio/default.mp3 bila file belum diunggah.
- * Semua error audio ditelan agar aplikasi tidak pernah crash.
- */
+
 export type NotifEvent = 'booking' | 'payment' | 'pharmacy' | 'therapist' | 'doctor' | 'default';
 
 export const NOTIF_SOUND_PATHS: Record<NotifEvent, string> = {
@@ -37,7 +33,7 @@ const dispatchUnavailable = () => {
   try {
     window.dispatchEvent(new Event('dv:notif-audio-unavailable'));
   } catch {
-    // abaikan
+    
   }
 };
 
@@ -60,7 +56,7 @@ const ensurePlayer = (event: NotifEvent): HTMLAudioElement | null => {
         dispatchUnavailable();
       } else {
         broken.add(event);
-        // Jangan berisik ke pengguna: event ini akan memakai default.mp3.
+        
       }
     });
     players.set(event, player);
@@ -111,7 +107,7 @@ const bindGestureRetry = (): void => {
   window.addEventListener('keydown', retry, { once: true });
 };
 
-/** Panggil dari gestur pengguna (klik izin notifikasi/login) agar autoplay diizinkan. */
+
 export const unlockNotifAudio = (): void => {
   if (typeof window === 'undefined') return;
   preloadNotifAudio();
@@ -127,7 +123,7 @@ export const unlockNotifAudio = (): void => {
             try {
               player.currentTime = 0;
             } catch {
-              // abaikan
+              
             }
             player.muted = false;
           })
@@ -140,7 +136,7 @@ export const unlockNotifAudio = (): void => {
       }
     } catch {
       player.muted = false;
-      // Coba lagi pada gestur berikutnya.
+      
     }
   });
 };
@@ -187,7 +183,7 @@ const drainQueue = async (): Promise<void> => {
   }
 };
 
-/** Putar suara sesuai jenis event; event beruntun diantrekan dengan jeda singkat. */
+
 export const playNotifSound = (event: NotifEvent = 'default'): void => {
   if (typeof window === 'undefined') return;
   preloadNotifAudio();
@@ -196,7 +192,7 @@ export const playNotifSound = (event: NotifEvent = 'default'): void => {
   } else {
     queue.push(event);
   }
-  // Hindari tumpang tindih: jangan antre event yang sama bertubi-tubi.
+  
   if (queue.length > 4) queue = queue.slice(queue.length - 4);
   void drainQueue();
 };

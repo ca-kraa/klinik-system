@@ -32,7 +32,7 @@ export const json = (data, status = 200, headers = {}) =>
 export const apiError = (status, code, message) =>
   json({ error: { code, ...(message ? { message } : {}) } }, status);
 
-// ── Kunci penandatangan (cookie, token lookup, tautan nota) ──────────────────
+
 export const secretOf = (env) =>
   String(env?.SESSION_SECRET || 'dv-clinic-dev-secret-please-set-SESSION_SECRET');
 
@@ -82,7 +82,7 @@ export const secureCookie = (name, value, maxAgeSeconds) =>
 export const clearCookie = (name) =>
   `${name}=; HttpOnly; Path=/; SameSite=Strict; Max-Age=0; Secure`;
 
-// ── Dokumen state di D1 ───────────────────────────────────────────────────────
+
 const emptyState = () => ({
   bookings: [],
   slots: {},
@@ -109,7 +109,7 @@ export const normalizeState = (state) => ({
   ...(state && typeof state === 'object' && !Array.isArray(state) ? state : {}),
 });
 
-// ── Penyimpanan tabel ternormalisasi (pengganti ClinicState.json) ─────────────
+
 let schemaReady = false;
 
 const ensureSchema = async (env) => {
@@ -117,7 +117,7 @@ const ensureSchema = async (env) => {
   try {
     await env.DB.exec(SCHEMA_SQL);
   } catch {
-    // Cadangan bila exec() tidak tersedia: jalankan DDL satu per satu.
+    
     for (const statement of SCHEMA_SQL.split(';').map((part) => part.trim()).filter(Boolean)) {
       await env.DB.prepare(statement).run();
     }
@@ -140,7 +140,7 @@ const writeState = async (env, state, version, meta = {}) => {
   const statements = buildWriteStatements(state, version, meta).map(({ sql, params }) =>
     env.DB.prepare(sql).bind(...params),
   );
-  // Batch D1 dibatasi; kirim per 100 statement agar aman untuk data besar.
+  
   for (let index = 0; index < statements.length; index += 100) {
     await env.DB.batch(statements.slice(index, index + 100));
   }
@@ -159,7 +159,7 @@ const loadLegacyOrSeed = async (env) => {
       legacyVersion = version;
     }
   } catch {
-    // Baris lama rusak: pakai seed baru di bawah.
+    
   }
   if (!next) {
     next = createSeedState(env);
@@ -182,13 +182,13 @@ export async function getDoc(env) {
     (loaded.state.services?.length ?? 0) > 0 ||
     Object.keys(loaded.state.settings ?? {}).length > 0;
   if (!hasRows) {
-    // Tabel masih kosong: migrasikan ClinicState.json lama atau buat seed awal.
+    
     const seeded = await loadLegacyOrSeed(env);
     await writeState(env, seeded.state, seeded.version, seeded.meta);
     return seeded;
   }
-  // Pengaman transisi: bila kode lama masih menulis ke ClinicState.json,
-  // versinya berubah. Impor ulang agar tidak ada perubahan yang hilang.
+  
+  
   if (loaded.meta?.legacyVersion !== undefined) {
     try {
       const legacy = await env.DB.prepare('SELECT version, json FROM ClinicState WHERE id = 1').first();
@@ -200,7 +200,7 @@ export async function getDoc(env) {
         return { version, state: migrated, meta };
       }
     } catch {
-      // ClinicState rusak/tidak ada: lanjutkan dari tabel.
+      
     }
   }
   const before = normalizeState(loaded.state);
@@ -330,7 +330,7 @@ export const publicDisplayStateOf = (state) => {
   };
 };
 
-// ── Util waktu & pengaturan ───────────────────────────────────────────────────
+
 export const minutesOf = (time) => {
   const [hour = 0, minute = 0] = String(time).split(':').map(Number);
   return hour * 60 + minute;

@@ -32,7 +32,7 @@ interface Props {
   breadcrumb?: Crumb[];
   faq?: FaqItem[];
   extraJsonLd?: Record<string, unknown>[];
-  /** Gambar LCP yang perlu dipreload (mis. gambar hero beranda). */
+  
   preloadImage?: string;
 }
 
@@ -51,11 +51,11 @@ const {
 const configuredSiteUrl = (import.meta.env.PUBLIC_SITE_URL as string | undefined)
   ?.trim()
   .replace(/\/$/, '');
-// Di dev, origin mengikuti request. Di build statis, server.js mengisi
-// placeholder ini dari Host request (atau PUBLIC_SITE_URL bila diisi).
+
+
 const siteUrl = configuredSiteUrl || (import.meta.env.DEV ? Astro.url.origin : '__SITE_ORIGIN__');
 const pathname = Astro.url.pathname.startsWith('/') ? Astro.url.pathname : `/${Astro.url.pathname}`;
-// Analitik hanya untuk halaman publik; rute internal tidak boleh memuat GTM/Clarity.
+
 const analyticsEnabled = !/^\/(workspace|staff-portal)(\/|$)/.test(pathname);
 const canonical = `${siteUrl}${pathname}`;
 const socialImage = `${siteUrl}${image.startsWith('/') ? image : `/${image}`}`;
@@ -68,8 +68,8 @@ const CLINIC_GEO = { latitude: -0.2321052, longitude: 100.6178956 };
 const MAPS_URL =
   'https://www.google.com/maps/place/DERMA+VE/@-0.2321052,100.6178956,17z/data=!4m2!3m1!1s0x2e2ab59ccdbc6e7f:0xc2fc64a858487508';
 
-// Wilayah layanan: kota/kabupaten di Sumatera Barat, lalu cakupan provinsi,
-// pulau Sumatera, dan nasional. Pasien luar kota memesan jadwal secara online.
+
+
 const AREA_CITIES = [
   'Payakumbuh',
   'Lima Puluh Kota',

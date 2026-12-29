@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 
 const TICKET_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
-/** ID tiket publik pendek (6 karakter) yang tidak mudah tertukar. */
+
 export const newTicketId = () =>
   Array.from(randomBytes(6), (byte) => TICKET_ALPHABET[byte % TICKET_ALPHABET.length]).join('');
 

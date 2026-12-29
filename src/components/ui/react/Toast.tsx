@@ -8,9 +8,9 @@ export type ToastTone = 'success' | 'error' | 'warning' | 'info';
 
 export interface ToastOptions {
   tone?: ToastTone;
-  /** Lama tampil dalam milidetik. Default 6 detik (5–10 detik). */
+  
   duration?: number;
-  /** Bila true, toast bertahan sampai ditutup manual (mis. error yang harus diakui). */
+  
   persistent?: boolean;
 }
 

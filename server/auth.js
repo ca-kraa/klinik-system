@@ -6,10 +6,10 @@ export const REFRESH_COOKIE = 'dv_refresh';
 export const SESSION_TTL_MS = 2 * 60 * 60 * 1000;
 export const DISPLAY_TTL_MS = 12 * 60 * 60 * 1000;
 export const REFRESH_TTL_MS = 30 * 24 * 60 * 60 * 1000;
-/** Sesi "remember me" untuk staf (khususnya terapis) bertahan 90 hari. */
+
 export const REMEMBER_TTL_MS = 90 * 24 * 60 * 60 * 1000;
 
-/** Sidik versi kredensial; ganti password membuat refresh token lama gugur. */
+
 const credentialVersion = (member) =>
   createHash('sha256')
     .update(String(member?.passwordHash ?? member?.password ?? ''))
@@ -62,7 +62,7 @@ const parseCookies = (header = '') =>
       return acc;
     }, {});
 
-/** Token sesi dari header `Authorization: Bearer` (jalur aplikasi desktop). */
+
 export const bearerTokenOf = (req) => {
   const header = String(req?.headers?.authorization ?? '').trim();
   if (!/^bearer\s+/i.test(header)) return '';
@@ -77,7 +77,7 @@ const isSecure = (req, trustProxy) =>
 export function createAuth({ trustProxy = false, refreshSecret } = {}) {
   const sessions = new Map();
   const displays = new Map();
-  // Secret harus stabil antar-restart agar refresh token tetap sah.
+  
   const refreshKey = refreshSecret || randomBytes(32);
   const signRefresh = (payload) =>
     createHmac('sha256', refreshKey).update(payload).digest('base64url');
@@ -119,12 +119,12 @@ export function createAuth({ trustProxy = false, refreshSecret } = {}) {
       return token;
     },
 
-    /** Baca sesi dari token mentah (cookie, bearer, atau query SSE). */
+    
     fromToken,
 
     get(req) {
-      // Aplikasi desktop memakai bearer token hasil login lewat browser;
-      // browser web tetap memakai cookie sesi HttpOnly.
+      
+      
       const token =
         bearerTokenOf(req) || parseCookies(req.headers.cookie)[SESSION_COOKIE];
       return fromToken(token);
@@ -137,7 +137,7 @@ export function createAuth({ trustProxy = false, refreshSecret } = {}) {
       if (bearer) sessions.delete(bearer);
     },
 
-    /** Token refresh berumur panjang, ditandatangani, dan terikat versi kredensial. */
+    
     createRefresh(member, remember = false, ttlOverride) {
       const ttl = ttlOverride ?? (remember ? REMEMBER_TTL_MS : REFRESH_TTL_MS);
       const payload = Buffer.from(

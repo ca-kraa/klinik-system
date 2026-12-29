@@ -4,7 +4,7 @@ import { $sessionId, $staff } from '../../stores/clinic';
 
 const CHANGE_PASSWORD_HREF = '/staff-portal/ganti-password';
 
-/** Mengalihkan staf yang masih memakai password awal atau belum mengisi nama lengkap. */
+
 export default function CredentialGate() {
   const staff = useStore($staff);
   const sessionId = useStore($sessionId);

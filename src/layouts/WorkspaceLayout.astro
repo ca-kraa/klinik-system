@@ -58,9 +58,9 @@ const { title, active, subtitle } = Astro.props;
     <ClientRouter />
     <DesktopShell />
     <script is:inline>
-      // Deep link: simpan aksi dari URL sebelum React berjalan. Halaman
-      // workspace menulis ulang query-nya sendiri saat mount, jadi aksi harus
-      // diamankan lebih dulu. Validasi tetap dilakukan `src/lib/deepLink.ts`.
+      
+      
+      
       (() => {
         try {
           const params = new URLSearchParams(location.search);
@@ -80,7 +80,7 @@ const { title, active, subtitle } = Astro.props;
           const query = params.toString();
           history.replaceState(null, '', location.pathname + (query ? `?${query}` : ''));
         } catch {
-          // Penyimpanan diblokir: tautan tetap membuka halaman tujuan.
+          
         }
       })();
     </script>

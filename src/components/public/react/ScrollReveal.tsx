@@ -1,12 +1,6 @@
 import { useEffect } from 'react';
 
-/**
- * Reveals `[data-reveal]` sections when they enter the viewport.
- * Safe by design: elements already in the viewport reveal immediately,
- * nodes added later (Show More, async content) are picked up by a
- * MutationObserver, and any failure reveals everything so nothing stays
- * invisible while occupying space.
- */
+
 export default function ScrollReveal() {
   useEffect(() => {
     let observer: IntersectionObserver | null = null;
@@ -101,7 +95,7 @@ export default function ScrollReveal() {
       mutationObserver.observe(document.body, { childList: true, subtree: true });
     }
 
-    // Safety net: if anything is still hidden while in view after mount, reveal it.
+    
     const safety = window.setTimeout(() => {
       if (revealAll) return;
       document

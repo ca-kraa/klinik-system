@@ -1,11 +1,7 @@
-/**
- * Draft formulir jangka panjang (mis. rekam medis) disimpan di localStorage
- * perangkat ini saja, dengan kunci yang dipisah per staf dan per kunjungan.
- * Draft kedaluwarsa otomatis agar isian sensitif tidak menumpuk selamanya.
- */
+
 export const DRAFT_PREFIX = 'dv_clinic:draft:';
 
-/** Draft lebih tua dari 7 hari dianggap tidak relevan dan dibuang. */
+
 export const DRAFT_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
 export interface DraftEnvelope<T> {
@@ -40,7 +36,7 @@ export const readDraft = <T>(key: string): DraftEnvelope<T> | null => {
   }
 };
 
-/** Simpan draft; mengembalikan waktu simpan, atau null bila localStorage menolak. */
+
 export const writeDraft = <T>(key: string, data: T): number | null => {
   const savedAt = Date.now();
   if (typeof window === 'undefined') return null;
@@ -48,7 +44,7 @@ export const writeDraft = <T>(key: string, data: T): number | null => {
     window.localStorage.setItem(key, JSON.stringify({ savedAt, data } satisfies DraftEnvelope<T>));
     return savedAt;
   } catch {
-    // Kuota penuh / localStorage diblokir: formulir tetap berjalan tanpa draft.
+    
     return null;
   }
 };
@@ -61,7 +57,7 @@ export const clearDraft = (key: string): void => {
   }
 };
 
-/** Hapus semua draft sensitif, mis. saat logout atau sesi berakhir. */
+
 export const clearAllDrafts = (): void => {
   if (typeof window === 'undefined') return;
   try {
@@ -75,6 +71,6 @@ export const clearAllDrafts = (): void => {
   }
 };
 
-/** Jam lokal untuk label "Draft tersimpan otomatis · HH.MM". */
+
 export const draftTimeLabel = (savedAt: number): string =>
   new Date(savedAt).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });

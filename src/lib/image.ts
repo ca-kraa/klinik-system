@@ -3,10 +3,7 @@ import { withAppHeaders } from './platform';
 
 export const MAX_PRESCRIPTION_BYTES = 10 * 1024 * 1024;
 
-/**
- * Kompres foto klinis menjadi data URL JPEG agar ikut tersimpan di rekam medis
- * dan tampil sama di pratinjau, cetak, serta PDF server.
- */
+
 export const compressImageToDataUrl = (
   file: File,
   { maxSide = 1000, quality = 0.78 }: { maxSide?: number; quality?: number } = {},
@@ -44,7 +41,7 @@ export const compressImageToDataUrl = (
   });
 
 export interface PreparedPhoto {
-  /** URL media internal hasil unggahan ke arsip R2. */
+  
   url: string;
 }
 
@@ -63,10 +60,7 @@ export class PhotoUploadError extends Error {
   }
 }
 
-/**
- * Unggah foto resep ke server. Server mengonversi ke WebP dan menyimpannya di
- * arsip; klien hanya menerima URL media internal.
- */
+
 export const uploadPrescriptionPhoto = (
   file: File,
   options: UploadPhotoOptions = {},
@@ -88,7 +82,7 @@ export const uploadPrescriptionPhoto = (
     request.withCredentials = true;
     withAppHeaders().forEach((value, key) => request.setRequestHeader(key, value));
     request.responseType = 'json';
-    // Batas waktu unggah agar loading foto tidak menggantung selamanya.
+    
     request.timeout = 15_000;
 
     request.upload.onprogress = (event) => {

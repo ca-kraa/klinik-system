@@ -1,4 +1,4 @@
-/** Deteksi apakah kode berjalan di aplikasi desktop Tauri atau di browser web. */
+
 export const APP_HEADER = 'X-Derma-App';
 export const APP_HEADER_VALUE = 'tauri-desktop';
 export const APP_ONLY_MESSAGE = 'Gunakan aplikasi desktop DERMA VE untuk fitur ini.';
@@ -15,25 +15,18 @@ export const isDesktopApp = (): boolean => {
   }
 };
 
-/** Mode web darurat: browser biasa tanpa aplikasi desktop. */
+
 export const isWebEmergency = (): boolean => !isDesktopApp();
 
-/**
- * Sesi hasil login lewat browser (aplikasi desktop).
- *
- * Token TIDAK disimpan di localStorage: sumbernya Windows Credential Manager
- * (lihat `desktopSession.ts`), dan di sini hanya disimpan di memori. Jadi token
- * tidak tersalin ke disk, tidak ikut ke halaman lain, dan hilang saat muat ulang
- * bila Rust tidak memberikannya lagi.
- */
+
 export interface DesktopSession {
   token: string;
   device: string;
 }
 
 let desktopSession: DesktopSession | null = null;
-/// Device ID pemasangan aplikasi; tetap tersedia sebelum login agar backend
-/// produksi dapat menerbitkan token desktop yang terikat perangkat.
+
+
 let desktopDeviceId: string | null = null;
 
 export const setDesktopSession = (value: DesktopSession | null): void => {
@@ -49,12 +42,7 @@ export const clearDesktopToken = (): void => {
   desktopSession = null;
 };
 
-/**
- * Pastikan token sesi desktop (dari Windows Credential Manager) sudah dimuat ke
- * memori sebelum memakai header auth. Aman dipanggil berulang: bila token sudah
- * ada, langsung mengembalikan true; bila belum, satu permintaan IPC dibagi
- * bersama pemanggil yang bersamaan.
- */
+
 let desktopSessionLoadPromise: Promise<boolean> | null = null;
 export const ensureDesktopSessionLoaded = async (): Promise<boolean> => {
   if (!isDesktopApp()) return false;
@@ -73,7 +61,7 @@ export const ensureDesktopSessionLoaded = async (): Promise<boolean> => {
   return desktopSessionLoadPromise;
 };
 
-/** Header penanda aplikasi desktop untuk endpoint API. */
+
 export const appHeaders = (): Record<string, string> => {
   if (!isDesktopApp()) return {};
   const headers: Record<string, string> = { [APP_HEADER]: APP_HEADER_VALUE };
@@ -91,14 +79,14 @@ export const withAppHeaders = (headers?: HeadersInit): Headers => {
   return merged;
 };
 
-/** Bangun tautan deep link dermave:// untuk membuka rute tertentu di aplikasi. */
+
 export const buildDeepLink = (route?: string): string => {
   const raw = route ?? (typeof window !== 'undefined' ? `${window.location.pathname}${window.location.search}` : '/');
   const safe = raw.startsWith('/') && !raw.startsWith('//') ? raw : '/';
   return `dermave://open?route=${encodeURIComponent(safe)}`;
 };
 
-/** Picu protokol dermave:// dari browser; tidak melempar error bila belum terpasang. */
+
 export const openDeepLink = (route?: string): void => {
   if (typeof document === 'undefined') return;
   try {
@@ -110,6 +98,6 @@ export const openDeepLink = (route?: string): void => {
     link.click();
     link.remove();
   } catch {
-    // Browser menolak protokol kustom; pemanggil menampilkan pesan fallback.
+    
   }
 };

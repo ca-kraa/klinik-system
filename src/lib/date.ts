@@ -17,25 +17,19 @@ export const nowWib = (): Date => {
   return new Date(now.getTime() + (WIB_OFFSET_MINUTES + now.getTimezoneOffset()) * 60000);
 };
 
-/** Zona waktu praktik bila pengaturan belum menyediakan nilainya. */
+
 export const CLINIC_TIMEZONE = 'Asia/Jakarta';
 
-/**
- * Slot yang mulai kurang dari 15 menit lagi dianggap lewat agar pasien tidak
- * memesan jam yang sudah hampir habis.
- */
+
 export const SLOT_PAST_BUFFER_MINUTES = 15;
 
 export interface ClinicClock {
   iso: string;
-  /** Menit sejak tengah malam waktu praktik. */
+  
   minutes: number;
 }
 
-/**
- * Jam dinding "sekarang" di zona waktu praktik. Memakai Intl, bukan
- * `getHours()`, supaya hasilnya sama di perangkat dengan zona waktu apa pun.
- */
+
 export const clinicClock = (
   timeZone: string = CLINIC_TIMEZONE,
   now: Date = new Date(),
@@ -57,7 +51,7 @@ export const clinicClock = (
       minutes: Number(part('hour')) * 60 + Number(part('minute')),
     };
   } catch {
-    // Nama zona waktu tidak valid di pengaturan lama: kembali ke WIB.
+    
     const wib = nowWib();
     return {
       iso: isoOf(wib.getFullYear(), wib.getMonth(), wib.getDate()),
@@ -149,30 +143,30 @@ export const formatMonthYear = (month: Date, lang: Lang): string =>
 export const weekdayShort = (iso: string, lang: Lang): string =>
   new Intl.DateTimeFormat(localeOf(lang), { weekday: 'short' }).format(parseIso(iso));
 
-/** Nama hari lengkap, mis. "Sabtu". */
+
 export const weekdayLong = (iso: string, lang: Lang): string =>
   new Intl.DateTimeFormat(localeOf(lang), { weekday: 'long' }).format(parseIso(iso));
 
 export const weekdayNarrow = (lang: Lang): string[] => {
-  // Tiga huruf agar tidak ambigu (Sen/Sel/Rab…), bukan satu huruf.
+  
   const format = new Intl.DateTimeFormat(localeOf(lang), { weekday: 'short' });
   return Array.from({ length: 7 }, (_, index) =>
     format.format(new Date(2026, 10, 30 + index)).replace(/\.$/, ''),
   );
 };
 
-/** Format tanggal baku aplikasi: DD-MM-YYYY. */
+
 export const formatDmy = (iso: string): string =>
   `${iso.slice(8, 10)}-${iso.slice(5, 7)}-${iso.slice(0, 4)}`;
 
 export const formatDateShort = (iso: string, _lang: Lang = 'id'): string => formatDmy(iso);
 
-// Seluruh tampilan tanggal memakai DD-MM-YYYY sesuai standar aplikasi.
+
 export const formatDateLong = (iso: string, _lang: Lang = 'id'): string => formatDmy(iso);
 
 export const formatDayMonth = (iso: string, _lang: Lang = 'id'): string => formatDmy(iso);
 
-/** Tanggal panjang bernomor, mis. "17 Desember 2026". */
+
 export const formatDateNatural = (iso: string, lang: Lang = 'id'): string =>
   new Intl.DateTimeFormat(localeOf(lang), {
     day: 'numeric',

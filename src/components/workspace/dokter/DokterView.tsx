@@ -67,7 +67,7 @@ const diagnosisText = (diagnosis: string, icd: string): string => {
   const code = icd.trim();
   if (!text) return code;
   if (!code) return text;
-  // Rapikan duplikasi lama: "Diagnosis — kode — kode" menjadi satu kali.
+  
   while (text.endsWith(code)) {
     const head = text
       .slice(0, text.length - code.length)
@@ -102,7 +102,7 @@ interface PanelProps {
   onToggle: () => void;
   children: ReactNode;
   aside?: ReactNode;
-  /** Panel klinis penting (SOAP/resep) selalu terbuka, tanpa toggle. */
+  
   fixedOpen?: boolean;
   className?: string;
 }
@@ -197,7 +197,7 @@ export default function DokterView() {
   const [callOpen, setCallOpen] = useState(false);
   const [callBusy, setCallBusy] = useState(false);
 
-  // Antrean dokter terbaru di atas (DESC), sama dengan Register.
+  
   const todayQueue = queueOf(bookings, 'today')
     .filter((booking) => booking.handledBy !== 'therapist')
     .slice()
@@ -238,8 +238,8 @@ export default function DokterView() {
         allergies: firstText(storedRecord?.allergies, (active.allergies ?? []).join(', ')),
       }
     : null;
-  // Fitzpatrick hanya tampil bila sudah dipilih & disimpan di rekam medis
-  // (atau tersimpan pada data kunjungan lama), bukan default untuk pasien baru.
+  
+  
   const savedFitzpatrick = record?.fitzpatrick?.trim() || active?.fitzpatrick?.trim() || '';
   const fitzpatrickLabel = savedFitzpatrick
     ? savedFitzpatrick.toLowerCase().startsWith('fitzpatrick')
@@ -274,7 +274,7 @@ export default function DokterView() {
     ]);
   };
 
-  /** Terapi & Tatalaksana adalah sumber baris obat; resep mengikuti secara langsung. */
+  
   const syncRxFromTherapy = (therapyItems: TherapyItem[]) => {
     if (!active) return;
     const existing = $rxDrafts.get()[active.code] ?? [];
@@ -384,7 +384,7 @@ export default function DokterView() {
     pushToast(t('doctor.consultStarted', { code: active.code }));
   };
 
-  /** Dokter memanggil pasien langsung; panggilan langsung tayang di layar antrean. */
+  
   const sendCall = async () => {
     if (!active || callBusy) return;
     setCallBusy(true);
@@ -553,7 +553,7 @@ export default function DokterView() {
                     {active.gender ?? (patient?.sex === 'P' ? 'Perempuan' : 'Laki-laki')}
                   </span>
                   <span aria-hidden="true">·</span>
-                  {/* Dokter perlu identitas lengkap; masking hanya untuk layar publik. */}
+                  {}
                   <span className="font-mono tabular-nums">NIK {active.nik || patient?.nik || '—'}</span>
                   {fitzpatrickLabel && (
                     <>
@@ -756,8 +756,8 @@ export default function DokterView() {
                 type="checkbox"
                 checked={needsRx}
                 onChange={(event) => {
-                  // Jangan hapus item saat dimatikan: saat dicentang lagi, resep
-                  // yang sama harus kembali utuh.
+                  
+                  
                   setNeedsPrescription(active.code, event.target.checked);
                 }}
                 className="mt-0.5 h-4 w-4 accent-brand"
@@ -936,9 +936,9 @@ export default function DokterView() {
           record={record}
           onTherapyChange={syncRxFromTherapy}
           onSave={(next) => {
-            // Rekonsiliasi dua arah: baris resep yang terhubung menjadi sumber
-            // nama/jumlah/aturan pakai terapi, dan baris yang dihapus dari
-            // resep ikut dihapus dari terapi.
+            
+            
+            
             const linkedRx = items.filter((item) => item.source === 'therapy');
             const therapyItems = (next.therapyItems ?? []).flatMap((item) => {
               if (item.kind !== 'Obat') return [item];

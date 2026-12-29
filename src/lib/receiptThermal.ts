@@ -3,7 +3,7 @@ import { formatIDR } from './format.ts';
 import { escapeHtml } from './escapeHtml.ts';
 import { wibDateTime, type ReceiptPdfData } from './receiptDoc.ts';
 
-/** Struk thermal 80 mm; memakai data transaksi asli (bukan pengaturan saat ini). */
+
 export const buildThermalReceiptBody = (data: ReceiptPdfData): string => {
   const invoiceNo = String(data?.invoiceNo ?? '').trim() || '—';
   const paid = wibDateTime(data?.paidAt);

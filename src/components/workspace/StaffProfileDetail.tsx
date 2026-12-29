@@ -7,7 +7,7 @@ interface Props {
   backLabel: string;
 }
 
-/** Kartu detail profil staf read-only berbasis UUID, aman untuk admin/akun sendiri. */
+
 export default function StaffProfileDetail({ member, backHref, backLabel }: Props) {
   const initials = (member.name || member.id)
     .replace(/^dr\.\s*/i, '')

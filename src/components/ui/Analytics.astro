@@ -1,18 +1,17 @@
 ---
-// Analitik pihak ketiga: Google Tag Manager + Microsoft Clarity.
-// Hanya dipasang di PublicLayout (halaman publik). Jangan mount komponen ini
-// di layout workspace, auth, docs, atau display agar data pasien/staf tidak
-// pernah dikirim ke analitik.
-// Area dengan data pribadi di halaman publik ditandai `data-clarity-mask="true"`
-// di halaman terkait agar tidak direkam Clarity.
+
+
+
+
+
+
 import { CLARITY_ID, GTM_ID } from '../../lib/analytics';
 
 const gtmId = GTM_ID;
 const clarityId = CLARITY_ID;
 ---
 
-<!-- Google Tag Manager + Microsoft Clarity (dimuat setelah interaksi / idle
-     agar tidak menahan render awal dan Total Blocking Time). -->
+
 <script is:inline define:vars={{ gtmId, clarityId }} data-astro-rerun>
   (function () {
     if (window.__dvAnalyticsScheduled) return;
@@ -66,4 +65,4 @@ const clarityId = CLARITY_ID;
     );
   })();
 </script>
-<!-- End Google Tag Manager / Microsoft Clarity -->
+

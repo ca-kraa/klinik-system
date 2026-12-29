@@ -1,11 +1,5 @@
 #!/usr/bin/env node
-/**
- * Migrasi nomor telepon pada state JSON lokal ke E.164 (default ID).
- * Idempoten: baris yang sudah E.164 atau tidak valid dibiarkan apa adanya.
- *
- * Pemakaian:
- *   node scripts/normalize-phones.mjs [.data/clinic-state.json]
- */
+
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { normalizePhone } from '../server/phone.js';
 
@@ -16,8 +10,8 @@ if (!existsSync(file)) {
 }
 
 const parsed = JSON.parse(readFileSync(file, 'utf8'));
-// Store lokal membungkus data sebagai { version, state }. Migrasi harus
-// menyentuh state di dalam pembungkus itu, bukan menambah kunci di level atas.
+
+
 const wrapped = Boolean(parsed && typeof parsed.state === 'object' && parsed.state !== null);
 const state = wrapped ? parsed.state : parsed;
 const skipped = [];

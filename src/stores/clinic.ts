@@ -48,8 +48,8 @@ import {
 } from './seed';
 import { formatClock } from '../lib/format';
 
-// Nilai dari PhoneInput sudah E.164. Helper ini hanya merapikan data lama
-// (08…/62…) saat migrasi atau impor; bukan formatter tampilan.
+
+
 const asE164 = (value: string | undefined): string | null => {
   const raw = String(value ?? '').trim();
   if (!raw) return null;
@@ -164,8 +164,8 @@ if (typeof window !== 'undefined') {
   const validRoles = new Set<string>(Object.keys(ROLE_LABEL));
   const staff = $staff.get();
   const cleaned = staff.filter((member) => validRoles.has(member.role));
-  // Aplikasi desktop tidak memakai staf seed/local: daftar staf harus datang
-  // dari backend produksi (D1) lewat sinkronisasi.
+  
+  
   const restored = isDesktopApp() ? cleaned : restoreSeedStaff(cleaned);
   if (JSON.stringify(restored) !== JSON.stringify(staff)) $staff.set(restored);
   const session = $sessionId.get();
@@ -257,17 +257,17 @@ export interface MedicalRecord {
   therapyItems?: TherapyItem[];
   education: string;
   clinicalPhotos?: string[];
-  /** Nama file/caption sejajar dengan clinicalPhotos untuk dokumen. */
+  
   clinicalPhotoNames?: string[];
   followUpDate: string;
   followUpPlan: string;
   prescriptionGiven?: boolean;
   signature?: string;
-  /** Staff ID dokter yang mengesahkan rekam medis. */
+  
   signatureBy?: string;
-  /** Nama lengkap dokter penandatangan untuk ditampilkan di dokumen. */
+  
   signatureByName?: string;
-  /** Waktu pengesahan tanda tangan (ISO). */
+  
   signatureAt?: string;
   updatedAt?: string;
 }
@@ -338,12 +338,12 @@ export interface ActiveCall {
   point: CallDestination;
   at: string;
   calledAt: number;
-  /** pending: menunggu validasi dokter; rejected: ditolak dokter. */
+  
   status?: CallStatus;
   reason?: string;
   requestedBy?: string;
   decidedBy?: string;
-  /** Label perangkat pemanggil, dipakai di log aktivitas. */
+  
   device?: string;
 }
 
@@ -387,8 +387,8 @@ export const requestCall = async (call: {
   requestedBy?: string;
 }): Promise<boolean> => {
   const current = $activeCall.get();
-  // Klik ganda dalam 1,5 detik bukan panggilan baru — kecuali kiriman
-  // sebelumnya gagal, agar pengguna bisa mencoba lagi.
+  
+  
   if (
     lastCallDelivered &&
     current &&
@@ -422,8 +422,8 @@ export const setActiveCall = (call: {
     calledAt: Date.now(),
   };
   $activeCall.set(entry);
-  // Permintaan yang belum divalidasi (pending) atau ditolak tidak dianggap
-  // panggilan: layar antrean belum memanggil dan riwayat tidak bertambah.
+  
+  
   if (entry.status === undefined || entry.status === 'approved') {
     $callHistory.set([entry, ...$callHistory.get()].slice(0, 20));
     const codes = entry.codes?.length ? entry.codes : [entry.code];
@@ -476,7 +476,7 @@ export const setBookingAllergies = (code: string, allergies: string[]): void => 
 };
 
 export interface NewBookingInput {
-  /** Tandai booking yang dibuat dari formulir Front Desk agar server memvalidasi ketat. */
+  
   frontDesk?: boolean;
   name: string;
   phone: string;
@@ -493,7 +493,7 @@ export interface NewBookingInput {
   day: DayKey;
   time: string;
   online: boolean;
-  /** Terapis yang ditugaskan Front Desk (opsional; dikunci ulang dari sesi saat mulai). */
+  
   therapistId?: string;
   therapistName?: string;
   profileIncomplete?: boolean;
@@ -533,7 +533,7 @@ export const seatsTaken = (
   quota: number = SLOT_CAPACITY,
 ): number => quota - seatsLeft(slots, bookings, iso, time, quota);
 
-/** Jam yang boleh dipesan untuk kategori kunjungan; resep memakai jam praktik. */
+
 export const slotTimesFor = (
   settings: ClinicSettings,
   iso: string,
@@ -593,12 +593,12 @@ export const setSlotState = (date: string, time: string, state: SlotState): void
 };
 
 export interface NewPatientInput {
-  /** Tandai isian pasien dari formulir Front Desk agar server memvalidasi ketat. */
+  
   frontDesk?: boolean;
   name: string;
   phone: string;
   nik?: string;
-  /** Identitas orang; diisi saat menambah No. RM baru untuk pasien yang sama. */
+  
   personId?: string;
   birthPlace?: string;
   birthDate?: string;
@@ -613,8 +613,8 @@ export interface NewPatientInput {
 const genderOf = (sex?: 'L' | 'P' | ''): Booking['gender'] =>
   sex === 'P' ? 'Perempuan' : sex === 'L' ? 'Laki-laki' : undefined;
 
-// Format No. RM: RM-DDMMYY-NNN (mis. RM-081226-001) dari tanggal registrasi
-// dan urutan pasien pada tanggal itu.
+
+
 const rmDatePrefix = (date = new Date()): string => {
   const dd = String(date.getDate()).padStart(2, '0');
   const mm = String(date.getMonth() + 1).padStart(2, '0');
@@ -650,10 +650,7 @@ const memberNosInUse = (bookings: Booking[] = $bookings.get()): string[] =>
 export const nextMemberNumber = (): string =>
   nextMemberNo($patients.get(), memberNosInUse());
 
-/**
- * Kunci identitas orang. NIK dipakai lebih dulu; bila kosong, nomor HP menjadi
- * kunci. Beberapa No. RM boleh berbagi kunci yang sama (satu orang, banyak RM).
- */
+
 export const personKeyOf = (identity: { nik?: string; phone?: string }): string => {
   const nik = (identity.nik ?? '').replace(/\D/g, '');
   if (nik.length >= 6) return `nik:${nik}`;
@@ -664,13 +661,13 @@ export const personKeyOf = (identity: { nik?: string; phone?: string }): string 
 export const personIdOf = (patient: Patient): string =>
   patient.personId?.trim() || personKeyOf(patient) || `rm:${patient.rm}`;
 
-/** Semua No. RM yang tercatat untuk orang yang sama. */
+
 export const patientRecordsOfPerson = (patient: Patient): Patient[] => {
   const key = personIdOf(patient);
   return $patients.get().filter((row) => personIdOf(row) === key);
 };
 
-/** Cari pasien yang sudah terdaftar dengan NIK atau No. HP yang sama. */
+
 export const findPatientConflict = (
   identity: { nik?: string; phone?: string },
   ignoreRm?: string,
@@ -687,8 +684,8 @@ export const findPatientConflict = (
 
 export const addPatient = (input: NewPatientInput): Patient => {
   const patients = $patients.get();
-  // Satu orang (NIK atau No. HP) hanya boleh punya satu No. RM. Bila sudah ada,
-  // kembalikan data yang ada agar pemanggil mengarahkan ke rekam medis tersebut.
+  
+  
   const existing = findPatientConflict(input);
   if (existing) return existing;
   const inputPhone = (asE164(input.phone ?? '') ?? input.phone ?? '').replace(/\D/g, '');
@@ -784,13 +781,13 @@ export const findPatientByPhone = (phone: string): Patient | undefined => {
   const digits = (asE164(phone) ?? phone).replace(/\D/g, '');
   if (digits.length < 6) return undefined;
   return $patients.get().find((patient) => {
-    // Bandingkan digit; data lama yang masih 08… tetap cocok.
+    
     const stored = (asE164(patient.phone) ?? patient.phone).replace(/\D/g, '');
     return stored === digits || (digits.length >= 9 && stored.endsWith(digits.slice(-9)));
   });
 };
 
-/** Migrasi sekali jalan: ubah nomor lokal (08…) pada data tersimpan ke E.164. */
+
 export const migratePhoneState = (): void => {
   const patients = $patients.get();
   let patientsChanged = false;
@@ -812,7 +809,7 @@ export const migratePhoneState = (): void => {
   });
   if (bookingsChanged) $bookings.set(nextBookings);
 
-  // Data lama mungkin menyimpan ID transaksi huruf kecil; normalkan sekali.
+  
   const invoices = $invoices.get();
   let invoicesChanged = false;
   const nextInvoices = invoices.map((invoice) => {
@@ -831,7 +828,7 @@ export const findPatientByNik = (nik: string): Patient | undefined => {
   return $patients.get().find((patient) => (patient.nik ?? '').replace(/\D/g, '') === digits);
 };
 
-/** Pilih catatan RM terbaru dari beberapa catatan orang yang sama. */
+
 export const latestPatientRecord = (records: Patient[]): Patient | undefined =>
   [...records].sort((a, b) => (b.createdAt ?? '').localeCompare(a.createdAt ?? ''))[0];
 
@@ -853,16 +850,12 @@ export const searchPatients = (query: string): Patient[] => {
   );
 };
 
-/** Status yang berarti pasien masih berada di alur layanan hari ini. */
+
 const ACTIVE_QUEUE_STATUSES: BookingStatus[] = ['Checked-In', 'In Room'];
 
 const digitsOf = (value: string | undefined): string => (value ?? '').replace(/\D/g, '');
 
-/**
- * Antrean aktif milik satu pasien, dicocokkan lewat No. RM, No. HP, atau NIK.
- * Dipakai front desk untuk menolak nomor antrean ganda selama pasien belum
- * menyelesaikan kunjungannya.
- */
+
 export const findActiveQueue = (identity: {
   rm?: string;
   phone?: string;
@@ -885,7 +878,7 @@ export const findActiveQueue = (identity: {
   });
 };
 
-// ID tiket harus unik; UUID lama tetap dianggap terpakai agar tidak bentrok.
+
 const uniqueTicketId = (bookings: Booking[]): string => {
   const used = new Set(bookings.map((booking) => (booking.publicId ?? '').toUpperCase()));
   for (let attempt = 0; attempt < 20; attempt += 1) {
@@ -905,8 +898,8 @@ export const createBooking = (input: NewBookingInput): Booking => {
         findPatientByPhone(input.phone),
         input.nik ? findPatientByNik(input.nik) : undefined,
       ].filter((row): row is Patient => Boolean(row));
-  // Layanan terapis tidak membuat No. RM / data pasien baru. Member yang
-  // sudah ada dipakai untuk membaca atau melengkapi ID Member.
+  
+  
   const existingPatient = input.skipPatient
     ? undefined
     : ((input.rm ? findPatientByRm(input.rm) : undefined) ??
@@ -1123,7 +1116,7 @@ export interface RescheduleResult {
   message?: string;
 }
 
-/** Pindahkan booking ke tanggal/jam lain, melepas kursi lama bila perlu. */
+
 export const rescheduleBooking = (
   code: string,
   date: string,
@@ -1244,8 +1237,8 @@ export const setNeedsPrescription = (code: string, needed: boolean): void => {
 export const completeConsultation = (code: string, items: RxItem[]): Prescription | null => {
   const booking = $bookings.get().find((item) => item.code === code);
   const rxItems = booking?.needsPrescription === false ? [] : items;
-  // Dokter hanya menyerahkan pasien ke apotek. Kunjungan baru ditandai selesai
-  // oleh apoteker/Super Admin setelah obat diserahkan dan dibayar.
+  
+  
   $bookings.set(
     $bookings.get().map((row) =>
       row.code === code ? { ...row, consultationDone: true } : row,
@@ -1255,9 +1248,9 @@ export const completeConsultation = (code: string, items: RxItem[]): Prescriptio
   if (consulted) void api.addBooking(consulted);
   setRxDraft(code, []);
 
-  // Tanpa resep pun kunjungan harus masuk kasir bila ada biaya layanan.
-  // Obat dari resep digabung ke invoice terbuka agar kasir front desk bisa
-  // menagih layanan + obat sebelum resep muncul di antrean apoteker.
+  
+  
+  
   const existingBefore = $invoices
     .get()
     .find((row) => row.code === code && row.status === 'Open');
@@ -1318,10 +1311,7 @@ const nextPrescriptionId = (): string => {
   return `Rx-${String(highest + 1).padStart(2, '0')}`;
 };
 
-/**
- * Ubah resep online (foto dari pasien yang sudah diverifikasi front desk)
- * menjadi antrean resep yang bisa diproses apoteker. Idempoten per booking.
- */
+
 export const createPrescriptionFromBooking = (code: string): Prescription | null => {
   const booking = $bookings.get().find((row) => row.code === code);
   if (!booking) return null;
@@ -1383,9 +1373,9 @@ export const toggleRxCheck = (
   const stockItem = currentStock.find((item) => item.name === itemName);
   const booking = $bookings.get().find((row) => row.code === target.code);
 
-  // Rencana perubahan stok: racikan mengurangi stok racikan sendiri dan stok
-  // tiap bahan sesuai komposisi per unit. Stok tidak terbatas (null) tidak
-  // pernah memblokir, tetapi pemakaiannya tetap dicatat di riwayat.
+  
+  
+  
   type Change = { stock: StockItem; delta: number };
   const changes: Change[] = [];
   const movements: { stock: StockItem; qty: number; note: string }[] = [];
@@ -1541,7 +1531,7 @@ export const payInvoice = (
     discountAmount: amount,
     discountApplied: amount > 0,
     paidAt: new Date().toISOString(),
-    // ID transaksi selalu disimpan dalam huruf besar.
+    
     transactionId: (invoice.transactionId ?? newTransactionId()).trim().toUpperCase(),
     edcReference: edcReference?.trim() || undefined,
     cashier:
@@ -1554,7 +1544,7 @@ export const payInvoice = (
   return paid;
 };
 
-/** Pastikan resep punya tagihan terbuka (nominal boleh 0) sebelum dibayar. */
+
 export const ensureInvoiceForCode = (
   code: string,
   patient: string,
@@ -1562,8 +1552,8 @@ export const ensureInvoiceForCode = (
 ): Invoice => {
   const existing = $invoices.get().find((invoice) => invoice.code === code && invoice.status === 'Open');
   if (existing) {
-    // Layanan yang sudah ditambahkan dokter dipertahankan; obat dari resep
-    // digabung agar pembayaran memuat layanan + obat dalam satu transaksi.
+    
+    
     const additions = items.filter(
       (item) => !existing.items.some((row) => row.label === item.label),
     );
@@ -1586,8 +1576,8 @@ export const ensureInvoiceForCode = (
     status: 'Open',
   };
   $invoices.set([created, ...invoices]);
-  // Server memaksa invoice baru dari dokter berstatus Waiting Pharmacy;
-  // setelah tersimpan, tandai Ready agar tampil di Siap Bayar front desk.
+  
+  
   void api.addInvoice(created).then(async () => {
     if (created.stage !== 'Ready') return;
     await api.updateInvoice(created.id, { stage: 'Ready' });
@@ -1602,7 +1592,7 @@ export const ensureInvoiceForCode = (
 
 const visitServiceId = (): string => `vs-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 
-/** Baris layanan kunjungan (dari dokter/apoteker) pada tagihan terakhir kunjungan. */
+
 export const visitServicesOf = (code: string): InvoiceItem[] => {
   const invoices = $invoices.get().filter((invoice) => invoice.code === code);
   const target = invoices.find((invoice) => invoice.status === 'Open') ?? invoices[0];
@@ -1620,12 +1610,8 @@ export interface VisitServiceInput {
   createdBy?: string;
 }
 
-/** Tambah layanan ke kunjungan; layanan yang sama menambah kuantitas baris. */
-/**
- * Tambah beberapa layanan kunjungan sekaligus dalam satu kali tulis. Dipakai
- * drawer checklist agar layanan dokter tersimpan utuh (tanpa balapan PATCH)
- * dan langsung tersinkron ke halaman apoteker/kasir.
- */
+
+
 export const addVisitServices = (inputs: VisitServiceInput[]): Invoice | null => {
   const valid = inputs
     .map((input) => ({
@@ -1698,7 +1684,7 @@ export const addVisitServices = (inputs: VisitServiceInput[]): Invoice | null =>
 export const addVisitService = (input: VisitServiceInput): Invoice | null =>
   addVisitServices([input]);
 
-/** Ubah kuantitas/harga/catatan satu baris layanan kunjungan. */
+
 export const updateVisitService = (
   code: string,
   itemId: string,
@@ -1722,7 +1708,7 @@ export const updateVisitService = (
   return updated;
 };
 
-/** Hapus satu baris layanan kunjungan dari tagihan. */
+
 export const removeVisitService = (code: string, itemId: string): Invoice | null => {
   const invoices = $invoices.get();
   const invoice = invoices.find((row) => row.code === code && row.status === 'Open');
@@ -1734,7 +1720,7 @@ export const removeVisitService = (code: string, itemId: string): Invoice | null
   return updated;
 };
 
-/** Pastikan kunjungan terapis punya tagihan terbuka (layanan utama + add-on). */
+
 const ensureTherapistInvoice = (
   booking: Booking,
   actor: StaffMember,
@@ -1785,7 +1771,7 @@ const ensureTherapistInvoice = (
   return created;
 };
 
-/** Terapis memulai layanan; identitas diambil dari sesi staf aktif. */
+
 export const startTherapistService = (code: string): Booking | null => {
   const actor = currentStaff();
   if (!actor) return null;
@@ -1810,7 +1796,7 @@ export const startTherapistService = (code: string): Booking | null => {
   return next;
 };
 
-/** Terapis menyelesaikan layanan dan mengirim tagihan ke kasir (Siap Bayar). */
+
 export const finishTherapistService = (code: string): Booking | null => {
   const actor = currentStaff();
   if (!actor) return null;
@@ -1899,14 +1885,14 @@ export const setClinicServiceActive = (id: string, active: boolean): void => {
   updateClinicService(id, { active });
 };
 
-/** Aktor saat ini untuk log & field deletedBy. */
+
 export const actorNow = (): { id: string; name: string } => {
   const staffId = $sessionId.get() ?? '';
   const member = $staff.get().find((row) => row.id === staffId);
   return { id: staffId, name: member?.name || staffId || 'Staf' };
 };
 
-/** Hapus lunak layanan; hanya Super Admin yang bisa memulihkan. */
+
 export const softDeleteService = (id: string, reason?: string): void => {
   const actor = actorNow();
   $services.set(
@@ -1930,7 +1916,7 @@ export const restoreService = (id: string): void => {
   void api.restoreService(id);
 };
 
-/** Hapus lunak pasien (riwayat & tagihan lama tetap dirender). */
+
 export const softDeletePatient = (rm: string, reason?: string): void => {
   const actor = actorNow();
   $patients.set(
@@ -1954,7 +1940,7 @@ export const restorePatient = (rm: string): void => {
   void api.restorePatient(rm);
 };
 
-/** Hapus lunak obat/stok beserta katalognya. */
+
 export const softDeleteMedicine = (name: string, reason?: string): void => {
   const actor = actorNow();
   const stamp = new Date().toISOString();
@@ -2017,7 +2003,7 @@ export const restoreMedicine = (name: string): void => {
   void api.restoreMedicine(name);
 };
 
-/** Catat mutasi stok (masuk/keluar) untuk riwayat pemakaian & Kartu Stok. */
+
 export const recordStockMovement = (input: {
   medicineName: string;
   code?: string;
@@ -2127,11 +2113,7 @@ export interface LoginResult {
   desktopToken?: string;
 }
 
-/**
- * Hapus cache data pasien/rekam medis di perangkat. Dipakai saat logout,
- * sesi kedaluwarsa, atau login dengan akun berbeda agar sisa data sensitif
- * dari sesi sebelumnya tidak terbaca oleh pengguna berikutnya.
- */
+
 export const clearSensitiveCache = (): void => {
   $patients.set([]);
   $medicalRecords.set({});
@@ -2255,11 +2237,7 @@ export const updateOwnProfile = async (patch: {
   return { ok: true };
 };
 
-/**
- * Bersihkan seluruh cache state lokal (localStorage `dv_clinic:*`) serta sesi.
- * Dipakai saat Keluar dan saat backend menolak sesi (401/403), agar data lama
- * dari server lokal tidak pernah tampil lagi setelah login ke backend produksi.
- */
+
 export const clearLocalStateCache = (): void => {
   $sessionId.set(null);
   $bookings.set([]);
@@ -2283,23 +2261,23 @@ export const clearLocalStateCache = (): void => {
     }
     for (const key of keys) window.localStorage.removeItem(key);
   } catch {
-    // localStorage tidak tersedia: cache di memori sudah dibersihkan.
+    
   }
 };
 
 export const logout = async (): Promise<void> => {
   $sessionId.set(null);
-  // Sesi desktop memakai Bearer; hapus dari memori dan Credential Manager.
+  
   clearDesktopToken();
   clearSensitiveCache();
   try {
     await api.logout();
   } catch {
-    // Server tidak terjangkau: sesi lokal tetap dibersihkan di bawah.
+    
   }
   clearLocalStateCache();
   await clearDesktopStoredSession().catch(() => undefined);
-  // Hapus cookie + data browsing WebView2 agar tidak ada sisa sesi.
+  
   await clearDesktopWebviewCookies().catch(() => undefined);
 };
 
@@ -2374,9 +2352,9 @@ export const addStaff = async (input: NewStaffInput): Promise<LoginResult> => {
     mustChangePassword: true,
     active: true,
   };
-  // Pastikan akun benar-benar tersimpan di server sebelum ditampilkan. Bila API
-  // tidak tersedia (mode localStorage murni), staf tetap bisa login dengan
-  // password awal = Staff ID lewat fallback lokal.
+  
+  
+  
   const remote = await api.createStaff({ ...member, password: id });
   if (remote === 'unauthorized') {
     return { ok: false, message: 'Sesi Super Admin berakhir. Login ulang lalu coba lagi.' };
@@ -2410,7 +2388,7 @@ export interface ResetPasswordResult {
   message?: string;
 }
 
-/** Super Admin mereset password staf: password dibuat otomatis dan wajib diganti saat login. */
+
 export const resetStaffPassword = async (id: string): Promise<ResetPasswordResult> => {
   const member = $staff.get().find((row) => row.id === id);
   if (!member) return { ok: false, message: 'Akun staf tidak ditemukan.' };
@@ -2445,10 +2423,7 @@ export interface DeleteStaffResult {
   message?: string;
 }
 
-/**
- * Super Admin menghapus akun staf. Akun sendiri ditolak di klien dan server,
- * dan sesi staf yang dihapus langsung diputus oleh backend.
- */
+
 export const deleteStaff = async (id: string): Promise<DeleteStaffResult> => {
   if ($sessionId.get() === id) return { ok: false, message: 'Tidak dapat menghapus akun sendiri.' };
   if (!$staff.get().some((member) => member.id === id)) {
@@ -2512,8 +2487,8 @@ export const addStock = (name: string, amount: number, unit?: string): boolean =
   const stock = $stock.get();
   const target = stock.find((item) => item.name === name);
   if (target) {
-    // Stok tidak terbatas (null) tidak boleh diubah menjadi terbatas lewat
-    // penambahan stok; admin harus mengubahnya lewat form edit terlebih dulu.
+    
+    
     if (target.count === null) return false;
     const currentCount = target.count;
     $stock.set(
@@ -2560,7 +2535,7 @@ export const addStock = (name: string, amount: number, unit?: string): boolean =
 export interface StockEntryInput {
   name: string;
   code?: string;
-  /** null = stok tidak terbatas. */
+  
   count: number | null;
   unit: string;
   price: number;
@@ -2631,7 +2606,7 @@ export interface DrugEntryInput {
   dosage: string;
   application: string;
   price: number;
-  /** null = stok tidak terbatas. */
+  
   count: number | null;
   unit: string;
   dosageOptions?: string[];

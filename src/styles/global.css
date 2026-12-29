@@ -1,7 +1,6 @@
 @import "tailwindcss";
 
-/* Font lokal (self-host) agar tidak bergantung Google Fonts dan LCP tidak
-   menunggu font swap dari pihak ketiga. File variabel 400–700. */
+
 @font-face {
   font-family: "Plus Jakarta Sans";
   font-style: normal;
@@ -19,8 +18,7 @@
 }
 
 
-/* Dokumen non-UI tidak dipindai: contoh kelas di PRD/AGENTS/docs ikut ter-generate
-   ke CSS produksi (mis. .bg-blue-500) dan hanya menambah ukuran bundle. */
+
 @source not "../../PRD.md";
 @source not "../../AGENTS.md";
 @source not "../../docs";
@@ -192,7 +190,7 @@
     color: inherit;
   }
 
-  /* Field yang dituju auto-scroll tidak tertutup header/drawer yang sticky. */
+  
   :where(input, select, textarea, [data-field], [data-invalid='true']) {
     scroll-margin-top: 7rem;
     scroll-margin-bottom: 2rem;
@@ -213,7 +211,7 @@
   }
 }
 
-/* Satu gaya error untuk semua field: border merah + ring tipis, tanpa outline ganda. */
+
 :where(input, select, textarea)[aria-invalid='true'],
 [data-invalid='true'] :where(input, select, textarea, button[aria-haspopup='dialog'], button[aria-haspopup='listbox']) {
   border-color: var(--color-danger-ink);
@@ -322,14 +320,9 @@ html {
   50% { opacity: 0.5; transform: scale(0.85); }
 }
 
-/*
- * fill-mode `backwards` (bukan `both`) supaya transform tidak tertinggal di
- * elemen setelah animasi selesai. Transform yang tersisa membuat stacking
- * context permanen, sehingga dropdown/tanggal di dalam kartu bisa tertutup
- * kartu berikutnya.
- */
+
 .anim-fade-up { animation: clinic-fade-up 0.42s cubic-bezier(0.22, 0.68, 0.24, 1) backwards; }
-/* Extra service cards: self-contained fade-in, ends fully visible (`both`). */
+
 @keyframes clinic-card-in {
   from { opacity: 0; transform: translateY(8px); }
   to { opacity: 1; transform: none; }
@@ -393,7 +386,7 @@ html {
 
 .err-float { animation: clinic-float 3.6s ease-in-out infinite; }
 
-/* Reveal saat bagian masuk viewport; hanya aktif bila JS menandai <html>. */
+
 @media (prefers-reduced-motion: no-preference) {
   html.js-reveal [data-reveal] {
     opacity: 0;
@@ -438,7 +431,7 @@ html {
   to { opacity: 1; transform: translateY(0) scale(1); }
 }
 
-/* Indikator offline: cincin radar melebar + ikon Wi-Fi berdenyut pelan. */
+
 @keyframes clinic-offline-ring {
   0% { transform: scale(0.75); opacity: 0.75; }
   70% { transform: scale(1.9); opacity: 0; }
@@ -450,13 +443,13 @@ html {
   50% { transform: translateY(-1px); opacity: 0.55; }
 }
 
-/* Preloader aplikasi desktop: isi halaman menunggu sampai splash ditutup. */
+
 html.dv-booting main { visibility: hidden; }
 
 .offline-ring { animation: clinic-offline-ring 1.8s cubic-bezier(0.22, 0.68, 0.24, 1) infinite; }
 .offline-wifi { animation: clinic-offline-wifi 1.8s ease-in-out infinite; }
 
-/* Peta Google diberi nuansa hangat agar menyatu dengan palet krem halaman. */
+
 .map-warm iframe {
   filter: sepia(0.16) saturate(0.82) contrast(0.96) brightness(1.02);
 }
@@ -585,13 +578,13 @@ html.dv-booting main { visibility: hidden; }
   }
 }
 
-/* intl-tel-input disesuaikan dengan token desain praktik. */
+
 .iti {
   width: 100%;
 }
 
 .iti .iti__selected-country {
-  /* Bendera adalah affordance: klik area ini membuka daftar negara. */
+  
   min-width: 44px;
   min-height: 44px;
   justify-content: center;
@@ -651,7 +644,7 @@ html.dv-booting main { visibility: hidden; }
   font-size: 12px;
 }
 
-/* Target sentuh minimal 44px untuk daftar negara di layar kecil. */
+
 @media (max-width: 640px) {
   .iti .iti__search-input {
     min-height: 44px;
@@ -678,8 +671,7 @@ html.dv-booting main { visibility: hidden; }
   font-size: 11px;
 }
 
-/* Aplikasi desktop (Tauri): rasa native — teks tombol/label tidak tersorot,
-   teks input & pesan tetap bisa disalin, gambar/tautan tidak bisa di-drag. */
+
 html.dv-desktop button,
 html.dv-desktop label,
 html.dv-desktop [role='button'],

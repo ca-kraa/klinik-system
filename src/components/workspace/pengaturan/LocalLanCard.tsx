@@ -12,7 +12,7 @@ interface LocalSettings {
   lanUrls: string[];
 }
 
-/** Kartu khusus aplikasi desktop (Tauri): toggle akses LAN, default mati. */
+
 export default function LocalLanCard() {
   const { t } = useI18n();
   const [info, setInfo] = useState<LocalSettings | null>(null);
@@ -28,7 +28,7 @@ export default function LocalLanCard() {
         const data = (await res.json()) as LocalSettings;
         if (!cancelled && data?.local && data?.desktop) setInfo(data);
       } catch {
-        // Bukan server lokal desktop; kartu tidak ditampilkan.
+        
       }
     })();
     return () => {

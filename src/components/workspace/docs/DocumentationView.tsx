@@ -162,7 +162,7 @@ export default function DocumentationView() {
   const prevPage = activeIndex > 0 ? DOC_PAGES[activeIndex - 1] : null;
   const nextPage = activeIndex < DOC_PAGES.length - 1 ? DOC_PAGES[activeIndex + 1] : null;
 
-  // Read ?doc= after mount so SSR and first client render match (no hydration mismatch).
+  
   useEffect(() => {
     const requested = new URLSearchParams(window.location.search).get('doc');
     if (!requested) return;

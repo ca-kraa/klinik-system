@@ -13,13 +13,7 @@ import { checkR2AtStartup } from './r2.js';
 import { createPdfService } from './pdf.js';
 import { createChatService } from './chat.js';
 
-/**
- * Entry point local-first (dermave.exe / `node server/index.js`).
- * - SQLite WAL di %APPDATA%\DermaVe\data\dermave.db (Windows) atau ./data (lainnya)
- * - Media lokal di <data>/media
- * - Auth cookie HMAC stateless
- * - Listen 0.0.0.0:3000 agar bisa diakses dari LAN
- */
+
 const PACKAGED = Boolean(process.pkg);
 const APP_DIR = PACKAGED ? path.dirname(process.execPath) : process.cwd();
 const DIST = process.env.DERMAVE_DIST || path.join(APP_DIR, 'dist');
@@ -29,7 +23,7 @@ const DATA_DIR =
     ? path.join(process.env.APPDATA || os.homedir(), 'DermaVe', 'data')
     : path.join(APP_DIR, 'data'));
 const PORT = Number(process.env.PORT) || 3000;
-// Mode desktop (Tauri): LAN mati secara default, host dibaca dari ClinicSettings.
+
 const DESKTOP = process.env.DERMAVE_DESKTOP === '1';
 const DEFAULT_HOST = '0.0.0.0';
 const TRUST_PROXY = ['1', 'true', 'yes'].includes(
@@ -46,7 +40,7 @@ const loadSecret = () => {
     const saved = fs.readFileSync(file, 'utf8').trim();
     if (saved) return saved;
   } catch {
-    // Belum ada; buat baru.
+    
   }
   const secret = randomBytes(32).toString('base64url');
   fs.writeFileSync(file, secret, { mode: 0o600 });
@@ -95,7 +89,7 @@ const localSession = (req, res) => {
   return session;
 };
 
-// ── Konfigurasi pembaruan aplikasi (SQLite, khusus Super Admin + desktop) ──
+
 const APP_CONFIG_KEYS = {
   endpoint: 'update_endpoint',
   secret: 'update_api_secret',
@@ -159,7 +153,7 @@ const publicUpdateConfig = (cfg) => ({
   lastCheck: cfg.lastCheck,
 });
 
-/** Hanya Super Admin + aplikasi desktop (header X-Derma-App). */
+
 const appConfigSession = (req, res) => {
   const session = localSession(req, res);
   if (!session) return null;
@@ -201,9 +195,9 @@ localRouter.get('/settings', (req, res) => {
     lanUrls: lanUrlsFor(activePort),
   });
 });
-// Cek cepat "apakah ada internet" (bukan hanya LAN). Dipakai badge status di
-// aplikasi desktop, jadi tidak butuh sesi dan tidak memuat data klinik. Hasil
-// di-cache singkat agar tidak membanjiri jaringan saat banyak tab terbuka.
+
+
+
 let internetProbe = { at: 0, online: true };
 localRouter.get('/internet', async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
@@ -330,7 +324,7 @@ const isNewerVersion = (candidate, current) => {
   return false;
 };
 
-/** Header siap pakai untuk plugin updater Tauri (Super Admin + desktop). */
+
 localRouter.post('/app-config/update/prepare', (req, res) => {
   if (!appConfigSession(req, res)) return;
   const cfg = readUpdateConfig();
@@ -347,7 +341,7 @@ localRouter.post('/app-config/update/prepare', (req, res) => {
 
 const AUTO_CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000;
 
-/** Cek otomatis saat aplikasi desktop dibuka (tanpa sesi, header desktop wajib). */
+
 localRouter.post('/app-config/update/auto-check', express.json({ limit: '1024' }), async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   if (String(req.get('x-derma-app') ?? '') !== 'tauri-desktop') {
@@ -404,7 +398,7 @@ localRouter.post('/app-config/update/auto-check', express.json({ limit: '1024' }
       },
     });
   } catch {
-    // Gagal diam-diam: jangan menampilkan error saat cek otomatis.
+    
     res.json({ ok: true, enabled: true, due: true, update: null });
   }
 });
@@ -528,8 +522,8 @@ app.use((_req, res, next) => {
       "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://*.clarity.ms https://cdn.jsdelivr.net",
       "img-src 'self' data: blob: https://dermave.id https://i.ibb.co https://www.googletagmanager.com https://*.google-analytics.com https://*.analytics.google.com https://*.clarity.ms https://c.bing.com https://cdn.jsdelivr.net",
       "font-src 'self' data: https://fonts.gstatic.com https://cdn.jsdelivr.net",
-      // http://ipc.localhost: IPC Tauri (command aplikasi); https://dermave.id:
-      // backend produksi Cloudflare Pages + D1 untuk aplikasi desktop.
+      
+      
       "connect-src 'self' http://ipc.localhost ws://ipc.localhost https://dermave.id wss://dermave.id https://www.googletagmanager.com https://*.google-analytics.com https://*.analytics.google.com https://*.clarity.ms https://c.bing.com https://cdn.jsdelivr.net",
       'frame-src https://maps.google.com https://www.google.com https://www.googletagmanager.com https://*.clarity.ms',
       "object-src 'none'",
@@ -583,10 +577,10 @@ const renderHtml = async (file, origin) => {
   let html = template.includes(SITE_ORIGIN_PLACEHOLDER)
     ? template.split(SITE_ORIGIN_PLACEHOLDER).join(origin)
     : template;
-  // Aplikasi desktop: tandai halaman agar frontend tahu berjalan di Tauri
-  // (dipakai untuk mode native dan deteksi aplikasi tanpa IPC).
-  // Cek penanda yang benar-benar disuntikkan: halaman login juga memuat teks
-  // `win.__DERMAVE_DESKTOP__` di skrip splash, jadi cek string itu saja keliru.
+  
+  
+  
+  
   const flag = '<script>window.__DERMAVE_DESKTOP__=true;</script>';
   if (DESKTOP && file.endsWith('.html') && !html.includes(flag)) {
     html = html.includes('</head>') ? html.replace('</head>', `${flag}</head>`) : `${flag}${html}`;
@@ -650,7 +644,7 @@ const htmlFileFor = (pathname) => {
     try {
       if (fs.statSync(full).isFile()) return full;
     } catch {
-      // Coba kandidat berikutnya.
+      
     }
   }
   return null;
@@ -665,8 +659,8 @@ const STAFF_ROLE_HOME = {
 
 app.get('/staff-portal', async (req, res, next) => {
   try {
-    // Login lewat browser (`?from=desktop`) dan handoff deep link (`?desktop_auth=`)
-    // wajib tetap dirender sebagai halaman login, walau cookie sesi browser ada.
+    
+    
     if (req.query.from === 'desktop' || req.query.desktop_auth) {
       next();
       return;
@@ -782,7 +776,7 @@ let shuttingDown = false;
 let announced = false;
 
 const announceListening = () => {
-  // Baris ini dibaca proses induk Tauri untuk mengetahui port yang dipakai.
+  
   console.log(`LISTENING_PORT=${activePort}`);
   console.log(`DERMA VE lokal berjalan di http://localhost:${activePort}`);
   if (currentHost === '0.0.0.0') {
@@ -809,7 +803,7 @@ const listenWithRetry = (requestedPort, attempt = 0) => {
       try {
         srv.close();
       } catch {
-        // Abaikan; server belum mendengarkan.
+        
       }
       listenWithRetry(requestedPort + 1, attempt + 1);
       return;

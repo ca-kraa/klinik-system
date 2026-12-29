@@ -21,7 +21,7 @@ import { lockBodyScroll } from '../../../lib/scrollLock';
 
 export interface ClinicalPhotoLightboxPhoto {
   id: string;
-  /** URL media terautentikasi (mis. /api/media/...) atau data URL. */
+  
   url: string;
   filename?: string;
   caption?: string;
@@ -48,10 +48,7 @@ const clamp = (value: number, min: number, max: number): number =>
 const distanceBetween = (a: { x: number; y: number }, b: { x: number; y: number }): number =>
   Math.hypot(a.x - b.x, a.y - b.y);
 
-/**
- * Lightbox foto klinis yang bisa dipakai ulang: zoom (tombol, roda, cubit),
- * geser saat zoom, navigasi keyboard/swipe, caption file, dan focus trap.
- */
+
 export default function ClinicalPhotoLightbox({
   photos,
   initialIndex = 0,
@@ -135,7 +132,7 @@ export default function ClinicalPhotoLightbox({
     [total],
   );
 
-  // Siklus buka/tutup: elemen tetap terpasang selama animasi keluar.
+  
   useEffect(() => {
     if (open) {
       setMounted(true);
@@ -150,8 +147,8 @@ export default function ClinicalPhotoLightbox({
     setVisible(false);
     const timer = window.setTimeout(() => setMounted(false), EXIT_MS);
     return () => window.clearTimeout(timer);
-    // initialIndex hanya dipakai saat lightbox dibuka kembali.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    
+    
   }, [open]);
 
   useEffect(() => {
@@ -183,7 +180,7 @@ export default function ClinicalPhotoLightbox({
     setDragging(false);
   }, [index]);
 
-  // Escape, panah, dan Tab ditangani lebih dulu agar modal di bawahnya tidak ikut tertutup.
+  
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (event: KeyboardEvent) => {
@@ -235,7 +232,7 @@ export default function ClinicalPhotoLightbox({
     return () => document.removeEventListener('keydown', onKeyDown, true);
   }, [open, goTo, onClose]);
 
-  // Zoom dengan scroll wheel/trackpad (termasuk pinch yang mengirim event wheel + ctrlKey).
+  
   useEffect(() => {
     if (!open || !mounted) return;
     const viewport = viewportRef.current;
@@ -262,7 +259,7 @@ export default function ClinicalPhotoLightbox({
     try {
       viewport.setPointerCapture(event.pointerId);
     } catch {
-      // Pointer capture opsional (mis. browser lama).
+      
     }
     pointersRef.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
     const pointers = Array.from(pointersRef.current.values());

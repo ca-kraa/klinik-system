@@ -29,7 +29,7 @@ const formatted = (digits: string): string =>
 const defaultInputClass =
   'h-10 w-full rounded-sm border border-border bg-surface px-3 font-mono text-sm tabular-nums text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg';
 
-/** Input nominal Rupiah: menampilkan pemisah ribuan, mengirim angka polos. */
+
 export default function CurrencyInput({
   value,
   onChange,

@@ -12,7 +12,7 @@ export interface ReceiptPdfItem {
 
 export interface ReceiptPdfData {
   invoiceNo: string;
-  /** Nomor yang dipakai untuk rekonsiliasi, mis. DV-INV-2026-0003-E2B82A. */
+  
   ref: string;
   patient: string;
   rm?: string;
@@ -99,7 +99,7 @@ export const receiptStyles = `
 .nota-foot { margin-top: 7mm; border-top: 0.2mm solid #E6DDD0; padding-top: 2mm; text-align: center; font-size: 7.4pt; color: #6E5D4F; break-inside: avoid; page-break-inside: avoid; }
 `;
 
-/** Body HTML nota pembayaran; sumber tunggal untuk Cetak dan PDF. */
+
 export const buildReceiptBody = (data: ReceiptPdfData): string => {
   const toNumber = (value: unknown, fallback = 0): number => {
     const number = Number(value);
@@ -233,7 +233,7 @@ export const buildReceiptBody = (data: ReceiptPdfData): string => {
   `;
 };
 
-/** Dokumen HTML utuh nota; dipakai Print (klien) dan PDF vector (server). */
+
 export const buildReceiptDocumentHtml = (data: ReceiptPdfData): string =>
   buildDocumentHtml(
     `Nota ${String(data?.invoiceNo ?? '').trim() || 'Pembayaran'}`,

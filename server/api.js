@@ -25,7 +25,7 @@ const invoiceSubtotalOf = (invoice) =>
   );
 
 const SLOT_CAPACITY = 4;
-// Slot yang mulai kurang dari 15 menit lagi dianggap lewat (sama dengan klien).
+
 const SLOT_PAST_BUFFER_MINUTES = 15;
 const LOOKUP_SECRET = randomBytes(32);
 const PDF_LINK_SECRET = randomBytes(32);
@@ -49,13 +49,13 @@ const verifyPdfLink = (invoiceId, exp, token) => {
 const LOOKUP_TTL_MS = 10 * 60 * 1000;
 const LOOKUP_WINDOW_MS = 10 * 60 * 1000;
 const LOOKUP_MAX_ATTEMPTS = 5;
-// Batas tambahan per IP agar penyerang tidak bisa berputar-putar ke banyak
-// identifier (mis. menebak No. RM berurutan) tanpa pernah kena limit.
+
+
 const LOOKUP_IP_MAX_ATTEMPTS = 30;
 const MIN_BIRTH_YEAR = 1906;
 const VISIT_CATEGORIES = new Set(['Kulit', 'Kelamin', 'Estetika', 'Resep']);
-// Batas isian dari endpoint publik: field ini disimpan ke state dan ikut
-// disiarkan ke semua klien, jadi ukurannya tidak boleh mengikuti body request.
+
+
 const MAX_CONCERN_CHARS = 500;
 const MAX_RX_NOTE_CHARS = 1000;
 const MAX_RX_NAME_CHARS = 120;
@@ -64,7 +64,7 @@ const MAX_INVOICE_ITEMS = 100;
 const FRONT_DESK_MARITAL = new Set(['Belum menikah', 'Menikah', 'Cerai']);
 const ID_PHONE = /^\+62\d{8,13}$/;
 
-/** Validasi ketat field pasien Front Desk (defense in depth di server). */
+
 const frontDeskPatientError = (patient) => {
   const value = patient && typeof patient === 'object' ? patient : {};
   const name = String(value.name ?? '').trim();
@@ -84,7 +84,7 @@ const frontDeskPatientError = (patient) => {
   return null;
 };
 
-/** Validasi booking yang dibuat Front Desk; Tebus Obat mandiri hanya butuh nama & HP. */
+
   const frontDeskBookingError = (booking) => {
   const value = booking && typeof booking === 'object' ? booking : {};
   const name = String(value.name ?? '').trim();
@@ -92,7 +92,7 @@ const frontDeskPatientError = (patient) => {
   const phone = normalizePhone(value.phone);
   if (!phone || !ID_PHONE.test(phone)) return 'Nomor HP harus berupa nomor Indonesia yang valid (+62).';
   if (!VISIT_CATEGORIES.has(value.category)) return 'Tujuan kunjungan wajib dipilih.';
-  // Layanan terapis memakai ID Member, bukan No. RM: NIK/No. RM tidak wajib.
+  
   if (value.handledBy === 'therapist') {
     if (!String(value.therapistId ?? '').trim()) return 'Terapis yang bertugas wajib dipilih.';
     return null;
@@ -115,11 +115,7 @@ const PHOTO_MIME_BY_EXT = {
   png: 'image/png',
 };
 
-/**
- * Ubah sumber foto klinis menjadi data URL agar PDF server tidak bergantung
- * pada cookie sesi, CORS, atau lazy-load browser. Data URL yang sudah ada
- * dipakai apa adanya.
- */
+
 const embedPhotoSource = async (src) => {
   const value = String(src ?? '').trim();
   if (!value) return '';
@@ -129,7 +125,7 @@ const embedPhotoSource = async (src) => {
     try {
       key = decodeURIComponent(key);
     } catch {
-      // Key mentah akan ditolak oleh validasi di bawah.
+      
     }
     if (!/^(resep|avatars|klinis|clinical)\/[A-Za-z0-9-]+\.(webp|jpe?g|png)$/i.test(key)) {
       return '';
@@ -191,7 +187,7 @@ const normalizeInvoiceItems = (value) => {
   }
   return items;
 };
-// Foto resep disimpan di R2 dan disajikan lewat endpoint media internal.
+
 const PHOTO_VALUE = /^\/api\/media\/resep\/[A-Za-z0-9-]+\.webp$/;
 const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
 
@@ -225,7 +221,7 @@ const CONSULTATION_QUOTA_MIN = 1;
 const CONSULTATION_QUOTA_MAX = 200;
 const weekdaysOf = [0, 1, 2, 3, 4, 5, 6];
 
-/** Jam konsultasi bawaan mengikuti jam operasional praktik. */
+
 const defaultConsultationDays = (openTime, closeTime, closedDays = [0]) => {
   const days = {};
   for (const day of weekdaysOf) {
@@ -240,7 +236,7 @@ const defaultConsultationDays = (openTime, closeTime, closedDays = [0]) => {
   return { days };
 };
 
-/** Validasi jam konsultasi dokter per hari; null bila ada isian tidak sah. */
+
 const normalizeConsultationSettings = (input, fallback) => {
   if (input === undefined || input === null) return fallback;
   if (typeof input !== 'object' || Array.isArray(input)) return null;
@@ -291,7 +287,7 @@ const normalizeConsultationSettings = (input, fallback) => {
   return { days };
 };
 
-/** Bersihkan & validasi objek pengaturan praktik; null bila ada isian tidak sah. */
+
 const normalizeClinicSettings = (input) => {
   if (!input || typeof input !== 'object' || Array.isArray(input)) return null;
   const openTime = input.openTime ?? '09:00';
@@ -352,8 +348,8 @@ const normalizeClinicSettings = (input) => {
 };
 const digitsOf = (value) => String(value ?? '').replace(/\D/g, '');
 
-// Hanya dipakai untuk layar publik. Sesi staf menerima nama asli dari
-// stateForRole(), jadi jangan panggil fungsi ini di halaman internal.
+
+
 const maskPublicName = (value) =>
   String(value ?? '')
     .split(/\s+/)
@@ -375,7 +371,7 @@ const maskBirthDate = (value) => {
 const hashIdentifier = (value) =>
   createHash('sha256').update(String(value ?? '')).digest('base64url').slice(0, 24);
 
-/** Token verifikasi terikat pada RM + hash identifier, berlaku 10 menit. */
+
 const signLookupToken = (rm, identifierHash) => {
   const payload = Buffer.from(
     JSON.stringify({ rm, idh: identifierHash, exp: Date.now() + LOOKUP_TTL_MS }),
@@ -426,8 +422,8 @@ const isPlausibleDob = (dob) => {
   return time <= Date.now() && time >= oldest && now.getUTCFullYear() >= MIN_BIRTH_YEAR;
 };
 
-// Hanya layar antrean publik yang menerima nama tersamarkan. Sesi staf
-// (dokter, apoteker, register) memakai stateForRole() dengan identitas asli.
+
+
 const publicDisplayStateOf = (state) => {
   const today = new Date(Date.now() + 7 * 60 * 60 * 1000).toISOString().slice(0, 10);
   return {
@@ -563,7 +559,7 @@ const minutesOf = (time) => {
   return hour * 60 + minute;
 };
 
-// Jam dinding "sekarang" di zona waktu praktik (bukan zona waktu server/pasien).
+
 const clinicClockOf = (settings) => {
   const timeZone = settings.timezone || 'Asia/Jakarta';
   try {
@@ -640,7 +636,7 @@ const AUDIT_ACTIONS = {
   'DELETE /keys/:id': 'Cabut API key',
 };
 
-// Detail ringkas untuk log aktivitas; dipakai bila endpoint tidak mengisi sendiri.
+
 const auditDetailFor = (key, req) => {
   const body = req.body ?? {};
   const query = req.query ?? {};
@@ -892,8 +888,8 @@ export function createApiRouter({ store, auth, keys, audit, pdf, chat }) {
     });
   }
 
-  // Kunci pada state lengkap hanya untuk peran yang memang membutuhkannya.
-  // Tanpa ini, sesi register/apoteker bisa membaca medicalRecords dan NIK pasien.
+  
+  
   const STATE_KEYS_BY_ROLE = {
     register: [
       'bookings',
@@ -968,8 +964,8 @@ export function createApiRouter({ store, auth, keys, audit, pdf, chat }) {
     ],
   };
 
-  // Nama dan identitas pasien tidak dimasking untuk sesi staf yang berwenang;
-  // masking nama hanya dilakukan publicDisplayStateOf() untuk layar antrean.
+  
+  
   const stateForRole = (state, role) => {
     const safe = sanitizeState(state);
     const keys = STATE_KEYS_BY_ROLE[role];
@@ -978,7 +974,7 @@ export function createApiRouter({ store, auth, keys, audit, pdf, chat }) {
       if (key in safe) acc[key] = safe[key];
       return acc;
     }, {});
-    // Antrean dokter tidak memuat kunjungan layanan terapis.
+    
     if (role === 'dokter' && Array.isArray(scoped.bookings)) {
       scoped.bookings = scoped.bookings.filter((row) => row?.handledBy !== 'therapist');
     }
@@ -1016,7 +1012,7 @@ export function createApiRouter({ store, auth, keys, audit, pdf, chat }) {
     return rateLimited(res, windowMs);
   };
 
-  // Login dihitung hanya saat gagal, agar staf sah tidak ikut terkunci.
+  
   const LOGIN_LIMIT = 8;
   const LOGIN_IP_LIMIT = 40;
   const LOGIN_WINDOW_MS = 15 * 60 * 1000;
@@ -1041,18 +1037,13 @@ export function createApiRouter({ store, auth, keys, audit, pdf, chat }) {
   const unauth = (res) => res.status(401).json({ error: { code: 'unauthorized' } });
   const forbidden = (res) => res.status(403).json({ error: { code: 'forbidden' } });
 
-  /** Sidik Device ID; token handoff desktop hanya sah dengan perangkat yang sama. */
+  
   const deviceKeyOf = (deviceId) =>
     createHash('sha256').update(String(deviceId ?? '').trim()).digest('base64url').slice(0, 24);
   const DEVICE_HEADER = 'x-derma-device';
   const APP_HEADER = 'x-derma-app';
 
-  /**
-   * Validasi sesi terhadap data staf TERBARU, bukan hanya tanda tangan token.
-   * Menolak staf yang dihapus/nonaktif, token dengan peran lama, token dari
-   * password lama, dan token desktop yang dipakai tanpa perangkat asalnya.
-   * Mengembalikan `{ session, member }`, atau `{ status: 401 | 403 }`.
-   */
+  
   const verifySession = async (session, req) => {
     const member = (await readState()).staff.find(
       (row) => String(row.id) === String(session.staffId),
@@ -1097,7 +1088,7 @@ export function createApiRouter({ store, auth, keys, audit, pdf, chat }) {
 
   const readState = async () => normalize((await store.get()).state);
 
-  /** Tagihan terbuka untuk kunjungan terapis; dibuat bila belum ada. */
+  
   const therapistInvoiceFor = (state, booking, staffMember, stage) => {
     if (!Array.isArray(state.invoices)) state.invoices = [];
     const invoices = state.invoices;
@@ -1140,8 +1131,8 @@ export function createApiRouter({ store, auth, keys, audit, pdf, chat }) {
     return created;
   };
 
-  // Staf yang masih memakai password awal hanya boleh membaca sesi, mengganti
-  // password, atau logout. Klien hanya pertahanan berlapis; server sumber aturan.
+  
+  
   const needsOnboarding = (member) =>
     member?.mustChangePassword === true || !String(member?.name ?? '').trim();
   const MUST_CHANGE_ALLOWED = new Set([
@@ -1181,10 +1172,10 @@ export function createApiRouter({ store, auth, keys, audit, pdf, chat }) {
     }
   };
 
-  // ── Real-time (SSE) ────────────────────────────────────────────────────────
-  // Klien workspace dan layar antrean berlangganan /api/events. Event hanya
-  // membawa nomor versi; klien mengambil state yang sudah difilter per peran
-  // lewat /api/state, sehingga data sensitif tidak ikut tersiar ke layar publik.
+  
+  
+  
+  
   const sseClients = new Set();
   const sendEvent = (res, payload) => {
     try {
@@ -1196,8 +1187,8 @@ export function createApiRouter({ store, auth, keys, audit, pdf, chat }) {
     for (const client of sseClients) sendEvent(client.res, payload);
   };
 
-  // Serialisasi read-modify-write agar dua permintaan yang hampir bersamaan
-  // (mis. lengkapi profil lalu check-in) tidak saling menimpa snapshot lama.
+  
+  
   let applyQueue = Promise.resolve();
   const apply = (mutate) => {
     const run = applyQueue.then(async () => {
@@ -1309,7 +1300,7 @@ export function createApiRouter({ store, auth, keys, audit, pdf, chat }) {
   const consultationDayForDate = (settings, date) =>
     settings.consultation.days[String(weekdayOfIso(date))] ?? null;
 
-  /** Jam praktik untuk kategori kunjungan; konsultasi memakai Jam Konsultasi Dokter. */
+  
   const slotTimesForDate = (settings, date, category) => {
     if (category === 'Resep') return slotTimesOf(settings);
     const day = consultationDayForDate(settings, date);
@@ -1367,8 +1358,8 @@ export function createApiRouter({ store, auth, keys, audit, pdf, chat }) {
         state: past ? 'past' : taken >= capacity ? 'booked' : 'available',
       };
     });
-    // Slot yang sudah lewat tidak dikirim ke klien (pertahanan berlapis di
-    // samping filter klien); data slot yang disimpan tidak berubah.
+    
+    
     return {
       date,
       closed: false,
@@ -1410,7 +1401,7 @@ export function createApiRouter({ store, auth, keys, audit, pdf, chat }) {
 
   const nextQueueCode = (bookings, category, date) => {
     const prefix = prefixOf(category);
-    // Nomor antrean direset setiap hari: hanya booking pada tanggal yang sama dihitung.
+    
     const highest = bookings
       .filter((booking) => booking.date === date)
       .filter((booking) => String(booking.code ?? '').startsWith(`${prefix}-`))
@@ -1431,8 +1422,8 @@ export function createApiRouter({ store, auth, keys, audit, pdf, chat }) {
         return;
       }
       const code = String(req.body?.code ?? '').trim();
-      // Bandingkan digest berukuran tetap agar waktu respons tidak membocorkan
-      // panjang/awalan kode display.
+      
+      
       const codeDigest = createHash('sha256').update(code).digest();
       const expectedDigest = createHash('sha256').update(expected).digest();
       if (!code || !timingSafeEqual(codeDigest, expectedDigest)) {
@@ -1447,8 +1438,8 @@ export function createApiRouter({ store, auth, keys, audit, pdf, chat }) {
     }
   });
 
-  // Pengaturan publik yang aman dibaca tanpa sesi: jam praktik, hari tutup,
-  // libur, zona waktu, dan jam konsultasi. Tanpa kode display/opsi internal.
+  
+  
   const publicSettingsOf = (settings) => ({
     openTime: settings.openTime,
     closeTime: settings.closeTime,
@@ -1517,9 +1508,9 @@ export function createApiRouter({ store, auth, keys, audit, pdf, chat }) {
 
   const LOOKUP_FAILED = 'Data tidak ditemukan atau tanggal lahir tidak sesuai.';
 
-  // Lookup pasien lama untuk booking publik. Identitas tunggal + tanggal lahir
-  // (wajib untuk No. HP/NIK) menghasilkan token bertanda tangan yang dipakai
-  // saat membuat booking; respons hanya berisi data tersamarkan.
+  
+  
+  
   router.post('/booking/lookup', async (req, res, next) => {
     try {
       const identifierType = String(req.body?.identifierType ?? '').trim();
@@ -1546,7 +1537,7 @@ export function createApiRouter({ store, auth, keys, audit, pdf, chat }) {
         return;
       }
 
-      // Batasi per IP + identifier tanpa menyimpan identifier mentah di bucket.
+      
       const now = Date.now();
       pruneBuckets(LOOKUP_WINDOW_MS);
       const bucket = bucketId(
@@ -1572,8 +1563,8 @@ export function createApiRouter({ store, auth, keys, audit, pdf, chat }) {
       buckets.set(ipBucket, ipHits);
 
       const dob = String(req.body?.dateOfBirth ?? '').trim();
-      // Tahap pertama selalu meminta tanggal lahir tanpa mengungkap apakah
-      // identifier terdaftar; bentuk respons dan status sama untuk semua kasus.
+      
+      
       if (!dob) {
         res.json({ requiresDob: true });
         return;
@@ -1622,15 +1613,15 @@ export function createApiRouter({ store, auth, keys, audit, pdf, chat }) {
       }
       const name = String(body.name ?? '').trim();
       const normalizedPhone = normalizePhone(body.phone) ?? '';
-      // Booking publik hanya untuk nomor WhatsApp Indonesia (+62).
+      
       const phone = normalizedPhone.startsWith('+62') ? normalizedPhone : '';
       const category = String(body.category ?? 'Kulit');
       const date = String(body.date ?? '');
       const time = String(body.time ?? '');
       const tokenSupplied = Boolean(body.patientToken);
       const lookup = verifyLookupToken(body.patientToken);
-      // Booking pasien lama wajib membawa token hasil verifikasi lookup. Token
-      // kedaluwarsa/tidak sah gagal tertutup, bukan diperlakukan sebagai pasien baru.
+      
+      
       if (tokenSupplied && !lookup) {
         res.status(422).json({
           error: { code: 'lookup_expired', message: 'Sesi verifikasi berakhir. Cari ulang data pasien.' },
@@ -1760,7 +1751,7 @@ export function createApiRouter({ store, auth, keys, audit, pdf, chat }) {
       }
 
       const isTherapistBooking = handledByInput === 'therapist';
-      // Layanan terapis tidak membuat data pasien/No. RM, termasuk booking online.
+      
       const skipPatient = (category === 'Resep' && body.skipPatient === true) || isTherapistBooking;
       const existingByPhone = skipPatient
         ? null
@@ -1877,12 +1868,12 @@ export function createApiRouter({ store, auth, keys, audit, pdf, chat }) {
     }
   });
 
-  // Ping ringan: tanpa database, tanpa sesi, untuk cek konektivitas/preloader.
+  
   router.get('/ping', (_req, res) => {
     res.json({ ok: true });
   });
 
-  // ── LAN Chat (desktop app saja; data tersimpan lokal, tanpa Cloudflare) ──
+  
   const chatIdentity = (req) => {
     if (!req.staff || !chat) return null;
     chat.setIdentity(req.staff);
@@ -1966,8 +1957,8 @@ export function createApiRouter({ store, auth, keys, audit, pdf, chat }) {
     }
   });
 
-  // Sinkronisasi delta hemat data: bila versi tidak berubah, cukup balas
-  // { version, changed: {} } tanpa mengirim ulang seluruh state.
+  
+  
   router.get('/sync', authGate, mustChangePasswordGate, async (req, res, next) => {
     try {
       const since = Number(req.query?.since ?? NaN);
@@ -1986,12 +1977,12 @@ export function createApiRouter({ store, auth, keys, audit, pdf, chat }) {
     }
   });
 
-  // Server-Sent Events: didukung staf (cookie sesi) maupun layar antrean
-  // (cookie display). Proxy tunnel harus meneruskan stream tanpa buffering;
-  // header X-Accel-Buffering mematikan buffer pada nginx. Bila SSE terputus,
-  // klien tetap menyinkronkan state lewat polling sebagai cadangan.
-  // EventSource tidak bisa mengirim header Authorization/Device. Aplikasi
-  // desktop mengirim token + Device ID lewat query; hanya dari loopback.
+  
+  
+  
+  
+  
+  
   const bearerFromQuery = (req, res, next) => {
     try {
       if (req.staff || String(req.headers.authorization ?? '').trim()) return next();
@@ -2056,16 +2047,16 @@ export function createApiRouter({ store, auth, keys, audit, pdf, chat }) {
       }
       const nextState = normalize(req.body?.state);
       const current = await readState();
-      // Snapshot klien tidak menyertakan dataRevision. Tanpa ini migrateState
-      // menganggap state lama dan mereset seluruh data, termasuk password admin.
+      
+      
       if (current.dataRevision !== undefined) nextState.dataRevision = current.dataRevision;
       const previous = new Map(current.staff.map((member) => [member.id, member]));
       nextState.staff = (nextState.staff ?? []).map((member) => {
         const before = previous.get(member.id);
         const target = { ...before, ...member };
         if (before?.passwordHash) {
-          // Hash yang sudah tersimpan dipertahankan agar sinkronisasi state tidak
-          // dianggap perubahan password (yang akan mencabut sesi staf).
+          
+          
           target.passwordHash = before.passwordHash;
         } else if (member.password) {
           target.passwordHash = hashPassword(member.password);
@@ -2085,9 +2076,9 @@ export function createApiRouter({ store, auth, keys, audit, pdf, chat }) {
           after.passwordHash !== before.passwordHash ||
           after.role !== before.role
         ) {
-          // Penurunan peran juga harus memutus sesi lama: sesi menyimpan peran
-          // saat login, jadi tanpa ini Super Admin yang diturunkan tetap punya
-          // akses penuh sampai sesi kedaluwarsa.
+          
+          
+          
           auth.revokeStaff(id);
         }
       }
@@ -2163,14 +2154,14 @@ export function createApiRouter({ store, auth, keys, audit, pdf, chat }) {
         bad(res, 'rememberMe harus boolean.');
         return;
       }
-      // Default Ingat saya aktif: sesi staf (khususnya terapis) bertahan di perangkat.
+      
       const rememberMe = req.body?.rememberMe !== false;
       const identifier = String(staffId || username).trim();
       const id = identifier.toUpperCase();
       if (loginBlocked(req, res, id)) return;
       const state = await readState();
       const lower = identifier.toLowerCase();
-      // Login menerima Username atau Staff ID dalam satu kolom.
+      
       const member =
         (lower
           ? state.staff.find(
@@ -2236,8 +2227,8 @@ export function createApiRouter({ store, auth, keys, audit, pdf, chat }) {
     }
   });
 
-  // Perbarui sesi tanpa meminta login ulang. Dipakai apiFetch saat menerima
-  // 401, termasuk setelah dev server restart (sesi in-memory hilang).
+  
+  
   router.post('/auth/refresh', async (req, res, next) => {
     try {
       if (limited(req, res, 'auth-refresh', 60, 15 * 60 * 1000)) return;
@@ -2284,9 +2275,9 @@ export function createApiRouter({ store, auth, keys, audit, pdf, chat }) {
     }
   });
 
-  // Aplikasi desktop: setelah staf login di browser, server menerbitkan token
-  // sesi (Bearer) untuk diteruskan lewat deep link `dermave://auth?token=...`.
-  // Token ini terpisah dari cookie browser dan bebas dari batasan WebView2.
+  
+  
+  
   router.post('/auth/desktop-token', authGate, async (req, res, next) => {
     try {
       if (limited(req, res, 'auth-desktop-token', 20, 15 * 60 * 1000)) return;
@@ -2305,8 +2296,8 @@ export function createApiRouter({ store, auth, keys, audit, pdf, chat }) {
         });
         return;
       }
-      // Sidik perangkat wajib: token hanya sah dipakai dengan Device ID yang
-      // sama (header X-Derma-Device). Handoff selalu berumur pendek: 12 jam.
+      
+      
       const device = String(req.headers[DEVICE_HEADER] ?? '').trim();
       if (!device || device.length < 16 || device.length > 128) {
         bad(res, 'Header X-Derma-Device wajib diisi.');
@@ -2329,7 +2320,7 @@ export function createApiRouter({ store, auth, keys, audit, pdf, chat }) {
     res.json({ ok: true });
   });
 
-  // ── Foto resep: unggah ke Cloudflare R2 (auto-WebP) & media internal ─────
+  
   const upload = multer({
     storage: multer.memoryStorage(),
     limits: { fileSize: MAX_UPLOAD_BYTES, files: 1 },
@@ -2384,7 +2375,7 @@ export function createApiRouter({ store, auth, keys, audit, pdf, chat }) {
         });
         return;
       }
-      // Verifikasi tipe asli dari isi file, bukan sekadar MIME/ekstensi klien.
+      
       const processed = await processImage(file.buffer, { width: 1600, quality: 84 });
       if (!processed.ok) {
         res.status(415).json({
@@ -2419,7 +2410,7 @@ export function createApiRouter({ store, auth, keys, audit, pdf, chat }) {
     },
   );
 
-  // Tiket publik: ID tiket (publicId) adalah token akses yang dibawa pasien.
+  
   router.get('/pdf/ticket/:ticketId', async (req, res, next) => {
     try {
       if (!requirePdfService(res)) return;
@@ -2428,7 +2419,7 @@ export function createApiRouter({ store, auth, keys, audit, pdf, chat }) {
       try {
         id = decodeURIComponent(id);
       } catch {
-        // Biarkan nilai mentah; pencocokan di bawah akan menolak bila tidak cocok.
+        
       }
       const wanted = id.toUpperCase();
       if (!wanted || wanted.length > 60) {
@@ -2436,7 +2427,7 @@ export function createApiRouter({ store, auth, keys, audit, pdf, chat }) {
         return;
       }
       const state = await readState();
-      // Hanya publicId acak yang boleh dipakai; kode antrean berurutan ditolak.
+      
       const booking = state.bookings.find(
         (row) => String(row.publicId ?? '').toUpperCase() === wanted,
       );
@@ -2477,8 +2468,8 @@ export function createApiRouter({ store, auth, keys, audit, pdf, chat }) {
   });
 
   router.use((req, res, next) => {
-    // /auth/me menangani tamu tanpa sesi sendiri (200 { staff: null }) agar
-    // halaman login tidak menghasilkan 401 di konsol.
+    
+    
     if (req.method === 'GET' && String(req.path ?? '') === '/auth/me') {
       next();
       return;
@@ -2492,7 +2483,7 @@ export function createApiRouter({ store, auth, keys, audit, pdf, chat }) {
     });
   });
 
-  // Foto profil staf (opsional) diunggah ke R2 prefix `avatars/` sebagai WebP.
+  
   router.post(
     '/upload/avatar',
     (req, res, next) => {
@@ -2551,7 +2542,7 @@ export function createApiRouter({ store, auth, keys, audit, pdf, chat }) {
     },
   );
 
-  // Arsip foto resep dari R2, ditautkan ke data pasien/kunjungan bila ada.
+  
   router.get('/recipe-photos', allow('apoteker', 'superadmin'), async (_req, res, next) => {
     try {
       if (!r2Configured()) {
@@ -2611,7 +2602,7 @@ export function createApiRouter({ store, auth, keys, audit, pdf, chat }) {
     }
   });
 
-  // Media internal (foto resep & avatar) hanya bisa dibaca staf yang sudah login.
+  
   router.get('/media/*key', async (req, res, next) => {
     try {
       if (!req.staff) return unauth(res);
@@ -2623,7 +2614,7 @@ export function createApiRouter({ store, auth, keys, audit, pdf, chat }) {
       try {
         key = decodeURIComponent(raw);
       } catch {
-        // Biarkan key mentah; validasi regex di bawah akan menolaknya.
+        
       }
       if (!/^(resep|avatars)\/[A-Za-z0-9-]+\.webp$/.test(key)) {
         res.status(404).json({ error: { code: 'not_found', message: 'Foto tidak ditemukan.' } });
@@ -2655,7 +2646,7 @@ export function createApiRouter({ store, auth, keys, audit, pdf, chat }) {
     }
   });
 
-  // Hapus foto R2 secara langsung saat pengguna menghapus gambar terunggah.
+  
   router.delete('/media/*key', async (req, res, next) => {
     try {
       if (!req.staff) return unauth(res);
@@ -2666,7 +2657,7 @@ export function createApiRouter({ store, auth, keys, audit, pdf, chat }) {
       try {
         key = decodeURIComponent(raw);
       } catch {
-        // Validasi regex di bawah menolak nilai mentah yang tidak valid.
+        
       }
       if (!/^(resep|avatars)\/[A-Za-z0-9-]+\.webp$/.test(key)) {
         res.status(404).json({ error: { code: 'not_found', message: 'Foto tidak ditemukan.' } });
@@ -2710,7 +2701,7 @@ export function createApiRouter({ store, auth, keys, audit, pdf, chat }) {
     }
   });
 
-  /** Sumber data tunggal nota: dipakai front desk dan apoteker. */
+  
   const buildNotaData = ({ invoice, payment, state, cashier }) => {
     const invoiceItems = Array.isArray(invoice?.items) ? invoice.items : [];
     const items = invoiceItems.map((item) => ({
@@ -2791,7 +2782,7 @@ export function createApiRouter({ store, auth, keys, audit, pdf, chat }) {
     try {
       id = decodeURIComponent(id);
     } catch {
-      // Nilai mentah akan ditolak saat pencarian.
+      
     }
     const state = await readState();
     const wanted = id.toUpperCase();
@@ -2865,7 +2856,7 @@ export function createApiRouter({ store, auth, keys, audit, pdf, chat }) {
       try {
         decoded = decodeURIComponent(rawId);
       } catch {
-        // Nilai mentah akan ditolak saat pencarian.
+        
       }
       if (!verifyPdfLink(decoded, req.query.exp, req.query.token)) {
         res.status(403).json({ error: { code: 'invalid_link', message: 'Tautan nota tidak valid atau kedaluwarsa.' } });
@@ -2915,7 +2906,7 @@ export function createApiRouter({ store, auth, keys, audit, pdf, chat }) {
       try {
         name = decodeURIComponent(name);
       } catch {
-        // Nilai mentah dipakai apa adanya.
+        
       }
       const state = await readState();
       const stockItem = (state.stock ?? []).find((row) => row.name === name);
@@ -2985,7 +2976,7 @@ export function createApiRouter({ store, auth, keys, audit, pdf, chat }) {
       try {
         id = decodeURIComponent(id);
       } catch {
-        // Nilai mentah akan ditolak saat pencarian.
+        
       }
       const wanted = id.toUpperCase();
       if (!wanted) {
@@ -3075,9 +3066,9 @@ export function createApiRouter({ store, auth, keys, audit, pdf, chat }) {
 
   router.get('/auth/me', async (req, res, next) => {
     try {
-      // Tamu tanpa sesi dan tanpa cookie refresh bukan galat: balas 200
-      // { staff: null } agar halaman login tidak memicu 401 di konsol.
-      // Bila cookie refresh masih ada, tetap 401 supaya klien mencoba refresh.
+      
+      
+      
       const session = auth.get(req);
       if (!session) {
         res.setHeader('Cache-Control', 'no-store');
@@ -3088,8 +3079,8 @@ export function createApiRouter({ store, auth, keys, audit, pdf, chat }) {
         res.json({ staff: null });
         return;
       }
-      // Sesi harus cocok dengan data staf terbaru (aktif, peran, password,
-      // perangkat). Token basi dijawab 401 agar klien login ulang.
+      
+      
       const checked = await verifySession(session, req);
       if (checked.status) {
         res.setHeader('Cache-Control', 'no-store');
@@ -3197,8 +3188,8 @@ export function createApiRouter({ store, auth, keys, audit, pdf, chat }) {
       if (rawAvatar !== undefined && previousAvatar && previousAvatar !== avatarUrl) {
         void deleteR2Object(String(previousAvatar).replace(/^\/api\/media\//, ''));
       }
-      // Password berubah: seluruh sesi lama mati, lalu terbitkan sesi baru agar
-      // staf (termasuk saat onboarding login pertama) tidak dilempar keluar.
+      
+      
       auth.revokeStaff(staffId);
       const refreshed = await readState();
       const updatedMember = refreshed.staff.find((row) => row.id === staffId);
@@ -3236,7 +3227,7 @@ export function createApiRouter({ store, auth, keys, audit, pdf, chat }) {
     }
   });
 
-  // Perbarui foto profil sendiri tanpa mengubah password.
+  
   router.patch('/auth/profile', authGate, async (req, res, next) => {
     try {
       if (!req.staff) return forbidden(res);
@@ -3273,7 +3264,7 @@ export function createApiRouter({ store, auth, keys, audit, pdf, chat }) {
     }
   });
 
-  // Riwayat sesi login milik staf yang sedang masuk (semua peran).
+  
   router.get('/auth/sessions', authGate, async (req, res, next) => {
     try {
       if (!req.staff) return unauth(res);
@@ -3404,7 +3395,7 @@ export function createApiRouter({ store, auth, keys, audit, pdf, chat }) {
         return;
       }
       const staffName = String(incoming.name ?? '').trim();
-      // Nama boleh kosong saat dibuat: staf mengisinya sendiri saat onboarding.
+      
       if (staffName !== '' && (staffName.length < 3 || staffName.length > 120)) {
         bad(res, 'Nama staf 3–120 karakter.');
         return;
@@ -3456,7 +3447,7 @@ export function createApiRouter({ store, auth, keys, audit, pdf, chat }) {
         delete member.password;
         upsert(draft.staff, 'id', member);
       });
-      // Password, peran, atau status aktif berubah: semua sesi lama harus mati.
+      
       if (revoke) auth.revokeStaff(staffId);
       res.status(201).json({ staff: sanitizeStaff(state.staff.find((row) => row.id === incoming.id)) });
     } catch (error) {
@@ -3557,7 +3548,7 @@ export function createApiRouter({ store, auth, keys, audit, pdf, chat }) {
         if (index < 0) throw new Error('not_found');
         draft.staff.splice(index, 1);
       });
-      // Akun hilang: semua sesi dan token perangkat staf itu harus mati.
+      
       auth.revokeStaff(targetId);
       res.json({ ok: true });
     } catch (error) {
@@ -3625,7 +3616,7 @@ export function createApiRouter({ store, auth, keys, audit, pdf, chat }) {
       }
       let conflict = null;
       await apply((state) => {
-        // Pendaftaran pasien baru dari Front Desk ditolak pada hari tutup/libur.
+        
         if (req.body?.frontDesk === true) {
           const settings = settingsOf(state);
           const clock = clinicClockOf(settings);
@@ -3823,9 +3814,9 @@ export function createApiRouter({ store, auth, keys, audit, pdf, chat }) {
     return error;
   };
 
-  // Aturan ubah jadwal: hanya sekali per tiket, status masih Booked, dan slot
-  // tujuan harus valid (tidak lewat, bukan hari libur/tutup, masih ada kursi).
-  // Dipakai juga saat front desk menyimpan booking lewat API.
+  
+  
+  
   const guardSlotChange = (state, existing, next) => {
     const nextDate = next.date ?? existing.date;
     const nextTime = next.time ?? existing.time;
@@ -4011,15 +4002,15 @@ export function createApiRouter({ store, auth, keys, audit, pdf, chat }) {
         booking.phone = normalized;
       }
       if (booking.handledBy === 'therapist') {
-        // Layanan terapis memakai ID Member, bukan No. RM.
+        
         delete booking.rm;
       }
       await apply((state) => {
         const existing = state.bookings.find((row) => row.code === booking.code);
         if (booking.handledBy === 'therapist') booking.rm = undefined;
-        // Satu pasien hanya boleh punya satu antrean aktif. Nomor antrean baru
-        // ditolak selama kunjungan sebelumnya belum selesai (menunggu dokter,
-        // di ruang konsultasi, menunggu obat, atau menunggu pembayaran).
+        
+        
+        
         if (!existing) {
           if (req.body?.frontDesk === true && booking.handledBy === 'therapist') {
             const assigned = (state.staff ?? []).find(
@@ -4033,7 +4024,7 @@ export function createApiRouter({ store, auth, keys, audit, pdf, chat }) {
             }
             booking.therapistName = assigned.name;
           }
-          // Validasi jam konsultasi juga untuk booking yang dibuat staf/front desk.
+          
           const bookingDate = booking.date;
           const bookingTime = booking.time;
           if (bookingDate && bookingTime) {
@@ -4120,7 +4111,7 @@ export function createApiRouter({ store, auth, keys, audit, pdf, chat }) {
         if (existing) {
           const next = guardSlotChange(state, existing, booking);
           Object.assign(booking, next);
-          // publicId lama dipertahankan; bila kosong, buat baru yang unik.
+          
           booking.publicId =
             String(existing.publicId ?? '').trim() ||
             String(booking.publicId ?? '').trim() ||
@@ -4475,7 +4466,7 @@ export function createApiRouter({ store, auth, keys, audit, pdf, chat }) {
           for (const name of next) if (!previous.includes(name)) addPlan(name, -1);
           for (const name of previous) if (!next.includes(name)) addPlan(name, 1);
           for (const step of plan) {
-            // Stok tidak terbatas (null) tidak pernah dikurangi atau diblokir.
+            
             if (step.item.count === null || step.item.count === undefined) continue;
             if (Number(step.item.count) + step.delta < 0) {
               throw reject(
@@ -4530,8 +4521,8 @@ export function createApiRouter({ store, auth, keys, audit, pdf, chat }) {
     }
   });
 
-  // Log transaksi: hanya transaksi LUNAS, terfilter dan terpaginasi. Akses
-  // dibatasi ke Front Desk dan Super Admin.
+  
+  
   router.get('/transactions', allow('register', 'superadmin'), async (req, res, next) => {
     try {
       const from = String(req.query.from ?? '').trim();
@@ -4566,8 +4557,8 @@ export function createApiRouter({ store, auth, keys, audit, pdf, chat }) {
     }
   });
 
-  // Riwayat tindakan terapis: terapis hanya melihat miliknya sendiri (dipaksa
-  // dari sesi), Super Admin melihat semua dengan filter per terapis.
+  
+  
   router.get('/therapist-history', allow('terapis', 'superadmin'), async (req, res, next) => {
     try {
       const from = String(req.query.from ?? '').trim();
@@ -4676,9 +4667,9 @@ export function createApiRouter({ store, auth, keys, audit, pdf, chat }) {
     }
   });
 
-  // Tagihan dan pembayaran hanya dibuat/diubah di meja apotek. Dokter tetap
-  // boleh melihat invoice, tetapi tidak boleh membuat atau mengubah status
-  // pembayaran lewat API.
+  
+  
+  
   router.post('/invoices', allow('register', 'dokter', 'apoteker', 'superadmin'), async (req, res, next) => {
     try {
       const invoice = req.body?.invoice;
@@ -4695,8 +4686,8 @@ export function createApiRouter({ store, auth, keys, audit, pdf, chat }) {
           bad(res, 'items invoice tidak valid');
           return;
         }
-        // Dokter hanya boleh menerbitkan tagihan terbuka; status pembayaran
-        // tetap wewenang apoteker/superadmin.
+        
+        
         entry = {
           id: String(invoice.id).slice(0, 80),
           invoiceNo: String(invoice.invoiceNo ?? '').slice(0, 40),
@@ -4708,8 +4699,8 @@ export function createApiRouter({ store, auth, keys, audit, pdf, chat }) {
         };
       }
       await apply((state) => {
-        // POST hanya membuat invoice baru. Invoice yang sudah ada tidak boleh
-        // ditimpa, apalagi yang sudah lunas; perubahan lewat PATCH.
+        
+        
         const existing = state.invoices.find((row) => row.id === entry.id);
         if (existing) {
           throw existing.status === 'Paid'
@@ -4761,7 +4752,7 @@ export function createApiRouter({ store, auth, keys, audit, pdf, chat }) {
           return;
         }
         if (req.staff?.role === 'terapis') {
-          // Baris layanan terapis selalu membawa identitas dari sesi aktif.
+          
           items = items.map((item) =>
             item?.visitService
               ? {
@@ -4784,8 +4775,8 @@ export function createApiRouter({ store, auth, keys, audit, pdf, chat }) {
         const index = draft.invoices.findIndex((row) => row.id === req.params.id);
         if (index < 0) throw new Error('not_found');
         const current = draft.invoices[index];
-        // Invoice yang sudah dibayar tidak boleh diubah nominal/statusnya lewat
-        // PATCH biasa; perubahan non-finansial seperti stage tetap diizinkan.
+        
+        
         const lockedFields = [
           'status',
           'total',
@@ -4840,8 +4831,8 @@ export function createApiRouter({ store, auth, keys, audit, pdf, chat }) {
         const index = draft.invoices.findIndex((row) => row.id === req.params.id);
         if (index < 0) throw new Error('not_found');
         const existing = draft.invoices[index];
-        // Hanya field pembayaran yang boleh diubah klien; field identitas dan
-        // item tagihan tidak boleh ditimpa lewat endpoint ini.
+        
+        
         const allowed = [
           'status',
           'method',
@@ -4883,7 +4874,7 @@ export function createApiRouter({ store, auth, keys, audit, pdf, chat }) {
         ) {
           throw reject(400, 'Nominal pembayaran tidak valid.');
         }
-        // Diskon selalu dihitung ulang di server agar total tidak bisa dimanipulasi klien.
+        
         const discountType =
           patch.discountType ?? existing.discountType ?? 'percent';
         if (discountType !== 'percent' && discountType !== 'nominal') {
@@ -4956,8 +4947,8 @@ export function createApiRouter({ store, auth, keys, audit, pdf, chat }) {
         if (!merged.cashier && req.staff?.name) merged.cashier = req.staff.name;
         const linkedBooking = (draft.bookings ?? []).find((row) => row.code === merged.code);
         if (linkedBooking?.handledBy === 'therapist') {
-          // Identitas terapis pada transaksi diambil dari kunjungan (yang dicatat
-          // dari sesi terapis), bukan dari input klien.
+          
+          
           merged.therapistId = linkedBooking.therapistId ?? merged.therapistId;
           merged.therapistName = linkedBooking.therapistName ?? merged.therapistName;
         }
@@ -5017,8 +5008,8 @@ export function createApiRouter({ store, auth, keys, audit, pdf, chat }) {
         device: call.device || deviceOf(req),
         calledAt: Number(call.calledAt) || Date.now(),
       };
-      // Idempoten: klik ganda / retry jaringan dalam 2 detik tidak menambah
-      // panggilan baru atau memutar ulang pengumuman.
+      
+      
       const current = await readState();
       const last = (current.callHistory ?? [])[0];
       const pending = current.activeCall;
@@ -5038,8 +5029,8 @@ export function createApiRouter({ store, auth, keys, audit, pdf, chat }) {
       }
       const state = await apply((draft) => {
         draft.activeCall = stored;
-        // Permintaan panggilan dari front desk belum diputar di layar antrean
-        // sampai dokter memvalidasi, jadi riwayat belum dianggap panggilan.
+        
+        
         if (stored.status === 'approved') {
           draft.callHistory = [stored, ...(draft.callHistory ?? [])].slice(0, 20);
           const codes = stored.codes?.length ? stored.codes : [stored.code];
@@ -5047,7 +5038,7 @@ export function createApiRouter({ store, auth, keys, audit, pdf, chat }) {
         }
         return 'call';
       });
-      // Log aktivitas: siapa (actor audit), pasien, titik panggil, perangkat.
+      
       res.locals.auditDetail = [stored.code, stored.name, stored.point, stored.device]
         .filter(Boolean)
         .join(' · ');
@@ -5125,7 +5116,7 @@ export function createApiRouter({ store, auth, keys, audit, pdf, chat }) {
   });
 
   const normalizeStockCount = (value) => {
-    // null = stok tidak terbatas; angka = stok terbatas (bilangan bulat >= 0).
+    
     if (value === null) return null;
     if (value === undefined || value === '') return null;
     const count = Number(value);

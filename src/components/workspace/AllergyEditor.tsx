@@ -4,19 +4,15 @@ import { AlertTriangle, Plus, X } from 'lucide-react';
 interface AllergyEditorProps {
   value: string[];
   onChange: (next: string[]) => void;
-  /** Teks bantuan kecil di bawah input. */
+  
   hint?: string;
   placeholder?: string;
   autoFocus?: boolean;
-  /** Tampilkan label bawaan di atas field. */
+  
   label?: string;
 }
 
-/**
- * Editor alergi berbasis chip. Dipakai bersama oleh halaman dokter dan formulir
- * rekam medis agar polanya sama: tulis alergi, tekan Enter untuk menambah,
- * chip bisa dihapus satu per satu.
- */
+
 export default function AllergyEditor({
   value,
   onChange,

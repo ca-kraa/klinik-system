@@ -37,7 +37,7 @@ const SUBTITLE_KEYS: Record<string, TranslationKey> = {
   'Workspace · Akun saya': 'subtitle.profil',
 };
 
-/** Topbar workspace reaktif terhadap bahasa aktif tanpa reload halaman. */
+
 export default function Topbar({ title, subtitle }: Props) {
   const { t } = useI18n();
   const sidebarOpen = useStore($sidebarOpen);

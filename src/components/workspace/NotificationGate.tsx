@@ -20,16 +20,11 @@ const markSeen = (sessionId: string): void => {
   try {
     window.localStorage.setItem(storageKeyOf(sessionId), 'seen');
   } catch {
-    // localStorage bisa diblokir; izin granted tetap menjadi sumber kebenaran.
+    
   }
 };
 
-/**
- * Gerbang izin notifikasi browser setelah login. Staf wajib mengizinkan
- * notifikasi atau keluar; modal tidak bisa ditutup lewat backdrop, Escape,
- * atau tombol tutup. Setelah izin diberikan, gerbang tidak tampil lagi untuk
- * pengguna/perangkat tersebut.
- */
+
 export default function NotificationGate() {
   const sessionId = useStore($sessionId);
   const { t } = useI18n();
@@ -47,8 +42,8 @@ export default function NotificationGate() {
     preloadNotifAudio();
     setRetryNotice(false);
     setLoaded(true);
-    // Aplikasi desktop Tauri: lewati gerbang izin browser (WebView2 selalu
-    // menolak Notification.requestPermission). Izin diminta lewat API native.
+    
+    
     if (isTauriRuntime()) {
       setPermission('granted');
       void ensureNotificationPermission();
@@ -100,7 +95,7 @@ export default function NotificationGate() {
   if (permission === 'granted') return audioBanner;
 
   const request = async () => {
-    // Klik ini adalah gestur pengguna: sekaligus membuka kunci audio.
+    
     unlockNotifAudio();
     if (isTauriRuntime()) {
       setBusy(true);

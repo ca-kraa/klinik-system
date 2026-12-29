@@ -1,4 +1,4 @@
-// Helper validasi bersama Pages Functions — paritas dengan server/api.js.
+
 export const BOOKING_STATUSES = new Set(['Booked', 'Checked-In', 'In Room', 'Completed']);
 export const SLOT_STATES = new Set(['available', 'booked']);
 export const MAX_CONCERN_CHARS = 500;

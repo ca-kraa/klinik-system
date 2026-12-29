@@ -8,14 +8,14 @@ export interface ConsultationDay {
   active: boolean;
   start: string;
   end: string;
-  /** Durasi slot konsultasi (menit); null = ikuti durasi praktik. */
+  
   slotMinutes: number | null;
-  /** Kuota pasien per slot; null = pakai kuota bawaan. */
+  
   quota: number | null;
 }
 
 export interface ConsultationSettings {
-  /** Kunci 0 (Minggu) sampai 6 (Sabtu). */
+  
   days: Record<string, ConsultationDay>;
 }
 
@@ -24,17 +24,17 @@ export interface ClinicSettings {
   closeTime: string;
   slotMinutes: number;
   closedDays: number[];
-  /** Profil praktik yang tampil di halaman publik. */
+  
   doctorName: string;
   doctorPhoto: string;
   whatsapp: string;
-  /** Nomor Surat Izin Praktik (SIP) dokter; tampil di footer dan dokumen. */
+  
   sip: string;
-  /** Tanggal libur khusus (ISO), di luar hari tutup rutin. */
+  
   holidays: string[];
-  /** Zona waktu praktik (IANA), dipakai untuk menentukan "sekarang" di jadwal. */
+  
   timezone: string;
-  /** Jam konsultasi dokter, terpisah dari jam operasional praktik. */
+  
   consultation: ConsultationSettings;
 }
 
@@ -177,7 +177,7 @@ const normalizeSettingsValue = (value: unknown): ClinicSettings => {
         : 'Asia/Jakarta',
     consultation: defaultConsultationFor({ openTime, closeTime, closedDays }),
   };
-  // Pertahankan field tambahan dari server (mis. confidentialPrint).
+  
   const merged = { ...parsed, ...base } as ClinicSettings;
   const fallback = defaultConsultationFor(base);
   merged.consultation = parsed.consultation
@@ -204,7 +204,7 @@ export const DEFAULT_SETTINGS: ClinicSettings = normalizeSettingsValue({
 
 export const $settings = persistentStore<ClinicSettings>('dv_clinic:settings', DEFAULT_SETTINGS, {
   encode: JSON.stringify,
-  // State server lama bisa berisi `settings: null`; selalu lengkapi dengan default.
+  
   decode: (value) => normalizeSettingsValue(JSON.parse(value) as Partial<ClinicSettings> | null),
 });
 
@@ -212,7 +212,7 @@ let publicSettingsSync: Promise<ClinicSettings | null> | null = null;
 let publicSettingsSyncedAt = 0;
 const PUBLIC_SETTINGS_TTL_MS = 30_000;
 
-/** Ambil pengaturan publik dari server agar kalender/jam praktik tidak memakai localStorage basi. */
+
 export const syncPublicSettings = (force = false): Promise<ClinicSettings | null> => {
   if (typeof window === 'undefined') return Promise.resolve(null);
   if (!force && Date.now() - publicSettingsSyncedAt < PUBLIC_SETTINGS_TTL_MS) {
@@ -252,10 +252,10 @@ export const saveDisplayCode = (code: string): void => {
 
 export const DISPLAY_UNLOCK_KEY = 'dv_clinic:display_unlocked';
 
-// Fungsi (bukan const) agar hoisted: normalizeConsultation memanggil ini saat
-// persistentStore menjalankan decode di inisialisasi modul. Sebelumnya const ini
-// berada di bawah store sehingga memicu TDZ ReferenceError saat localStorage berisi
-// pengaturan tersimpan, dan semua island yang mengimpor settings gagal hidrasi.
+
+
+
+
 export function minutesOf(time: string): number {
   const [hour = 0, minute = 0] = time.split(':').map(Number);
   return hour * 60 + minute;
@@ -275,7 +275,7 @@ const slotsBetween = (start: string, end: string, stepMinutes: number): string[]
   return slots;
 };
 
-/** Slot jam operasional praktik (dipakai untuk layanan resep / non-konsultasi). */
+
 export const timeSlotsOf = (settings: ClinicSettings): string[] => {
   const slots = slotsBetween(settings.openTime, settings.closeTime, settings.slotMinutes);
   return slots.length > 0 ? slots : [toTimeLabel(minutesOf(settings.openTime))];
@@ -294,7 +294,7 @@ export const consultationDayForWeekday = (
   return day ? { ...fallback, ...day } : fallback;
 };
 
-/** Jam konsultasi dokter untuk satu tanggal (ISO). Kosong bila praktik tutup atau hari Libur. */
+
 export const consultationSlotsOn = (settings: ClinicSettings, iso: string): string[] => {
   if (isClosedOn(settings, iso)) return [];
   const day = consultationDayForWeekday(settings, parseIso(iso).getDay());
@@ -326,7 +326,7 @@ export interface ConsultationIssue {
   field: 'time' | 'duration' | 'quota';
 }
 
-/** Validasi pengaturan jam konsultasi; mengembalikan daftar isian tidak sah. */
+
 export const validateConsultation = (settings: ClinicSettings): ConsultationIssue[] => {
   const issues: ConsultationIssue[] = [];
   for (let weekday = 0; weekday <= 6; weekday += 1) {

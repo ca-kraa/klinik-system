@@ -104,7 +104,7 @@ export default function TerapisView() {
 
   useEffect(() => {
     document.title = `${t('nav.terapis')} — ${CLINIC.name} Workspace`;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    
   }, [lang]);
 
   useEffect(() => {

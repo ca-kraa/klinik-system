@@ -1,6 +1,6 @@
 import type { APIRoute } from 'astro';
 
-// Crawler pencarian & asisten (boleh membaca halaman publik).
+
 const SEARCH_AGENTS = [
   '*',
   'OAI-SearchBot',
@@ -17,7 +17,7 @@ const SEARCH_AGENTS = [
   'Applebot',
 ];
 
-// Crawler pelatihan model AI (diblokir total).
+
 const TRAINING_AGENTS = [
   'GPTBot',
   'Google-Extended',

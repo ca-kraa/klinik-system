@@ -5,11 +5,7 @@ export interface NationalLengthRange {
   max: number;
 }
 
-/**
- * Panjang nomor nasional yang mungkin untuk sebuah negara, dari metadata
- * libphonenumber yang sudah dipakai untuk validasi server. Dipakai PhoneInput
- * untuk menampilkan rentang digit dan mencegah pengetikan melebihi maksimum.
- */
+
 export const nationalLengthRange = (iso2?: string | null): NationalLengthRange | null => {
   if (!iso2) return null;
   const countries = metadata.countries as unknown as Record<string, unknown[] | undefined>;

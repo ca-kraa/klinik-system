@@ -5,11 +5,7 @@ import { useI18n } from '../../lib/i18n';
 
 const AUTO_CHECK_DELAY_MS = 5_000;
 
-/**
- * Cek pembaruan otomatis saat aplikasi desktop dibuka (tanpa menahan boot).
- * Server lokal membaca flag autoCheck + rate limit 24 jam dari SQLite.
- * Kegagalan diabaikan tanpa toast error.
- */
+
 export default function UpdateAutoCheck() {
   const { t } = useI18n();
   const [version, setVersion] = useState('');
@@ -26,7 +22,7 @@ export default function UpdateAutoCheck() {
             const { getVersion } = await import('@tauri-apps/api/app');
             current = await getVersion();
           } catch {
-            // Versi tidak tersedia; server tetap mengecek manifest.
+            
           }
           const response = await fetch('/api/local/app-config/update/auto-check', {
             method: 'POST',
@@ -41,7 +37,7 @@ export default function UpdateAutoCheck() {
           };
           if (!cancelled && data.update?.version) setVersion(String(data.update.version));
         } catch {
-          // Gagal diam-diam.
+          
         }
       })();
     }, AUTO_CHECK_DELAY_MS);

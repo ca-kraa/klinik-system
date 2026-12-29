@@ -1,11 +1,7 @@
 import { persistentAtom } from '@nanostores/persistent';
 import type { WritableAtom } from 'nanostores';
 
-/**
- * Nilai awal setiap persistent atom. Saat SSR (dan render pertama di klien)
- * nilai inilah yang tampil, karena localStorage baru boleh dibaca setelah
- * hidrasi selesai. Lihat `useHydratedStore`.
- */
+
 const serverValues = new WeakMap<object, unknown>();
 
 interface PersistentOptions<T> {
@@ -14,10 +10,7 @@ interface PersistentOptions<T> {
   listen?: boolean;
 }
 
-/**
- * `persistentAtom` yang mengingat nilai awalnya. Nilai awal dipakai sebagai
- * snapshot server agar HTML hasil prerender sama dengan render pertama klien.
- */
+
 export function persistentStore<T>(
   key: string,
   initial: T,

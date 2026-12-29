@@ -3,11 +3,7 @@ const PLACEHOLDER = '__SITE_ORIGIN__';
 const PRIVATE_PREFIX = /^\/(workspace|staff-portal|bayar)(\/|$)/;
 const SENSITIVE_PREFIX = /^\/api\/(pdf|media|receipts|recipe-photos|upload)(\/|$)/;
 
-/**
- * Ganti placeholder origin dengan host request saat runtime di Cloudflare Pages,
- * dan tambahkan X-Robots-Tag pada rute privat. Server lokal (server.js) sudah
- * melakukan hal yang sama untuk HTML/XML/TXT.
- */
+
 export async function onRequest(context) {
   const { request, next } = context;
   const response = await next();

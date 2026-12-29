@@ -12,16 +12,13 @@ const QUALITY_KEY: Record<NetworkQuality, TranslationKey> = {
 };
 
 interface Props {
-  /** Tampilan ringkas untuk topbar; label kualitas disembunyikan. */
+  
   compact?: boolean;
-  /** Varian untuk layar panggilan (latar lebih besar). */
+  
   size?: 'sm' | 'md';
 }
 
-/**
- * Indikator jaringan dari status perangkat (navigator.onLine + event
- * online/offline). Tidak memanggil endpoint apa pun.
- */
+
 export default function NetworkPing({ compact = false, size = 'sm' }: Props) {
   const network = useStore($network);
   const { t } = useI18n();
@@ -38,8 +35,8 @@ export default function NetworkPing({ compact = false, size = 'sm' }: Props) {
         : 'text-ok-ink'
       : 'text-danger-ink';
   const statusLabel = network.status === 'online' ? t(QUALITY_KEY[network.quality]) : t('network.offline');
-  // Latensi hanya dari estimasi perangkat (navigator.connection.rtt); tidak
-  // ada pengukuran ke server.
+  
+  
   const estimate =
     network.status === 'online' && network.latency !== null
       ? t('network.estimate', { ms: network.latency })

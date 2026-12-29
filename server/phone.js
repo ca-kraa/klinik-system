@@ -1,9 +1,6 @@
 import { parsePhoneNumberFromString } from 'libphonenumber-js';
 
-/**
- * Normalisasi nomor telepon server-side ke E.164.
- * Menerima 08…, 62…, +62…, dan format berpemisah.
- */
+
 export const normalizePhone = (value, defaultCountry = 'ID') => {
   const raw = String(value ?? '').trim();
   if (!raw) return null;
@@ -28,10 +25,7 @@ export const normalizePhone = (value, defaultCountry = 'ID') => {
 
 const nikDigits = (value) => String(value ?? '').replace(/\D/g, '');
 
-/**
- * Satu pasien = satu No. RM. Nomor HP yang sama tidak boleh dipakai pasien
- * lain, termasuk pasien dengan NIK yang sama (anti-duplikasi).
- */
+
 export const phoneTaken = (patients, phone, ignoreRm, _nik, _personId) => {
   const normalized = normalizePhone(phone);
   if (!normalized) return false;
@@ -41,7 +35,7 @@ export const phoneTaken = (patients, phone, ignoreRm, _nik, _personId) => {
   });
 };
 
-/** NIK yang sama tidak boleh dipakai pasien lain. */
+
 export const nikTaken = (patients, nik, ignoreRm) => {
   const wanted = nikDigits(nik);
   if (wanted.length < 6) return false;

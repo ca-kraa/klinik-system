@@ -27,8 +27,8 @@ const inputClass =
 
 export default function PrescriptionBooking() {
   const { lang, t } = useI18n();
-  // Slot pengambilan dihitung dari tanggal perangkat, jadi baru ditampilkan
-  // setelah hidrasi (HTML server memakai nilai awal store).
+  
+  
   const hydrated = useHydrated();
   const bookings = useHydratedStore($bookings);
   const slots = useHydratedStore($slots);
@@ -77,8 +77,8 @@ export default function PrescriptionBooking() {
 
   const removePhoto = async () => {
     if (photoBusy) return;
-    // Foto resep yang sudah terunggah ke R2 harus dihapus di server juga agar
-    // tidak menjadi file yatim. Bila gagal, referensi lokal tidak dihapus.
+    
+    
     if (photoData.startsWith('/api/media/')) {
       setPhotoBusy(true);
       const deleted = await api.deleteMedia(photoData);

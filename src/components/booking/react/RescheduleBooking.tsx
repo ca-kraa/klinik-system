@@ -22,8 +22,8 @@ const findBooking = (bookings: Booking[], value: string): Booking | undefined =>
   const query = raw.toUpperCase();
   if (!query) return undefined;
   return (
-    // Bandingkan persis dulu agar ID tiket lama berbentuk UUID (huruf kecil)
-    // tetap bisa ditemukan.
+    
+    
     bookings.find((booking) => booking.publicId === raw) ??
     bookings.find((booking) => (booking.publicId ?? '').toUpperCase() === query) ??
     bookings.find((booking) => booking.code.toUpperCase() === query)
@@ -58,7 +58,7 @@ export default function RescheduleBooking() {
     const current = dateOfBooking(found);
     setDate(current);
     setMonth(monthOfIso(current));
-    // Slot lama tidak boleh dipilih lagi.
+    
     setTime(null);
   }, []);
 
@@ -129,7 +129,7 @@ export default function RescheduleBooking() {
     }
     setError('');
     setInvalidField(null);
-    // Kembali ke tiket dengan penanda agar halaman tiket menampilkan toast.
+    
     void navigate(
       `/booking/tiket/${encodeURIComponent(booking.publicId ?? booking.code)}?rescheduled=1`,
     );

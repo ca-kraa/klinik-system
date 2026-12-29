@@ -1,15 +1,11 @@
 const FOCUSABLE =
   'input:not([type="hidden"]):not([disabled]), textarea:not([disabled]), select:not([disabled]), button:not([disabled]), [contenteditable="true"]';
 
-/**
- * Gulir halus ke field pertama yang ditandai tidak valid, lalu fokuskan
- * kontrolnya. Dipanggil setelah state error diperbarui; dua frame memberi React
- * waktu menulis atribut `aria-invalid`/`data-invalid` ke DOM lebih dulu.
- */
+
 export function focusFirstInvalid(root?: ParentNode | null): boolean {
   if (typeof window === 'undefined') return false;
-  // Di dalam drawer/modal, cari field pada dialog teratas saja agar form di
-  // halaman belakang tidak ikut digulir.
+  
+  
   const dialogs =
     typeof document === 'undefined'
       ? null
@@ -29,10 +25,10 @@ export function focusFirstInvalid(root?: ParentNode | null): boolean {
     const candidate = invalid.matches(FOCUSABLE)
       ? invalid
       : invalid.querySelector<HTMLElement>(FOCUSABLE);
-    // Kontrol tersembunyi (mis. input file ber-class hidden) dilewati agar
-    // fokus jatuh ke wadah field yang tetap terlihat.
+    
+    
     const target = candidate && candidate.getClientRects().length > 0 ? candidate : invalid;
-    // preventScroll agar fokus tidak membatalkan gulir halus di atas.
+    
     window.setTimeout(() => {
       if (!target.matches(FOCUSABLE)) target.setAttribute('tabindex', '-1');
       target.focus({ preventScroll: true });

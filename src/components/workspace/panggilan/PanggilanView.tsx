@@ -28,8 +28,8 @@ export default function PanggilanView() {
   const bookings = useStore($bookings);
   const prescriptions = useStore($prescriptions);
   const rawCall = useStore($activeCall);
-  // Layar hanya menampilkan panggilan yang sudah divalidasi dokter. Permintaan
-  // front desk (pending) dan penolakan tidak boleh muncul sebagai panggilan.
+  
+  
   const activeCall = rawCall && (rawCall.status ?? 'approved') === 'approved' ? rawCall : null;
   const callHistory = useStore($callHistory);
   const calledCodes = useStore($calledCodes);
@@ -47,8 +47,8 @@ export default function PanggilanView() {
   const [codeError, setCodeError] = useState('');
 
   useEffect(() => {
-    // Jendela layar yang dibuka dari workspace aplikasi desktop sudah memakai
-    // sesi staf di perangkat yang sama, jadi kode akses layar tidak diminta.
+    
+    
     const openedFromApp =
       new URLSearchParams(window.location.search).get('app') === '1' && isDesktopApp();
     try {

@@ -19,10 +19,7 @@ export interface WhatsAppTemplate {
   body: string;
 }
 
-/**
- * Template terpusat. Data praktik diisi dari variabel (settings/seed), bukan
- * ditulis langsung di template.
- */
+
 export const WHATSAPP_TEMPLATES: WhatsAppTemplate[] = [
   {
     id: 'ticket',
@@ -88,7 +85,7 @@ export const WHATSAPP_TEMPLATES: WhatsAppTemplate[] = [
 
 const PLACEHOLDER = /\{\{\s*([a-zA-Z0-9_]+)\s*\}\}/g;
 
-/** Ganti placeholder dengan nilai; tidak memakai eval dan aman terhadap `$`. */
+
 export const renderTemplate = (template: string, vars: Partial<TemplateVars>): string =>
   String(template ?? '').replace(PLACEHOLDER, (_, key: string) => {
     const value = vars[key as keyof TemplateVars];

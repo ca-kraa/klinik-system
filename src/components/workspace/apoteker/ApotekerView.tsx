@@ -152,12 +152,12 @@ export default function ApotekerView() {
     : [];
   const totalOf = (rx: (typeof prescriptions)[number]) =>
     rx.items.reduce((sum, item) => sum + Math.max(0, Number(item.qty) || 0) * priceFor(item), 0);
-  // Resep selesai tidak lagi tampil di antrean Resep Masuk.
-  // Antrean obat FIFO: resep yang lebih dulu masuk dilayani lebih dulu.
+  
+  
   const activePrescriptions = prescriptions
     .filter((rx) => rx.status !== 'Completed')
-    // Resep yang masih menunggu pembayaran di front desk belum masuk antrean
-    // apoteker; setelah invoice lunas, resep otomatis tampil di sini.
+    
+    
     .filter(
       (rx) =>
         !invoices.some((invoice) => invoice.code === rx.code && invoice.status === 'Open'),
@@ -171,7 +171,7 @@ export default function ApotekerView() {
   const checkedCount = selected
     ? selected.items.filter((item) => (selected.checked ?? []).includes(item.name)).length
     : 0;
-  // Deep link `view-prescription`: pilih resep yang ditunjuk oleh tautan.
+  
   useEffect(() => {
     const handler = (event: Event) => {
       const intent = (event as CustomEvent<DeepLinkIntent>).detail;
@@ -265,7 +265,7 @@ export default function ApotekerView() {
     pushToast(t('pharmacy.printStickerOpened'));
   };
 
-  /** Serahkan obat = tandai resep dan kunjungan selesai setelah obat diserahkan. */
+  
   const dispenseMedicine = () => {
     if (!selected || !canCompleteVisit(me.role)) {
       if (selected && !canCompleteVisit(me.role)) {
@@ -318,7 +318,7 @@ export default function ApotekerView() {
 
   const removeRxItem = (name: string) => {
     if (!selected) return;
-    // Bila item sudah dicentang, kembalikan stok terbatas sebelum dihapus.
+    
     if ((selected.checked ?? []).includes(name)) toggleRxCheck(selected.id, name);
     updatePrescription(selected.id, {
       items: selected.items.filter((item) => item.name !== name),
@@ -403,8 +403,8 @@ export default function ApotekerView() {
   };
 
   const progress = Math.round((checkedCount / Math.max(1, selected?.items.length ?? 1)) * 100);
-  // Tombol Panggil/Bayar mengikuti state yang sama dengan progress bar.
-  // Status dari server bisa tertinggal, jadi checklist penuh juga dianggap siap.
+  
+  
   const readyForPickup = selected
     ? selected.status === 'Ready for Pickup' ||
       (selected.items.length > 0 && checkedCount >= selected.items.length)

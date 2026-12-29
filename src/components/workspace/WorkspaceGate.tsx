@@ -36,12 +36,11 @@ export function useWorkspaceAccess(allowedRoles: StaffRole[]): Access {
   const mountedBase = useMounted();
   const [desktopChecked, setDesktopChecked] = useState(!isDesktopApp());
 
-  // Aplikasi desktop: token hanya ada di Windows Credential Manager. Baca dulu
-  // sebelum memutuskan sesi tidak ada, agar dashboard tidak langsung redirect.
+  
+  
   useEffect(() => {
     if (!isDesktopApp() || desktopChecked) return;
     let active = true;
-    setDesktopVerifying(true);
     void (async () => {
       try {
         await loadDesktopDevice();
@@ -65,7 +64,7 @@ export function useWorkspaceAccess(allowedRoles: StaffRole[]): Access {
           }
         }
       } catch {
-        // Biarkan state tetap; redirect bila sesi tidak ditemukan.
+        
       } finally {
         if (active) {
           setDesktopChecked(true);
@@ -80,20 +79,20 @@ export function useWorkspaceAccess(allowedRoles: StaffRole[]): Access {
   const mounted = mountedBase && (!isDesktopApp() || desktopChecked);
   const me = staff.find((member) => member.id === sessionId) ?? null;
   const allowed = mounted && me !== null && canAccess(me.role, allowedRoles);
-  // Stabilkan dependency useEffect agar tidak re-run setiap render (array literal
-  // baru setiap render sebelumnya memicu pengalihan berulang saat boot).
+  
+  
   const rolesKey = allowedRoles.join(',');
 
   useEffect(() => {
     if (!mounted) return;
     if (!me) {
-      // Jangan redirect saat verifikasi desktop masih berjalan.
+      
       if (isDesktopApp() && !desktopChecked) return;
       window.location.replace(loginHref());
       return;
     }
-    // Middleware-style guard: rute yang tidak sesuai peran langsung dialihkan
-    // ke halaman utama peran tersebut tanpa menampilkan layar error.
+    
+    
     if (!canAccess(me.role, allowedRoles)) {
       window.location.replace(ROLE_HOME[me.role] ?? '/staff-portal');
     }

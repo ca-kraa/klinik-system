@@ -68,7 +68,7 @@ interface LocalHistoryInput {
   pageSize?: number;
 }
 
-/** Fallback lokal saat backend tidak tersedia (mode localStorage). */
+
 export const buildLocalTherapistHistory = ({
   bookings,
   invoices,

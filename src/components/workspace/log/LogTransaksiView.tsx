@@ -110,7 +110,7 @@ export default function LogTransaksiView() {
 
   const printRef = useRef<HTMLDivElement | null>(null);
 
-  // Baca filter awal dari URL setelah mount agar hidrasi tetap cocok.
+  
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const params = new URLSearchParams(window.location.search);
@@ -159,7 +159,7 @@ export default function LogTransaksiView() {
 
   useEffect(() => {
     document.title = `${t('logTx.title')} — ${CLINIC.name} Workspace`;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    
   }, [lang]);
 
   const from = rangeFrom(preset, today, customFrom, customTo);
@@ -223,7 +223,7 @@ export default function LogTransaksiView() {
     settings.timezone,
   ]);
 
-  // Esc menutup drawer detail (tidak ada input yang belum disimpan).
+  
   useEffect(() => {
     if (!detailTrx) return;
     const onKey = (event: KeyboardEvent) => {
@@ -233,7 +233,7 @@ export default function LogTransaksiView() {
     return () => document.removeEventListener('keydown', onKey);
   }, [detailTrx]);
 
-  // Deep link `download-pdf`: cari nota berdasarkan nomor invoice lalu unduh.
+  
   useEffect(() => {
     const handler = (event: Event) => {
       const intent = (event as CustomEvent<DeepLinkIntent>).detail;

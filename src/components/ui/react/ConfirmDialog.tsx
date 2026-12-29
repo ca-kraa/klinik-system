@@ -10,11 +10,7 @@ interface ConfirmDialogProps {
   onCancel: () => void;
 }
 
-/**
- * Konfirmasi tindakan destruktif dengan bahasa visual aplikasi. Tidak menutup
- * lewat klik luar atau Esc; hanya tombol eksplisit (Drawer sudah memerangkap
- * fokus dan memakai animasi buka/tutup).
- */
+
 export default function ConfirmDialog({
   open,
   title,

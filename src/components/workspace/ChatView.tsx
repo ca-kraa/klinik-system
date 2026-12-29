@@ -43,7 +43,7 @@ const playChatSound = () => {
     audio.addEventListener('error', () => {
       chatSoundBroken = true;
     });
-    // Autoplay yang diblokir diabaikan diam-diam.
+    
     void audio.play().catch(() => undefined);
   } catch {
     chatSoundBroken = true;
@@ -174,7 +174,7 @@ export default function ChatView() {
     try {
       window.dispatchEvent(new CustomEvent('dv-chat-unread', { detail: total }));
     } catch {
-      // Lingkungan tanpa CustomEvent: abaikan.
+      
     }
   }, []);
 
@@ -204,7 +204,7 @@ export default function ChatView() {
         return;
       }
       for (const message of fresh) notifyIncoming(message);
-      // Tandai sudah dibaca untuk thread yang sedang terbuka.
+      
       const active = activeRef.current;
       if (active && next[active]?.some((item) => item.fromStaffId === active && item.readAt === null)) {
         await markChatRead(active);
@@ -213,7 +213,7 @@ export default function ChatView() {
     [notifyIncoming],
   );
 
-  // Poll kontak + unread tiap 5 detik, riwayat tiap 3 detik (hanya app desktop).
+  
   useEffect(() => {
     if (!mounted || !desktop || !meId) return;
     let disposed = false;
@@ -246,14 +246,14 @@ export default function ChatView() {
     };
   }, [mounted, desktop, meId, contacts, loadContacts, loadHistories]);
 
-  // Auto-scroll ke pesan terbaru.
+  
   const activeMessages = activeId ? messages[activeId] ?? [] : [];
   useEffect(() => {
     const node = threadRef.current;
     if (node) node.scrollTop = node.scrollHeight;
   }, [activeId, activeMessages.length]);
 
-  // Auto-resize textarea.
+  
   useEffect(() => {
     const node = inputRef.current;
     if (!node) return;
@@ -319,7 +319,7 @@ export default function ChatView() {
       return a.name.localeCompare(b.name);
     });
 
-  // Staf terdaftar & aktif (dari D1 lewat sinkronisasi), tanpa akun sendiri.
+  
   const registeredStaff = staff
     .filter((member) => member && member.id !== meId && member.active !== false)
     .map((member) => ({
@@ -348,7 +348,7 @@ export default function ChatView() {
 
   return (
     <div className="grid min-h-[560px] overflow-hidden rounded-md border border-border bg-surface shadow-hairline lg:grid-cols-[300px_minmax(0,1fr)] lg:h-[calc(100vh-190px)]">
-      {/* Panel kiri: daftar staf */}
+      {}
       <aside
         className={`flex min-h-0 flex-col border-b border-border bg-surface-alt/50 lg:border-b-0 lg:border-r ${
           activeId ? 'hidden lg:flex' : 'flex'
@@ -455,7 +455,7 @@ export default function ChatView() {
         </ul>
       </aside>
 
-      {/* Panel kanan: thread */}
+      {}
       <section className={`min-h-0 flex-col ${activeId ? 'flex' : 'hidden lg:flex'}`}>
         {!activeContact ? (
           <div className="flex flex-1 items-center justify-center p-8 text-center text-sm text-muted">

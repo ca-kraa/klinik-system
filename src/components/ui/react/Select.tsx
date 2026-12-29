@@ -16,7 +16,7 @@ interface SelectProps {
   ariaLabel?: string;
   className?: string;
   disabled?: boolean;
-  /** Varian ukuran: xs untuk formulir padat, sm untuk toolbar/kalender. */
+  
   size?: 'xs' | 'sm' | 'md';
 }
 
@@ -41,8 +41,8 @@ const measure = (
   const spaceBelow = Math.max(0, window.innerHeight - rect.bottom - 8);
   const spaceAbove = Math.max(0, rect.top - 8);
   const needed = Math.min(LIST_MAX, optionCount * ITEM_ESTIMATE + 10);
-  // Arah ditentukan sebelum menu tampil: bila bawah tidak cukup dan atas lebih
-  // lega, menu langsung dibuka ke atas tanpa pindah arah setelah render.
+  
+  
   const above =
     lockedAbove ?? (spaceBelow < needed && spaceAbove > spaceBelow);
   const available = Math.max(80, (above ? spaceAbove : spaceBelow) - MENU_GAP);
@@ -87,7 +87,7 @@ export default function Select({
 
   useLayoutEffect(() => {
     if (!open || !menu || !buttonRef.current) return;
-    // Ukur ulang sebelum paint bila ukuran font/zoom berubah.
+    
     const next = measure(buttonRef.current, options.length, menu.above);
     if (
       Math.abs(next.top - menu.top) > 0.5 ||

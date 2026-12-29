@@ -11,11 +11,7 @@ interface Props {
   style?: CSSProperties;
 }
 
-/**
- * Pratinjau dokumen rekam medis. Foto di dalam iframe tetap memakai template
- * yang sama dengan cetak/PDF, tetapi klik/keyboard pada kartu foto membuka
- * lightbox di jendela induk.
- */
+
 export default function RecordPreviewFrame({ html, photos, title, className = '', style }: Props) {
   const { t } = useI18n();
   const [openIndex, setOpenIndex] = useState<number | null>(null);

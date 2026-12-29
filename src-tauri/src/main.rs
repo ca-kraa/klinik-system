@@ -15,17 +15,17 @@ use tauri_plugin_opener::OpenerExt;
 use tauri_plugin_updater::UpdaterExt;
 use tauri_plugin_window_state::StateFlags;
 
-/// Backend Express + SQLite dibundel ke dalam satu executable. Saat mulai,
-/// binary diekstrak ke folder runtime lokal (versi-hash) lalu dijalankan.
+
+
 static EMBEDDED_SERVER: &[u8] = include_bytes!(env!("DERMAVE_SERVER_BIN"));
 
 const DEFAULT_ENTRY_ROUTE: &str = "/staff-portal";
-/// Alamat web produksi (Cloudflare Pages + D1 `klinik-db`). Login lewat
-/// browser dibuka di alamat ini agar token diterbitkan backend produksi.
+
+
 const WEB_BASE_URL: &str = "https://dermave.id";
 
-/// Guard agar callback login browser yang sama tidak diproses dua kali
-/// (single-instance + plugin deep-link sama-sama menerima URL).
+
+
 static LAST_AUTH_STATE: Mutex<Option<String>> = Mutex::new(None);
 
 struct ServerState {
@@ -34,7 +34,7 @@ struct ServerState {
     ready: AtomicBool,
     pending_route: Mutex<Option<String>>,
     port: Mutex<Option<u16>>,
-    /// Jendela utama sudah ditampilkan (splash sudah ditutup).
+    
     revealed: AtomicBool,
 }
 
@@ -53,8 +53,8 @@ fn sanitize_route(route: &str) -> Option<String> {
     Some(trimmed.to_string())
 }
 
-/// Aksi deep link yang diizinkan beserta parameter wajibnya. Sama dengan
-/// whitelist di `src/lib/deepLink.ts`; aksi/parameter lain diabaikan.
+
+
 const ALLOWED_ACTIONS: [(&str, &str); 5] = [
     ("download-pdf", "invoice"),
     ("open-payment", "invoice"),
@@ -63,7 +63,7 @@ const ALLOWED_ACTIONS: [(&str, &str); 5] = [
     ("view-booking", "ticketId"),
 ];
 
-/// Nilai parameter hanya boleh huruf, angka, titik, garis bawah, atau strip.
+
 fn safe_param(value: &str) -> Option<String> {
     if value.is_empty() || value.len() > 40 {
         return None;
@@ -77,14 +77,14 @@ fn safe_param(value: &str) -> Option<String> {
     Some(value.to_string())
 }
 
-/// dermave://open?route=%2Fworkspace%2Fregister&action=... ->
-/// /workspace/register?dv_action=...&dv_<param>=... (fallback /staff-portal).
+
+
 fn route_from_deep_link(url: &Url) -> Option<String> {
     if url.scheme() != "dermave" {
         return None;
     }
-    // Login lewat browser memakai host `auth` dan ditangani terpisah oleh
-    // `handle_auth_deep_link`; bukan rute halaman biasa.
+    
+    
     if url.host_str() == Some("auth") {
         return None;
     }
@@ -129,7 +129,7 @@ fn route_from_deep_link(url: &Url) -> Option<String> {
     ))
 }
 
-/// Token sesi desktop: base64url + titik pemisah tanda tangan, panjang wajar.
+
 fn safe_token(value: &str) -> Option<String> {
     if value.len() < 20 || value.len() > 4096 {
         return None;
@@ -143,7 +143,7 @@ fn safe_token(value: &str) -> Option<String> {
     Some(value.to_string())
 }
 
-/// Nonce + token handoff login lewat browser.
+
 const AUTH_NONCE_TTL_MS: u64 = 5 * 60 * 1000;
 const KEYRING_SERVICE: &str = "DERMA VE";
 const KEYRING_USER: &str = "desktop-session";
@@ -155,7 +155,7 @@ fn now_ms() -> u64 {
         .unwrap_or(0)
 }
 
-/// Folder aplikasi di `%LOCALAPPDATA%\DermaVe` (log mulai & runtime).
+
 fn app_local_dir() -> PathBuf {
     #[cfg(windows)]
     {
@@ -168,13 +168,13 @@ fn app_local_dir() -> PathBuf {
     std::env::temp_dir().join("DermaVe")
 }
 
-/// Catat kejadian startup ke `%LOCALAPPDATA%\DermaVe\startup.log`.
+
 fn log_startup(message: &str) {
     let path = app_local_dir().join("startup.log");
     if let Some(parent) = path.parent() {
         let _ = fs::create_dir_all(parent);
     }
-    // Batasi ukuran log agar tidak terus membesar.
+    
     if fs::metadata(&path).map(|meta| meta.len()).unwrap_or(0) > 1_000_000 {
         let _ = fs::remove_file(&path);
     }
@@ -184,8 +184,8 @@ fn log_startup(message: &str) {
     }
 }
 
-/// Dialog galat Windows native. Dipakai saat WebView/sidecar gagal dimulai,
-/// ketika jendela aplikasi belum bisa tampil.
+
+
 #[cfg(windows)]
 fn show_error_dialog(message: &str) {
     #[link(name = "user32")]
@@ -199,7 +199,7 @@ fn show_error_dialog(message: &str) {
     }
     let title: Vec<u16> = "DERMA VE".encode_utf16().chain(std::iter::once(0)).collect();
     let body: Vec<u16> = message.encode_utf16().chain(std::iter::once(0)).collect();
-    // MB_OK | MB_ICONERROR | MB_TOPMOST
+    
     unsafe {
         MessageBoxW(
             std::ptr::null_mut(),
@@ -215,8 +215,8 @@ fn show_error_dialog(message: &str) {
     eprintln!("DERMA VE: {message}");
 }
 
-/// Hentikan proses berdasarkan nama image (Windows). Dipakai untuk membersihkan
-/// sidecar lama yang tertinggal saat aplikasi ditutup paksa.
+
+
 #[cfg(windows)]
 fn kill_image(image_name: &str) {
     use std::os::windows::process::CommandExt;
@@ -247,7 +247,7 @@ fn kill_pid_tree(pid: u32) {
 #[cfg(not(windows))]
 fn kill_pid_tree(_pid: u32) {}
 
-/// Jendela splash native kecil (360x220) di tengah layar.
+
 fn create_splash(app: &tauri::AppHandle) -> tauri::Result<tauri::WebviewWindow> {
     WebviewWindowBuilder::new(app, "splash", WebviewUrl::App("splash.html".into()))
         .title("DERMA VE")
@@ -255,11 +255,11 @@ fn create_splash(app: &tauri::AppHandle) -> tauri::Result<tauri::WebviewWindow> 
         .resizable(false)
         .decorations(false)
         .transparent(false)
-        // Jangan tampilkan jendela sebelum HTML selesai paint: cegah kedipan
-        // kotak hitam default WebView2. splash.html memanggil `show_splash`
-        // setelah DOMContentLoaded + frame pertama siap.
+        
+        
+        
         .visible(false)
-        // Warna solid agar frame awal pun sudah warm ivory, bukan hitam.
+        
         .background_color(tauri::window::Color(250, 248, 245, 255))
         .center()
         .always_on_top(true)
@@ -267,7 +267,7 @@ fn create_splash(app: &tauri::AppHandle) -> tauri::Result<tauri::WebviewWindow> 
         .build()
 }
 
-/// Tampilkan jendela splash yang dibuat tersembunyi setelah kontennya siap.
+
 #[tauri::command]
 fn show_splash(app: tauri::AppHandle) {
     if let Some(splash) = app.get_webview_window("splash") {
@@ -278,7 +278,7 @@ fn show_splash(app: tauri::AppHandle) {
     }
 }
 
-/// Perbarui teks status pada jendela splash.
+
 fn set_splash_status(app: &tauri::AppHandle, text: &str) {
     if let Some(splash) = app.get_webview_window("splash") {
         let script = format!(
@@ -289,7 +289,7 @@ fn set_splash_status(app: &tauri::AppHandle, text: &str) {
     }
 }
 
-/// Tutup splash lalu tampilkan jendela utama di depan. Aman dipanggil berulang.
+
 fn reveal_main_window(app: &tauri::AppHandle) {
     if let Some(state) = app.try_state::<ServerState>() {
         if state.revealed.swap(true, Ordering::SeqCst) {
@@ -307,7 +307,7 @@ fn reveal_main_window(app: &tauri::AppHandle) {
     log_startup("Jendela utama ditampilkan.");
 }
 
-/// Galat fatal sebelum jendela siap: tulis log, tampilkan dialog, lalu keluar.
+
 fn fatal_startup(app: &tauri::AppHandle, message: &str) {
     log_startup(&format!("GALAT FATAL: {message}"));
     if let Some(splash) = app.get_webview_window("splash") {
@@ -317,7 +317,7 @@ fn fatal_startup(app: &tauri::AppHandle, message: &str) {
     app.exit(1);
 }
 
-/// Fokus ke jendela yang sudah ada saat aplikasi diluncurkan lagi.
+
 fn focus_existing_window(app: &tauri::AppHandle) {
     let (ready, revealed) = app
         .try_state::<ServerState>()
@@ -342,9 +342,9 @@ fn focus_existing_window(app: &tauri::AppHandle) {
     }
 }
 
-/// Sinyal dari frontend bahwa halaman siap dirender: tutup splash dan tampilkan
-/// jendela utama. Sinyal dari halaman awal sebelum server lokal siap diabaikan,
-/// karena jendela utama masih akan diarahkan ke server lokal.
+
+
+
 #[tauri::command]
 fn app_ready(app: tauri::AppHandle) {
     let server_ready = app
@@ -364,7 +364,7 @@ fn device_id_path() -> PathBuf {
     runtime_dir().join("device-id")
 }
 
-/// Device ID unik per pemasangan aplikasi. Dibuat sekali lalu disimpan.
+
 fn device_id() -> Result<String, String> {
     let path = device_id_path();
     if let Ok(saved) = fs::read_to_string(&path) {
@@ -381,7 +381,7 @@ fn device_id() -> Result<String, String> {
     Ok(created)
 }
 
-/// Buat nonce sekali pakai untuk satu percobaan login lewat browser.
+
 fn create_browser_nonce() -> Result<String, String> {
     let nonce = uuid::Uuid::new_v4().simple().to_string();
     let record = serde_json::json!({ "nonce": nonce, "exp": now_ms() + AUTH_NONCE_TTL_MS });
@@ -394,13 +394,13 @@ fn create_browser_nonce() -> Result<String, String> {
     Ok(nonce)
 }
 
-/// Pakai nonce: harus cocok, belum kedaluwarsa, dan hanya sekali.
+
 fn consume_browser_nonce(candidate: &str) -> bool {
     let path = nonce_path();
     let Ok(raw) = fs::read_to_string(&path) else {
         return false;
     };
-    // Selalu hapus: nonce yang dipakai (atau basi) tidak boleh dipakai ulang.
+    
     let _ = fs::remove_file(&path);
     let Ok(record) = serde_json::from_str::<serde_json::Value>(&raw) else {
         return false;
@@ -410,7 +410,7 @@ fn consume_browser_nonce(candidate: &str) -> bool {
     saved == candidate && exp > now_ms()
 }
 
-/// Simpan token sesi di Windows Credential Manager (bukan localStorage).
+
 fn store_session_token(token: &str) -> Result<(), String> {
     let entry = keyring::Entry::new(KEYRING_SERVICE, KEYRING_USER)
         .map_err(|error| format!("Credential Manager tidak tersedia: {error}"))?;
@@ -427,7 +427,7 @@ fn read_session_token() -> Option<String> {
     }
 }
 
-/// `dermave://auth?token=<TOKEN>&state=<NONCE>` -> token + nonce.
+
 fn auth_from_deep_link(url: &Url) -> Option<(String, String)> {
     if url.scheme() != "dermave" || url.host_str() != Some("auth") {
         return None;
@@ -444,13 +444,13 @@ fn auth_from_deep_link(url: &Url) -> Option<(String, String)> {
     Some((token?, state?))
 }
 
-/// Terima callback login browser. Nonce wajib cocok dan belum dipakai.
-/// Mengembalikan `true` bila tautan adalah callback auth (sudah ditangani).
+
+
 fn handle_auth_deep_link(app: &tauri::AppHandle, url: &Url) -> bool {
     if url.scheme() != "dermave" || url.host_str() != Some("auth") {
         return false;
     }
-    // Hindari pemrosesan ganda untuk URL callback yang sama.
+    
     if let Some((_, state)) = auth_from_deep_link(url) {
         let mut last = LAST_AUTH_STATE.lock().unwrap();
         if last.as_deref() == Some(state.as_str()) {
@@ -470,7 +470,7 @@ fn handle_auth_deep_link(app: &tauri::AppHandle, url: &Url) -> bool {
     let route = if accepted {
         "/staff-portal?desktop_auth=1"
     } else {
-        // Nonce salah, sudah dipakai, atau kedaluwarsa: kembali ke login.
+        
         "/staff-portal?auth_error=state"
     };
     if let Some(state) = app.try_state::<ServerState>() {
@@ -483,16 +483,16 @@ fn handle_auth_deep_link(app: &tauri::AppHandle, url: &Url) -> bool {
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.set_focus();
     }
-    // Beri tahu frontend bahwa callback login browser telah diterima. Frontend
-    // tetap memverifikasi token sendiri agar status/error terlihat jelas.
+    
+    
     let _ = app.emit("desktop-auth", accepted);
     true
 }
 
 fn navigate_route(handle: &tauri::AppHandle, route: &str) {
     if let Some(window) = handle.get_webview_window("main") {
-        // Aplikasi desktop tidak pernah menampilkan halaman pemasaran ("/"):
-        // rute itu selalu dialihkan ke pintu masuk internal.
+        
+        
         let target = if route == "/" { DEFAULT_ENTRY_ROUTE } else { route };
         let script = format!(
             "window.location.assign({})",
@@ -545,8 +545,8 @@ fn remove_with_retry(path: &Path) {
     ));
 }
 
-/// Hentikan sidecar lama yang tertinggal (mis. setelah aplikasi ditutup paksa)
-/// lalu hapus semua `dermave-server-*` kecuali versi yang sedang dipakai.
+
+
 fn cleanup_old_sidecars(dir: &Path, keep_name: &str) {
     let Ok(entries) = fs::read_dir(dir) else {
         return;
@@ -564,11 +564,11 @@ fn cleanup_old_sidecars(dir: &Path, keep_name: &str) {
     }
 }
 
-/// Bersihkan semua proses sidecar yang masih berjalan sebelum aplikasi mulai.
+
 fn kill_lingering_sidecars() {
     #[cfg(windows)]
     {
-        // Wildcard menutup proses yang file exe-nya sudah terhapus.
+        
         kill_image("dermave-server-*.exe");
         if let Ok(entries) = fs::read_dir(runtime_dir()) {
             for entry in entries.flatten() {
@@ -581,8 +581,8 @@ fn kill_lingering_sidecars() {
     }
 }
 
-/// Ekstrak backend dari executable (sekali per versi build) dan kembalikan path-nya.
-/// Versi lama `dermave-server-*.exe` langsung dihapus agar tidak menumpuk.
+
+
 fn ensure_server_binary() -> Result<PathBuf, String> {
     let dir = runtime_dir();
     fs::create_dir_all(&dir).map_err(|error| format!("Folder runtime gagal dibuat: {error}"))?;
@@ -615,7 +615,7 @@ fn ensure_server_binary() -> Result<PathBuf, String> {
             let _ = fs::set_permissions(&temp, fs::Permissions::from_mode(0o755));
         }
         if fs::rename(&temp, &target).is_err() {
-            // Windows: berkas lama mungkin masih terkunci oleh instance sebelumnya.
+            
             kill_image(&file_name);
             fs::copy(&temp, &target)
                 .map_err(|error| format!("Backend aplikasi gagal disalin: {error}"))?;
@@ -672,7 +672,7 @@ fn spawn_server(bin: &Path, dist: &Path) -> Result<(Child, mpsc::Receiver<u16>),
     Ok((child, rx))
 }
 
-/// Bangun updater dengan endpoint + header dari konfigurasi SQLite (dinamis).
+
 fn build_updater(
     app: &tauri::AppHandle,
     endpoint: &str,
@@ -691,7 +691,7 @@ fn build_updater(
     builder.build().map_err(|error| error.to_string())
 }
 
-/// Unduh dan pasang pembaruan dari endpoint SQLite, dengan progres ke UI.
+
 #[tauri::command]
 async fn update_install_custom(
     app: tauri::AppHandle,
@@ -725,13 +725,13 @@ async fn update_install_custom(
     Ok(())
 }
 
-/// Buka halaman login di browser sistem lewat plugin opener. Staf masuk di
-/// sana, lalu browser mengalihkan ke `dermave://auth?token=...` dan aplikasi
-/// menerima sesinya.
+
+
+
 #[tauri::command]
 fn open_browser_login(app: tauri::AppHandle) -> Result<(), String> {
-    // Nonce sekali pakai (5 menit) + Device ID: deep link balik hanya diterima
-    // bila membawa nonce yang sama dan dari perangkat ini.
+    
+    
     let state = create_browser_nonce()?;
     let device = device_id()?;
     let url = format!(
@@ -750,7 +750,7 @@ fn open_browser_login(app: tauri::AppHandle) -> Result<(), String> {
     }
 }
 
-/// Token sesi desktop dari Windows Credential Manager + Device ID pemasangan.
+
 #[tauri::command]
 fn desktop_session() -> Result<serde_json::Value, String> {
     let Some(token) = read_session_token() else {
@@ -760,21 +760,21 @@ fn desktop_session() -> Result<serde_json::Value, String> {
     Ok(serde_json::json!({ "token": token, "deviceId": device }))
 }
 
-/// Hapus token sesi desktop dari Windows Credential Manager.
+
 #[tauri::command]
 fn desktop_sign_out() -> Result<(), String> {
     let entry = keyring::Entry::new(KEYRING_SERVICE, KEYRING_USER)
         .map_err(|error| format!("Credential Manager tidak tersedia: {error}"))?;
     match entry.delete_credential() {
         Ok(()) => Ok(()),
-        // Belum ada token tersimpan: bukan galat.
+        
         Err(keyring::Error::NoEntry) => Ok(()),
         Err(error) => Err(format!("Token gagal dihapus: {error}")),
     }
 }
 
-/// Simpan token sesi desktop (hasil login ke backend produksi) ke Windows
-/// Credential Manager. Mengembalikan token + Device ID untuk dipakai frontend.
+
+
 #[tauri::command]
 fn desktop_store_session(token: String) -> Result<serde_json::Value, String> {
     let clean = safe_token(&token).ok_or_else(|| "Token sesi tidak valid.".to_string())?;
@@ -783,14 +783,14 @@ fn desktop_store_session(token: String) -> Result<serde_json::Value, String> {
     Ok(serde_json::json!({ "token": clean, "deviceId": device }))
 }
 
-/// Device ID pemasangan aplikasi (dipakai sebagai header X-Derma-Device).
+
 #[tauri::command]
 fn desktop_device_id() -> Result<serde_json::Value, String> {
     let device = device_id()?;
     Ok(serde_json::json!({ "deviceId": device }))
 }
 
-/// Hapus cookie dan data browsing WebView2 (dipanggil saat Keluar).
+
 #[tauri::command]
 fn desktop_clear_cookies(app: tauri::AppHandle) -> Result<(), String> {
     let mut cleared = false;
@@ -808,8 +808,8 @@ fn desktop_clear_cookies(app: tauri::AppHandle) -> Result<(), String> {
     Ok(())
 }
 
-/// Buka layar panggilan di jendela kecil terpisah (hanya mode aplikasi desktop).
-/// Jendela memakai sesi staf yang sama, jadi front desk tidak perlu kode akses.
+
+
 #[tauri::command]
 fn open_display_window(app: tauri::AppHandle) -> Result<(), String> {
     if let Some(window) = app.get_webview_window("display") {
@@ -853,14 +853,14 @@ fn main() {
 
     let context = tauri::generate_context!();
     let builder = tauri::Builder::default()
-        // Wajib didaftarkan paling awal: tautan yang diklik saat aplikasi sudah
-        // berjalan harus diteruskan ke jendela yang ada, bukan membuka instance
-        // kedua (server + database lokal akan bentrok).
+        
+        
+        
         .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
             if let Some(raw) = args.iter().find(|arg| arg.starts_with("dermave://")) {
                 if let Ok(url) = Url::parse(raw) {
-                    // Callback login lewat browser ditangani lebih dulu; tautan
-                    // biasa tetap memakai rute halaman.
+                    
+                    
                     if !handle_auth_deep_link(app, &url) {
                         if let Some(route) = route_from_deep_link(&url) {
                             if let Some(state) = app.try_state::<ServerState>() {
@@ -882,9 +882,9 @@ fn main() {
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
-        // Jangan pulihkan status "visible": jendela harus tetap tersembunyi
-        // sampai server lokal siap dan frontend mengirim sinyal siap, supaya
-        // halaman bawaan (landing) tidak sempat tampil di aplikasi desktop.
+        
+        
+        
         .plugin(
             tauri_plugin_window_state::Builder::default()
                 .with_state_flags(
@@ -910,7 +910,7 @@ fn main() {
         .setup(|app| {
             let handle = app.handle().clone();
 
-            // Splash native tampil segera saat aplikasi dibuka.
+            
             if let Err(error) = create_splash(&handle) {
                 log_startup(&format!("Jendela splash gagal dibuat: {error}"));
             }
@@ -943,8 +943,8 @@ fn main() {
                 revealed: AtomicBool::new(false),
             });
 
-            // Peluncuran lewat tautan (cold start): URL tersedia sebelum server
-            // siap, jadi simpan sebagai rute yang ditunggu.
+            
+            
             if let Ok(Some(urls)) = app.deep_link().get_current() {
                 if let Some(url) = urls.first() {
                     if !handle_auth_deep_link(app.handle(), url) {
@@ -969,7 +969,7 @@ fn main() {
             };
             let dist = resource_dir.join("dist");
 
-            // Bersihkan sidecar lama yang tertinggal sebelum ekstrak versi baru.
+            
             kill_lingering_sidecars();
 
             let server_bin = match ensure_server_binary() {
@@ -994,7 +994,7 @@ fn main() {
             }
             log_startup("Backend dijalankan.");
 
-            // Pantau backend: bila berhenti tak terduga, tulis log dan dialog.
+            
             let monitor_handle = app.handle().clone();
             std::thread::spawn(move || loop {
                 std::thread::sleep(Duration::from_secs(2));
@@ -1056,8 +1056,8 @@ fn main() {
                 let pending = ready_handle
                     .try_state::<ServerState>()
                     .and_then(|state| state.pending_route.lock().unwrap().take());
-                // Langsung ke login (atau workspace bila sesi masih aktif):
-                // server mengarahkan /staff-portal sesuai sesi.
+                
+                
                 let path = pending.unwrap_or_else(|| DEFAULT_ENTRY_ROUTE.to_string());
                 let path = if path == "/" { DEFAULT_ENTRY_ROUTE.to_string() } else { path };
                 let target = format!("http://127.0.0.1:{port}{path}");
@@ -1077,9 +1077,9 @@ fn main() {
                 }
                 log_startup(&format!("Navigasi ke {target}; menunggu frontend siap."));
 
-                // Cadangan: bila frontend tidak pernah mengirim sinyal siap,
-                // tampilkan jendela utama setelah 20 detik agar aplikasi tidak
-                // tersembunyi selamanya.
+                
+                
+                
                 let fallback_handle = ready_handle.clone();
                 std::thread::spawn(move || {
                     for _ in 0..200 {
@@ -1104,7 +1104,7 @@ fn main() {
         .on_window_event(|window, event| {
             if let WindowEvent::CloseRequested { api, .. } = event {
                 if window.label() == "splash" {
-                    // Splash tidak boleh ditutup manual sebelum jendela utama siap.
+                    
                     let revealed = window
                         .try_state::<ServerState>()
                         .map(|state| state.revealed.load(Ordering::SeqCst))
@@ -1132,7 +1132,7 @@ fn main() {
             }
         }),
         Err(error) => {
-            // WebView2 gagal dibuat / konfigurasi rusak: jangan keluar diam-diam.
+            
             let message = format!("DERMA VE gagal dimulai: {error}");
             log_startup(&message);
             show_error_dialog(&message);
@@ -1145,23 +1145,23 @@ fn main() {
 mod tests {
     use super::*;
 
-    /// Nonce handoff: cocok, sekali pakai, dan kedaluwarsa ditolak.
+    
     #[test]
     fn nonce_handoff_only_once_and_not_expired() {
         let dir = std::env::temp_dir().join(format!("dermave-nonce-{}", std::process::id()));
         std::env::set_var("LOCALAPPDATA", &dir);
         let _ = fs::remove_file(nonce_path());
 
-        // Belum ada nonce: semua ditolak.
+        
         assert!(!consume_browser_nonce("apapun"));
 
         let nonce = create_browser_nonce().expect("nonce dibuat");
         assert!(!consume_browser_nonce("nonce-lain-yang-panjang-1234"));
         assert!(consume_browser_nonce(&nonce));
-        // Nonce yang sama tidak boleh dipakai dua kali.
+        
         assert!(!consume_browser_nonce(&nonce));
 
-        // Nonce kedaluwarsa ditolak.
+        
         let expired = create_browser_nonce().expect("nonce dibuat");
         let path = nonce_path();
         let record = serde_json::json!({ "nonce": expired, "exp": now_ms() - 1000 });

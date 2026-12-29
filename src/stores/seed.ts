@@ -64,9 +64,9 @@ export interface Booking {
   code: string;
   publicId?: string;
   rm?: string;
-  /** ID Member untuk layanan terapis (tanpa No. RM). */
+  
   memberNo?: string;
-  /** Terapis yang memulai layanan; diisi dari sesi staf aktif. */
+  
   therapistId?: string;
   therapistName?: string;
   therapistStartedAt?: string;
@@ -80,7 +80,7 @@ export interface Booking {
   date?: string;
   online: boolean;
   createdAt?: string;
-  /** Nama staf yang mendaftarkan (kosong untuk pendaftaran mandiri online). */
+  
   createdBy?: string;
   verifiedAt?: string;
   verifiedBy?: string;
@@ -93,15 +93,15 @@ export interface Booking {
   concern?: string;
   history?: PastVisit[];
   profileIncomplete?: boolean;
-  /** Konsultasi dokter sudah diserahkan ke apotek; kunjungan belum selesai. */
+  
   consultationDone?: boolean;
   needsPrescription?: boolean;
   prescriptionVerified?: boolean;
-  /** Layanan yang dipilih saat booking (menentukan dokter vs terapis). */
+  
   serviceId?: string;
   serviceName?: string;
   handledBy?: ServiceHandler;
-  /** Jumlah ubah jadwal yang sudah dilakukan. Maksimum satu per tiket. */
+  
   rescheduleCount?: number;
   rescheduledAt?: string;
   prescription?: {
@@ -117,7 +117,7 @@ export interface Patient {
   deletedAt?: string;
   deletedBy?: string;
   deletedReason?: string;
-  /** Kunci identitas orang (NIK/No. HP); beberapa No. RM boleh berbagi nilai ini. */
+  
   personId?: string;
   name: string;
   birthPlace: string;
@@ -141,7 +141,7 @@ export type SlotMap = Record<string, Record<string, SlotState>>;
 export const SEED_SLOTS: SlotMap = {};
 
 export interface Drug {
-  /** Kode unik obat, mis. OBT-001. */
+  
   code?: string;
   deletedAt?: string;
   deletedBy?: string;
@@ -188,7 +188,7 @@ export const etiketOf = (route: DrugRoute): string =>
 export const MEDICINE_UNITS = ['tube', 'tablet', 'kapsul', 'botol', 'sachet', 'box', 'strip', 'pcs'] as const;
 export type MedicineUnit = (typeof MEDICINE_UNITS)[number];
 
-/** Opsi dosis bawaan mengikuti satuan obat. */
+
 export const defaultDosageOptionsFor = (unit?: string): string[] => {
   const value = String(unit ?? '').trim().toLowerCase();
   if (value === 'tube' || value === 'botol') {
@@ -201,22 +201,22 @@ export const defaultDosageOptionsFor = (unit?: string): string[] => {
 };
 
 export interface CompoundIngredient {
-  /** Kode atau nama obat bahan. */
+  
   medicineId: string;
-  /** Jumlah bahan per 1 unit racikan. */
+  
   qty: number;
 }
 
 export interface StockItem {
-  /** Kode unik obat, sejajar dengan katalog. */
+  
   code?: string;
   name: string;
-  /** null = stok tidak terbatas (tidak dilacak); number = stok terbatas. */
+  
   count: number | null;
   unit: string;
-  /** Opsi dosis preset untuk obat ini (bisa dipilih dokter). */
+  
   dosageOptions?: string[];
-  /** true = obat racikan yang dibuat dari bahan obat lain. */
+  
   isCompound?: boolean;
   compoundIngredients?: CompoundIngredient[];
   deletedAt?: string;
@@ -251,7 +251,7 @@ export const STOCK_THRESHOLD = 20;
 
 export type StockStatus = 'unlimited' | 'out' | 'low' | 'ok';
 
-/** Status stok: null = tidak dibatasi, 0 = habis, < ambang = rendah, sisanya aman. */
+
 export const stockStatusOf = (count: number | null | undefined): StockStatus => {
   if (count === null || count === undefined) return 'unlimited';
   if (count <= 0) return 'out';
@@ -269,13 +269,13 @@ export interface RxItem {
   application: string;
   qty: number;
   notes?: string;
-  /** Kode obat katalog (bila dipilih dari katalog) untuk penelusuran racikan/stok. */
+  
   medicineId?: string;
-  /** Harga satuan (Rp) bila diisi apoteker; kosong = pakai harga katalog. */
+  
   price?: number;
-  /** `therapy` = baris otomatis dari Terapi & Tatalaksana; `manual` = input apoteker/dokter. */
+  
   source?: 'therapy' | 'manual';
-  /** id baris Terapi & Tatalaksana yang menjadi sumber baris resep ini. */
+  
   therapyId?: string;
 }
 
@@ -293,7 +293,7 @@ export interface Prescription {
   expiryDate?: string;
   checked?: string[];
   calledAt?: string;
-  /** Waktu dan petugas yang menyerahkan obat (resep keluar). */
+  
   dispensedAt?: string;
   dispensedBy?: string;
 }
@@ -301,18 +301,18 @@ export interface Prescription {
 export const SEED_PRESCRIPTIONS: Prescription[] = [];
 
 export interface InvoiceItem {
-  /** ID baris untuk layanan kunjungan yang masih bisa diedit. */
+  
   id?: string;
   label: string;
   qty: number;
   unit: number;
   serviceId?: string;
   custom?: boolean;
-  /** Baris dari panel Tambah Layanan dokter/apoteker (bukan item obat). */
+  
   visitService?: boolean;
   note?: string;
   createdBy?: string;
-  /** Terapis yang menambahkan baris layanan (dari sesi aktif). */
+  
   therapistId?: string;
   therapistName?: string;
   createdAt?: string;
@@ -340,12 +340,12 @@ export interface Invoice {
   paidAt?: string;
   transactionId?: string;
   cashier?: string;
-  /** Terapis yang menangani kunjungan (layanan terapis). */
+  
   therapistId?: string;
   therapistName?: string;
-  /** Kode transaksi / approval code EDC untuk QRIS atau kartu. */
+  
   edcReference?: string;
-  /** Nomor rujukan untuk respon gateway lama (dipertahankan untuk data historis). */
+  
   paymentReference?: string;
 }
 
@@ -404,9 +404,9 @@ export type StaffRole = 'register' | 'dokter' | 'apoteker' | 'terapis' | 'supera
 
 export interface StaffMember {
   id: string;
-  /** Username login (opsional); Staff ID tetap bisa dipakai masuk. */
+  
   username?: string;
-  /** UUID stabil untuk route profil publik internal (/workspace/staf/<uuid>). */
+  
   uuid?: string;
   name: string;
   role: StaffRole;

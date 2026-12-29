@@ -221,7 +221,7 @@ export default function PharmacyPayment({
 
   useEffect(() => {
     resetItemForm();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    
   }, [invoice?.id]);
 
   const buildSignedReceiptLink = async (invoiceId: string): Promise<string> => {
@@ -249,7 +249,7 @@ export default function PharmacyPayment({
     return () => {
       cancelled = true;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    
   }, [receipt?.id]);
 
   const addServiceLine = () => {

@@ -19,11 +19,7 @@ const parseLine = (line) => {
   return key ? [key, value.replace(/\\n/g, '\n')] : null;
 };
 
-/**
- * Muat `.env`/`.env.local` tanpa dependency tambahan. Vite hanya menyuntikkan
- * variabel PUBLIC_*, sedangkan kredensial server (Cloudflare R2) harus dibaca
- * process.env saat `npm start`.
- */
+
 export const loadEnv = (root = process.cwd()) => {
   if (loaded) return;
   loaded = true;
@@ -39,7 +35,7 @@ export const loadEnv = (root = process.cwd()) => {
         if (process.env[key] === undefined) process.env[key] = value;
       }
     } catch {
-      // File env opsional: abaikan bila tidak bisa dibaca.
+      
     }
   }
 };

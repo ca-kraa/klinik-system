@@ -75,7 +75,7 @@ interface Slot {
   time: string;
 }
 
-/** Desktop memakai kalender kustom; perangkat sentuh/mobile memakai date picker native. */
+
 const useMobilePicker = (): boolean => {
   const [mobile, setMobile] = useState(false);
   useEffect(() => {
@@ -264,7 +264,7 @@ ${origin}/booking` : ''}`;
           lookupType === 'rm' ? formatRmInput(identifier) : identifier.trim(),
         dateOfBirth: dob || undefined,
       });
-      // Abaikan hasil lookup lama bila pengguna sudah mengganti jenis identitas.
+      
       if (lookupSeq.current !== seq) return;
       if (result && 'requiresDob' in result) {
         setMatched(null);
@@ -302,9 +302,9 @@ ${origin}/booking` : ''}`;
       focusFirstInvalid(formRef.current);
       return;
     }
-    // No. RM berurutan dan mudah ditebak: selalu minta tanggal lahir sebelum
-    // permintaan verifikasi dikirim. No. HP/NIK dicek dulu; tanggal lahir baru
-    // diminta bila ada pasien yang cocok (lihat respons requiresDob).
+    
+    
+    
     if (lookupType === 'rm' && !dob) {
       setStep('dob');
       return;

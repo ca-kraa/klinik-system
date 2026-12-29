@@ -59,18 +59,13 @@ const SYNC_ENDPOINT = '/api/sync';
 const EVENTS_ENDPOINT = '/api/events';
 const PUSH_DELAY_MS = 220;
 const MIN_PUSH_INTERVAL_MS = 1_000;
-/**
- * Cadangan saat SSE putus: 25 detik di aplikasi desktop, dan hanya berjalan
- * saat jendela terlihat. Tab web (mode darurat) tidak memakai poll; selama SSE
- * sehat timer ini tidak dipasang sama sekali. `MAX_BACKOFF_MS` (1 menit)
- * membatasi jeda percobaan ulang saat server tidak terjangkau.
- */
+
 const SAFETY_POLL_MS = 25_000;
 const WEB_SAFETY_POLL_MS = 0;
 const MAX_BACKOFF_MS = 60_000;
 const BASE_BACKOFF_MS = 5_000;
 
-/** Status koneksi real-time untuk indikator di layar antrean. */
+
 export type SyncStatus = 'online' | 'reconnecting' | 'offline';
 export const $syncStatus = atom<SyncStatus>('reconnecting');
 
@@ -91,8 +86,8 @@ const snapshot = (): Record<string, unknown> =>
 
 const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
 
-// Nilai null dari server tidak boleh menimpa store yang punya default non-null
-// (mis. `settings: null` pada state seed lama). `activeCall` justru sah bernilai null.
+
+
 const NULLABLE_KEYS = new Set(['activeCall']);
 
 const normalize = (key: string, value: unknown): unknown => {
@@ -103,8 +98,8 @@ const normalize = (key: string, value: unknown): unknown => {
 };
 
 const expireSession = (endpoint?: string, status?: number, body?: string): void => {
-  // Sesi ditolak backend (401/403): hapus sesi + cache lokal + token Credential
-  // Manager, lalu arahkan ke halaman login agar staf masuk lagi ke D1 produksi.
+  
+  
   if (!$sessionId.get() && !isDesktopApp()) return;
   const hadToken = Boolean(readDesktopToken() || $sessionId.get());
   const hadDevice = Boolean(readDesktopDevice());
@@ -125,7 +120,7 @@ const expireSession = (endpoint?: string, status?: number, body?: string): void 
   }
 };
 
-/** 403 selain wajib ganti password dianggap sesi tidak sah. */
+
 const rejectForbidden = async (response: Response, endpoint?: string): Promise<boolean> => {
   let body = '';
   try {
@@ -134,7 +129,7 @@ const rejectForbidden = async (response: Response, endpoint?: string): Promise<b
     const data = JSON.parse(body) as { error?: { code?: string } };
     if (data.error?.code === 'must_change_password') return false;
   } catch {
-    // Bukan JSON: tetap anggap sesi tidak sah.
+    
   }
   expireSession(endpoint, response.status, body);
   return true;
@@ -158,7 +153,7 @@ const logRequest = (
 ): void => {
   if (!DEV) return;
   const duration = Math.round(performance.now() - startedAt);
-  // Satu baris per request; tanpa log per render agar konsol dev tetap bersih.
+  
   console.debug(`[sync] ${method} ${endpoint} ${status} ${duration}ms`);
 };
 
@@ -167,7 +162,7 @@ const exposeMetrics = (): void => {
   (window as unknown as Record<string, unknown>).__syncMetrics = metrics;
 };
 
-/** Mengambil ulang seluruh state dari API tanpa memuat ulang halaman. */
+
 export async function refreshFromServer(): Promise<boolean> {
   if (typeof window === 'undefined') return false;
   const startedAt = performance.now();
@@ -214,9 +209,9 @@ export function startSync(): void {
   let failureCount = 0;
   let unsubscribers: (() => void)[] = [];
   let events: EventSource | null = null;
-  // Web darurat: tanpa SSE dan tanpa push state; poll jarang (30 detik).
+  
   const webEmergency = !isDesktopApp();
-  // Backend produksi (Cloudflare Pages) tidak menyediakan SSE: gunakan polling.
+  
   const continuousPoll = isDesktopApp() && Boolean(apiBaseUrl());
   const pollInterval = webEmergency ? WEB_SAFETY_POLL_MS : SAFETY_POLL_MS;
 
@@ -266,14 +261,14 @@ export function startSync(): void {
   };
 
   const scheduleSafetyPoll = () => {
-    // Web darurat: tidak ada polling latar belakang; sinkron hanya saat muat
-    // halaman atau tombol Refresh ditekan.
+    
+    
     if (webEmergency || pollInterval <= 0) return;
     if (safetyTimer !== 0) return;
     if (disposed || ($syncStatus.get() === 'online' && !continuousPoll)) return;
     if (document.visibilityState !== 'visible') return;
     if (navigator.onLine === false) return;
-    // Tidak ada interval: satu timer, satu pull, lalu dijadwalkan lagi.
+    
     safetyTimer = window.setTimeout(async () => {
       safetyTimer = 0;
       if (disposed || ($syncStatus.get() === 'online' && !continuousPoll)) return;
@@ -319,8 +314,8 @@ export function startSync(): void {
         events = null;
         return;
       }
-      // 403 (mis. wajib ganti password) tidak akan pulih dengan retry; hentikan
-      // sinkronisasi sampai halaman dimuat ulang setelah password diganti.
+      
+      
       if (response.status === 403) {
         stopTimers();
         disposed = true;
@@ -399,14 +394,14 @@ export function startSync(): void {
       resetBackoff();
       if (!webEmergency) $syncStatus.set('online');
       if (data.version <= lastVersion) return true;
-      // changed kosong = tidak ada perubahan; payload tetap kecil.
+      
       if (Object.keys(data.changed).length === 0) {
         lastVersion = data.version;
         return true;
       }
-      // Jangan pernah menimpa state lokal saat masih ada perubahan tertunda
-      // atau PUT sedang berjalan: respons polling/SSE bisa berasal dari versi
-      // server yang lebih lama daripada checklist yang baru dicentang.
+      
+      
+      
       if (dirty || pushInFlight || queuedPush) {
         void pushNow();
         return true;
@@ -430,8 +425,8 @@ export function startSync(): void {
       return;
     }
     if (events || disposed) return;
-    // EventSource tidak bisa mengirim header Authorization: aplikasi desktop
-    // yang login lewat browser membawa token sesi di query (hanya loopback).
+    
+    
     const desktopToken = isDesktopApp() ? readDesktopToken() : null;
     const desktopDevice = isDesktopApp() ? readDesktopDevice() : null;
     const eventsUrl = desktopToken
@@ -457,8 +452,8 @@ export function startSync(): void {
     events.addEventListener('change', onVersion as EventListener);
 
     events.addEventListener('error', () => {
-      // EventSource menyambung ulang sendiri. Jangan pernah jatuh ke polling
-      // cepat: cadangan hanya satu pull per menit selama tab terlihat.
+      
+      
       $syncStatus.set('reconnecting');
       window.clearTimeout(offlineTimer);
       offlineTimer = window.setTimeout(() => {
@@ -470,7 +465,7 @@ export function startSync(): void {
 
   const handleVisibility = () => {
     if (document.visibilityState === 'hidden') {
-      // Jeda semua poll dan push tertunda; SSE dibiarkan hidup.
+      
       clearSafetyPoll();
       window.clearTimeout(pushTimer);
       pushTimer = 0;
@@ -495,8 +490,8 @@ export function startSync(): void {
   };
 
   const boot = async () => {
-    // Aplikasi desktop: pastikan token dari Windows Credential Manager sudah
-    // dimuat sebelum permintaan pertama agar header auth ikut terkirim.
+    
+    
     if (isDesktopApp()) await (await import('./platform')).ensureDesktopSessionLoaded();
     const startedAt = performance.now();
     const url = `${SYNC_ENDPOINT}?since=0`;
@@ -542,10 +537,10 @@ export function startSync(): void {
     window.addEventListener('online', handleOnline);
     window.addEventListener('offline', handleOffline);
     if (webEmergency) {
-      // Web darurat: tanpa SSE dan tanpa poll latar belakang.
+      
       $syncStatus.set('online');
     } else if (continuousPoll) {
-      // Backend produksi tidak punya SSE: polling berkala sebagai sumber utama.
+      
       $syncStatus.set('online');
       scheduleSafetyPoll();
     } else {

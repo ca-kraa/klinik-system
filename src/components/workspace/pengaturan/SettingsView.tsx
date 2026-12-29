@@ -218,8 +218,8 @@ export default function SettingsView() {
     const closedDays = opening
       ? draft.closedDays.filter((value) => value !== day)
       : [...draft.closedDays, day];
-    // Hari buka dan hari konsultasi selalu sinkron agar kalender booking tidak
-    // memakai nilai lama saat hari (termasuk Minggu) dibuka/tutup di Pengaturan.
+    
+    
     setDraft((current) => ({
       ...current,
       closedDays,

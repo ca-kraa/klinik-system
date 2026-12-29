@@ -1,6 +1,6 @@
-// Bangun src-tauri/wix/main.wxs dari template dasar + daftar berkas dist/.
-// Tauri menyalin template apa adanya, jadi daftar berkas hasil build Astro harus
-// ditulis ulang setiap kali build agar nama aset ber-hash tetap cocok.
+
+
+
 import { createHash } from 'node:crypto';
 import { readdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -27,13 +27,13 @@ async function walk(dir, rel) {
 await walk(DIST, '');
 files.sort((a, b) => a.localeCompare(b));
 
-// Kelompokkan berkas per direktori (relatif terhadap dist/).
+
 const dirs = new Map([['', []]]);
 for (const rel of files) {
   const parent = rel.includes('/') ? rel.slice(0, rel.lastIndexOf('/')) : '';
   if (!dirs.has(parent)) dirs.set(parent, []);
   dirs.get(parent).push(rel);
-  // Pastikan seluruh direktori induk terdaftar.
+  
   const segments = parent ? parent.split('/') : [];
   for (let i = segments.length - 1; i >= 0; i -= 1) {
     const ancestor = segments.slice(0, i).join('/');

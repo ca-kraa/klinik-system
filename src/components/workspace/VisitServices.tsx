@@ -23,7 +23,7 @@ interface Props {
   code: string;
   patient: string;
   createdBy?: string;
-  /** Hanya dokter, apoteker, dan superadmin yang boleh menambah layanan. */
+  
   canManage: boolean;
 }
 

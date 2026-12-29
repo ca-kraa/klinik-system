@@ -14,8 +14,8 @@ export const formatTime = (time: string, lang: Lang = 'id'): string => {
 export const formatClock = (date: Date): string =>
   `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
 
-// Peran internal selalu melihat identitas asli. Masking hanya untuk layar
-// publik, akun pasien, atau permintaan tanpa sesi staf.
+
+
 const INTERNAL_ROLES = new Set([
   'admin',
   'superadmin',
@@ -35,11 +35,7 @@ const INTERNAL_ROLES = new Set([
 export const isInternalRole = (role?: string | null): boolean =>
   INTERNAL_ROLES.has(String(role ?? '').trim().toLowerCase());
 
-/**
- * Samarkan nama hanya untuk tampilan publik. Bila peran staf diberikan,
- * nama asli dikembalikan tanpa diubah agar rekam medis dan dokumen internal
- * tetap terbaca.
- */
+
 export const maskName = (name: string, role?: string | null): string => {
   if (isInternalRole(role)) return name;
   return name
@@ -105,7 +101,7 @@ export const digitsOnly = (value: string, max = MAX_PHONE_DIGITS): string =>
 const PATIENT_CODE_DATE_DIGITS = 6;
 const PATIENT_CODE_SEQ_DIGITS = 3;
 
-/** Format nomor RM dari angka saja, mis. 041226001 -> RM-041226-001. */
+
 export const formatRmInput = (value: string): string => {
   const digits = value
     .replace(/\D/g, '')

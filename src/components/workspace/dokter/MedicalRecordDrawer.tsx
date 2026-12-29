@@ -508,8 +508,8 @@ function Icd10Field({ value, onChange }: { value: string; onChange: (value: stri
   const inputRef = useRef<HTMLInputElement>(null);
   const lastEmitted = useRef(value);
 
-  // Sinkronkan hanya bila nilai berubah dari luar (mis. draft direstore).
-  // Ketikan pengguna tidak pernah ditimpa balik oleh nilai turunan.
+  
+  
   useEffect(() => {
     if (value === lastEmitted.current) return;
     lastEmitted.current = value;
@@ -521,8 +521,8 @@ function Icd10Field({ value, onChange }: { value: string; onChange: (value: stri
     onChange(next);
   };
 
-  // Popup dirender lewat portal dengan posisi fixed supaya tidak terpotong
-  // kotak section atau area scroll drawer.
+  
+  
   const measureList = () => {
     const rect = rootRef.current?.getBoundingClientRect();
     if (!rect) return null;
@@ -680,7 +680,7 @@ function Icd10Field({ value, onChange }: { value: string; onChange: (value: stri
   );
 }
 
-/** Pangkas area transparan di sekitar goresan tanda tangan sebelum disimpan. */
+
 const cropSignatureCanvas = (canvas: HTMLCanvasElement): string => {
   const context = canvas.getContext('2d');
   if (!context) return canvas.toDataURL('image/png');
@@ -728,8 +728,8 @@ function SignaturePad({ value, onChange }: { value?: string; onChange: (value: s
     if (!value) return;
     const image = new Image();
     image.onload = () => {
-      // Gambar ulang secara proporsional di tengah kanvas agar tanda tangan
-      // yang sudah dipangkas tidak melebar mengikuti ukuran kanvas.
+      
+      
       const scale = Math.min(canvas.width / image.width, canvas.height / image.height, 1);
       const width = image.width * scale;
       const height = image.height * scale;
@@ -822,7 +822,7 @@ interface Props {
   booking: Booking;
   record: MedicalRecord;
   onSave: (record: MedicalRecord) => void;
-  /** Sinkronisasi langsung baris obat ke Resep Elektronik. */
+  
   onTherapyChange?: (items: TherapyItem[]) => void;
 }
 
@@ -850,7 +850,7 @@ const writeSectionState = (code: string, state: SectionState): void => {
   try {
     window.localStorage.setItem(`${SECTION_KEY_PREFIX}${code}`, JSON.stringify(state));
   } catch {
-    // localStorage bisa tidak tersedia (mode privat); state tetap jalan di sesi ini.
+    
   }
 };
 
@@ -911,22 +911,22 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
     setOpenedAt(Date.now());
     dirty.current = false;
     latestDraft.current = record;
-    // Draft hanya ditawarkan bila isinya berbeda dari rekam medis tersimpan,
-    // supaya tidak memunculkan prompt kosong setiap membuka formulir.
+    
+    
     const stored = readDraft<MedicalRecord>(draftKeyOfVisit);
     setPendingDraft(
       stored && JSON.stringify(stored.data) !== JSON.stringify(record) ? stored : null,
     );
   }, [open, booking.code, draftKeyOfVisit]);
 
-  // Simpan status buka/tutup bagian pemeriksaan per rekam medis agar tetap
-  // sama saat drawer ditutup lalu dibuka kembali.
+  
+  
   useEffect(() => {
     if (!open) return;
     writeSectionState(booking.code, { venereal: venerealOpen, aesthetic: aestheticOpen });
   }, [open, booking.code, venerealOpen, aestheticOpen]);
 
-  // Autosave debounce: setiap perubahan isian disimpan beberapa detik kemudian.
+  
   useEffect(() => {
     if (!open || pendingDraft) return;
     latestDraft.current = draft;
@@ -941,8 +941,8 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
     return () => window.clearTimeout(timer);
   }, [draft, open, pendingDraft, draftKeyOfVisit]);
 
-  // Cadangan periodik bila pengguna terus mengetik tanpa jeda: draft tetap
-  // tersimpan walau tab tertutup mendadak atau daya listrik putus.
+  
+  
   useEffect(() => {
     if (!open || pendingDraft) return;
     const timer = window.setInterval(() => {
@@ -988,8 +988,8 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
       return;
     }
     setDiagnosisInvalid(false);
-    // Tanda tangan selalu diminta saat menyimpan, bukan di dalam formulir.
-    // Rekam medis baru tersimpan setelah dokter menggambar dan mengonfirmasi.
+    
+    
     setSignOpen(true);
   };
 
@@ -1134,8 +1134,8 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
     }, 40);
   };
 
-  // Sumber dokumen yang sama untuk pratinjau, cetak, dan PDF server: template
-  // rekam medis klinis, bukan salinan DOM formulir.
+  
+  
   const visitOfDraft = () => ({
     date: recordDate,
     diagnosis: draft.primaryDiagnosis,
@@ -1153,10 +1153,10 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
       },
     );
 
-  // Cetak memakai HTML halaman A4 yang sama dengan Download PDF.
+  
   const printRecord = async () => {
-    // Jangan tutup drawer setelah mencetak: pengguna mungkin ingin lanjut
-    // melihat atau menyimpan rekam medis.
+    
+    
     const ok = await printMedicalRecord(
       booking,
       {
@@ -1179,15 +1179,15 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
     );
   };
 
-  // Lihat: render dokumen HTML yang sama dengan cetak di dalam aplikasi,
-  // tanpa dialog cetak dan tanpa konversi PDF.
+  
+  
   const viewRecord = () => {
     setViewOpen(true);
   };
 
   const downloadRecordPdf = async () => {
     pushToast('Menyiapkan PDF rekam medis…', 'info');
-    // Simpan draf terbaru ke server agar PDF memuat isian yang sedang tampil.
+    
     await api.saveMedicalRecordNow(booking.code, draft);
     const result = await downloadMedicalRecordPdf(
       booking,

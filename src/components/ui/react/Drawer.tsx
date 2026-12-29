@@ -11,7 +11,7 @@ interface DrawerProps {
   widthClass?: string;
   bodyClass?: string;
   closeLabel?: string;
-  /** Aksi tambahan di sisi kanan header, di kiri tombol tutup. */
+  
   headerAction?: ReactNode;
 }
 
@@ -34,9 +34,9 @@ export default function Drawer({
   useEffect(() => {
     if (open) {
       setMounted(true);
-      // Dua frame dipakai agar panel sempat dicat dalam keadaan tersembunyi
-      // (translate-x-full), sehingga transisi masuk selalu terlihat — termasuk
-      // saat drawer dibuka pada render pertama atau di dalam view transition.
+      
+      
+      
       let inner = 0;
       const outer = requestAnimationFrame(() => {
         inner = requestAnimationFrame(() => setVisible(true));
@@ -47,8 +47,8 @@ export default function Drawer({
       };
     }
     setVisible(false);
-    // Samakan dengan durasi transisi panel agar slide-out selesai sebelum
-    // drawer dilepas dari DOM.
+    
+    
     const timer = window.setTimeout(() => setMounted(false), 200);
     return () => window.clearTimeout(timer);
   }, [open]);
@@ -64,12 +64,12 @@ export default function Drawer({
       ).filter((element) => element.offsetParent !== null);
     const focusFrame = requestAnimationFrame(() => {
       const target = focusable()[0];
-      // Panel masih bergeser masuk pada frame ini; jangan biarkan fokus
-      // memicu gulir horizontal ke posisi di luar layar.
+      
+      
       target?.focus({ preventScroll: true });
     });
-    // Drawer berisi formulir: jangan tutup lewat Esc/klik luar. Hanya tombol
-    // tutup eksplisit yang boleh menutup, dan fokus tetap terkurung di panel.
+    
+    
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'Tab') return;
       const items = focusable();

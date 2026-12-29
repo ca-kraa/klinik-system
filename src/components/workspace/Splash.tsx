@@ -20,7 +20,7 @@ const SIDECAR_TIMEOUT_MS = 15_000;
 
 const sleep = (ms: number) => new Promise<void>((resolve) => window.setTimeout(resolve, ms));
 
-/** Beri tahu shell Tauri bahwa halaman siap dirender (tutup splash native). */
+
 const notifyAppReady = (): void => {
   if (!isDesktopApp()) return;
   void import('@tauri-apps/api/core')
@@ -28,15 +28,12 @@ const notifyAppReady = (): void => {
     .catch(() => undefined);
 };
 
-/** Tampilkan isi halaman lagi setelah splash selesai. */
+
 const releaseBootLock = (): void => {
   document.documentElement.classList.remove('dv-booting');
 };
 
-/**
- * Preloader splash (opsi B: overlay pada jendela utama).
- * Hanya tampil di aplikasi desktop, sekali per peluncuran.
- */
+
 export default function Splash() {
   const { t } = useI18n();
   const [visible, setVisible] = useState(false);
@@ -54,16 +51,16 @@ export default function Splash() {
         return;
       }
     } catch {
-      // sessionStorage tidak tersedia: tetap tampilkan splash.
+      
     }
 
     let cancelled = false;
-    // Tandai splash sudah dimulai segera, supaya halaman tujuan (mis. workspace)
-    // yang dimuat saat navigasi di tengah splash tidak menampilkan splash kedua.
+    
+    
     try {
       window.sessionStorage.setItem(SPLASH_DONE_KEY, '1');
     } catch {
-      // sessionStorage tidak tersedia: abaikan.
+      
     }
     setVisible(true);
 
@@ -85,7 +82,7 @@ export default function Splash() {
       try {
         window.sessionStorage.setItem(SPLASH_DONE_KEY, '1');
       } catch {
-        // abaikan
+        
       }
       setVisible(false);
       releaseBootLock();
@@ -96,12 +93,12 @@ export default function Splash() {
       await sleep(220);
       if (cancelled) return;
       setStep('ping');
-      // Status jaringan dari perangkat saja (tanpa request ke server).
+      
       await Promise.race([document.fonts?.ready ?? Promise.resolve(), sleep(1_200)]).catch(() => undefined);
       if (cancelled) return;
       setStep('sync');
-      // Satu-satunya pemeriksaan koneksi saat aplikasi dibuka; hasilnya di-cache
-      // oleh connection.ts sehingga indikator tidak memicu request tambahan.
+      
+      
       const status = await checkConnection();
       if (cancelled) return;
       window.clearTimeout(failTimer);
@@ -118,7 +115,7 @@ export default function Splash() {
     return () => {
       cancelled = true;
       window.clearTimeout(failTimer);
-      // Navigasi atau unmount tidak boleh meninggalkan halaman tersembunyi.
+      
       releaseBootLock();
     };
   }, []);

@@ -15,17 +15,11 @@ const BASELINE_MS = 4000;
 
 const fire = (event: NotifEvent, title: string, body: string, tag: string): void => {
   playNotifSound(event);
-  // Desktop Tauri memakai notifikasi native Windows; web memakai Notification API.
+  
   void showSystemNotification(title, body, tag);
 };
 
-/**
- * Memantau perubahan store dari sinkronisasi real-time (SSE + state):
- * booking online/antrean baru (booking), siap bayar (payment), resep baru
- * (pharmacy), penugasan terapis (therapist), dan panggilan dokter (doctor).
- * Super Admin ikut mendengar suara sesuai jenis event karena watcher memilih
- * file audio dari event, bukan dari peran.
- */
+
 export default function NotificationWatcher() {
   const sessionId = useStore($sessionId);
   const bookings = useStore($bookings);
@@ -59,7 +53,7 @@ export default function NotificationWatcher() {
       nextBookings.set(booking.code, booking.status);
       if (baseline) continue;
       const isTherapist = booking.handledBy === 'therapist';
-      // Notifikasi terapis hanya untuk perangkat terapis yang ditugaskan.
+      
       const assignedTherapist = !isTherapist || !booking.therapistId || booking.therapistId === sessionId;
       if (previous === undefined) {
         if (booking.online || booking.status === 'Checked-In') {
@@ -107,8 +101,8 @@ export default function NotificationWatcher() {
           `invoice-ready-${invoice.id}`,
         );
       }
-      // Resep baru muncul di antrean apoteker setelah front desk melunasi
-      // tagihan; beri notifikasi saat invoice berubah menjadi Paid.
+      
+      
       if (
         invoice.status === 'Paid' &&
         previous?.startsWith('Open:') &&
@@ -137,8 +131,8 @@ export default function NotificationWatcher() {
       if (nextRx.has(rx.id)) continue;
       nextRx.add(rx.id);
       if (baseline) continue;
-      // Resep yang masih punya invoice terbuka menunggu pembayaran front desk;
-      // notifikasi dikirim saat invoice dilunasi, bukan sekarang.
+      
+      
       const unpaid = invoices.some(
         (invoice) => invoice.code === rx.code && invoice.status === 'Open',
       );

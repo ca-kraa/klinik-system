@@ -18,7 +18,7 @@ export default function RefreshButton({ label, onRefresh }: RefreshButtonProps) 
     if (busy) return;
     setBusy(true);
     startProgress();
-    // Aksi pengguna: boleh memicu satu cek koneksi on-demand (tanpa polling).
+    
     void checkConnection({ force: true });
     try {
       if (onRefresh) {
