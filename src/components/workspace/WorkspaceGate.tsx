@@ -1,9 +1,16 @@
 import { useEffect, useState } from 'react';
 import { useStore } from '@nanostores/react';
-import { $sessionId, $staff, canAccess } from '../../stores/clinic';
+import { $sessionId, $staff, adoptSession, clearLocalStateCache, canAccess } from '../../stores/clinic';
 import { ROLE_HOME } from '../../stores/seed';
 import Skeleton, { SkeletonScreen } from '../ui/react/Skeleton';
 import type { StaffMember, StaffRole } from '../../stores/seed';
+import { isDesktopApp } from '../../lib/platform';
+import {
+  clearDesktopStoredSession,
+  loadDesktopDevice,
+  loadDesktopSession,
+} from '../../lib/desktopSession';
+import { fetchActiveSession } from '../../lib/api';
 
 export function useMounted(): boolean {
   const [mounted, setMounted] = useState(false);
@@ -26,7 +33,51 @@ export const loginHref = (): string => {
 export function useWorkspaceAccess(allowedRoles: StaffRole[]): Access {
   const staff = useStore($staff);
   const sessionId = useStore($sessionId);
-  const mounted = useMounted();
+  const mountedBase = useMounted();
+  const [desktopChecked, setDesktopChecked] = useState(!isDesktopApp());
+
+  // Aplikasi desktop: token hanya ada di Windows Credential Manager. Baca dulu
+  // sebelum memutuskan sesi tidak ada, agar dashboard tidak langsung redirect.
+  useEffect(() => {
+    if (!isDesktopApp() || desktopChecked) return;
+    let active = true;
+    setDesktopVerifying(true);
+    void (async () => {
+      try {
+        await loadDesktopDevice();
+        const ok = await loadDesktopSession();
+        if (ok) {
+          const result = await fetchActiveSession();
+          if (result.status === 'active') {
+            const session = result.staff;
+            adoptSession({
+              id: session.id,
+              uuid: session.uuid,
+              name: session.name ?? '',
+              role: session.role,
+              mustChangePassword:
+                session.mustChangePassword === true || !String(session.name ?? '').trim(),
+              avatarUrl: session.avatarUrl,
+            });
+          } else if (result.status === 'none') {
+            await clearDesktopStoredSession();
+            clearLocalStateCache();
+          }
+        }
+      } catch {
+        // Biarkan state tetap; redirect bila sesi tidak ditemukan.
+      } finally {
+        if (active) {
+          setDesktopChecked(true);
+        }
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [desktopChecked]);
+
+  const mounted = mountedBase && (!isDesktopApp() || desktopChecked);
   const me = staff.find((member) => member.id === sessionId) ?? null;
   const allowed = mounted && me !== null && canAccess(me.role, allowedRoles);
   // Stabilkan dependency useEffect agar tidak re-run setiap render (array literal
@@ -36,6 +87,8 @@ export function useWorkspaceAccess(allowedRoles: StaffRole[]): Access {
   useEffect(() => {
     if (!mounted) return;
     if (!me) {
+      // Jangan redirect saat verifikasi desktop masih berjalan.
+      if (isDesktopApp() && !desktopChecked) return;
       window.location.replace(loginHref());
       return;
     }
@@ -44,7 +97,7 @@ export function useWorkspaceAccess(allowedRoles: StaffRole[]): Access {
     if (!canAccess(me.role, allowedRoles)) {
       window.location.replace(ROLE_HOME[me.role] ?? '/staff-portal');
     }
-  }, [mounted, me, rolesKey]);
+  }, [mounted, me, rolesKey, desktopChecked]);
 
   return { mounted, me, allowed };
 }

@@ -229,6 +229,12 @@ export default function LoginCard() {
     // Rust menolak deep link dengan nonce yang salah/kedaluwarsa, lalu membuka
     // halaman login ini dengan penanda galat.
     if (params.get('auth_error') === 'state') setError(t('login.errDeepLinkState'));
+    // Sesi ditolak backend (401/403): tampilkan endpoint penyebabnya.
+    const rejectedEndpoint = params.get('rejected');
+    if (params.get('expired') === '1' && rejectedEndpoint) {
+      const rejectedStatus = params.get('status') ?? '401';
+      setError(`Sesi ditolak oleh ${rejectedEndpoint} (${rejectedStatus}): token/device tidak cocok`);
+    }
     rememberDeepLinkTarget(nextHref());
   }, []);
 

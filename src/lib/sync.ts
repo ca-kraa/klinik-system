@@ -102,26 +102,41 @@ const normalize = (key: string, value: unknown): unknown => {
   return value;
 };
 
-const expireSession = (): void => {
+const expireSession = (endpoint?: string, status?: number, body?: string): void => {
   // Sesi ditolak backend (401/403): hapus sesi + cache lokal + token Credential
   // Manager, lalu arahkan ke halaman login agar staf masuk lagi ke D1 produksi.
-  if (!$sessionId.get()) return;
+  if (!$sessionId.get() && !isDesktopApp()) return;
+  const hadToken = Boolean(readDesktopToken() || $sessionId.get());
+  const hadDevice = Boolean(readDesktopDevice());
+  console.error('[DERMA VE] Sesi ditolak', {
+    endpoint: endpoint ?? 'unknown',
+    status: status ?? 0,
+    body: body ?? '',
+    hadToken,
+    hadDevice,
+  });
   clearLocalStateCache();
   void clearDesktopStoredSession().catch(() => undefined);
   if (typeof window !== 'undefined' && !window.location.pathname.startsWith('/staff-portal')) {
-    window.location.replace('/staff-portal?expired=1');
+    const params = new URLSearchParams({ expired: '1' });
+    if (endpoint) params.set('rejected', endpoint);
+    if (status) params.set('status', String(status));
+    window.location.replace(`/staff-portal?${params.toString()}`);
   }
 };
 
 /** 403 selain wajib ganti password dianggap sesi tidak sah. */
-const rejectForbidden = async (response: Response): Promise<boolean> => {
+const rejectForbidden = async (response: Response, endpoint?: string): Promise<boolean> => {
+  let body = '';
   try {
-    const data = (await response.clone().json()) as { error?: { code?: string } };
+    const cloned = response.clone();
+    body = await cloned.text().catch(() => '');
+    const data = JSON.parse(body) as { error?: { code?: string } };
     if (data.error?.code === 'must_change_password') return false;
   } catch {
     // Bukan JSON: tetap anggap sesi tidak sah.
   }
-  expireSession();
+  expireSession(endpoint, response.status, body);
   return true;
 };
 
@@ -159,8 +174,9 @@ export async function refreshFromServer(): Promise<boolean> {
   try {
     const response = await apiFetch(ENDPOINT);
     logRequest('GET', ENDPOINT, response.status, startedAt);
-    if (response.status === 401) {
-      expireSession();
+    if (response.status === 401 || response.status === 403) {
+      const body = await response.clone().text().catch(() => '');
+      expireSession(ENDPOINT, response.status, body);
       return false;
     }
     if (!response.ok) return false;
@@ -295,7 +311,8 @@ export function startSync(): void {
       logRequest('PUT', ENDPOINT, response.status, startedAt);
       if (response.status === 401) {
         markFailure();
-        expireSession();
+        const body401 = await response.clone().text().catch(() => '');
+        expireSession(ENDPOINT, 401, body401);
         stopTimers();
         disposed = true;
         events?.close();
@@ -309,7 +326,7 @@ export function startSync(): void {
         disposed = true;
         events?.close();
         events = null;
-        await rejectForbidden(response);
+        await rejectForbidden(response, ENDPOINT);
         return;
       }
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
@@ -356,7 +373,8 @@ export function startSync(): void {
       logRequest('GET', url, response.status, startedAt);
       if (response.status === 401) {
         markFailure();
-        expireSession();
+        const body401 = await response.clone().text().catch(() => '');
+        expireSession(url, 401, body401);
         stopTimers();
         disposed = true;
         events?.close();
@@ -368,7 +386,7 @@ export function startSync(): void {
         disposed = true;
         events?.close();
         events = null;
-        await rejectForbidden(response);
+        await rejectForbidden(response, url);
         return false;
       }
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
@@ -477,13 +495,17 @@ export function startSync(): void {
   };
 
   const boot = async () => {
+    // Aplikasi desktop: pastikan token dari Windows Credential Manager sudah
+    // dimuat sebelum permintaan pertama agar header auth ikut terkirim.
+    if (isDesktopApp()) await (await import('./platform')).ensureDesktopSessionLoaded();
     const startedAt = performance.now();
     const url = `${SYNC_ENDPOINT}?since=0`;
     try {
       const response = await apiFetch(url);
       logRequest('GET', url, response.status, startedAt);
       if (response.status === 401) {
-        expireSession();
+        const body401 = await response.clone().text().catch(() => '');
+        expireSession(url, 401, body401);
         stopTimers();
         disposed = true;
         return;
@@ -491,7 +513,7 @@ export function startSync(): void {
       if (response.status === 403) {
         stopTimers();
         disposed = true;
-        if (await rejectForbidden(response)) return;
+        if (await rejectForbidden(response, url)) return;
         return;
       }
       if (!response.ok) throw new Error(`HTTP ${response.status}`);

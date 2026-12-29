@@ -2,7 +2,7 @@ import type { ActiveCall, MedicalRecord, Soap } from '../stores/clinic';
 import type { TransactionPage } from './transactions';
 import { doneProgress, startProgress } from './progress';
 import { sanitizeDesktopToken } from './desktopAuth';
-import { withAppHeaders } from './platform';
+import { ensureDesktopSessionLoaded, isDesktopApp, withAppHeaders } from './platform';
 import { apiBaseUrl, apiUrl } from './apiBase';
 import { markConnectionReachable, markConnectionUnreachable } from './connection';
 import { pushToast } from '../components/ui/react/Toast';
@@ -84,6 +84,9 @@ export const apiFetch = async (
   input: string,
   init: RequestInit = {},
 ): Promise<Response> => {
+  // Aplikasi desktop: token hanya ada di Windows Credential Manager. Muat ke
+  // memori dulu agar header Authorization & X-Derma-Device ikut terkirim.
+  if (isDesktopApp()) await ensureDesktopSessionLoaded();
   const methods = (init.method ?? 'GET').toUpperCase();
   const track = methods !== 'GET';
   if (track) startProgress();
@@ -272,6 +275,9 @@ export type ActiveSessionResult =
  * habis, coba perbarui lewat cookie refresh sebelum menyatakan sesi berakhir.
  */
 export const fetchActiveSession = async (): Promise<ActiveSessionResult> => {
+  // Aplikasi desktop: pastikan token dari Windows Credential Manager sudah
+  // dimuat ke memori sebelum mengecek sesi, agar header auth ikut terkirim.
+  if (isDesktopApp()) await ensureDesktopSessionLoaded();
   // Satu batas waktu untuk seluruh cek sesi (me + refresh) agar halaman login
   // tidak pernah tertahan di skeleton lebih dari ~3 detik.
   const controller = new AbortController();

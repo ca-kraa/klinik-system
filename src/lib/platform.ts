@@ -49,6 +49,30 @@ export const clearDesktopToken = (): void => {
   desktopSession = null;
 };
 
+/**
+ * Pastikan token sesi desktop (dari Windows Credential Manager) sudah dimuat ke
+ * memori sebelum memakai header auth. Aman dipanggil berulang: bila token sudah
+ * ada, langsung mengembalikan true; bila belum, satu permintaan IPC dibagi
+ * bersama pemanggil yang bersamaan.
+ */
+let desktopSessionLoadPromise: Promise<boolean> | null = null;
+export const ensureDesktopSessionLoaded = async (): Promise<boolean> => {
+  if (!isDesktopApp()) return false;
+  if (readDesktopToken()) return true;
+  if (desktopSessionLoadPromise) return desktopSessionLoadPromise;
+  desktopSessionLoadPromise = (async () => {
+    try {
+      const mod = await import('./desktopSession');
+      return await mod.loadDesktopSession();
+    } catch {
+      return false;
+    } finally {
+      desktopSessionLoadPromise = null;
+    }
+  })();
+  return desktopSessionLoadPromise;
+};
+
 /** Header penanda aplikasi desktop untuk endpoint API. */
 export const appHeaders = (): Record<string, string> => {
   if (!isDesktopApp()) return {};
