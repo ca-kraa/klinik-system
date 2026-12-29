@@ -25,29 +25,13 @@ npm run build:sidecar
 
 echo "[3/3] Build Tauri (MSI + NSIS)..."
 HOST_TRIPLE="$(rustc -vV 2>/dev/null | sed -n 's/^host: //p' | tr -d '\r')"
-BUILD_ROOT="$ROOT"
-SUBST_DRIVE=""
-cleanup() {
-  if [ -n "$SUBST_DRIVE" ]; then
-    powershell.exe -NoProfile -Command "subst ${SUBST_DRIVE}: /D" >/dev/null 2>&1 || true
-  fi
-}
-trap cleanup EXIT
 
-# windres/mingw gagal bila path proyek mengandung spasi; pakai drive sementara.
+# windres (MinGW) tidak menangani spasi pada path. Jangan gunakan subst: pindahkan
+# proyek ke path tanpa spasi (mis. E:\\CakweTeam\\klinik-system) lalu build ulang.
 if [ "${HOST_TRIPLE%-gnu}" != "$HOST_TRIPLE" ] && [[ "$ROOT" == *" "* ]]; then
-  for letter in V W X Y Z; do
-    if [ ! -d "/$letter" ]; then
-      SUBST_DRIVE="$letter"
-      break
-    fi
-  done
-  if [ -n "$SUBST_DRIVE" ]; then
-    ROOT_WIN="$(pwd -W)"
-    powershell.exe -NoProfile -Command "subst ${SUBST_DRIVE}: '$ROOT_WIN'"
-    BUILD_ROOT="/$SUBST_DRIVE"
-    cd "$BUILD_ROOT"
-  fi
+  echo "ERROR: path proyek mengandung spasi: $ROOT" >&2
+  echo "Pindahkan proyek ke path tanpa spasi (mis. E:\\CakweTeam\\klinik-system) lalu jalankan build lagi." >&2
+  exit 1
 fi
 
 npx tauri build "$@"

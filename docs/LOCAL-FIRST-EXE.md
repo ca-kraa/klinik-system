@@ -92,8 +92,9 @@ Catatan toolchain:
   mesin dengan MSVC; `x86_64-pc-windows-gnu` pada mesin GNU).
 - Build GNU membutuhkan `libgcc_eh.a` di MinGW (w64devkit GCC 16 tidak
   menyediakannya; buat arsip kosong dengan `ar rcs .../libgcc_eh.a`).
-- Build GNU di path yang mengandung spasi membutuhkan drive sementara
-  (`subst`); `scripts/build-tauri.sh` menanganinya otomatis.
+- Build GNU tidak mendukung path yang mengandung spasi (windres). Pindahkan
+  proyek ke path tanpa spasi (mis. `E:\\CakweTeam\\klinik-system`) sebelum
+  menjalankan `npm run tauri:build`. Jangan gunakan `subst`.
 - Build GNU menyertakan `WebView2Loader.dll` di folder instalasi; installer
   Tauri menyalinnya otomatis.
 
