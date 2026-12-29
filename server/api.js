@@ -2168,6 +2168,7 @@ export function createApiRouter({ store, auth, keys, audit, pdf, chat }) {
               (row) => String(row.username ?? '').trim().toLowerCase() === lower,
             )
           : undefined) ?? state.staff.find((row) => String(row.id).toUpperCase() === id);
+      
       if (!member) {
         noteLoginFailure(req, id);
         res.status(401).json({ ok: false, code: 'invalid-id' });
@@ -2178,8 +2179,8 @@ export function createApiRouter({ store, auth, keys, audit, pdf, chat }) {
         res.status(403).json({ ok: false, code: 'inactive' });
         return;
       }
-      void resolvedKey;
       const check = verifyPassword(password, member);
+      
       if (!check.ok) {
         noteLoginFailure(req, resolvedKey);
         res.status(401).json({ ok: false, code: 'invalid-id' });

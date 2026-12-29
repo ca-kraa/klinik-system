@@ -2,11 +2,11 @@
 export type NotifEvent = 'booking' | 'payment' | 'pharmacy' | 'therapist' | 'doctor' | 'default';
 
 export const NOTIF_SOUND_PATHS: Record<NotifEvent, string> = {
-  booking: '/audio/notif-booking.mp3',
-  payment: '/audio/notif-payment.mp3',
-  pharmacy: '/audio/notif-pharmacy.mp3',
-  therapist: '/audio/notif-therapist.mp3',
-  doctor: '/audio/notif-doctor.mp3',
+  booking: '/audio/booking-online.mp3',
+  payment: '/audio/booking-frontdesk.mp3',
+  pharmacy: '/audio/pharmacy.mp3',
+  therapist: '/audio/therapist.mp3',
+  doctor: '/audio/doctor.mp3',
   default: '/audio/default.mp3',
 };
 

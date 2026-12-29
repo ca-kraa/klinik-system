@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useStore } from '@nanostores/react';
 import {
   Banknote,
@@ -293,6 +293,7 @@ export default function Sidebar({ active }: { active: NavKey }) {
   const mounted = useMounted();
   const me = mounted ? staff.find((member) => member.id === sessionId) ?? null : null;
   const [chatUnread, setChatUnread] = useState(0);
+  const navRef = useRef<HTMLElement | null>(null);
 
   
   
@@ -323,7 +324,32 @@ export default function Sidebar({ active }: { active: NavKey }) {
     };
   }, [mounted, me]);
 
-  
+  // Pulihkan posisi scroll sidebar setelah navigasi halaman.
+  useEffect(() => {
+    const nav = navRef.current;
+    if (!nav) return;
+    try {
+      const saved = sessionStorage.getItem('dermave_sidebar_scroll');
+      if (saved !== null) nav.scrollTop = Number(saved) || 0;
+    } catch {
+      // ignore
+    }
+    const save = () => {
+      try {
+        sessionStorage.setItem('dermave_sidebar_scroll', String(nav.scrollTop));
+      } catch {
+        // ignore
+      }
+    };
+    const onScroll = () => save();
+    nav.addEventListener('scroll', onScroll, { passive: true });
+    nav.addEventListener('click', save);
+    return () => {
+      nav.removeEventListener('scroll', onScroll);
+      nav.removeEventListener('click', save);
+    };
+  }, []);
+
   useEffect(() => {
     $sidebarOpen.set(false);
   }, [active]);
@@ -497,6 +523,7 @@ export default function Sidebar({ active }: { active: NavKey }) {
         </div>
 
         <nav
+          ref={navRef}
           className="scroll-slim min-h-0 flex-1 overflow-y-auto px-2 py-4"
           aria-label="Workspace"
         >

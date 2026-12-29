@@ -1,11 +1,16 @@
 import { useEffect, useState } from 'react';
+import { useStore } from '@nanostores/react';
 import { ExternalLink } from 'lucide-react';
 import { isWebEmergency, openDeepLink } from '../../lib/platform';
 import { useI18n } from '../../lib/i18n';
+import { $sessionId, $staff } from '../../stores/clinic';
 
 
 export default function EmergencyBanner() {
   const { t } = useI18n();
+  const sessionId = useStore($sessionId);
+  const staff = useStore($staff);
+  const me = staff.find((row) => row.id === sessionId);
   const [web, setWeb] = useState(false);
   const [fallback, setFallback] = useState(false);
 
@@ -13,6 +18,8 @@ export default function EmergencyBanner() {
     setWeb(isWebEmergency());
   }, []);
 
+  // Terapis bekerja di browser mobile: jangan tampilkan banner darurat.
+  if (me?.role === 'terapis') return null;
   if (!web) return null;
 
   const handleOpen = () => {
