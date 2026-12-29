@@ -320,10 +320,17 @@ fn focus_existing_window(app: &tauri::AppHandle) {
 }
 
 /// Sinyal dari frontend bahwa halaman siap dirender: tutup splash dan tampilkan
-/// jendela utama.
+/// jendela utama. Sinyal dari halaman awal sebelum server lokal siap diabaikan,
+/// karena jendela utama masih akan diarahkan ke server lokal.
 #[tauri::command]
 fn app_ready(app: tauri::AppHandle) {
-    reveal_main_window(&app);
+    let server_ready = app
+        .try_state::<ServerState>()
+        .map(|state| state.ready.load(Ordering::SeqCst))
+        .unwrap_or(false);
+    if server_ready {
+        reveal_main_window(&app);
+    }
 }
 
 fn nonce_path() -> PathBuf {
