@@ -7,9 +7,8 @@ mulai). Double-click ikon
 Data tetap di `%APPDATA%\DermaVe\data\` sehingga data dari mode server lama
 langsung terbaca.
 
-> Mode server EXE lama (`dermave.exe`) diarsipkan di `archive/old-server-exe/`
-> dan tidak dipakai lagi. Windows Service (`install-service.ps1`) tidak
-> diperlukan karena aplikasi dibuka dari shortcut.
+> Mode server EXE lama tidak dipakai lagi. Windows Service (`install-service.ps1`)
+> tidak diperlukan karena aplikasi dibuka dari shortcut.
 
 ## 1. Arsitektur
 
