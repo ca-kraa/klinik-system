@@ -1,5 +1,5 @@
 ---
-import '../styles/global.css';
+import globalCss from '../styles/global.css?url';
 import OfflineIndicator from '../components/ui/react/OfflineIndicator';
 import DesktopShell from '../components/ui/DesktopShell.astro';
 import { CLINIC } from '../stores/seed';
@@ -22,6 +22,7 @@ const isDesktop = import.meta.env.PUBLIC_APP_TARGET === 'desktop';
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
     <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <link rel="stylesheet" href={globalCss} />
     <title>{title} — {CLINIC.name}</title>
     <meta name="robots" content="noindex, nofollow, noarchive" />
     {isDesktop && <DesktopShell />}
