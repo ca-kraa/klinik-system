@@ -9,7 +9,6 @@ import {
 } from 'react';
 import IntlTelInput, { type IntlTelInputRef } from 'intl-tel-input/react';
 import type { Iso2 } from 'intl-tel-input/data';
-import 'intl-tel-input/styles';
 import { detectCountryCode } from '../../lib/phoneLocale';
 import { nationalDigits, nationalLengthRange } from '../../lib/phoneLengths';
 

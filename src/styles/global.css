@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "intl-tel-input/build/css/intlTelInput.css";
 
 
 @font-face {
