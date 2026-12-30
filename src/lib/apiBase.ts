@@ -20,6 +20,19 @@ const isForbiddenDesktopBase = (base: string): boolean =>
   /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(base);
 
 
+let cachedSidecarPort: number | null = null;
+if (typeof window !== 'undefined' && isDesktopApp()) {
+  try {
+    const { invoke } = await import('@tauri-apps/api/core');
+    const port = await invoke<number>('sidecar_port');
+    if (typeof port === 'number' && port > 0) cachedSidecarPort = port;
+  } catch {
+    cachedSidecarPort = null;
+  }
+}
+
+export const sidecarPort = (): number | null => cachedSidecarPort;
+
 export const apiBaseUrl = (): string => {
   if (isDesktopApp()) {
     const configured = configuredBase();
@@ -32,9 +45,10 @@ export const apiBaseUrl = (): string => {
 
 export const apiUrl = (path: string): string => {
   if (!path.startsWith('/api/')) return path;
-  if (path.startsWith('/api/local/')) return path;
-  
-  if (isDesktopApp() && path.startsWith('/api/chat/')) return path;
+  if (isDesktopApp() && cachedSidecarPort && (path.startsWith('/api/local/') || path.startsWith('/api/chat/'))) {
+    return `http://127.0.0.1:${cachedSidecarPort}${path}`;
+  }
+  if (path.startsWith('/api/local/') || path.startsWith('/api/chat/')) return path;
   const base = apiBaseUrl();
   return base ? `${base}${path}` : path;
 };

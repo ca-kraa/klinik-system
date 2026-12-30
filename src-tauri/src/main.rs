@@ -818,11 +818,7 @@ async fn open_display_window(app: tauri::AppHandle) -> Result<(), String> {
         let _ = window.set_focus();
         return Ok(());
     }
-    let port = app
-        .try_state::<ServerState>()
-        .and_then(|state| *state.port.lock().unwrap())
-        .ok_or_else(|| "Server lokal belum siap.".to_string())?;
-    let target = Url::parse(&format!("http://127.0.0.1:{port}/workspace/panggilan"))
+    let target = Url::parse("http://tauri.localhost/workspace/panggilan")
         .map_err(|error| format!("Alamat layar tidak valid: {error}"))?;
 
     // Buat jendela di main thread agar WebView2 pada Windows tidak deadlock.
@@ -1082,7 +1078,7 @@ fn main() {
                 
                 let path = pending.unwrap_or_else(|| DEFAULT_ENTRY_ROUTE.to_string());
                 let path = if path == "/" { DEFAULT_ENTRY_ROUTE.to_string() } else { path };
-                let target = format!("http://127.0.0.1:{port}{path}");
+                let target = format!("http://tauri.localhost{path}");
                 let navigated = Url::parse(&target)
                     .map(|url| window.navigate(url).is_ok())
                     .unwrap_or(false);

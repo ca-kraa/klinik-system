@@ -822,7 +822,7 @@ export function createApiRouter({ store, auth, keys, audit, pdf, chat }) {
     const allowedOrigin = (value) => {
       if (!value) return false;
       if (
-        ['tauri://localhost', 'http://tauri.localhost', 'https://tauri.localhost', 'https://dermave.id'].includes(
+        ['tauri://localhost', 'http://tauri.localhost', 'https://tauri.localhost', 'https://dermave.id', 'http://localhost'].includes(
           value,
         )
       )

@@ -16,7 +16,6 @@ import { createChatService } from './chat.js';
 
 const PACKAGED = Boolean(process.pkg);
 const APP_DIR = PACKAGED ? path.dirname(process.execPath) : process.cwd();
-const DIST = path.resolve(process.env.DERMAVE_DIST || path.join(APP_DIR, 'dist'));
 const DATA_DIR =
   process.env.DERMAVE_DATA_DIR ||
   (process.platform === 'win32'
@@ -543,9 +542,7 @@ app.use((_req, res, next) => {
   next();
 });
 
-const SITE_ORIGIN_PLACEHOLDER = '__SITE_ORIGIN__';
 const HOST_PATTERN = /^[A-Za-z0-9.\-:[\]]{1,255}$/;
-const htmlCache = new Map();
 
 const requestOrigin = (req) => {
   const forwardedProto = String(req.headers['x-forwarded-proto'] ?? '')
@@ -570,189 +567,12 @@ const requestOrigin = (req) => {
   return (process.env.APP_URL || `http://localhost:${activePort}`).replace(/\/$/, '');
 };
 
-const renderHtml = async (file, origin) => {
-  let template = htmlCache.get(file);
-  if (template === undefined) {
-    template = await fs.promises.readFile(file, 'utf8');
-    htmlCache.set(file, template);
-  }
-  let html = template.includes(SITE_ORIGIN_PLACEHOLDER)
-    ? template.split(SITE_ORIGIN_PLACEHOLDER).join(origin)
-    : template;
-  
-  
-  
-  
-  const flag = '<script>window.__DERMAVE_DESKTOP__=true;</script>';
-  if (DESKTOP && file.endsWith('.html') && !html.includes(flag)) {
-    html = html.includes('</head>') ? html.replace('</head>', `${flag}</head>`) : `${flag}${html}`;
-  }
-  return html;
-};
-
-const sendOriginText = (route, file, contentType) => {
-  app.get(route, async (req, res, next) => {
-    try {
-      const full = path.join(DIST, file);
-      if (!fs.existsSync(full)) {
-        next();
-        return;
-      }
-      const body = await renderHtml(full, requestOrigin(req));
-      res.setHeader('Content-Type', contentType);
-      res.setHeader('Cache-Control', 'public, max-age=3600');
-      res.send(body);
-    } catch (error) {
-      next(error);
-    }
-  });
-};
-
-sendOriginText('/robots.txt', 'robots.txt', 'text/plain; charset=utf-8');
-sendOriginText('/sitemap.xml', 'sitemap.xml', 'application/xml; charset=utf-8');
-sendOriginText('/llms.txt', 'llms.txt', 'text/plain; charset=utf-8');
-
-const sendHtmlFile = async (req, res, file, status = 200) => {
-  const html = await renderHtml(file, requestOrigin(req));
-  res.status(status);
-  res.setHeader('Content-Type', 'text/html; charset=utf-8');
-  res.setHeader('Cache-Control', 'no-cache');
-  if (req.method === 'HEAD') {
-    res.end();
-    return;
-  }
-  res.send(html);
-};
-
-const htmlFileFor = (pathname) => {
-  let decoded;
-  try {
-    decoded = decodeURIComponent(pathname);
-  } catch {
-    return null;
-  }
-  if (decoded.includes('\0')) return null;
-  const rel = decoded.replace(/^\/+/, '');
-  const candidates = [];
-  if (!rel) candidates.push('index.html');
-  else if (rel.endsWith('.html')) candidates.push(rel);
-  else {
-    candidates.push(`${rel}.html`);
-    candidates.push(path.join(rel, 'index.html'));
-  }
-  for (const candidate of candidates) {
-    const full = path.resolve(DIST, candidate);
-    if (full !== DIST && !full.startsWith(DIST + path.sep)) continue;
-    try {
-      if (fs.statSync(full).isFile()) return full;
-    } catch {
-      
-    }
-  }
-  return null;
-};
-
-const STAFF_ROLE_HOME = {
-  register: '/workspace/register',
-  dokter: '/workspace/dokter',
-  apoteker: '/workspace/apoteker',
-  superadmin: '/workspace/staf',
-};
-
-app.get('/staff-portal', async (req, res, next) => {
-  try {
-    
-    
-    if (req.query.from === 'desktop' || req.query.desktop_auth) {
-      next();
-      return;
-    }
-    const session = auth.get(req);
-    if (!session) {
-      next();
-      return;
-    }
-    const data = await store.get();
-    const member = (data?.state?.staff ?? []).find((row) => row.id === session.staffId);
-    if (!member || member.active === false) {
-      next();
-      return;
-    }
-    res.setHeader('Cache-Control', 'no-store');
-    const needsOnboarding =
-      member.mustChangePassword === true || !String(member.name ?? '').trim();
-    if (needsOnboarding) {
-      res.redirect(302, '/staff-portal/ganti-password');
-      return;
-    }
-    res.redirect(302, STAFF_ROLE_HOME[member.role] ?? '/workspace/register');
-  } catch (error) {
-    next(error);
-  }
-});
-
-const serveStaticHtml = (req, res, next) => {
-  if (req.method !== 'GET' && req.method !== 'HEAD') {
-    next();
-    return;
-  }
-  if (req.path.startsWith('/api/')) {
-    next();
-    return;
-  }
-  const file = htmlFileFor(req.path);
-  if (!file) {
-    next();
-    return;
-  }
-  sendHtmlFile(req, res, file).catch(next);
-};
-
-const sendDistPage = (route, file) => {
-  app.get(route, (req, res, next) => {
-    sendHtmlFile(req, res, path.join(DIST, file)).catch(next);
-  });
-};
-
-app.get('/booking/tiket/:token', (req, res, next) => {
-  sendHtmlFile(req, res, path.join(DIST, 'booking', 'tiket', 'index.html')).catch(next);
-});
-app.get('/bayar/:trxId/selesai', (req, res, next) => {
-  sendHtmlFile(req, res, path.join(DIST, 'bayar', 'selesai', 'index.html')).catch(next);
-});
-app.get('/bayar/:trxId', (req, res, next) => {
-  sendHtmlFile(req, res, path.join(DIST, 'bayar', 'index.html')).catch(next);
-});
-app.get('/workspace/pembayaran/:id', (req, res, next) => {
-  sendHtmlFile(req, res, path.join(DIST, 'workspace', 'pembayaran', 'index.html')).catch(next);
-});
-app.get('/workspace/staf/:uuid', (req, res, next) => {
-  sendHtmlFile(req, res, path.join(DIST, 'workspace', 'staf', 'index.html')).catch(next);
-});
-app.get('/workspace/profil/:uuid', (req, res, next) => {
-  sendHtmlFile(req, res, path.join(DIST, 'workspace', 'profil', 'index.html')).catch(next);
-});
-sendDistPage('/booking/reschedule', path.join('booking', 'reschedule', 'index.html'));
-
-app.use(serveStaticHtml);
-app.use(
-  express.static(DIST, {
-    index: 'index.html',
-    extensions: ['html'],
-    setHeaders: (res, filePath) => {
-      if (path.basename(filePath) === 'index.html') {
-        res.setHeader('Cache-Control', 'no-cache');
-      } else {
-        res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
-      }
-    },
-  }),
-);
-
 app.use((req, res) => {
-  sendHtmlFile(req, res, path.join(DIST, '404.html'), 404).catch(() => {
-    if (!res.headersSent) res.status(404).type('text/plain').send('Not found');
-  });
+  if (req.path.startsWith('/api/')) {
+    res.status(404).json({ error: { code: 'not_found' } });
+    return;
+  }
+  res.status(404).type('text/plain').send('Not found');
 });
 
 app.use((error, req, res, _next) => {
@@ -762,16 +582,8 @@ app.use((error, req, res, _next) => {
     res.status(500).json({ error: { code: 'server_error' } });
     return;
   }
-  sendHtmlFile(req, res, path.join(DIST, '500.html'), 500).catch(() => {
-    if (!res.headersSent) {
-      res.status(500).type('text/plain').send('Terjadi gangguan pada layanan.');
-    }
-  });
+  res.status(500).type('text/plain').send('Terjadi gangguan pada layanan.');
 });
-
-if (!fs.existsSync(path.join(DIST, 'index.html'))) {
-  console.warn(`[peringatan] Frontend belum dibangun: ${DIST} (jalankan npm run build).`);
-}
 
 let server = null;
 let shuttingDown = false;
