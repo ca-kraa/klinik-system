@@ -305,7 +305,11 @@ export default function ChatView() {
     );
   }
 
-  const filtered = contacts
+  const conversationContacts = contacts.filter(
+    (contact) => (messages[contact.staffId] ?? []).length > 0,
+  );
+
+  const filtered = conversationContacts
     .filter((contact) => {
       const needle = query.trim().toLowerCase();
       if (!needle) return true;
@@ -315,6 +319,9 @@ export default function ChatView() {
       );
     })
     .sort((a, b) => {
+      const lastA = (messages[a.staffId] ?? []).at(-1)?.createdAt ?? 0;
+      const lastB = (messages[b.staffId] ?? []).at(-1)?.createdAt ?? 0;
+      if (lastA !== lastB) return lastB - lastA;
       if (a.online !== b.online) return a.online ? -1 : 1;
       return a.name.localeCompare(b.name);
     });
@@ -322,11 +329,15 @@ export default function ChatView() {
   
   const registeredStaff = staff
     .filter((member) => member && member.id !== meId && member.active !== false)
-    .map((member) => ({
-      id: member.id,
-      name: member.name?.trim() || member.id,
-      role: member.role,
-    }))
+    .map((member) => {
+      const contact = contacts.find((item) => item.staffId === member.id);
+      return {
+        id: member.id,
+        name: member.name?.trim() || member.id,
+        role: member.role,
+        online: contact?.online ?? false,
+      };
+    })
     .sort((a, b) => a.name.localeCompare(b.name));
 
   const newChatStaff = registeredStaff.filter((member) => {
@@ -395,7 +406,7 @@ export default function ChatView() {
         </div>
         <ul className="scroll-slim min-h-0 flex-1 overflow-y-auto">
           {filtered.length === 0 && (
-            <li className="p-4 text-center text-[12px] text-muted">{t('chat.emptyStaff')}</li>
+            <li className="p-4 text-center text-[12px] text-muted">{t('chat.emptyConversations')}</li>
           )}
           {filtered.map((contact) => {
             const list = messages[contact.staffId] ?? [];
@@ -642,10 +653,12 @@ export default function ChatView() {
                       <span className="block truncate text-[13px] font-semibold text-ink">
                         {member.name}
                       </span>
-                      <span className="mt-0.5 block truncate text-[11px] text-muted">{member.id}</span>
+                      <span className="mt-0.5 block truncate text-[11px] text-muted">
+                      {t(ROLE_LABEL_KEYS[member.role] ?? 'chat.roleStaff')} · {member.online ? t('chat.online') : t('chat.offline')}
+                    </span>
                     </span>
                     <span className="shrink-0 rounded-sm border border-border bg-surface-alt px-2 py-0.5 text-[10px] font-medium text-muted">
-                      {t(ROLE_LABEL_KEYS[member.role] ?? 'chat.roleStaff')}
+                      {member.online ? t('chat.online') : t('chat.offline')}
                     </span>
                   </button>
                 </li>
