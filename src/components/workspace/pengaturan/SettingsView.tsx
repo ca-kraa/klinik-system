@@ -17,6 +17,7 @@ import {
   bestVoice,
   canSpeak,
   isFemaleVoice,
+  isIndonesianVoice,
   listVoices,
   readCallPreferences,
   saveCallPreferences,
@@ -130,19 +131,28 @@ export default function SettingsView() {
 
   useEffect(() => {
     if (!canSpeak()) return;
-    const load = () => setVoices(listVoices());
+    const load = () => {
+      const sorted = [...listVoices()].sort((a, b) => {
+        const aId = isIndonesianVoice(a) ? 1 : 0;
+        const bId = isIndonesianVoice(b) ? 1 : 0;
+        if (bId !== aId) return bId - aId;
+        return a.name.localeCompare(b.name);
+      });
+      setVoices(sorted);
+    };
     load();
     window.speechSynthesis.addEventListener('voiceschanged', load);
     return () => window.speechSynthesis.removeEventListener('voiceschanged', load);
   }, []);
 
-  const callLanguageVoices = useMemo(
-    () =>
-      voices.filter(
-        (voice) => voice.lang.toLowerCase().startsWith(callPrefs.lang) && isFemaleVoice(voice),
-      ),
-    [voices, callPrefs.lang],
-  );
+  const callLanguageVoices = useMemo(() => {
+    if (callPrefs.lang === 'id') {
+      return voices.filter(isIndonesianVoice);
+    }
+    return voices.filter(
+      (voice) => voice.lang.toLowerCase().startsWith('en') && isFemaleVoice(voice),
+    );
+  }, [voices, callPrefs.lang]);
   const autoCallVoice = bestVoice(callPrefs.lang, voices);
   const callVoiceOptions = useMemo(
     () => [

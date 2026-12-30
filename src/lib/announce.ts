@@ -158,6 +158,17 @@ export const isFemaleVoice = (voice: SpeechSynthesisVoice): boolean => {
   return FEMALE_HINTS.some((hint) => name.includes(hint));
 };
 
+export const isIndonesianVoice = (voice: SpeechSynthesisVoice): boolean => {
+  const lang = voice.lang.toLowerCase().replace('_', '-');
+  const name = voice.name.toLowerCase();
+  return (
+    lang.startsWith('id') ||
+    name.includes('indonesia') ||
+    name.includes('gadis') ||
+    name.includes('google bahasa indonesia')
+  );
+};
+
 export const listVoices = (): SpeechSynthesisVoice[] =>
   canSpeak() ? window.speechSynthesis.getVoices() : [];
 
