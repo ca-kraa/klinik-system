@@ -251,14 +251,22 @@ function MedicineExtras({ value, candidates, t, onChange }: MedicineExtrasProps)
               {value.ingredients.map((ingredient, index) => (
                 <li key={index} className="flex items-center gap-1.5">
                   <div className="min-w-0 flex-1">
-                    <Select
-                      value={ingredient.medicineId || null}
-                      ariaLabel={t('stock.ingredientPick')}
-                      size="xs"
+                    <input
+                      value={ingredient.medicineId}
+                      onChange={(event) => updateIngredient(index, { medicineId: event.target.value })}
+                      list={`ingredient-list-${index}`}
                       placeholder={t('stock.ingredientPick')}
-                      options={cleanCandidates.map((name) => ({ value: name, label: name }))}
-                      onChange={(next) => updateIngredient(index, { medicineId: next })}
+                      aria-label={t('stock.ingredientPick')}
+                      className="h-8 w-full rounded-sm border border-border bg-surface px-2 text-[11px] text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand"
                     />
+                    <datalist id={`ingredient-list-${index}`}>
+                      {cleanCandidates.map((name) => (
+                        <option key={name} value={name} />
+                      ))}
+                    </datalist>
+                    <p className="mt-0.5 text-[10px] text-muted">
+                      {t('stock.ingredientPickHint')}
+                    </p>
                   </div>
                   <input
                     value={ingredient.qty}

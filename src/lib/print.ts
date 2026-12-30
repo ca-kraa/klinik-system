@@ -1,5 +1,6 @@
 import { CLINIC } from './clinicConfig.ts';
 import { escapeHtml } from './escapeHtml.ts';
+import { isDesktopApp } from './platform';
 
 export { escapeHtml };
 
@@ -104,12 +105,46 @@ const watchPrintWindow = (win: Window, onClosed?: () => void): void => {
 };
 
 
+const printWithIframe = (html: string): boolean => {
+  if (typeof document === 'undefined') return false;
+  const iframe = document.createElement('iframe');
+  iframe.setAttribute('aria-hidden', 'true');
+  iframe.style.position = 'fixed';
+  iframe.style.right = '0';
+  iframe.style.bottom = '0';
+  iframe.style.width = '0';
+  iframe.style.height = '0';
+  iframe.style.border = '0';
+  document.body.appendChild(iframe);
+  const win = iframe.contentWindow;
+  if (!win) {
+    document.body.removeChild(iframe);
+    return false;
+  }
+  win.document.open();
+  win.document.write(html);
+  win.document.close();
+  win.focus();
+  window.setTimeout(() => {
+    try {
+      win.print();
+    } catch {
+      
+    }
+    window.setTimeout(() => {
+      if (iframe.parentNode) iframe.parentNode.removeChild(iframe);
+    }, 1000);
+  }, 300);
+  return true;
+};
+
 export const printHtmlWindow = (
   title: string,
   html: string,
   features = 'width=900,height=820',
   onClosed?: () => void,
 ): boolean => {
+  if (isDesktopApp()) return printWithIframe(html);
   const win = window.open('', '_blank', features);
   if (!win) return false;
   win.document.title = title;
@@ -161,6 +196,7 @@ export const printDocument = (
   extraStyles = '',
   onClosed?: () => void,
 ): boolean => {
+  if (isDesktopApp()) return printWithIframe(buildDocumentHtml(title, bodyHtml, extraStyles));
   const win = window.open('', '_blank', 'width=900,height=820');
   if (!win) return false;
   win.document.title = title;
@@ -206,6 +242,10 @@ export const printReceipt = (
   extraStyles = '',
   onClosed?: () => void,
 ): boolean => {
+  if (isDesktopApp()) {
+    const html = `<!doctype html><html lang="id"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" /><title>${escapeHtml(title)}</title><style>${receiptStyles}${extraStyles}</style></head><body><div class="receipt">${bodyHtml}</div></body></html>`;
+    return printWithIframe(html);
+  }
   const win = window.open('', '_blank', 'width=420,height=740');
   if (!win) return false;
   win.document.title = title;

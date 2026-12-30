@@ -358,6 +358,25 @@ fn app_ready(app: tauri::AppHandle) {
     }
 }
 
+#[tauri::command]
+fn save_pdf_file(app: tauri::AppHandle, suggested_name: String, bytes: Vec<u8>) -> Result<Option<String>, String> {
+    use tauri_plugin_dialog::DialogExt;
+    let path = app
+        .dialog()
+        .file()
+        .add_filter("PDF", &["pdf"])
+        .set_file_name(&suggested_name)
+        .blocking_save_file();
+    match path {
+        Some(file_path) => {
+            let target = file_path.into_path().map_err(|error| error.to_string())?;
+            std::fs::write(&target, bytes).map_err(|error| error.to_string())?;
+            Ok(Some(target.to_string_lossy().to_string()))
+        }
+        None => Ok(None),
+    }
+}
+
 fn nonce_path() -> PathBuf {
     runtime_dir().join("auth-nonce.json")
 }
@@ -877,8 +896,19 @@ async fn open_display_window(app: tauri::AppHandle) -> Result<(), String> {
     })
     .map_err(|error| format!("Gagal menjadwalkan pembuatan jendela: {error}"))?;
 
-    rx.recv()
-        .map_err(|error| format!("Gagal menerima hasil pembuatan jendela: {error}"))?
+    let result = rx.recv()
+        .map_err(|error| format!("Gagal menerima hasil pembuatan jendela: {error}"))?;
+
+    #[cfg(windows)]
+    if result.is_ok() {
+        if let Some(window) = app.get_webview_window("display") {
+            let _ = window.with_webview(|webview| {
+                register_camera_permission(&webview);
+            });
+        }
+    }
+
+    result
 }
 
 #[tauri::command]
@@ -892,6 +922,63 @@ fn stop_server(state: &ServerState) {
         kill_pid_tree(child.id());
         let _ = child.kill();
         let _ = child.wait();
+    }
+}
+
+#[cfg(windows)]
+fn register_camera_permission(webview: &tauri::webview::PlatformWebview) {
+    use webview2_com::Microsoft::Web::WebView2::Win32::{
+        COREWEBVIEW2_PERMISSION_KIND_CAMERA, COREWEBVIEW2_PERMISSION_KIND_MICROPHONE,
+        COREWEBVIEW2_PERMISSION_STATE_ALLOW, ICoreWebView2,
+    };
+    use webview2_com::{take_pwstr, PermissionRequestedEventHandler};
+    use windows::core::PWSTR;
+
+    unsafe {
+        let core = match webview.controller().CoreWebView2() {
+            Ok(core) => core,
+            Err(error) => {
+                log_startup(&format!("WebView2 inti tidak tersedia: {error}"));
+                return;
+            }
+        };
+
+        let mut token: i64 = 0;
+        let handler = PermissionRequestedEventHandler::create(Box::new(
+            move |_webview, args| {
+                let Some(args) = args else {
+                    return Ok(());
+                };
+                let mut kind = webview2_com::Microsoft::Web::WebView2::Win32::COREWEBVIEW2_PERMISSION_KIND(0);
+                if args.PermissionKind(&mut kind).is_err() {
+                    return Ok(());
+                }
+
+                if kind != COREWEBVIEW2_PERMISSION_KIND_CAMERA
+                    && kind != COREWEBVIEW2_PERMISSION_KIND_MICROPHONE
+                {
+                    return Ok(());
+                }
+
+                let mut uri = PWSTR::null();
+                if args.Uri(&mut uri).is_ok() {
+                    let origin = take_pwstr(uri);
+                    if origin.starts_with("http://tauri.localhost")
+                        || origin.starts_with("https://tauri.localhost")
+                    {
+                        let _ = args.SetState(COREWEBVIEW2_PERMISSION_STATE_ALLOW);
+                    }
+                }
+
+                Ok(())
+            },
+        ));
+
+        if let Err(error) = core.add_PermissionRequested(&handler, &mut token) {
+            log_startup(&format!("Pendaftaran izin kamera WebView2 gagal: {error}"));
+        } else {
+            log_startup("Pendaftaran izin kamera WebView2 berhasil.");
+        }
     }
 }
 
@@ -949,6 +1036,7 @@ fn main() {
         )
         .invoke_handler(tauri::generate_handler![
             app_ready,
+            save_pdf_file,
             show_splash,
             sidecar_port,
             update_install_custom,
@@ -968,6 +1056,13 @@ fn main() {
             
             if let Err(error) = create_splash(&handle) {
                 log_startup(&format!("Jendela splash gagal dibuat: {error}"));
+            }
+
+            #[cfg(windows)]
+            if let Some(main_window) = app.get_webview_window("main") {
+                let _ = main_window.with_webview(|webview| {
+                    register_camera_permission(&webview);
+                });
             }
 
             let deep_link_handle = app.handle().clone();

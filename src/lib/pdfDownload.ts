@@ -1,4 +1,5 @@
 import { apiFetch } from './api.ts';
+import { isDesktopApp } from './platform';
 
 export type PdfResult = 'downloaded' | 'failed';
 
@@ -74,10 +75,33 @@ export const downloadPdfDetailed = async (
     }
     const filename =
       filenameFromDisposition(response.headers.get('Content-Disposition')) || fallbackFilename;
+    const finalFilename = filename.endsWith('.pdf') ? filename : `${filename}.pdf`;
+
+    // Di aplikasi desktop Tauri, simpan lewat dialog sistem agar WebView2 tidak memblokir unduhan.
+    if (isDesktopApp()) {
+      try {
+        const { invoke } = await import('@tauri-apps/api/core');
+        const bytes = Array.from(new Uint8Array(await blob.arrayBuffer()));
+        const savedPath = await invoke<string | null>('save_pdf_file', {
+          suggestedName: finalFilename,
+          bytes,
+        });
+        if (!savedPath) {
+          return { ok: false, status: response.status, code: 'cancelled', message: 'Penyimpanan dibatalkan.' };
+        }
+        console.info('[pdf] tersimpan', { url, path: savedPath });
+        return { ok: true, status: response.status };
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error ?? '');
+        console.error('[pdf] gagal menyimpan di desktop', { url, message, error });
+        return { ok: false, status: response.status, code: 'desktop_save_failed', message };
+      }
+    }
+
     const objectUrl = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = objectUrl;
-    link.download = filename.endsWith('.pdf') ? filename : `${filename}.pdf`;
+    link.download = finalFilename;
     link.rel = 'noopener';
     document.body.appendChild(link);
     link.click();
