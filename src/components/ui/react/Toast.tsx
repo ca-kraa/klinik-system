@@ -1,4 +1,3 @@
-import { useEffect, useState } from 'react';
 import { useStore } from '@nanostores/react';
 import { atom } from 'nanostores';
 import { AlertCircle, CheckCircle2, Info, TriangleAlert, X } from 'lucide-react';
@@ -88,31 +87,13 @@ const TONE_STYLE: Record<
 export default function ToastHost() {
   const toasts = useStore($toasts);
   const { t } = useI18n();
-  const [modalOpen, setModalOpen] = useState(false);
-
-  useEffect(() => {
-    const check = () => {
-      setModalOpen(Boolean(document.querySelector('[role="dialog"], [aria-modal="true"]')));
-    };
-    check();
-    const observer = new MutationObserver(check);
-    observer.observe(document.body, {
-      childList: true,
-      subtree: true,
-      attributes: true,
-      attributeFilter: ['role', 'aria-modal', 'class', 'style'],
-    });
-    return () => observer.disconnect();
-  }, []);
 
   if (toasts.length === 0) return null;
 
   return (
     <div
       aria-live="polite"
-      className={`pointer-events-none fixed z-[80] flex w-[min(92vw,360px)] flex-col gap-2 ${
-        modalOpen ? 'left-4 top-20 sm:left-6' : 'right-4 top-4 sm:right-6 sm:top-6'
-      }`}
+      className="pointer-events-none fixed left-1/2 top-4 z-[80] flex w-[min(92vw,360px)] -translate-x-1/2 flex-col gap-2 sm:top-6"
     >
       {toasts.map((toast) => {
         const tone = TONE_STYLE[toast.tone];

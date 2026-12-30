@@ -137,8 +137,6 @@ const scanStatusLabel = (status: Booking['status']): string =>
 const VISIT_OPTIONS: Array<{ value: string; labelKey: TranslationKey }> = [
   { value: 'Kulit', labelKey: 'register.optSkin' },
   { value: 'Kelamin', labelKey: 'register.optVenereology' },
-  { value: 'Estetika', labelKey: 'register.optAesthetic' },
-  { value: 'Resep', labelKey: 'register.optRx' },
 ];
 
 const SEX_OPTIONS: Array<{ value: string; labelKey: TranslationKey }> = [
@@ -1231,24 +1229,34 @@ export default function RegisterView() {
   };
 
   const generateQueue = () => {
-    if (clinicClosedToday) {
-      setWalkError(t('register.closedError'));
-      return;
-    }
-    const base = activePatient;
-    if (!base) {
-      setWalkError(t('register.errSelectOld'));
-      return;
-    }
-    if (activeQueue) {
-      pushToast(t('register.activeQueueBlocked'), 'error');
-      return;
-    }
-    if (!validateVisit()) return;
-    if (!autoSlot) {
-      setWalkError(t('register.errAllSlotsBooked'));
-      return;
-    }
+    try {
+      if (clinicClosedToday) {
+        setWalkError(t('register.closedError'));
+        pushToast(t('register.closedError'), 'error');
+        return;
+      }
+      const base = activePatient;
+      if (!base) {
+        setWalkError(t('register.errSelectOld'));
+        pushToast(t('register.errSelectOld'), 'error');
+        return;
+      }
+      if (activeQueue) {
+        pushToast(t('register.activeQueueBlocked'), 'error');
+        return;
+      }
+      if (!savedPatient) {
+        if (!validateVisit()) return;
+      } else if (!walkCategory) {
+        setWalkError(t('register.errCategory'));
+        pushToast(t('register.errCategory'), 'error');
+        return;
+      }
+      if (!autoSlot) {
+        setWalkError(t('register.errAllSlotsBooked'));
+        pushToast(t('register.errAllSlotsBooked'), 'error');
+        return;
+      }
     const details = readForm();
     const patient = updatePatient(base.rm, details, { frontDesk: true }) ?? base;
     const booking = createBooking({
@@ -1271,6 +1279,11 @@ export default function RegisterView() {
     setSelectedPatient(patient);
     setGenerated(checkedIn);
     pushToast(`${booking.code} dibuat untuk ${patient.name} (${patient.rm}) dan sudah check-in.`);
+  } catch {
+    const message = 'Gagal mengambil nomor antrean. Coba lagi.';
+    setWalkError(message);
+    pushToast(message, 'error');
+  }
   };
 
   
@@ -1934,7 +1947,7 @@ export default function RegisterView() {
               <button
                 type="button"
                 onClick={generateQueue}
-                disabled={clinicClosedToday || queueBlocked || !walkPatientValid || !walkVisitValid}
+                disabled={clinicClosedToday || queueBlocked || !walkCategory || !autoSlot}
                 className="h-10 w-full rounded-sm border border-brand bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {t('register.continueQueue')}

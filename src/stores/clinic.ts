@@ -60,7 +60,7 @@ const asE164 = (value: string | undefined): string | null => {
   if (digits.startsWith('62')) return `+${digits}`;
   return `+${digits}`;
 };
-import { formatDmy, isBookable, isSlotPast, todayIso, upcomingOpenDates } from '../lib/date';
+import { formatDmy, isBookable, isSlotPast, nowWib, todayIso, upcomingOpenDates } from '../lib/date';
 import {
   $settings,
   DEFAULT_SETTINGS,
@@ -615,14 +615,14 @@ const genderOf = (sex?: 'L' | 'P' | ''): Booking['gender'] =>
 
 
 
-const rmDatePrefix = (date = new Date()): string => {
+const rmDatePrefix = (date = nowWib()): string => {
   const dd = String(date.getDate()).padStart(2, '0');
   const mm = String(date.getMonth() + 1).padStart(2, '0');
   const yy = String(date.getFullYear()).slice(-2);
   return `RM-${dd}${mm}${yy}`;
 };
 
-const nextRm = (date = new Date()): string => {
+const nextRm = (date = nowWib()): string => {
   const prefix = rmDatePrefix(date);
   const patients = $patients.get();
   const highest = patients.reduce((max, patient) => {

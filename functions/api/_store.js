@@ -348,8 +348,9 @@ export const isPlausibleDob = (dob) => {
   if (!isIsoDate(dob)) return false;
   const time = Date.parse(`${dob}T00:00:00Z`);
   if (!Number.isFinite(time)) return false;
-  const now = new Date();
-  const oldest = Date.UTC(now.getUTCFullYear() - 120, now.getUTCMonth(), now.getUTCDate());
+  const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date());
+  const part = (type) => parts.find((item) => item.type === type)?.value ?? '00';
+  const oldest = Date.UTC(Number(part('year')) - 120, Number(part('month')) - 1, Number(part('day')));
   return time <= Date.now() && time >= oldest;
 };
 export const nikKey = (value) => String(value ?? '').replace(/\D/g, '');
@@ -555,8 +556,14 @@ export const dayOf = (date) => {
   return 'week';
 };
 export const nextRm = (patients) => {
-  const now = new Date();
-  const prefix = `RM-${String(now.getDate()).padStart(2, '0')}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getFullYear()).slice(-2)}`;
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Jakarta',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(new Date());
+  const part = (type) => parts.find((item) => item.type === type)?.value ?? '00';
+  const prefix = `RM-${part('day')}${part('month')}${part('year').slice(-2)}`;
   const highest = patients.reduce((max, patient) => {
     if (!String(patient.rm ?? '').startsWith(`${prefix}-`)) return max;
     const value = Number.parseInt(String(patient.rm).slice(prefix.length + 1), 10);
@@ -571,8 +578,14 @@ export const nextRm = (patients) => {
   return candidate;
 };
 export const nextMemberNo = (patients, extraTaken = []) => {
-  const now = new Date();
-  const ymd = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`;
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Jakarta',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(new Date());
+  const part = (type) => parts.find((item) => item.type === type)?.value ?? '00';
+  const ymd = `${part('year')}${part('month')}${part('day')}`;
   const prefix = `MB-${ymd}-`;
   const taken = new Set([...patients.map((patient) => patient.memberNo), ...extraTaken].filter(Boolean));
   let highest = 0;

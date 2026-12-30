@@ -417,9 +417,16 @@ const isPlausibleDob = (dob) => {
   if (!isIsoDate(dob)) return false;
   const time = Date.parse(`${dob}T00:00:00Z`);
   if (!Number.isFinite(time)) return false;
-  const now = new Date();
-  const oldest = Date.UTC(now.getUTCFullYear() - 120, now.getUTCMonth(), now.getUTCDate());
-  return time <= Date.now() && time >= oldest && now.getUTCFullYear() >= MIN_BIRTH_YEAR;
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Jakarta',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(new Date());
+  const part = (type) => parts.find((item) => item.type === type)?.value ?? '00';
+  const nowYear = Number(part('year'));
+  const oldest = Date.UTC(nowYear - 120, Number(part('month')) - 1, Number(part('day')));
+  return time <= Date.now() && time >= oldest && nowYear >= MIN_BIRTH_YEAR;
 };
 
 
@@ -1380,7 +1387,14 @@ export function createApiRouter({ store, auth, keys, audit, pdf, chat }) {
   };
 
   const nextRm = (patients) => {
-    const now = new Date();
+    const parts = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Jakarta',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).formatToParts(new Date());
+    const part = (type) => parts.find((item) => item.type === type)?.value ?? '00';
+    const now = { getDate: () => Number(part('day')), getMonth: () => Number(part('month')) - 1, getFullYear: () => Number(part('year')) };
     const prefix = `RM-${String(now.getDate()).padStart(2, '0')}${String(now.getMonth() + 1).padStart(
       2,
       '0',
