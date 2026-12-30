@@ -142,7 +142,7 @@ const normalizeSettingsValue = (value: unknown): ClinicSettings => {
   const closeTime =
     typeof parsed.closeTime === 'string' && CLOCK_PATTERN.test(parsed.closeTime)
       ? parsed.closeTime
-      : '17:00';
+      : '23:00';
   const closedDays = Array.isArray(parsed.closedDays)
     ? parsed.closedDays.filter((day) => Number.isInteger(day) && day >= 0 && day <= 6)
     : [0];
@@ -191,8 +191,8 @@ export const normalizeClinicSettings = (value: unknown): ClinicSettings =>
 
 export const DEFAULT_SETTINGS: ClinicSettings = normalizeSettingsValue({
   openTime: '09:00',
-  closeTime: '17:00',
-  slotMinutes: 30,
+      closeTime: '23:00',
+    slotMinutes: 30,
   closedDays: [0],
   holidays: [],
   doctorName: DEFAULT_DOCTOR_NAME,
