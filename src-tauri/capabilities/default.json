@@ -19,6 +19,8 @@
     "allow-update-install-custom",
     "allow-open-display-window",
     "allow-open-browser-login",
+    "allow-reopen-browser-login",
+    "allow-cancel-browser-login",
     "allow-desktop-session",
     "allow-desktop-store-session",
     "allow-desktop-device-id",

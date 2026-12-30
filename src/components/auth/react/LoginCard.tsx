@@ -148,7 +148,9 @@ export default function LoginCard() {
     state: string | null;
     device: string | null;
   }>({ state: null, device: null });
-  const [browserBusy, setBrowserBusy] = useState(false);
+  const [browserLoginState, setBrowserLoginState] = useState<'idle' | 'generating' | 'waiting'>('idle');
+  const [browserLoginUrl, setBrowserLoginUrl] = useState('');
+  const [browserCopied, setBrowserCopied] = useState(false);
   
   
   const [checkingSession, setCheckingSession] = useState(false);
@@ -430,17 +432,53 @@ export default function LoginCard() {
   
   
   const openBrowserLogin = async () => {
-    if (browserBusy) return;
-    setBrowserBusy(true);
+    if (browserLoginState !== 'idle') return;
+    setBrowserLoginState('generating');
     setError('');
     try {
       const { invoke } = await import('@tauri-apps/api/core');
-      await invoke('open_browser_login');
+      const url = await invoke<string>('open_browser_login');
+      setBrowserLoginUrl(url);
+      setBrowserLoginState('waiting');
     } catch (error) {
       console.error('[DERMA VE] Gagal membuka browser untuk login:', error);
       setError(t('login.browserErr'));
-    } finally {
-      setBrowserBusy(false);
+      setBrowserLoginState('idle');
+      setBrowserLoginUrl('');
+    }
+  };
+
+  const reopenBrowserLogin = async () => {
+    if (!browserLoginUrl) return;
+    try {
+      const { invoke } = await import('@tauri-apps/api/core');
+      await invoke('reopen_browser_login');
+    } catch (error) {
+      console.error('[DERMA VE] Gagal membuka ulang browser:', error);
+      setError(t('login.browserErr'));
+    }
+  };
+
+  const cancelBrowserLogin = async () => {
+    setBrowserLoginState('idle');
+    setBrowserLoginUrl('');
+    setBrowserCopied(false);
+    try {
+      const { invoke } = await import('@tauri-apps/api/core');
+      await invoke('cancel_browser_login');
+    } catch {
+      
+    }
+  };
+
+  const copyBrowserLoginUrl = async () => {
+    if (!browserLoginUrl) return;
+    try {
+      await navigator.clipboard.writeText(browserLoginUrl);
+      setBrowserCopied(true);
+      window.setTimeout(() => setBrowserCopied(false), 2000);
+    } catch (error) {
+      console.error('[DERMA VE] Gagal menyalin tautan:', error);
     }
   };
 
@@ -744,24 +782,67 @@ export default function LoginCard() {
       )}
 
       {desktopApp === true && (
-        <div className="mt-6">
-          <button
-            type="button"
-            onClick={() => void openBrowserLogin()}
-            disabled={browserBusy}
-            aria-busy={browserBusy}
-            className="tap flex h-10 w-full items-center justify-center gap-2 rounded-sm border border-brand bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg disabled:cursor-not-allowed disabled:opacity-60"
-          >
-            {browserBusy ? (
+        <div className="mt-6 space-y-3">
+          {browserLoginState === 'idle' && (
+            <>
+              <button
+                type="button"
+                onClick={() => void openBrowserLogin()}
+                className="tap flex h-10 w-full items-center justify-center gap-2 rounded-sm border border-brand bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
+              >
+                <Globe size={15} strokeWidth={1.8} aria-hidden="true" />
+                {t('login.browserSubmit')}
+              </button>
+              <p className="text-center text-[11px] leading-relaxed text-muted">
+                {t('login.browserHint')}
+              </p>
+            </>
+          )}
+
+          {browserLoginState === 'generating' && (
+            <button
+              type="button"
+              disabled
+              aria-busy="true"
+              className="tap flex h-10 w-full items-center justify-center gap-2 rounded-sm border border-brand bg-brand px-4 text-sm font-medium text-white opacity-60 disabled:cursor-not-allowed"
+            >
               <Spinner />
-            ) : (
-              <Globe size={15} strokeWidth={1.8} aria-hidden="true" />
-            )}
-            {browserBusy ? t('common.loading') : t('login.browserSubmit')}
-          </button>
-          <p className="mt-2 text-center text-[11px] leading-relaxed text-muted">
-            {t('login.browserHint')}
-          </p>
+              {t('login.browserPreparing')}
+            </button>
+          )}
+
+          {browserLoginState === 'waiting' && (
+            <div className="rounded-md border border-border bg-bg p-4 space-y-3">
+              <p role="status" aria-live="polite" className="text-[12.5px] leading-relaxed text-muted">
+                {t('login.browserWaiting')}
+              </p>
+              <p className="text-[11px] leading-relaxed text-muted">
+                {t('login.browserWaitingHint')}
+              </p>
+              <button
+                type="button"
+                onClick={() => void copyBrowserLoginUrl()}
+                className="tap flex h-10 w-full items-center justify-center gap-2 rounded-sm border border-border bg-surface px-4 text-sm font-medium text-ink hover:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
+              >
+                {browserCopied ? t('login.browserCopied') : t('login.browserCopy')}
+              </button>
+              <button
+                type="button"
+                onClick={() => void reopenBrowserLogin()}
+                className="tap flex h-10 w-full items-center justify-center gap-2 rounded-sm border border-brand bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
+              >
+                <Globe size={15} strokeWidth={1.8} aria-hidden="true" />
+                {t('login.browserReopen')}
+              </button>
+              <button
+                type="button"
+                onClick={() => void cancelBrowserLogin()}
+                className="tap flex h-10 w-full items-center justify-center rounded-sm text-sm font-medium text-brand underline-offset-2 hover:underline"
+              >
+                {t('common.cancel')}
+              </button>
+            </div>
+          )}
         </div>
       )}
 

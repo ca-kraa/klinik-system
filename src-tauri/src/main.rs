@@ -28,6 +28,8 @@ const WEB_BASE_URL: &str = "https://dermave.id";
 
 static LAST_AUTH_STATE: Mutex<Option<String>> = Mutex::new(None);
 
+static LAST_BROWSER_LOGIN_URL: Mutex<Option<String>> = Mutex::new(None);
+
 struct ServerState {
     child: Mutex<Option<Child>>,
     closing: AtomicBool,
@@ -729,17 +731,39 @@ async fn update_install_custom(
 
 
 #[tauri::command]
-fn open_browser_login(app: tauri::AppHandle) -> Result<(), String> {
-    
-    
+fn open_browser_login(app: tauri::AppHandle) -> Result<String, String> {
     let state = create_browser_nonce()?;
     let device = device_id()?;
     let url = format!(
         "{WEB_BASE_URL}/staff-portal?from=desktop&state={state}&device={device}"
     );
+    if let Ok(mut stored) = LAST_BROWSER_LOGIN_URL.lock() {
+        *stored = Some(url.clone());
+    }
     match app.opener().open_url(url.clone(), None::<&str>) {
         Ok(()) => {
             log_startup(&format!("Browser dibuka untuk login: {url}"));
+            Ok(url)
+        }
+        Err(error) => {
+            let message = format!("Browser gagal dibuka: {error}");
+            log_startup(&message);
+            Err(message)
+        }
+    }
+}
+
+
+#[tauri::command]
+fn reopen_browser_login(app: tauri::AppHandle) -> Result<(), String> {
+    let url = LAST_BROWSER_LOGIN_URL
+        .lock()
+        .ok()
+        .and_then(|stored| stored.clone())
+        .ok_or_else(|| "Tautan login belum tersedia.".to_string())?;
+    match app.opener().open_url(url.clone(), None::<&str>) {
+        Ok(()) => {
+            log_startup(&format!("Browser dibuka ulang untuk login: {url}"));
             Ok(())
         }
         Err(error) => {
@@ -748,6 +772,17 @@ fn open_browser_login(app: tauri::AppHandle) -> Result<(), String> {
             Err(message)
         }
     }
+}
+
+
+#[tauri::command]
+fn cancel_browser_login() -> Result<(), String> {
+    let path = nonce_path();
+    let _ = fs::remove_file(&path);
+    if let Ok(mut stored) = LAST_BROWSER_LOGIN_URL.lock() {
+        *stored = None;
+    }
+    Ok(())
 }
 
 
@@ -919,6 +954,8 @@ fn main() {
             update_install_custom,
             open_display_window,
             open_browser_login,
+            reopen_browser_login,
+            cancel_browser_login,
             desktop_session,
             desktop_store_session,
             desktop_device_id,

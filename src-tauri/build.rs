@@ -30,6 +30,8 @@ fn main() {
             "update_install_custom",
             "open_display_window",
             "open_browser_login",
+            "reopen_browser_login",
+            "cancel_browser_login",
             "desktop_session",
             "desktop_store_session",
             "desktop_device_id",
