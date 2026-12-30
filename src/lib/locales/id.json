@@ -1643,6 +1643,7 @@
   "settings.audioDesc": "Setiap jenis event memakai file MP3 berbeda di public/audio/. File yang belum diunggah memakai default.mp3.",
   "settings.testSound": "Tes Suara",
   "settings.audioMissing": "(belum diunggah) · memakai {fallback}",
+  "settings.audioFileMissing": "File {path} belum ditemukan. Memutar bunyi cadangan.",
   "settings.audioDefaultMissing": "(belum diunggah) · notifikasi suara dilewati tanpa error.",
   "settings.audio.booking": "Booking Online / Antrean Baru (Front Desk)",
   "settings.audio.payment": "Pasien Siap Bayar (Kasir / Front Desk)",

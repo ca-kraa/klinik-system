@@ -30,6 +30,7 @@ import {
   NOTIF_EVENTS,
   NOTIF_SOUND_PATHS,
   playNotifSound,
+  playNotifFallbackChime,
   preloadNotifAudio,
   unlockNotifAudio,
   type NotifEvent,
@@ -716,7 +717,14 @@ export default function SettingsView() {
                   type="button"
                   onClick={() => {
                     unlockNotifAudio();
-                    playNotifSound(event);
+                    if (audioStatus[event] === 'missing') {
+                      pushToast(
+                        t('settings.audioFileMissing', { path: NOTIF_SOUND_PATHS[event] }),
+                      );
+                      playNotifFallbackChime();
+                    } else {
+                      playNotifSound(event);
+                    }
                   }}
                   className="tap inline-flex h-8 shrink-0 items-center gap-1.5 rounded-sm border border-border bg-surface px-2.5 text-[11px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
                 >

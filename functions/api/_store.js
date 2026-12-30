@@ -421,7 +421,7 @@ export const settingsOf = (state) => {
   const openTime = isClock(saved.openTime) ? saved.openTime : '09:00';
   const closeTime = isClock(saved.closeTime) && minutesOf(saved.closeTime) > minutesOf(openTime)
     ? saved.closeTime
-    : '23:00';
+    : '17:00';
   const closedDays = Array.isArray(saved.closedDays) ? saved.closedDays : [0];
   const base = {
     openTime,

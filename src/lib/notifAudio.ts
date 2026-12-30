@@ -201,3 +201,33 @@ export const isNotifSoundAvailable = (event: NotifEvent): boolean =>
   event === 'default' ? !defaultBroken : !broken.has(event) && !defaultBroken;
 
 export const notifSoundReady = (): boolean => !defaultBroken;
+
+export const playNotifFallbackChime = (): void => {
+  if (typeof window === 'undefined') return;
+  try {
+    const AudioContextCtor =
+      window.AudioContext || (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!AudioContextCtor) return;
+    const context = new AudioContextCtor();
+    const oscillator = context.createOscillator();
+    const gain = context.createGain();
+    oscillator.type = 'sine';
+    oscillator.frequency.value = 880;
+    gain.gain.setValueAtTime(0.0001, context.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.18, context.currentTime + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.0001, context.currentTime + 0.28);
+    oscillator.connect(gain);
+    gain.connect(context.destination);
+    oscillator.start(context.currentTime);
+    oscillator.stop(context.currentTime + 0.3);
+    oscillator.onended = () => {
+      try {
+        void context.close();
+      } catch {
+        
+      }
+    };
+  } catch {
+    
+  }
+};

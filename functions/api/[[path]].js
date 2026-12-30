@@ -5,7 +5,7 @@ import { normalizePhone } from '../../server/phone.js';
 import * as S from './_store.js';
 import { createSeedState } from './_seed.js';
 import { buildTransactionPage } from '../../src/lib/transactions.ts';
-import { buildLocalTherapistHistory } from '../../src/lib/therapistHistory.ts';
+import { buildLocalTherapistHistory } from '../../src/lib/therapistHistoryCore.ts';
 import puppeteer from '@cloudflare/puppeteer';
 import QRCode from 'qrcode';
 import { buildReceiptDocumentHtml } from '../../src/lib/receiptDoc.ts';

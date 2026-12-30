@@ -1258,7 +1258,7 @@ export function createApiRouter({ store, auth, keys, audit, pdf, chat }) {
         : {};
     const base = {
       openTime: '09:00',
-      closeTime: '23:00',
+      closeTime: '17:00',
       slotMinutes: 30,
       closedDays: [0],
       holidays: [],

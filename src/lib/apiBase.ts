@@ -21,15 +21,24 @@ const isForbiddenDesktopBase = (base: string): boolean =>
 
 
 let cachedSidecarPort: number | null = null;
-if (typeof window !== 'undefined' && isDesktopApp()) {
-  try {
-    const { invoke } = await import('@tauri-apps/api/core');
-    const port = await invoke<number>('sidecar_port');
-    if (typeof port === 'number' && port > 0) cachedSidecarPort = port;
-  } catch {
-    cachedSidecarPort = null;
-  }
-}
+let sidecarPortLoading = false;
+const loadSidecarPort = (): void => {
+  if (sidecarPortLoading || cachedSidecarPort !== null) return;
+  if (typeof window === 'undefined' || !isDesktopApp()) return;
+  sidecarPortLoading = true;
+  void (async () => {
+    try {
+      const { invoke } = await import('@tauri-apps/api/core');
+      const port = await invoke<number>('sidecar_port');
+      if (typeof port === 'number' && port > 0) cachedSidecarPort = port;
+    } catch {
+      cachedSidecarPort = null;
+    } finally {
+      sidecarPortLoading = false;
+    }
+  })();
+};
+loadSidecarPort();
 
 export const sidecarPort = (): number | null => cachedSidecarPort;
 
