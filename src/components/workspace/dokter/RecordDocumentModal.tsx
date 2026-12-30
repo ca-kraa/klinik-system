@@ -9,7 +9,7 @@ import {
 import type { Booking, PastVisit } from '../../../stores/seed';
 import { buildMedicalRecordDocumentHtml } from '../../../lib/medicalRecordDoc';
 import { printMedicalRecord } from '../../../lib/medicalRecordPrint';
-import { downloadMedicalRecordPdf, recordPdfFilename } from '../../../lib/medicalRecordPdf';
+import { downloadMedicalRecordPdfDetailed, recordPdfFilename } from '../../../lib/medicalRecordPdf';
 import { useStore } from '@nanostores/react';
 import { useI18n } from '../../../lib/i18n';
 import RecordPreviewFrame from './RecordPreviewFrame';
@@ -52,14 +52,14 @@ export default function RecordDocumentModal({
     pushToast(
       ok
         ? t('record.sentPrint')
-        : t('record.allowPopup'),
+        : 'Gagal membuka dialog cetak.',
       ok ? 'success' : 'warning',
     );
   };
 
   const download = async () => {
     pushToast(t('record.preparingPdf'), 'info');
-    const result = await downloadMedicalRecordPdf(
+    const result = await downloadMedicalRecordPdfDetailed(
       booking,
       visit,
       liveRecord,
@@ -70,10 +70,8 @@ export default function RecordDocumentModal({
       },
     );
     pushToast(
-      result === 'downloaded'
-        ? t('record.pdfDownloaded')
-        : t('record.pdfFailed'),
-      result === 'failed' ? 'error' : 'success',
+      result.ok ? t('record.pdfDownloaded') : (result.message || t('record.pdfFailed')),
+      result.ok ? 'success' : 'error',
     );
   };
 

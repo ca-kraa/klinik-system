@@ -2,7 +2,7 @@ import { Eye, Lock, Printer, X } from 'lucide-react';
 import Modal from '../../ui/react/Modal';
 import { printMedicalRecord } from '../../../lib/medicalRecordPrint';
 import { useI18n } from '../../../lib/i18n';
-import { downloadMedicalRecordPdf, recordPdfFilename } from '../../../lib/medicalRecordPdf';
+import { downloadMedicalRecordPdfDetailed, recordPdfFilename } from '../../../lib/medicalRecordPdf';
 import { pushToast } from '../../ui/react/Toast';
 import { buildMedicalRecordDocumentHtml } from '../../../lib/medicalRecordDoc';
 import { findPatientByRm, type MedicalRecord } from '../../../stores/clinic';
@@ -35,7 +35,7 @@ export default function VisitRecordModal({ open, onClose, booking, visit, record
     pushToast(
       ok
         ? 'Rekam medis dikirim ke dialog cetak. Jendela cetak menutup otomatis setelah selesai.'
-        : 'Izinkan pop-up di browser ini untuk mencetak rekam medis.',
+        : 'Gagal membuka dialog cetak.',
       ok ? 'success' : 'warning',
     );
     if (ok) onClose();
@@ -43,7 +43,7 @@ export default function VisitRecordModal({ open, onClose, booking, visit, record
 
   const view = async () => {
     pushToast('Menyiapkan PDF rekam medis…', 'info');
-    const result = await downloadMedicalRecordPdf(
+    const result = await downloadMedicalRecordPdfDetailed(
       booking,
       visit,
       record,
@@ -54,8 +54,8 @@ export default function VisitRecordModal({ open, onClose, booking, visit, record
       },
     );
     pushToast(
-      result === 'downloaded' ? t('rm.pdfDownloaded') : t('rm.pdfFailed'),
-      result === 'failed' ? 'error' : 'success',
+      result.ok ? t('rm.pdfDownloaded') : (result.message || t('rm.pdfFailed')),
+      result.ok ? 'success' : 'error',
     );
   };
 

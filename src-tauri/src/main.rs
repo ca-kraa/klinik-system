@@ -359,15 +359,20 @@ fn app_ready(app: tauri::AppHandle) {
 }
 
 #[tauri::command]
-fn save_pdf_file(app: tauri::AppHandle, suggested_name: String, bytes: Vec<u8>) -> Result<Option<String>, String> {
+async fn save_pdf_file(app: tauri::AppHandle, suggested_name: String, bytes: Vec<u8>) -> Result<Option<String>, String> {
     use tauri_plugin_dialog::DialogExt;
-    let path = app
+    use std::sync::mpsc;
+    let dialog = app
         .dialog()
         .file()
         .add_filter("PDF", &["pdf"])
-        .set_file_name(&suggested_name)
-        .blocking_save_file();
-    match path {
+        .set_file_name(&suggested_name);
+    let (tx, rx) = mpsc::channel::<Option<tauri_plugin_dialog::FilePath>>();
+    dialog.save_file(move |path| {
+        let _ = tx.send(path);
+    });
+    let chosen = rx.recv().map_err(|error| error.to_string())?;
+    match chosen {
         Some(file_path) => {
             let target = file_path.into_path().map_err(|error| error.to_string())?;
             std::fs::write(&target, bytes).map_err(|error| error.to_string())?;

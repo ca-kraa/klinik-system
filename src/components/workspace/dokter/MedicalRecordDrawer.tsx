@@ -38,7 +38,7 @@ import {
   writeDraft,
   type DraftEnvelope,
 } from '../../../lib/draft';
-import { downloadMedicalRecordPdf, recordPdfFilename } from '../../../lib/medicalRecordPdf';
+import { downloadMedicalRecordPdfDetailed, recordPdfFilename } from '../../../lib/medicalRecordPdf';
 import { useI18n } from '../../../lib/i18n';
 import { focusFirstInvalid } from '../../../lib/formFocus';
 import { compressImageToDataUrl } from '../../../lib/image';
@@ -1174,7 +1174,7 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
     pushToast(
       ok
         ? 'Rekam medis dikirim ke dialog cetak. Jendela cetak menutup otomatis setelah selesai.'
-        : 'Izinkan pop-up di browser ini untuk mencetak rekam medis.',
+        : 'Gagal membuka dialog cetak.',
       ok ? 'success' : 'warning',
     );
   };
@@ -1189,7 +1189,7 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
     pushToast('Menyiapkan PDF rekam medis…', 'info');
     
     await api.saveMedicalRecordNow(booking.code, draft);
-    const result = await downloadMedicalRecordPdf(
+    const result = await downloadMedicalRecordPdfDetailed(
       booking,
       visitOfDraft(),
       draft,
@@ -1200,8 +1200,8 @@ export default function MedicalRecordDrawer({ open, onClose, booking, record, on
       },
     );
     pushToast(
-      result === 'downloaded' ? t('rm.pdfDownloaded') : t('rm.pdfFailed'),
-      result === 'failed' ? 'error' : 'success',
+      result.ok ? t('rm.pdfDownloaded') : (result.message || t('rm.pdfFailed')),
+      result.ok ? 'success' : 'error',
     );
   };
 

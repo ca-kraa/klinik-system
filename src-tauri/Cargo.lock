@@ -725,6 +725,8 @@ dependencies = [
  "tauri-plugin-updater",
  "tauri-plugin-window-state",
  "uuid",
+ "webview2-com",
+ "windows",
 ]
 
 [[package]]

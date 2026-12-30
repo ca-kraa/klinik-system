@@ -2,6 +2,7 @@ import { buildMedicalRecordDocumentHtml } from './medicalRecordDoc.ts';
 import { findPatientByRm, type MedicalRecord } from '../stores/clinic.ts';
 import type { Booking, PastVisit } from '../stores/seed.ts';
 import { closeAfterPrint, type PdfOptions } from './print.ts';
+import { isDesktopApp } from './platform.ts';
 
 const waitForImages = async (doc: Document): Promise<void> => {
   await Promise.all(
@@ -42,6 +43,45 @@ export const printMedicalRecord = async (
     footer: options.footer,
     footerNote: options.footerNote,
   });
+
+  if (isDesktopApp()) {
+    const iframe = document.createElement('iframe');
+    iframe.setAttribute('aria-hidden', 'true');
+    iframe.style.position = 'fixed';
+    iframe.style.right = '0';
+    iframe.style.bottom = '0';
+    iframe.style.width = '0';
+    iframe.style.height = '0';
+    iframe.style.border = '0';
+    document.body.appendChild(iframe);
+    const win = iframe.contentWindow;
+    if (!win) {
+      document.body.removeChild(iframe);
+      return false;
+    }
+    win.document.open();
+    win.document.write(html);
+    win.document.close();
+    win.document.title = options.title ?? `${booking.name} - Rekam Medis`;
+    try {
+      await win.document.fonts?.ready;
+    } catch {
+      
+    }
+    await waitForImages(win.document);
+    await new Promise((resolve) => win.setTimeout(resolve, 250));
+    win.focus();
+    try {
+      win.print();
+    } catch {
+      document.body.removeChild(iframe);
+      return false;
+    }
+    window.setTimeout(() => {
+      if (iframe.parentNode) iframe.parentNode.removeChild(iframe);
+    }, 1000);
+    return true;
+  }
 
   const win = window.open('', '_blank', 'width=900,height=820');
   if (!win) return false;
