@@ -1,6 +1,6 @@
 import { CLINIC } from './clinicConfig.ts';
 import { escapeHtml } from './escapeHtml.ts';
-import { isDesktopApp } from './platform';
+import { isDesktopApp } from './platform.ts';
 
 export { escapeHtml };
 

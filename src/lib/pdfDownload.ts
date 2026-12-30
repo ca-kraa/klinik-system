@@ -1,5 +1,5 @@
 import { apiFetch } from './api.ts';
-import { isDesktopApp } from './platform';
+import { isDesktopApp } from './platform.ts';
 
 export type PdfResult = 'downloaded' | 'failed';
 
