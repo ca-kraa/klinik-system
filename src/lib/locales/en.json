@@ -1171,7 +1171,7 @@
   "payment.receiptTitle": "Payment Receipt",
   "payment.email": "Email",
   "payment.paidStamp": "PAID",
-  "payment.pharmacist": "Pharmacist",
+  "payment.pharmacist": "Cashier",
   "payment.tendered": "Received",
   "payment.change": "Change",
   "payment.receiptFooter": "Thank you. Keep this receipt as proof of payment. Visit data is confidential.",

@@ -1156,7 +1156,7 @@ export default function PharmacyPayment({
               <div>
                 <p className="uppercase tracking-[0.08em] text-muted">{t('payment.pharmacist')}</p>
                 <p className="mt-0.5 text-[11px] text-ink">
-                  {receipt.cashier ?? currentStaff()?.name ?? 'Apoteker'}
+                  {receipt.cashier ?? currentStaff()?.name ?? 'Kasir'}
                 </p>
               </div>
               {receipt.tendered !== undefined && (
