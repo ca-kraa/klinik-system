@@ -12,6 +12,7 @@ import { ROLE_HOME, type StaffRole } from '../../../stores/seed';
 import {
   fetchActiveSession,
   loginRemote,
+  loginWithCode,
   requestDesktopToken,
   type RemoteLoginFailure,
 } from '../../../lib/api';
@@ -151,6 +152,9 @@ export default function LoginCard() {
   const [browserLoginState, setBrowserLoginState] = useState<'idle' | 'generating' | 'waiting'>('idle');
   const [browserLoginUrl, setBrowserLoginUrl] = useState('');
   const [browserCopied, setBrowserCopied] = useState(false);
+  const [loginTab, setLoginTab] = useState<'password' | 'code'>('password');
+  const [codeValue, setCodeValue] = useState('');
+  const [codeBusy, setCodeBusy] = useState(false);
   
   
   const [checkingSession, setCheckingSession] = useState(false);
@@ -482,6 +486,95 @@ export default function LoginCard() {
     }
   };
 
+  const pasteCodeFromClipboard = async () => {
+    try {
+      const text = await navigator.clipboard.readText();
+      setCodeValue(text.trim());
+      setError('');
+    } catch (error) {
+      console.error('[DERMA VE] Gagal membaca clipboard:', error);
+    }
+  };
+
+  const openBrowserForCode = async () => {
+    const url = 'https://dermave.id/login/token';
+    if (isDesktopApp()) {
+      try {
+        const { openUrl } = await import('@tauri-apps/plugin-opener');
+        await openUrl(url);
+      } catch (error) {
+        console.error('[DERMA VE] Gagal membuka browser:', error);
+        setError(t('login.browserErr'));
+      }
+    } else {
+      window.open(url, '_blank', 'noopener,noreferrer');
+    }
+  };
+
+  const submitCode = async (event?: { preventDefault?: () => void }) => {
+    event?.preventDefault?.();
+    if (codeBusy) return;
+    const value = codeValue.trim();
+    if (!value) {
+      setError(t('login.codeInvalid'));
+      return;
+    }
+    setCodeBusy(true);
+    unlockNotifAudio();
+    let navigating = false;
+    try {
+      if (isDesktopApp() && !readDesktopDevice()) await loadDesktopDevice();
+      const result = await loginWithCode(value);
+      if ('failure' in result) {
+        setError(result.message || t('login.codeInvalid'));
+        return;
+      }
+      const remote = result;
+      if (remote.ok && remote.id && remote.role) {
+        if (isDesktopApp()) {
+          let stored = false;
+          if (remote.desktopToken) {
+            stored = await storeDesktopStoredSession(remote.desktopToken);
+          }
+          if (!stored) {
+            const device = readDesktopDevice() ?? (await loadDesktopDevice());
+            if (device) {
+              const token = await requestDesktopToken(device);
+              if (token) stored = await storeDesktopStoredSession(token);
+            }
+          }
+          if (!stored) {
+            setError(t('login.errDesktopSession'));
+            return;
+          }
+          clearLocalStateCache();
+        }
+        const remoteName = remote.name ?? '';
+        const needsOnboarding = remote.mustChangePassword === true || !remoteName.trim();
+        adoptSession({
+          id: remote.id,
+          uuid: remote.uuid,
+          name: remoteName,
+          role: remote.role,
+          mustChangePassword: needsOnboarding,
+          avatarUrl: remote.avatarUrl,
+        });
+        setError('');
+        navigating = true;
+        window.location.href = needsOnboarding
+          ? changePasswordHref(nextHref(), browserHandoff)
+          : resumeTarget(nextHref(), ROLE_HOME[remote.role as StaffRole] ?? '/workspace/register');
+        return;
+      }
+      setError(t('login.codeInvalid'));
+    } catch (error) {
+      console.error('[DERMA VE] Login kode gagal:', error);
+      setError(t('login.codeInvalid'));
+    } finally {
+      if (!navigating) setCodeBusy(false);
+    }
+  };
+
   const submit = async (event: { preventDefault: () => void }) => {
     event.preventDefault();
     if (busy) return;
@@ -781,7 +874,28 @@ export default function LoginCard() {
         </p>
       )}
 
-      {desktopApp === true && (
+      <div className="mt-6 flex gap-2 rounded-sm border border-border bg-bg p-1">
+        <button
+          type="button"
+          onClick={() => setLoginTab('password')}
+          className={`tap flex-1 rounded-sm px-3 py-2 text-sm font-medium transition-colors ${
+            loginTab === 'password' ? 'bg-brand text-white' : 'text-ink hover:bg-surface'
+          }`}
+        >
+          {t('login.passwordTab')}
+        </button>
+        <button
+          type="button"
+          onClick={() => setLoginTab('code')}
+          className={`tap flex-1 rounded-sm px-3 py-2 text-sm font-medium transition-colors ${
+            loginTab === 'code' ? 'bg-brand text-white' : 'text-ink hover:bg-surface'
+          }`}
+        >
+          {t('login.codeTab')}
+        </button>
+      </div>
+
+      {loginTab === 'password' && desktopApp === true && (
         <div className="mt-6 space-y-3">
           {browserLoginState === 'idle' && (
             <>
@@ -846,7 +960,7 @@ export default function LoginCard() {
         </div>
       )}
 
-      {desktopApp !== true && (
+      {loginTab === 'password' && desktopApp !== true && (
       <form onSubmit={submit} className="mt-6 space-y-4">
         <label className="block">
           <span className="mb-1.5 block text-[13px] font-medium text-ink">{t('login.staffId')}</span>
@@ -930,6 +1044,59 @@ export default function LoginCard() {
           {!busy && <ArrowRight size={15} strokeWidth={1.8} aria-hidden="true" />}
         </button>
         </form>
+      )}
+
+      {loginTab === 'code' && (
+        <div className="mt-6 space-y-4">
+          <label className="block">
+            <span className="mb-1.5 block text-[13px] font-medium text-ink">{t('login.codeLabel')}</span>
+            <div className="relative">
+              <input
+                value={codeValue}
+                onChange={(event) => {
+                  setCodeValue(event.target.value);
+                  setError('');
+                }}
+                placeholder={t('login.codePlaceholder')}
+                autoComplete="one-time-code"
+                className={inputClass}
+              />
+              <button
+                type="button"
+                onClick={() => void pasteCodeFromClipboard()}
+                className="absolute right-2 top-1/2 -translate-y-1/2 rounded-sm border border-border bg-surface px-2 py-1 text-[11px] font-medium text-brand hover:border-brand"
+              >
+                {t('login.paste')}
+              </button>
+            </div>
+          </label>
+
+          {error && (
+            <p role="alert" className="rounded-sm bg-danger-bg px-3 py-2 text-[12px] text-danger-ink">
+              {error}
+            </p>
+          )}
+
+          <button
+            type="button"
+            onClick={() => void submitCode()}
+            disabled={codeBusy}
+            aria-busy={codeBusy}
+            className="tap flex h-10 w-full items-center justify-center gap-2 rounded-sm border border-brand bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            {codeBusy ? <Spinner /> : null}
+            {codeBusy ? t('login.processing') : t('login.pasteAndLogin')}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => void openBrowserForCode()}
+            className="tap flex h-10 w-full items-center justify-center gap-2 rounded-sm border border-border bg-surface px-4 text-sm font-medium text-ink hover:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
+          >
+            <Globe size={15} strokeWidth={1.8} aria-hidden="true" />
+            {t('login.openBrowserForCode')}
+          </button>
+        </div>
       )}
       </div>
     </>

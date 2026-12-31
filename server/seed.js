@@ -80,6 +80,7 @@ export const createSeedState = () => ({
     whatsapp: '+62 823-7883-1977',
   },
   displayCode: '123456',
+  loginCodes: [],
 });
 
 

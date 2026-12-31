@@ -439,6 +439,78 @@ export const loginRemote = async (
 };
 
 
+export const generateDeviceCode = async (): Promise<string | null> => {
+  try {
+    const response = await apiFetch(`${ENDPOINT}/auth/device-code`, {
+      method: 'POST',
+    });
+    if (!response.ok) return null;
+    const data = (await response.json().catch(() => ({}))) as { code?: string };
+    return typeof data.code === 'string' ? data.code : null;
+  } catch {
+    return null;
+  }
+};
+
+export const loginWithCode = async (code: string): Promise<LoginResult> => {
+  const controller = new AbortController();
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, LOGIN_TIMEOUT_MS);
+  try {
+    const response = await fetch(apiUrl(`${ENDPOINT}/auth/login-code`), {
+      method: 'POST',
+      headers: withAppHeaders({
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      }),
+      body: JSON.stringify({ code }),
+      cache: 'no-store',
+      credentials: 'include',
+      signal: controller.signal,
+    });
+    markConnectionReachable();
+    let data: unknown = null;
+    try {
+      data = await response.json();
+    } catch {
+      
+    }
+    const record = (data && typeof data === 'object' ? data : {}) as RemoteLogin & {
+      error?: { code?: string; message?: string };
+      message?: string;
+    };
+    if (response.ok && record.ok && record.id && record.role) return record as RemoteLogin;
+    const message = backendMessageOf(data) ?? record.message;
+    const codeValue = typeof record.code === 'string' ? record.code : record.error?.code;
+    if (response.status === 401) return { ok: false, failure: 'unauthorized', status: 401, code: codeValue, message };
+    if (response.status === 403) return { ok: false, failure: 'forbidden', status: 403, code: codeValue, message };
+    if (response.status >= 500) return { ok: false, failure: 'server', status: response.status, code: codeValue, message };
+    return { ok: false, failure: 'http', status: response.status, code: codeValue, message };
+  } catch (error) {
+    if (timedOut) {
+      markConnectionUnreachable();
+      return { ok: false, failure: 'timeout' };
+    }
+    const message = error instanceof Error ? error.message : undefined;
+    const networkLike =
+      error instanceof TypeError || /failed to fetch|networkerror|load failed|fetch failed/i.test(message ?? '');
+    if (networkLike) {
+      if (await isCorsBlocked()) {
+        markConnectionReachable();
+        return { ok: false, failure: 'cors', message };
+      }
+      markConnectionUnreachable();
+      return { ok: false, failure: 'network', message };
+    }
+    return { ok: false, failure: 'unknown', message };
+  } finally {
+    clearTimeout(timer);
+  }
+};
+
 export const requestDesktopToken = async (device: string): Promise<string | null> => {
   try {
     const response = await apiFetch(`${ENDPOINT}/auth/desktop-token`, {

@@ -26,6 +26,10 @@
 /fonts/*
   Cache-Control: public, max-age=31536000, immutable
 
+/login/token
+  X-Robots-Tag: noindex, nofollow
+/login/token/*
+  X-Robots-Tag: noindex, nofollow
 /staff-portal
   X-Robots-Tag: noindex, nofollow
 /staff-portal/*

@@ -1,0 +1,10 @@
+User-agent: *
+Disallow: /login/token
+Disallow: /staff-portal
+Disallow: /workspace/
+Disallow: /booking/data
+Disallow: /booking/tiket
+Disallow: /nota/
+Disallow: /bayar/
+Disallow: /go/
+Disallow: /api/

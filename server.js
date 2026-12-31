@@ -196,7 +196,7 @@ const securityHeaders = (_req, res, next) => {
       "frame-ancestors 'none'",
     ].join("; "),
   );
-  if (/^\/(workspace|staff-portal|bayar)(\/|$)/.test(_req.path || "")) {
+  if (/^\/(workspace|staff-portal|bayar|login\/token)(\/|$)/.test(_req.path || "")) {
     res.setHeader("X-Robots-Tag", "noindex, nofollow");
   }
   if (TRUST_PROXY)

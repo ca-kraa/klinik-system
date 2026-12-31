@@ -518,6 +518,7 @@ const emptyState = () => ({
   calledCodes: [],
   settings: null,
   displayCode: null,
+  loginCodes: [],
 });
 
 const normalizeMedicineCodeTop = (value) => String(value ?? '').trim().toUpperCase();
@@ -2266,6 +2267,70 @@ export function createApiRouter({ store, auth, keys, audit, pdf, chat }) {
     }
   });
 
+  router.post('/auth/login-code', async (req, res, next) => {
+    try {
+      if (limited(req, res, 'auth-login-code', 20, 15 * 60 * 1000)) return;
+      const code = String(req.body?.code ?? '').trim().toUpperCase();
+      if (!code) {
+        bad(res, 'Kode wajib diisi.');
+        return;
+      }
+      const codeHash = createHash('sha256').update(code).digest('hex');
+      let member = null;
+      await apply((draft) => {
+        if (!Array.isArray(draft.loginCodes)) draft.loginCodes = [];
+        const entry = draft.loginCodes.find(
+          (row) => row?.codeHash === codeHash && row.used !== true && Number(row.expiresAt) > Date.now(),
+        );
+        if (!entry) return;
+        const found = (draft.staff ?? []).find((row) => row.id === entry.staffId);
+        if (!found || found.active === false) {
+          member = null;
+          return;
+        }
+        entry.used = true;
+        entry.usedAt = new Date().toISOString();
+        member = found;
+      });
+      if (!member) {
+        res.status(401).json({
+          ok: false,
+          code: 'invalid-code',
+          message: 'Kode sudah tidak berlaku. Silakan ambil kode baru dari browser.',
+          error: { code: 'invalid_code', message: 'Kode sudah tidak berlaku. Silakan ambil kode baru dari browser.' },
+        });
+        return;
+      }
+      const sessionTtl = 30 * 24 * 60 * 60 * 1000;
+      const token = auth.create(member, sessionTtl);
+      res.locals.auditActor = member;
+      res.locals.auditDetail = `Staff ID ${member.id} · login kode`;
+      const desktopToken =
+        String(req.headers[APP_HEADER] ?? '').trim().toLowerCase() === 'tauri-desktop' &&
+        String(req.headers[DEVICE_HEADER] ?? '').trim().length >= 16
+          ? auth.create(member, 12 * 60 * 60 * 1000, {
+              device: deviceKeyOf(String(req.headers[DEVICE_HEADER] ?? '').trim()),
+            })
+          : null;
+      res.setHeader('Set-Cookie', [
+        auth.cookie(token, req, sessionTtl),
+        auth.refreshCookie(auth.createRefresh(member, true, sessionTtl), req, true, sessionTtl),
+      ]);
+      res.json({
+        ok: true,
+        id: member.id,
+        uuid: member.uuid ?? null,
+        name: member.name,
+        role: member.role,
+        avatarUrl: member.avatarUrl ?? null,
+        mustChangePassword: needsOnboarding(member),
+        ...(desktopToken ? { desktopToken } : {}),
+      });
+    } catch (error) {
+      next(error);
+    }
+  });
+
   
   
   router.post('/auth/refresh', async (req, res, next) => {
@@ -2346,6 +2411,37 @@ export function createApiRouter({ store, auth, keys, audit, pdf, chat }) {
       const token = auth.create(member, ttl, { device: deviceKeyOf(device) });
       res.setHeader('Cache-Control', 'no-store');
       res.json({ ok: true, token, role: member.role, expiresIn: ttl / 1000 });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  router.post('/auth/device-code', authGate, async (req, res, next) => {
+    try {
+      const member = req.staffMember;
+      if (!member || member.active === false) {
+        unauth(res);
+        return;
+      }
+      const code = randomBytes(4).toString('hex').toUpperCase();
+      const codeHash = createHash('sha256').update(code).digest('hex');
+      const expiresAt = Date.now() + 10 * 60 * 1000;
+      await apply((draft) => {
+        if (!Array.isArray(draft.loginCodes)) draft.loginCodes = [];
+        draft.loginCodes = draft.loginCodes.filter(
+          (row) => row && !row.used && Number(row.expiresAt) > Date.now(),
+        );
+        draft.loginCodes.push({
+          id: randomUUID(),
+          staffId: member.id,
+          codeHash,
+          expiresAt,
+          used: false,
+          createdAt: new Date().toISOString(),
+        });
+        return;
+      });
+      res.json({ ok: true, code, expiresIn: 600 });
     } catch (error) {
       next(error);
     }

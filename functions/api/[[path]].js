@@ -684,6 +684,73 @@ add('POST', '/auth/login', { public: true }, async ({ env, request }) => {
   return res;
 });
 
+add('POST', '/auth/device-code', { staff: true }, async ({ env, staff }) => {
+  const member = staff?.member ?? null;
+  if (!member) return S.apiError(401, 'unauthorized');
+  const code = randomBytes(4).toString('hex').toUpperCase();
+  const codeHash = createHash('sha256').update(code).digest('hex');
+  const expiresAt = Date.now() + 10 * 60 * 1000;
+  await applyState(env, (draft) => {
+    if (!Array.isArray(draft.loginCodes)) draft.loginCodes = [];
+    draft.loginCodes = draft.loginCodes.filter(
+      (row) => row && !row.used && Number(row.expiresAt) > Date.now(),
+    );
+    draft.loginCodes.push({
+      id: randomUUID(),
+      staffId: member.id,
+      codeHash,
+      expiresAt,
+      used: false,
+      createdAt: new Date().toISOString(),
+    });
+    return null;
+  });
+  return S.json({ ok: true, code, expiresIn: 600 });
+});
+
+add('POST', '/auth/login-code', { public: true }, async ({ env, request }) => {
+  const body = await request.json().catch(() => ({}));
+  const code = String(body.code ?? '').trim().toUpperCase();
+  if (!code) return bad('Kode wajib diisi.');
+  const ip = clientIp(request);
+  if (!hit(`login-code:${ip}`, 20, 15 * 60 * 1000))
+    return S.apiError(429, 'rate_limited', 'Terlalu banyak percobaan. Coba lagi nanti.');
+  const codeHash = createHash('sha256').update(code).digest('hex');
+  const now = Date.now();
+  const result = await applyState(env, (draft) => {
+    if (!Array.isArray(draft.loginCodes)) draft.loginCodes = [];
+    const entry = draft.loginCodes.find(
+      (row) => row?.codeHash === codeHash && row.used !== true && Number(row.expiresAt) > now,
+    );
+    if (!entry) return { ok: false };
+    const member = (draft.staff ?? []).find((row) => row.id === entry.staffId);
+    if (!member || member.active === false) return { ok: false };
+    entry.used = true;
+    entry.usedAt = new Date().toISOString();
+    return { ok: true, member };
+  });
+  if (!result?.ok || !result.member) {
+    return S.json(
+      {
+        ok: false,
+        code: 'invalid-code',
+        message: 'Kode sudah tidak berlaku. Silakan ambil kode baru dari browser.',
+        error: { code: 'invalid_code', message: 'Kode sudah tidak berlaku. Silakan ambil kode baru dari browser.' },
+      },
+      401,
+    );
+  }
+  const member = result.member;
+  const ttl = sessionTtlOf(member, true);
+  const payload = loginPayload(member);
+  const desktopToken = desktopTokenFor(env, request, member);
+  if (desktopToken) payload.desktopToken = desktopToken;
+  const res = S.json(payload);
+  res.headers.append('Set-Cookie', S.secureCookie('dv_session', sessionPayload(env, member, ttl), ttl / 1000));
+  res.headers.append('Set-Cookie', S.secureCookie('dv_refresh', refreshPayload(env, member, ttl), ttl / 1000));
+  return res;
+});
+
 add('POST', '/auth/refresh', { public: true }, async ({ env, request, session }) => {
   const data = session.refresh;
   if (!data?.sub || data.exp <= Date.now()) return S.apiError(401, 'unauthorized');

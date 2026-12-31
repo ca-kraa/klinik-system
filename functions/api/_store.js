@@ -102,6 +102,7 @@ const emptyState = () => ({
   calledCodes: [],
   settings: null,
   displayCode: null,
+  loginCodes: [],
 });
 
 export const normalizeState = (state) => ({
