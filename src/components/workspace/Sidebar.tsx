@@ -344,9 +344,11 @@ export default function Sidebar({ active }: { active: NavKey }) {
     const onScroll = () => save();
     nav.addEventListener('scroll', onScroll, { passive: true });
     nav.addEventListener('click', save);
+    window.addEventListener('beforeunload', save);
     return () => {
       nav.removeEventListener('scroll', onScroll);
       nav.removeEventListener('click', save);
+      window.removeEventListener('beforeunload', save);
     };
   }, []);
 

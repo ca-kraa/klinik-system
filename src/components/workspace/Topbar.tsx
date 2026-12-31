@@ -1,8 +1,10 @@
 import { useStore } from '@nanostores/react';
-import { Menu } from 'lucide-react';
+import { Menu, RefreshCw } from 'lucide-react';
 import LangSwitcher from '../ui/react/LangSwitcher';
 import { $sidebarOpen } from '../../stores/ui';
 import { useI18n, type TranslationKey } from '../../lib/i18n';
+import { $syncStatus, refreshFromServer } from '../../lib/sync';
+import { isDesktopApp } from '../../lib/platform';
 
 interface Props {
   title: string;
@@ -71,6 +73,17 @@ export default function Topbar({ title, subtitle }: Props) {
         </div>
         <div className="flex min-w-0 flex-wrap items-center justify-end gap-1.5 sm:gap-3">
           <div id="topbar-actions" className="flex items-center gap-2 empty:hidden"></div>
+          {typeof window !== 'undefined' && isDesktopApp() && (
+            <button
+              type="button"
+              onClick={() => void refreshFromServer()}
+              title="Sinkronkan data"
+              className="tap inline-flex h-8 items-center gap-1.5 rounded-sm border border-border bg-surface px-2 text-[11px] text-muted hover:bg-sand hover:text-ink"
+            >
+              <RefreshCw size={12} strokeWidth={1.8} aria-hidden="true" />
+              {useStore($syncStatus) === 'online' ? 'Sinkron' : 'Menyambung'}
+            </button>
+          )}
           <LangSwitcher />
           <span className="hidden items-center gap-1 font-mono text-[12px] tabular-nums text-muted sm:inline-flex">
             <span data-live-clock>--:--:--</span>

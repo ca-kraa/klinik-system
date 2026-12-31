@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useStore } from '@nanostores/react';
 import { TimerReset } from 'lucide-react';
-import { $sessionId, logout } from '../../stores/clinic';
+import { $sessionId, logout, enforceDailySessionReset, isDailySessionExpired } from '../../stores/clinic';
 
 const IDLE_MS = 2 * 60 * 60 * 1000;
 const WARN_MS = 60 * 1000;
@@ -14,6 +14,7 @@ export default function SessionTimeout() {
 
   useEffect(() => {
     if (!sessionId) return;
+    if (enforceDailySessionReset()) return;
     lastActivity.current = Date.now();
 
     const markActive = () => {
@@ -25,6 +26,10 @@ export default function SessionTimeout() {
 
     ACTIVITY_EVENTS.forEach((name) => window.addEventListener(name, markActive, { passive: true }));
     document.addEventListener('visibilitychange', onVisible);
+
+    const dailyTimer = window.setInterval(() => {
+      if (isDailySessionExpired()) enforceDailySessionReset();
+    }, 60_000);
 
     const timer = window.setInterval(() => {
       const left = IDLE_MS - (Date.now() - lastActivity.current);
@@ -42,6 +47,7 @@ export default function SessionTimeout() {
       ACTIVITY_EVENTS.forEach((name) => window.removeEventListener(name, markActive));
       document.removeEventListener('visibilitychange', onVisible);
       window.clearInterval(timer);
+      window.clearInterval(dailyTimer);
     };
   }, [sessionId]);
 

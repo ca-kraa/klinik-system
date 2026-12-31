@@ -421,7 +421,7 @@ export default function VisitServices({ code, patient, createdBy, canManage }: P
           </p>
           <p className="mt-0.5 text-[14px] font-semibold text-ink">
             Layanan kunjungan{' '}
-            <span className="font-mono text-[11px] font-normal tabular-nums text-muted">
+            <span className="ml-2 inline-flex items-center rounded-sm border border-border bg-surface-alt px-1.5 py-0.5 font-mono text-[10px] font-normal tabular-nums text-muted">
               {lines.length} item
             </span>
           </p>

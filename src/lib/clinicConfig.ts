@@ -34,6 +34,26 @@ export const currentSip = (): string => {
   return DOCTOR.sip;
 };
 
+export const currentClinicHours = (): string => {
+  try {
+    if (typeof window !== 'undefined') {
+      const raw = window.localStorage.getItem('dv_clinic:settings');
+      if (raw) {
+        const parsed = JSON.parse(raw) as { value?: string } | Record<string, unknown>;
+        const inner = 'value' in parsed && typeof parsed.value === 'string' ? JSON.parse(parsed.value) : parsed;
+        const openTime = (inner as { openTime?: unknown }).openTime;
+        const closeTime = (inner as { closeTime?: unknown }).closeTime;
+        if (typeof openTime === 'string' && typeof closeTime === 'string' && openTime.trim() && closeTime.trim()) {
+          return `${openTime.trim()} – ${closeTime.trim()}`;
+        }
+      }
+    }
+  } catch {
+    
+  }
+  return CLINIC.hours;
+};
+
 export const CLINIC = {
   name: envClinicName || 'DERMA VE',
   address: 'Kota Payakumbuh, Sumatera Barat',

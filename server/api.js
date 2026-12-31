@@ -3063,6 +3063,7 @@ export function createApiRouter({ store, auth, keys, audit, pdf, chat }) {
         footerNote,
         title: `${booking.name} - Rekam Medis`,
         sip: state.settings?.sip || DOCTOR.sip,
+        hours: state.settings ? `${state.settings.openTime} – ${state.settings.closeTime}` : undefined,
       });
       const result = await pdf.renderPdf(html, {
         title: `${booking.name} - Rekam Medis`,

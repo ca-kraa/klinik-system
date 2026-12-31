@@ -1,7 +1,7 @@
 import { escapeHtml } from './escapeHtml.ts';
 import { BRAND_LOGO_DATA_URI } from './brandLogo.ts';
 import { ageDetail } from './format.ts';
-import { CLINIC, DOCTOR, currentSip } from './clinicConfig.ts';
+import { CLINIC, DOCTOR, currentSip, currentClinicHours } from './clinicConfig.ts';
 import type { MedicalRecord } from '../stores/clinic.ts';
 import type { Booking, PastVisit, Patient } from '../stores/seed.ts';
 import {
@@ -517,8 +517,10 @@ export const buildVisitRecordBody = (
   record: MedicalRecord | undefined,
   patient?: Patient,
   sipOverride?: string,
+  hoursOverride?: string,
 ): string => {
   const sipValue = (sipOverride ?? '').trim() || currentSip();
+  const hoursValue = (hoursOverride ?? '').trim() || currentClinicHours();
   const sections = visitSections(record, visit);
   const visitDate =
     visit.code && visit.code !== booking.code && visit.date
@@ -561,7 +563,7 @@ export const buildVisitRecordBody = (
             <p class="clinic-name">${escapeHtml(CLINIC.name)}</p>
             <p class="clinic-meta">${escapeHtml(CLINIC.address)}</p>
             <p class="clinic-meta">WhatsApp ${escapeHtml(CLINIC.whatsapp)} · ${escapeHtml(
-              CLINIC.hours,
+              hoursValue,
             )} WIB</p>
           </div>
         </div>
@@ -645,9 +647,10 @@ export const buildMedicalRecordDocumentHtml = (
     footerNote?: string;
     title?: string;
     sip?: string;
+    hours?: string;
   } = {},
 ): string => {
   const title = options.title ?? `${booking.name} - Rekam Medis`;
-  const body = buildVisitRecordBody(booking, visit, record, options.patient, options.sip);
+  const body = buildVisitRecordBody(booking, visit, record, options.patient, options.sip, options.hours);
   return `<!doctype html><html lang="id"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" /><title>${escapeHtml(title)}</title><style>${medicalRecordStyles}</style></head><body>${body}</body></html>`;
 };

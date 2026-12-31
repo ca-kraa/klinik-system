@@ -2173,6 +2173,11 @@ export const adoptSession = (remote: {
     );
   }
   $sessionId.set(remote.id);
+  try {
+    if (typeof window !== 'undefined') window.localStorage.setItem('dv_clinic:loginAt', String(Date.now()));
+  } catch {
+    
+  }
 };
 
 export const changePassword = async (
@@ -2263,6 +2268,37 @@ export const clearLocalStateCache = (): void => {
   } catch {
     
   }
+};
+
+export const isDailySessionExpired = (): boolean => {
+  if (typeof window === 'undefined') return false;
+  if (!isDesktopApp()) return false;
+  if (!$sessionId.get()) return false;
+  let loginAt = 0;
+  try {
+    loginAt = Number(window.localStorage.getItem('dv_clinic:loginAt') ?? '0');
+  } catch {
+    return false;
+  }
+  if (!Number.isFinite(loginAt) || loginAt <= 0) return false;
+  const WIB_OFFSET = 7 * 60 * 60 * 1000;
+  const now = Date.now();
+  const nowWib = now + WIB_OFFSET;
+  const wib = new Date(nowWib);
+  const y = wib.getUTCFullYear();
+  const m = wib.getUTCMonth();
+  const d = wib.getUTCDate();
+  let boundary = Date.UTC(y, m, d, 7, 0, 0) - WIB_OFFSET;
+  if (now < boundary) boundary = Date.UTC(y, m, d - 1, 7, 0, 0) - WIB_OFFSET;
+  return loginAt < boundary;
+};
+
+export const enforceDailySessionReset = (): boolean => {
+  if (!isDailySessionExpired()) return false;
+  void logout().finally(() => {
+    if (typeof window !== 'undefined') window.location.href = '/staff-portal';
+  });
+  return true;
 };
 
 export const logout = async (): Promise<void> => {

@@ -694,3 +694,13 @@ html.dv-desktop a {
   -webkit-user-drag: none;
   user-drag: none;
 }
+
+@media print {
+  aside,
+  header,
+  .modal-backdrop,
+  [role='dialog'] > div:first-child,
+  .no-print {
+    display: none !important;
+  }
+}
