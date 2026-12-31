@@ -1,6 +1,6 @@
 const ORIGIN_TEXT_PATHS = new Set(['/robots.txt', '/sitemap.xml', '/llms.txt']);
 const PLACEHOLDER = '__SITE_ORIGIN__';
-const PRIVATE_PREFIX = /^\/(workspace|staff-portal|bayar)(\/|$)/;
+const PRIVATE_PREFIX = /^\/(workspace|staff-portal|bayar|nota|invoice|go)(\/|$)/;
 const SENSITIVE_PREFIX = /^\/api\/(pdf|media|receipts|recipe-photos|upload)(\/|$)/;
 
 

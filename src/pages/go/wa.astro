@@ -1,0 +1,35 @@
+---
+---
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex, nofollow, noarchive, nosnippet" />
+    <title>Membuka WhatsApp…</title>
+  </head>
+  <body>
+    <main style="font-family:system-ui,sans-serif;max-width:480px;margin:4rem auto;padding:1rem;text-align:center">
+      <h1>Membuka WhatsApp</h1>
+      <p>Jika tidak otomatis, klik tombol di bawah.</p>
+      <a id="continue" href="#" rel="noopener" style="display:inline-block;margin-top:1rem;padding:.6rem 1.2rem;border:1px solid #999;border-radius:6px;text-decoration:none">Lanjut ke WhatsApp</a>
+    </main>
+    <script is:inline>
+      (function () {
+        const params = new URLSearchParams(window.location.search);
+        const phone = params.get('phone') || '';
+        const text = params.get('text') || '';
+        const digits = phone.replace(/\D/g, '');
+        const url = digits
+          ? 'https://wa.me/' + digits + (text ? '?text=' + encodeURIComponent(text) : '')
+          : null;
+        const link = document.getElementById('continue');
+        if (url && link) {
+          link.setAttribute('href', url);
+          link.setAttribute('rel', 'noopener noreferrer');
+          setTimeout(function () { window.location.href = url; }, 800);
+        }
+      })();
+    </script>
+  </body>
+</html>

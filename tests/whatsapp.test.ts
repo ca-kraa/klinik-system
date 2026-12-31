@@ -2,11 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildWhatsAppChatUrl, buildWhatsAppTemplateUrl, isE164 } from '../src/lib/whatsapp.ts';
 
-test('buildWhatsAppTemplateUrl membuat wa.me dengan pesan terenkode', () => {
+test('buildWhatsAppTemplateUrl membuat tautan redirect dengan pesan terenkode', () => {
   const url = buildWhatsAppTemplateUrl('+6281234567890', 'Halo\nDunia & 100%');
   assert.equal(
     url,
-    'https://wa.me/6281234567890?text=Halo%0ADunia%20%26%20100%25',
+    'https://dermave.id/go/wa?phone=%2B6281234567890&text=Halo%0ADunia+%26+100%25',
   );
 });
 
@@ -19,13 +19,13 @@ test('buildWhatsAppTemplateUrl menolak nomor tidak valid', () => {
 test('buildWhatsAppTemplateUrl tetap mengirim pesan kosong', () => {
   assert.equal(
     buildWhatsAppTemplateUrl('+6281234567890', ''),
-    'https://wa.me/6281234567890?text=',
+    'https://dermave.id/go/wa?phone=%2B6281234567890',
   );
 });
 
 test('buildWhatsAppChatUrl tidak menyertakan parameter text', () => {
   const url = buildWhatsAppChatUrl('+6281234567890');
-  assert.equal(url, 'https://wa.me/6281234567890');
+  assert.equal(url, 'https://dermave.id/go/wa?phone=%2B6281234567890');
   assert.equal(url?.includes('text='), false);
 });
 

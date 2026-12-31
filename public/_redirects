@@ -1,3 +1,5 @@
 /booking/tiket/:token /booking/tiket/ 200
+/nota/:token /nota/ 200
+/go/wa /go/wa/ 200
 /booking/reschedule /booking/reschedule/ 200
 /workspace/profil/* /workspace/profil/ 200
