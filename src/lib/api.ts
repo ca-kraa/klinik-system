@@ -3,7 +3,7 @@ import type { TransactionPage } from './transactions';
 import { doneProgress, startProgress } from './progress';
 import { sanitizeDesktopToken } from './desktopAuth';
 import { ensureDesktopSessionLoaded, isDesktopApp, withAppHeaders } from './platform';
-import { apiBaseUrl, apiUrl } from './apiBase';
+import { apiBaseUrl, apiUrl, mediaKeyFromUrl } from './apiBase';
 import { markConnectionReachable, markConnectionUnreachable } from './connection';
 import { pushToast } from '../components/ui/react/Toast';
 import { translateNow } from './i18n';
@@ -598,7 +598,7 @@ export const api = {
 
   deleteMedia: async (url: string): Promise<{ ok: boolean; message?: string }> => {
     try {
-      const key = String(url ?? '').replace(/^\/api\/media\//, '');
+      const key = mediaKeyFromUrl(url);
       if (!key) return { ok: false, message: 'Foto tidak valid.' };
       const response = await apiFetch(`${ENDPOINT}/media/${key}`, { method: 'DELETE' });
       if (response.ok) return { ok: true };

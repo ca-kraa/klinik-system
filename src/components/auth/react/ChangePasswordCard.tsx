@@ -14,6 +14,7 @@ import PasswordInput from '../../ui/react/PasswordInput';
 import Skeleton from '../../ui/react/Skeleton';
 import Spinner from '../../ui/react/Spinner';
 import AvatarCropModal from '../../ui/react/AvatarCropModal';
+import Avatar from '../../ui/react/Avatar';
 import ConfirmDialog from '../../ui/react/ConfirmDialog';
 
 const inputClass =
@@ -187,7 +188,7 @@ export default function ChangePasswordCard() {
       focusFirstInvalid();
       return;
     }
-    setUploadedUrl(uploaded.url);
+    setUploadedUrl(`${uploaded.url}?v=${Date.now()}`);
     setUploadDone(true);
   };
 
@@ -291,20 +292,13 @@ export default function ChangePasswordCard() {
             </p>
           )}
           <div className="flex items-center gap-3">
-            {shownAvatar ? (
-              <img
-                src={shownAvatar}
-                alt={t('profile.photoAlt')}
-                className="h-14 w-14 shrink-0 rounded-sm border border-border object-cover"
-              />
-            ) : (
-              <span
-                className="flex h-14 w-14 shrink-0 items-center justify-center rounded-sm border border-border bg-surface text-[11px] font-medium text-muted"
-                aria-hidden="true"
-              >
-                {t('profile.photoPlaceholder')}
-              </span>
-            )}
+            <Avatar
+              src={shownAvatar}
+              alt={t('profile.photoAlt')}
+              className="h-14 w-14 shrink-0 rounded-sm border border-border object-cover"
+              fallback={t('profile.photoPlaceholder')}
+              fallbackClassName="flex h-14 w-14 shrink-0 items-center justify-center rounded-sm border border-border bg-surface text-[11px] font-medium text-muted"
+            />
             <div className="min-w-0 flex-1">
               <span className="mb-1 block text-[12px] font-medium text-ink">
                 {t('profile.photo')}{' '}

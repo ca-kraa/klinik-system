@@ -521,11 +521,11 @@ app.use((_req, res, next) => {
       "default-src 'self'",
       "script-src 'self' 'unsafe-inline' https://www.googletagmanager.com https://*.clarity.ms https://cdn.jsdelivr.net",
       "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://*.clarity.ms https://cdn.jsdelivr.net",
-      "img-src 'self' data: blob: https://dermave.id https://i.ibb.co https://www.googletagmanager.com https://*.google-analytics.com https://*.analytics.google.com https://*.clarity.ms https://c.bing.com https://cdn.jsdelivr.net",
+      "img-src 'self' data: blob: https://dermave.id https://assets.dermave.id https://i.ibb.co https://www.googletagmanager.com https://*.google-analytics.com https://*.analytics.google.com https://*.clarity.ms https://c.bing.com https://cdn.jsdelivr.net",
       "font-src 'self' data: https://fonts.gstatic.com https://cdn.jsdelivr.net",
       
       
-      "connect-src 'self' http://ipc.localhost ws://ipc.localhost https://dermave.id wss://dermave.id https://www.googletagmanager.com https://*.google-analytics.com https://*.analytics.google.com https://*.clarity.ms https://c.bing.com https://cdn.jsdelivr.net",
+      "connect-src 'self' http://ipc.localhost ws://ipc.localhost https://dermave.id https://assets.dermave.id wss://dermave.id https://www.googletagmanager.com https://*.google-analytics.com https://*.analytics.google.com https://*.clarity.ms https://c.bing.com https://cdn.jsdelivr.net",
       'frame-src https://maps.google.com https://www.google.com https://www.googletagmanager.com https://*.clarity.ms',
       "object-src 'none'",
       "base-uri 'self'",

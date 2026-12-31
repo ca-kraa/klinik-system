@@ -33,6 +33,7 @@ import { CLINIC, dateOfBooking, type StaffRole } from '../../stores/seed';
 import { useI18n, type TranslationKey } from '../../lib/i18n';
 import { isDesktopApp } from '../../lib/platform';
 import { fetchChatUnread } from '../../lib/chat';
+import Avatar from '../ui/react/Avatar';
 
 type NavKey =
   | 'register'
@@ -563,20 +564,13 @@ export default function Sidebar({ active }: { active: NavKey }) {
               active === 'profil' ? 'bg-surface' : ''
             }`}
           >
-            {me?.avatarUrl ? (
-              <img
-                src={me.avatarUrl}
-                alt={`Foto ${displayName}`}
-                className="h-8 w-8 shrink-0 rounded-sm border border-border object-cover"
-              />
-            ) : (
-              <span
-                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-sm bg-sand text-[11px] font-semibold text-sand-ink"
-                aria-hidden="true"
-              >
-                {me ? initialsOf(displayName) : '—'}
-              </span>
-            )}
+            <Avatar
+              src={me?.avatarUrl}
+              alt={`Foto ${displayName}`}
+              className="h-8 w-8 shrink-0 rounded-sm border border-border object-cover"
+              fallback={me ? initialsOf(displayName) : '—'}
+              fallbackClassName="flex h-8 w-8 shrink-0 items-center justify-center rounded-sm bg-sand text-[11px] font-semibold text-sand-ink"
+            />
             <div className="min-w-0">
               <p className="truncate text-[12px] font-medium text-ink">{displayName}</p>
               <p className="truncate text-[11px] text-muted">

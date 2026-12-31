@@ -13,6 +13,7 @@ import { $settings } from '../../../stores/settings';
 import { dayKeyOfIso, type Booking } from '../../../stores/seed';
 import { formatDateLong } from '../../../lib/date';
 import { formatRmInput, formatTime } from '../../../lib/format';
+import { mediaKeyFromUrl } from '../../../lib/apiBase';
 import { useI18n } from '../../../lib/i18n';
 import { useHydrated, useHydratedStore } from '../../../lib/useHydrated';
 import { api, createPublicBooking, lookupBookingPatient } from '../../../lib/api';
@@ -79,7 +80,7 @@ export default function PrescriptionBooking() {
     if (photoBusy) return;
     
     
-    if (photoData.startsWith('/api/media/')) {
+    if (mediaKeyFromUrl(photoData)) {
       setPhotoBusy(true);
       const deleted = await api.deleteMedia(photoData);
       setPhotoBusy(false);

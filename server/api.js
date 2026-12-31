@@ -4,7 +4,7 @@ import { hashPassword, sanitizeStaff, sanitizeState, verifyPassword } from './au
 import { nikTaken, normalizePhone, phoneTaken } from './phone.js';
 import multer from 'multer';
 import { processImage } from './local-image.js';
-import { deleteR2Object, getR2Object, listR2Objects, r2Configured, uploadR2Object } from './r2.js';
+import { deleteR2Object, getR2Object, listR2Objects, r2Configured, r2ObjectUrl, uploadR2Object } from './r2.js';
 import { notifyCashPayment } from './discord.js';
 import QRCode from 'qrcode';
 import { buildReceiptDocumentHtml } from '../src/lib/receiptDoc.ts';
@@ -190,6 +190,30 @@ const normalizeInvoiceItems = (value) => {
 
 const PHOTO_VALUE = /^\/api\/media\/resep\/[A-Za-z0-9-]+\.webp$/;
 const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
+
+const mediaKeyFromUrl = (value) => {
+  const raw = String(value ?? '').trim();
+  if (!raw) return '';
+  let pathname = raw;
+  try {
+    if (/^https?:\/\//i.test(raw)) pathname = new URL(raw).pathname;
+  } catch {
+    return '';
+  }
+  pathname = pathname.split('?')[0];
+  const match = pathname.match(/^\/?api\/media\/(.+)$/);
+  if (match) return match[1];
+  const publicMatch = pathname.match(/^\/(avatars|resep|clinical|klinis)\/[A-Za-z0-9._-]+$/);
+  // Public R2 URLs keep the same key after the domain.
+  const directMatch = pathname.match(/^\/(.+)$/);
+  if (directMatch && /^(avatars|resep|clinical|klinis)\//.test(directMatch[1])) return directMatch[1];
+  return '';
+};
+
+const avatarKeyFromUrl = (value) => {
+  const key = mediaKeyFromUrl(value);
+  return /^avatars\/[A-Za-z0-9-]+\.webp$/.test(key) ? key : '';
+};
 
 const isIsoDate = (value) => {
   const text = String(value ?? '');
@@ -2418,7 +2442,7 @@ export function createApiRouter({ store, auth, keys, audit, pdf, chat }) {
         res.status(uploaded.code === 'upload_not_configured' ? 503 : 502).json({ error: detail });
         return;
       }
-      res.status(201).json({ url: `/api/media/${key}`, filename, mime: 'image/webp' });
+      res.status(201).json({ url: uploaded.url, filename, mime: 'image/webp' });
     } catch (error) {
       next(error);
     }
@@ -2550,7 +2574,7 @@ export function createApiRouter({ store, auth, keys, audit, pdf, chat }) {
           });
           return;
         }
-        res.status(201).json({ url: `/api/media/avatars/${filename}`, filename, mime: 'image/webp' });
+        res.status(201).json({ url: uploaded.url, filename, mime: 'image/webp' });
       } catch (error) {
         next(error);
       }
@@ -2580,7 +2604,7 @@ export function createApiRouter({ store, auth, keys, audit, pdf, chat }) {
       const items = listed.items
         .filter((item) => /^resep\/[A-Za-z0-9-]+\.webp$/.test(item.key))
         .map((item) => {
-          const url = `/api/media/${item.key}`;
+          const url = r2ObjectUrl(item.key);
           const filename = item.key.slice('resep/'.length);
           const booking = state.bookings.find((row) => {
             const photo = String(row.prescription?.photo ?? '');
@@ -2694,15 +2718,14 @@ export function createApiRouter({ store, auth, keys, audit, pdf, chat }) {
         res.status(deleted.code === 'upload_not_configured' ? 503 : 502).json({ error: detail });
         return;
       }
-      const url = `/api/media/${key}`;
       await apply((draft) => {
         if (key.startsWith('avatars/')) {
           for (const member of draft.staff ?? []) {
-            if (member.avatarUrl === url) delete member.avatarUrl;
+            if (mediaKeyFromUrl(member.avatarUrl) === key) delete member.avatarUrl;
           }
         } else {
           for (const booking of draft.bookings ?? []) {
-            if (booking.prescription?.photo === url) {
+            if (mediaKeyFromUrl(booking.prescription?.photo) === key) {
               delete booking.prescription.photo;
               delete booking.prescription.photoName;
             }
@@ -3145,7 +3168,7 @@ export function createApiRouter({ store, auth, keys, audit, pdf, chat }) {
         rawAvatar === undefined || rawAvatar === null || rawAvatar === ''
           ? undefined
           : String(rawAvatar);
-      if (avatarUrl !== undefined && !/^\/api\/media\/avatars\/[A-Za-z0-9-]+\.webp$/.test(avatarUrl)) {
+      if (avatarUrl !== undefined && avatarUrl && !avatarKeyFromUrl(avatarUrl)) {
         bad(res, 'Foto profil tidak valid.');
         return;
       }
@@ -3202,7 +3225,7 @@ export function createApiRouter({ store, auth, keys, audit, pdf, chat }) {
         delete target.mustChangePassword;
       });
       if (rawAvatar !== undefined && previousAvatar && previousAvatar !== avatarUrl) {
-        void deleteR2Object(String(previousAvatar).replace(/^\/api\/media\//, ''));
+        void deleteR2Object(mediaKeyFromUrl(previousAvatar) || String(previousAvatar).replace(/^\/api\/media\//, ''));
       }
       
       
@@ -3253,7 +3276,7 @@ export function createApiRouter({ store, auth, keys, audit, pdf, chat }) {
         return;
       }
       const avatarUrl = rawAvatar === '' || rawAvatar === null ? '' : String(rawAvatar);
-      if (avatarUrl && !/^\/api\/media\/avatars\/[A-Za-z0-9-]+\.webp$/.test(avatarUrl)) {
+      if (avatarUrl && !avatarKeyFromUrl(avatarUrl)) {
         bad(res, 'Foto profil tidak valid.');
         return;
       }
@@ -3267,7 +3290,7 @@ export function createApiRouter({ store, auth, keys, audit, pdf, chat }) {
         else delete target.avatarUrl;
       });
       if (previousAvatar && previousAvatar !== avatarUrl) {
-        void deleteR2Object(String(previousAvatar).replace(/^\/api\/media\//, ''));
+        void deleteR2Object(mediaKeyFromUrl(previousAvatar) || String(previousAvatar).replace(/^\/api\/media\//, ''));
       }
       res.locals.auditDetail = `Staff ID ${staffId} · perbarui foto profil`;
       res.json({ ok: true, avatarUrl: avatarUrl || null });

@@ -1,4 +1,5 @@
 import { useStore } from '@nanostores/react';
+import { useState } from 'react';
 import { Menu, RefreshCw } from 'lucide-react';
 import LangSwitcher from '../ui/react/LangSwitcher';
 import { $sidebarOpen } from '../../stores/ui';
@@ -43,6 +44,19 @@ const SUBTITLE_KEYS: Record<string, TranslationKey> = {
 export default function Topbar({ title, subtitle }: Props) {
   const { t } = useI18n();
   const sidebarOpen = useStore($sidebarOpen);
+  const syncStatus = useStore($syncStatus);
+  const [syncing, setSyncing] = useState(false);
+  const [lastSyncAt, setLastSyncAt] = useState<number | null>(null);
+  const handleSync = async () => {
+    if (syncing) return;
+    setSyncing(true);
+    try {
+      const ok = await refreshFromServer();
+      if (ok) setLastSyncAt(Date.now());
+    } finally {
+      setSyncing(false);
+    }
+  };
   const shownTitle = TITLE_KEYS[title] ? t(TITLE_KEYS[title]) : title;
   const shownSubtitle = subtitle
     ? SUBTITLE_KEYS[subtitle]
@@ -76,12 +90,28 @@ export default function Topbar({ title, subtitle }: Props) {
           {typeof window !== 'undefined' && isDesktopApp() && (
             <button
               type="button"
-              onClick={() => void refreshFromServer()}
-              title="Sinkronkan data"
-              className="tap inline-flex h-8 items-center gap-1.5 rounded-sm border border-border bg-surface px-2 text-[11px] text-muted hover:bg-sand hover:text-ink"
+              onClick={() => void handleSync()}
+              disabled={syncing}
+              title={
+                syncing
+                  ? 'Menyinkronkan data...'
+                  : lastSyncAt
+                    ? `Terakhir sinkron: ${new Date(lastSyncAt).toLocaleTimeString('id-ID', {
+                        hour: '2-digit',
+                        minute: '2-digit',
+                        timeZone: 'Asia/Jakarta',
+                      })} WIB`
+                    : 'Sinkronkan data'
+              }
+              className="tap inline-flex h-9 items-center gap-1.5 rounded-sm border border-border bg-surface px-2.5 text-[11px] font-medium text-muted transition-colors hover:bg-sand hover:text-ink disabled:cursor-not-allowed disabled:opacity-60 sm:h-7 sm:px-2 sm:text-[10px]"
             >
-              <RefreshCw size={12} strokeWidth={1.8} aria-hidden="true" />
-              {useStore($syncStatus) === 'online' ? 'Sinkron' : 'Menyambung'}
+              <RefreshCw
+                size={12}
+                strokeWidth={1.8}
+                aria-hidden="true"
+                className={syncing ? 'animate-spin' : ''}
+              />
+              {syncing ? 'Menyinkronkan...' : syncStatus === 'online' ? 'Sinkron' : 'Menyambung'}
             </button>
           )}
           <LangSwitcher />

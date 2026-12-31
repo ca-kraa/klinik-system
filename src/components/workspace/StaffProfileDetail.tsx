@@ -1,5 +1,6 @@
 import { ArrowLeft, BadgeCheck, IdCard, ShieldCheck, UserRound } from 'lucide-react';
 import { ROLE_LABEL, type StaffMember } from '../../stores/seed';
+import Avatar from '../ui/react/Avatar';
 
 interface Props {
   member: StaffMember;
@@ -29,20 +30,13 @@ export default function StaffProfileDetail({ member, backHref, backLabel }: Prop
 
       <section className="anim-fade-up rounded-md border border-border bg-surface p-5 shadow-hairline sm:p-6">
         <div className="flex flex-wrap items-start gap-4">
-          {member.avatarUrl ? (
-            <img
-              src={member.avatarUrl}
-              alt={`Foto ${member.name || member.id}`}
-              className="h-20 w-20 shrink-0 rounded-md border border-border object-cover"
-            />
-          ) : (
-            <span
-              className="flex h-20 w-20 shrink-0 items-center justify-center rounded-md bg-sand text-[22px] font-semibold text-sand-ink"
-              aria-hidden="true"
-            >
-              {initials || <UserRound size={24} strokeWidth={1.7} />}
-            </span>
-          )}
+          <Avatar
+            src={member.avatarUrl}
+            alt={`Foto ${member.name || member.id}`}
+            className="h-20 w-20 shrink-0 rounded-md border border-border object-cover"
+            fallback={initials || <UserRound size={24} strokeWidth={1.7} />}
+            fallbackClassName="flex h-20 w-20 shrink-0 items-center justify-center rounded-md bg-sand text-[22px] font-semibold text-sand-ink"
+          />
           <div className="min-w-0 flex-1">
             <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted">
               Detail Profil Staf

@@ -8,6 +8,7 @@ import { SessionCheck, useWorkspaceAccess } from '../WorkspaceGate';
 import AccessDenied from '../AccessDenied';
 import { $staff, changePassword, updateOwnProfile } from '../../../stores/clinic';
 import AvatarCropModal from '../../ui/react/AvatarCropModal';
+import Avatar from '../../ui/react/Avatar';
 import StaffProfileDetail from '../StaffProfileDetail';
 import { ROLE_LABEL } from '../../../stores/seed';
 import { focusFirstInvalid } from '../../../lib/formFocus';
@@ -111,7 +112,8 @@ export default function ProfileView() {
       setPreviewUrl('');
       return;
     }
-    const saved = await updateOwnProfile({ avatarUrl: uploaded.url });
+    const avatarUrl = `${uploaded.url}?v=${Date.now()}`;
+    const saved = await updateOwnProfile({ avatarUrl });
     setUploading(false);
     if (!saved.ok) {
       setPhotoError(saved.message ?? 'Foto profil gagal disimpan.');
@@ -216,20 +218,13 @@ export default function ProfileView() {
           </p>
         )}
         <div className="mt-3 flex flex-wrap items-center gap-3">
-          {shownAvatar ? (
-            <img
-              src={shownAvatar}
-              alt={`Foto ${displayName}`}
-              className="h-16 w-16 shrink-0 rounded-sm border border-border object-cover"
-            />
-          ) : (
-            <span
-              className="flex h-16 w-16 shrink-0 items-center justify-center rounded-sm border border-border bg-surface-alt text-[11px] font-medium text-muted"
-              aria-hidden="true"
-            >
-              Foto
-            </span>
-          )}
+          <Avatar
+            src={shownAvatar}
+            alt={`Foto ${displayName}`}
+            className="h-16 w-16 shrink-0 rounded-sm border border-border object-cover"
+            fallback="Foto"
+            fallbackClassName="flex h-16 w-16 shrink-0 items-center justify-center rounded-sm border border-border bg-surface-alt text-[11px] font-medium text-muted"
+          />
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
               <label

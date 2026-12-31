@@ -64,8 +64,7 @@
           "en-US": {
             "localePath": "./wix/en-US.wxl"
           }
-        },
-        "template": "wix/main.wxs"
+        }
       },
       "nsis": {
         "installMode": "currentUser",

@@ -35,6 +35,27 @@ const LOOKUP_FAILED = 'Data tidak ditemukan atau tanggal lahir tidak sesuai.';
 const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
 const PHOTO_VALUE = /^\/api\/media\/resep\/[A-Za-z0-9-]+\.webp$/;
 
+const assetsBaseUrl = (env) =>
+  String(env?.PUBLIC_ASSETS_URL || env?.R2_PUBLIC_URL || 'https://assets.dermave.id')
+    .trim()
+    .replace(/\/+$/, '');
+const mediaObjectUrl = (env, key) => `${assetsBaseUrl(env)}/${String(key ?? '').replace(/^\/+/, '')}`;
+const avatarKeyFromUrl = (value) => {
+  const raw = String(value ?? '').trim();
+  if (!raw) return '';
+  let pathname = raw;
+  try {
+    if (/^https?:\/\//i.test(raw)) pathname = new URL(raw).pathname;
+  } catch {
+    return '';
+  }
+  pathname = pathname.split('?')[0];
+  const legacy = pathname.match(/^\/?api\/media\/(avatars\/[A-Za-z0-9-]+\.webp)$/);
+  if (legacy) return legacy[1];
+  const direct = pathname.replace(/^\/+/, '');
+  return /^avatars\/[A-Za-z0-9-]+\.webp$/.test(direct) ? direct : '';
+};
+
 const invoiceSubtotalOf = (invoice) =>
   (invoice?.items ?? []).reduce((sum, item) => sum + Number(item.qty ?? 0) * Number(item.unit ?? 0), 0);
 const normalizeUsername = (value) => String(value ?? '').trim().toLowerCase();
@@ -392,7 +413,7 @@ add('POST', '/upload/resep', { public: true }, async ({ env, request }) => {
   const filename = `${Date.now()}-${randomBytes(6).toString('hex')}.webp`;
   const key = `resep/${filename}`;
   await env.MEDIA_BUCKET.put(key, file.bytes, { httpMetadata: { contentType: file.mime } });
-  return S.json({ url: `/api/media/${key}`, filename, mime: file.mime }, 201);
+  return S.json({ url: mediaObjectUrl(env, key), filename, mime: file.mime }, 201);
 });
 
 add('POST', '/booking/lookup', { public: true }, async ({ env, request }) => {
@@ -730,7 +751,7 @@ add('POST', '/auth/password', { staff: true, allowMustChange: true }, async ({ e
   const rawAvatar = body.avatarUrl;
   const avatarUrl =
     rawAvatar === undefined || rawAvatar === null || rawAvatar === '' ? undefined : String(rawAvatar);
-  if (avatarUrl !== undefined && !/^\/api\/media\/avatars\/[A-Za-z0-9-]+\.webp$/.test(avatarUrl))
+  if (avatarUrl !== undefined && avatarUrl && !avatarKeyFromUrl(avatarUrl))
     return bad('Foto profil tidak valid.');
   const { state: beforeState } = await S.getDoc(env);
   const currentMember = (beforeState.staff ?? []).find((row) => row.id === staff.staffId);
@@ -783,7 +804,7 @@ add('PATCH', '/auth/profile', { staff: true }, async ({ env, request, staff }) =
   const body = await request.json().catch(() => ({}));
   if (body.avatarUrl === undefined) return bad('Tidak ada perubahan profil.');
   const avatarUrl = body.avatarUrl === null ? '' : String(body.avatarUrl ?? '');
-  if (avatarUrl && !/^\/api\/media\/avatars\/[A-Za-z0-9-]+\.webp$/.test(avatarUrl))
+  if (avatarUrl && !avatarKeyFromUrl(avatarUrl))
     return bad('Foto profil tidak valid.');
   const member = await applyState(env, (draft) => {
     const target = draft.staff.find((row) => row.id === staff.staffId);
@@ -2113,7 +2134,7 @@ add('POST', '/upload/avatar', { staff: true, allowMustChange: true }, async ({ e
   const filename = `${randomUUID()}.webp`;
   const key = `avatars/${filename}`;
   await env.MEDIA_BUCKET.put(key, file.bytes, { httpMetadata: { contentType: file.mime } });
-  return S.json({ url: `/api/media/${key}`, filename, mime: file.mime }, 201);
+  return S.json({ url: mediaObjectUrl(env, key), filename, mime: file.mime }, 201);
 });
 
 add('GET', '/media/*key', { staff: true }, async ({ env, params }) => {
@@ -2146,7 +2167,7 @@ add('GET', '/recipe-photos', { roles: ['apoteker', 'superadmin'] }, async ({ env
   const items = (listed.objects ?? [])
     .filter((item) => /^resep\/[A-Za-z0-9-]+\.webp$/.test(item.key))
     .map((item) => {
-      const url = `/api/media/${item.key}`;
+      const url = mediaObjectUrl(env, item.key);
       const filename = item.key.slice('resep/'.length);
       const booking = (state.bookings ?? []).find((row) => {
         const photo = String(row.prescription?.photo ?? '');

@@ -22,6 +22,20 @@ const apiToken = () => envValue('CLOUDFLARE_API_TOKEN');
 
 export const r2Bucket = () => envValue('CLOUDFLARE_R2_BUCKET', 'klinik-media');
 
+export const r2PublicBaseUrl = () => {
+  const raw =
+    envValue('PUBLIC_ASSETS_URL') ||
+    envValue('R2_PUBLIC_URL') ||
+    'https://assets.dermave.id';
+  return String(raw).trim().replace(/\/+$/, '');
+};
+
+export const r2ObjectUrl = (key) => {
+  const normalizedKey = String(key ?? '').replace(/^\/+/, '');
+  if (localMode()) return `/api/media/${normalizedKey}`;
+  return `${r2PublicBaseUrl()}/${normalizedKey}`;
+};
+
 
 export const r2Configured = () => localMode() || Boolean(accountId() && apiToken());
 
@@ -233,7 +247,7 @@ export const uploadR2Object = async (key, body, contentType = 'image/webp') => {
       await fsp.mkdir(path.dirname(target), { recursive: true });
       await fsp.writeFile(target, Buffer.from(body));
       void contentType;
-      return { ok: true, url: `/api/media/${key}` };
+      return { ok: true, url: r2ObjectUrl(key) };
     } catch (error) {
       console.error('[media] gagal menulis', key, error.message);
       return { ok: false, code: 'upload_failed', message: LOCAL_FRIENDLY, developerMessage: error.message };
@@ -252,7 +266,7 @@ export const uploadR2Object = async (key, body, contentType = 'image/webp') => {
       const data = await response.json().catch(() => ({}));
       return uploadFailure(response.status, data, 'Gagal menyimpan foto ke arsip.');
     }
-    return { ok: true, url: `/api/media/${key}` };
+    return { ok: true, url: r2ObjectUrl(key) };
   } catch (error) {
     const details = {
       cloudflareStatus: null,

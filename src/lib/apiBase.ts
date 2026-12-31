@@ -78,3 +78,19 @@ export const mediaUrl = (src: string | null | undefined): string => {
   if (!value.startsWith('/api/')) return value;
   return apiUrl(value);
 };
+
+export const mediaKeyFromUrl = (value: string | null | undefined): string => {
+  const raw = String(value ?? '').trim();
+  if (!raw) return '';
+  let pathname = raw;
+  try {
+    if (/^https?:\/\//i.test(raw)) pathname = new URL(raw).pathname;
+  } catch {
+    return '';
+  }
+  pathname = pathname.split('?')[0];
+  const legacy = pathname.match(/^\/?api\/media\/(.+)$/);
+  if (legacy) return legacy[1];
+  const direct = pathname.replace(/^\/+/, '');
+  return /^(avatars|resep|clinical|klinis)\//.test(direct) ? direct : '';
+};

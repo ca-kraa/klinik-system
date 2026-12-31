@@ -13,6 +13,7 @@ import { useI18n, type TranslationKey } from '../../../lib/i18n';
 import { useHydrated, useHydratedStore } from '../../../lib/useHydrated';
 import LangSwitcher from '../../ui/react/LangSwitcher';
 import NetworkPing from '../../ui/react/NetworkPing';
+import Avatar from '../../ui/react/Avatar';
 
 const ROLE_KEYS: Record<StaffRole, TranslationKey> = {
   register: 'role.register',
@@ -109,20 +110,13 @@ export default function DocsTopbar() {
               aria-label={t('docs.account')}
               className="tap flex h-9 max-w-[190px] items-center gap-2 rounded-sm border border-border bg-surface px-1.5 pr-2 text-left hover:bg-sand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
             >
-              {me?.avatarUrl ? (
-                <img
-                  src={me.avatarUrl}
-                  alt=""
-                  className="h-6 w-6 shrink-0 rounded-sm border border-border object-cover"
-                />
-              ) : (
-                <span
-                  className="flex h-6 w-6 shrink-0 items-center justify-center rounded-sm bg-sand text-[10px] font-semibold text-sand-ink"
-                  aria-hidden="true"
-                >
-                  {me ? initialsOf(displayName) : '—'}
-                </span>
-              )}
+              <Avatar
+                src={me?.avatarUrl}
+                alt=""
+                className="h-6 w-6 shrink-0 rounded-sm border border-border object-cover"
+                fallback={me ? initialsOf(displayName) : '—'}
+                fallbackClassName="flex h-6 w-6 shrink-0 items-center justify-center rounded-sm bg-sand text-[10px] font-semibold text-sand-ink"
+              />
               <span className="hidden min-w-0 sm:block">
                 <span className="block max-w-[110px] truncate text-[11px] font-medium leading-tight text-ink">
                   {displayName}
