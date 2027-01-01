@@ -756,32 +756,48 @@ add('POST', '/auth/device-code', { staff: true }, async ({ env, staff }) => {
 
 add('POST', '/auth/login-code', { public: true }, async ({ env, request }) => {
   const body = await request.json().catch(() => ({}));
-  const code = String(body.code ?? '').trim().toUpperCase();
+  const code = String(body.code ?? '').replace(/\s+/g, '').trim().toUpperCase();
   if (!code) return bad('Kode wajib diisi.');
   const ip = clientIp(request);
   if (!hit(`login-code:${ip}`, 20, 15 * 60 * 1000))
     return S.apiError(429, 'rate_limited', 'Terlalu banyak percobaan. Coba lagi nanti.');
   const codeHash = createHash('sha256').update(code).digest('hex');
   const now = Date.now();
+  let reason = 'code_not_found';
   const result = await applyState(env, (draft) => {
     if (!Array.isArray(draft.loginCodes)) draft.loginCodes = [];
-    const entry = draft.loginCodes.find(
-      (row) => row?.codeHash === codeHash && row.used !== true && Number(row.expiresAt) > now,
+    const matches = draft.loginCodes.filter((row) => row?.codeHash === codeHash);
+    const entry = matches.find(
+      (row) => row.used !== true && Number(row.expiresAt) > now,
     );
-    if (!entry) return { ok: false };
-    const member = (draft.staff ?? []).find((row) => row.id === entry.staffId);
-    if (!member || member.active === false) return { ok: false };
-    entry.used = true;
-    entry.usedAt = new Date().toISOString();
-    return { ok: true, member };
+    if (entry) {
+      const member = (draft.staff ?? []).find((row) => row.id === entry.staffId);
+      if (member && member.active !== false) {
+        entry.used = true;
+        entry.usedAt = new Date().toISOString();
+        return { ok: true, member };
+      }
+    }
+    if (matches.length > 0) {
+      if (matches.some((row) => row.used === true)) reason = 'code_already_used';
+      else if (matches.some((row) => Number(row.expiresAt) <= now)) reason = 'code_expired';
+    }
+    return { ok: false };
   });
   if (!result?.ok || !result.member) {
+    const message =
+      reason === 'code_expired'
+        ? 'Kode sudah kedaluwarsa. Silakan ambil kode baru dari browser.'
+        : reason === 'code_already_used'
+          ? 'Kode sudah digunakan. Silakan ambil kode baru dari browser.'
+          : 'Kode tidak ditemukan. Silakan ambil kode baru dari browser.';
+    console.error(`[auth/login-code] rejected: ${reason} code=${code}`);
     return S.json(
       {
         ok: false,
-        code: 'invalid-code',
-        message: 'Kode sudah tidak berlaku. Silakan ambil kode baru dari browser.',
-        error: { code: 'invalid_code', message: 'Kode sudah tidak berlaku. Silakan ambil kode baru dari browser.' },
+        code: reason,
+        message,
+        error: { code: reason, message },
       },
       401,
     );

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Globe, KeyRound } from 'lucide-react';
 import { fetchActiveSession, generateDeviceCode } from '../../../lib/api';
 import { useI18n } from '../../../lib/i18n';
@@ -13,8 +13,11 @@ export default function DeviceTokenCard() {
   const [code, setCode] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
+  const hasGeneratedRef = useRef(false);
 
-  const generate = useCallback(async () => {
+  const generate = useCallback(async (manual = false) => {
+    if (!manual && hasGeneratedRef.current) return;
+    if (!manual) hasGeneratedRef.current = true;
     setBusy(true);
     const next = await generateDeviceCode();
     setBusy(false);
@@ -93,7 +96,7 @@ export default function DeviceTokenCard() {
       ) : (
         <button
           type="button"
-          onClick={() => void generate()}
+          onClick={() => void generate(true)}
           disabled={busy}
           className="tap mt-5 flex h-10 w-full items-center justify-center gap-2 rounded-sm border border-brand bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg disabled:cursor-not-allowed disabled:opacity-60"
         >

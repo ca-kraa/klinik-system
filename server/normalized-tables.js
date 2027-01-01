@@ -234,7 +234,7 @@ export const DATA_TABLES = [
   },
 ];
 
-const META_KEYS = ['dataRevision', 'displayCode', 'activeCall', 'callHistory', 'calledCodes', '__keys'];
+const META_KEYS = ['dataRevision', 'displayCode', 'activeCall', 'callHistory', 'calledCodes', 'loginCodes', '__keys'];
 
 export const TABLE_NAMES = [
   ...DATA_TABLES.map((spec) => spec.table),

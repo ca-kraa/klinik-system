@@ -466,7 +466,7 @@ export const loginWithCode = async (code: string): Promise<LoginResult> => {
         'Content-Type': 'application/json',
         Accept: 'application/json',
       }),
-      body: JSON.stringify({ code }),
+      body: JSON.stringify({ code: String(code ?? '').replace(/\s+/g, '').trim().toUpperCase() }),
       cache: 'no-store',
       credentials: 'include',
       signal: controller.signal,

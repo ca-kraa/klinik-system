@@ -2335,34 +2335,47 @@ export function createApiRouter({ store, auth, keys, audit, pdf, chat }) {
   router.post('/auth/login-code', async (req, res, next) => {
     try {
       if (limited(req, res, 'auth-login-code', 20, 15 * 60 * 1000)) return;
-      const code = String(req.body?.code ?? '').trim().toUpperCase();
+      const code = String(req.body?.code ?? '').replace(/\s+/g, '').trim().toUpperCase();
       if (!code) {
         bad(res, 'Kode wajib diisi.');
         return;
       }
       const codeHash = createHash('sha256').update(code).digest('hex');
       let member = null;
+      let reason = 'code_not_found';
       await apply((draft) => {
         if (!Array.isArray(draft.loginCodes)) draft.loginCodes = [];
-        const entry = draft.loginCodes.find(
-          (row) => row?.codeHash === codeHash && row.used !== true && Number(row.expiresAt) > Date.now(),
+        const matches = draft.loginCodes.filter((row) => row?.codeHash === codeHash);
+        const entry = matches.find(
+          (row) => row.used !== true && Number(row.expiresAt) > Date.now(),
         );
-        if (!entry) return;
-        const found = (draft.staff ?? []).find((row) => row.id === entry.staffId);
-        if (!found || found.active === false) {
-          member = null;
-          return;
+        if (entry) {
+          const found = (draft.staff ?? []).find((row) => row.id === entry.staffId);
+          if (found && found.active !== false) {
+            entry.used = true;
+            entry.usedAt = new Date().toISOString();
+            member = found;
+            return;
+          }
         }
-        entry.used = true;
-        entry.usedAt = new Date().toISOString();
-        member = found;
+        if (matches.length > 0) {
+          if (matches.some((row) => row.used === true)) reason = 'code_already_used';
+          else if (matches.some((row) => Number(row.expiresAt) <= Date.now())) reason = 'code_expired';
+        }
       });
       if (!member) {
+        const message =
+          reason === 'code_expired'
+            ? 'Kode sudah kedaluwarsa. Silakan ambil kode baru dari browser.'
+            : reason === 'code_already_used'
+              ? 'Kode sudah digunakan. Silakan ambil kode baru dari browser.'
+              : 'Kode tidak ditemukan. Silakan ambil kode baru dari browser.';
+        console.error(`[auth/login-code] rejected: ${reason} code=${code}`);
         res.status(401).json({
           ok: false,
-          code: 'invalid-code',
-          message: 'Kode sudah tidak berlaku. Silakan ambil kode baru dari browser.',
-          error: { code: 'invalid_code', message: 'Kode sudah tidak berlaku. Silakan ambil kode baru dari browser.' },
+          code: reason,
+          message,
+          error: { code: reason, message },
         });
         return;
       }

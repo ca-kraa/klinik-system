@@ -514,7 +514,7 @@ export default function LoginCard() {
   const submitCode = async (event?: { preventDefault?: () => void }) => {
     event?.preventDefault?.();
     if (codeBusy) return;
-    const value = codeValue.trim();
+    const value = codeValue.replace(/\s+/g, '').trim().toUpperCase();
     if (!value) {
       setError(t('login.codeInvalid'));
       return;
