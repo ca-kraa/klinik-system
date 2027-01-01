@@ -213,8 +213,6 @@ app.use(securityHeaders);
 // yang sama dipakai PublicLayout.astro untuk canonical, OG, dan JSON-LD.
 const SITE_ORIGIN_PLACEHOLDER = "__SITE_ORIGIN__";
 const HOST_PATTERN = /^[A-Za-z0-9.\-:[\]]{1,255}$/;
-const htmlCache = new Map();
-
 const requestOrigin = (req) => {
   const forwardedProto = String(req.headers["x-forwarded-proto"] ?? "")
     .split(",")[0]
@@ -239,11 +237,9 @@ const requestOrigin = (req) => {
 };
 
 const renderHtml = async (file, origin) => {
-  let template = htmlCache.get(file);
-  if (template === undefined) {
-    template = await fs.promises.readFile(file, "utf8");
-    htmlCache.set(file, template);
-  }
+  // Jangan cache isi HTML di memori: setelah rebuild/deploy file di dist berubah,
+  // cache lama bisa merujuk ke aset CSS/JS yang sudah tidak ada (CSS "hilang").
+  const template = await fs.promises.readFile(file, "utf8");
   return template.includes(SITE_ORIGIN_PLACEHOLDER)
     ? template.split(SITE_ORIGIN_PLACEHOLDER).join(origin)
     : template;
