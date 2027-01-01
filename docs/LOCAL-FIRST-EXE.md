@@ -122,9 +122,9 @@ default bind `127.0.0.1` sesuai pengaturan LAN.
 Data tersimpan di `%APPDATA%\DermaVe\data\`:
 - `dermave.db` + `dermave.db-wal`, `dermave.db-shm` (SQLite WAL)
 - `media/` (foto, tanda tangan, berkas media lokal)
-- `session-secret`, `pdf-owner-secret`
+- `session-secret`, `pdf-owner-secret` (legacy; dimigrasikan ke Windows Credential Manager lalu file dihapus)
 
-Data ini tidak dihapus saat update atau uninstall.
+Data ini tidak dihapus saat update atau uninstall. Pada uninstall, pengguna ditanya apakah ingin menghapus data klinik lokal; default mempertahankan data.
 
 ## 5. Akses LAN (opsional, default mati)
 

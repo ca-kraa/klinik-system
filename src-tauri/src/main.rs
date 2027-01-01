@@ -149,6 +149,8 @@ fn safe_token(value: &str) -> Option<String> {
 const AUTH_NONCE_TTL_MS: u64 = 5 * 60 * 1000;
 const KEYRING_SERVICE: &str = "DERMA VE";
 const KEYRING_USER: &str = "desktop-session";
+const SESSION_SECRET_ACCOUNT: &str = "session-secret";
+const PDF_OWNER_SECRET_ACCOUNT: &str = "pdf-owner-secret";
 
 fn now_ms() -> u64 {
     SystemTime::now()
@@ -558,6 +560,77 @@ fn runtime_dir() -> PathBuf {
     app_local_dir().join("runtime")
 }
 
+fn legacy_data_dir() -> PathBuf {
+    if let Ok(appdata) = std::env::var("APPDATA") {
+        if !appdata.trim().is_empty() {
+            return Path::new(&appdata).join("DermaVe").join("data");
+        }
+    }
+    app_local_dir().join("data")
+}
+
+fn generate_secret() -> String {
+    format!(
+        "{}{}{}{}",
+        uuid::Uuid::new_v4().simple(),
+        uuid::Uuid::new_v4().simple(),
+        uuid::Uuid::new_v4().simple(),
+        uuid::Uuid::new_v4().simple()
+    )
+}
+
+fn secure_delete(path: &Path) {
+    if let Ok(meta) = fs::metadata(path) {
+        let _ = fs::write(path, vec![0u8; meta.len() as usize]);
+    }
+    let _ = fs::remove_file(path);
+}
+
+fn get_or_create_secret(account: &str, legacy_path: &Path) -> Result<String, String> {
+    if let Ok(entry) = keyring::Entry::new(KEYRING_SERVICE, account) {
+        if let Ok(value) = entry.get_password() {
+            if !value.trim().is_empty() {
+                return Ok(value);
+            }
+        }
+    }
+    if legacy_path.exists() {
+        if let Ok(saved) = fs::read_to_string(legacy_path) {
+            let trimmed = saved.trim().to_string();
+            if !trimmed.is_empty() {
+                if let Ok(entry) = keyring::Entry::new(KEYRING_SERVICE, account) {
+                    let _ = entry.set_password(&trimmed);
+                }
+                secure_delete(legacy_path);
+                return Ok(trimmed);
+            }
+        }
+    }
+    let secret = generate_secret();
+    if let Ok(entry) = keyring::Entry::new(KEYRING_SERVICE, account) {
+        entry
+            .set_password(&secret)
+            .map_err(|error| format!("Secret gagal disimpan ke Credential Manager: {error}"))?;
+    }
+    Ok(secret)
+}
+
+#[tauri::command]
+fn get_session_secret() -> Result<String, String> {
+    get_or_create_secret(
+        SESSION_SECRET_ACCOUNT,
+        &legacy_data_dir().join("session-secret"),
+    )
+}
+
+#[tauri::command]
+fn get_pdf_owner_secret() -> Result<String, String> {
+    get_or_create_secret(
+        PDF_OWNER_SECRET_ACCOUNT,
+        &legacy_data_dir().join("pdf-owner-secret"),
+    )
+}
+
 fn remove_with_retry(path: &Path) {
     for _ in 0..5 {
         if !path.exists() || fs::remove_file(path).is_ok() {
@@ -653,11 +726,18 @@ fn ensure_server_binary() -> Result<PathBuf, String> {
     Ok(target)
 }
 
-fn spawn_server(bin: &Path, dist: &Path) -> Result<(Child, mpsc::Receiver<u16>), String> {
+fn spawn_server(
+    bin: &Path,
+    dist: &Path,
+    session_secret: &str,
+    pdf_owner_secret: &str,
+) -> Result<(Child, mpsc::Receiver<u16>), String> {
     let mut command = Command::new(bin);
     command
         .env("DERMAVE_DESKTOP", "1")
         .env("DERMAVE_DIST", dist)
+        .env("SESSION_SECRET", session_secret)
+        .env("PDF_OWNER_PASSWORD", pdf_owner_secret)
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
     #[cfg(windows)]
@@ -1051,6 +1131,8 @@ fn main() {
             cancel_browser_login,
             desktop_session,
             desktop_store_session,
+            get_session_secret,
+            get_pdf_owner_secret,
             desktop_device_id,
             desktop_sign_out,
             desktop_clear_cookies
@@ -1127,6 +1209,27 @@ fn main() {
             
             kill_lingering_sidecars();
 
+            let session_secret = match get_or_create_secret(
+                SESSION_SECRET_ACCOUNT,
+                &legacy_data_dir().join("session-secret"),
+            ) {
+                Ok(value) => value,
+                Err(message) => {
+                    fatal_startup(&handle, &message);
+                    return Ok(());
+                }
+            };
+            let pdf_owner_secret = match get_or_create_secret(
+                PDF_OWNER_SECRET_ACCOUNT,
+                &legacy_data_dir().join("pdf-owner-secret"),
+            ) {
+                Ok(value) => value,
+                Err(message) => {
+                    fatal_startup(&handle, &message);
+                    return Ok(());
+                }
+            };
+
             let server_bin = match ensure_server_binary() {
                 Ok(bin) => bin,
                 Err(message) => {
@@ -1136,7 +1239,7 @@ fn main() {
             };
             log_startup(&format!("Backend siap: {}", server_bin.display()));
 
-            let (child, port_rx) = match spawn_server(&server_bin, &dist) {
+            let (child, port_rx) = match spawn_server(&server_bin, &dist, &session_secret, &pdf_owner_secret) {
                 Ok(result) => result,
                 Err(message) => {
                     fatal_startup(&handle, &message);

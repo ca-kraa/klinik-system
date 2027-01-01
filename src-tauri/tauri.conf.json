@@ -68,7 +68,8 @@
       },
       "nsis": {
         "installMode": "currentUser",
-        "languages": ["English"]
+        "languages": ["English"],
+        "installerHooks": "nsis-hooks.nsh"
       }
     }
   }
