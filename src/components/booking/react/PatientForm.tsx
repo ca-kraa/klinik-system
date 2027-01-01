@@ -105,6 +105,7 @@ export default function PatientForm() {
   const [website, setWebsite] = useState('');
   const [turnstileToken, setTurnstileToken] = useState('');
   const [turnstileError, setTurnstileError] = useState('');
+  const [captchaOpen, setCaptchaOpen] = useState(false);
   const turnstileRef = useRef<HTMLDivElement>(null);
   const [form, setForm] = useState<FormState>(BLANK);
   const [phoneValidNew, setPhoneValidNew] = useState(false);
@@ -117,6 +118,11 @@ export default function PatientForm() {
   const formRef = useRef<HTMLFormElement>(null);
 
   useEffect(() => {
+    if (!captchaOpen) return;
+    setTurnstileToken('');
+    setTurnstileError('');
+    const container = turnstileRef.current;
+    if (container) container.innerHTML = '';
     const siteKey =
       (import.meta.env.PUBLIC_TURNSTILE_SITE_KEY as string | undefined)?.trim() ||
       '0x4AAAAAAHMS8-1R0Y2yl2hc';
@@ -129,6 +135,8 @@ export default function PatientForm() {
         callback: (token: string) => {
           setTurnstileToken(token);
           setTurnstileError('');
+          setCaptchaOpen(false);
+          void doSubmit(token);
         },
         'expired-callback': () => setTurnstileToken(''),
         'error-callback': () => {
@@ -147,17 +155,7 @@ export default function PatientForm() {
       script.onload = renderWidget;
       document.head.appendChild(script);
     }
-    return () => {
-      const turnstile = (window as unknown as { turnstile?: any }).turnstile;
-      if (turnstile && turnstileRef.current) {
-        try {
-          turnstile.remove(turnstileRef.current);
-        } catch {
-          
-        }
-      }
-    };
-  }, []);
+  }, [captchaOpen]);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -375,19 +373,13 @@ ${origin}/booking` : ''}`;
     return Object.keys(next).length === 0;
   };
 
-  const submit = async (event: { preventDefault: () => void }) => {
-    event.preventDefault();
+  const doSubmit = async (captchaToken: string) => {
     if (!slot) return;
     if (!validate()) {
       focusFirstInvalid(formRef.current);
       return;
     }
     setSubmitting(true);
-    if (!turnstileToken) {
-      setTurnstileError(t('booking.turnstileRequired'));
-      setSubmitting(false);
-      return;
-    }
     try {
       if (mode === 'existing' && matched) {
         const remote = await createPublicBooking({
@@ -402,7 +394,7 @@ ${origin}/booking` : ''}`;
           date: slot.date,
           time: slot.time,
           website,
-          turnstileToken,
+          turnstileToken: captchaToken,
         });
         if (!remote || !remote.ok) {
           if (remote?.code === 'lookup_expired' || remote?.code === 'verification_required') {
@@ -434,7 +426,7 @@ ${origin}/booking` : ''}`;
         date: slot.date,
         time: slot.time,
         website,
-        turnstileToken,
+        turnstileToken: captchaToken,
       };
 
       const remote = await createPublicBooking(input);
@@ -471,6 +463,17 @@ ${origin}/booking` : ''}`;
       }
       setTurnstileToken('');
     }
+  };
+
+  const submit = async (event: { preventDefault: () => void }) => {
+    event.preventDefault();
+    if (!slot) return;
+    if (!turnstileToken) {
+      setTurnstileError('');
+      setCaptchaOpen(true);
+      return;
+    }
+    await doSubmit(turnstileToken);
   };
 
   if (!ready || !servicesReady) {
@@ -824,12 +827,6 @@ ${origin}/booking` : ''}`;
             </p>
           )}
 
-          {turnstileError && (
-            <p role="alert" className="rounded-sm bg-danger-bg px-3 py-2 text-[12px] text-danger-ink">
-              {turnstileError}
-            </p>
-          )}
-          <div ref={turnstileRef} className="mt-2" />
           <div className="mt-6 flex flex-col gap-3 border-t border-border pt-4">
             {showBookingFields && (
               <button
@@ -925,6 +922,35 @@ ${origin}/booking` : ''}`;
           )}
         </aside>
       </div>
+
+      {captchaOpen && (
+        <div
+          className="fixed inset-0 z-[80] flex items-center justify-center bg-ink/50 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label={t('booking.turnstileRequired')}
+        >
+          <div className="w-full max-w-[360px] rounded-md border border-border bg-surface p-5 shadow-hairline">
+            <p className="text-[13px] font-medium text-ink">{t('booking.turnstileRequired')}</p>
+            <div ref={turnstileRef} className="mt-4 flex justify-center" />
+            {turnstileError && (
+              <p role="alert" className="mt-3 rounded-sm bg-danger-bg px-3 py-2 text-[12px] text-danger-ink">
+                {turnstileError}
+              </p>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                setCaptchaOpen(false);
+                setTurnstileToken('');
+              }}
+              className="btn btn-secondary mt-4 w-full"
+            >
+              {t('common.cancel')}
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
