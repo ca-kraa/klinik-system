@@ -472,6 +472,42 @@ add('POST', '/public/bookings', { public: true }, async ({ env, request }) => {
   if (!hit(`public-booking:${clientIp(request)}`, 8, 10 * 60 * 1000))
     return S.apiError(429, 'rate_limited', 'Terlalu banyak permintaan. Coba lagi nanti.');
   const body = await request.json().catch(() => ({}));
+  const turnstileSecret = String(env.TURNSTILE_SECRET ?? '').trim();
+  if (turnstileSecret) {
+    const turnstileToken = String(
+      body.turnstileToken ?? body['cf-turnstile-response'] ?? '',
+    ).trim();
+    if (!turnstileToken || turnstileToken.length > 2048)
+      return S.apiError(403, 'turnstile_failed', 'Verifikasi keamanan gagal.');
+    try {
+      const verifyResponse = await fetch(
+        'https://challenges.cloudflare.com/turnstile/v0/siteverify',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: new URLSearchParams({
+            secret: turnstileSecret,
+            response: turnstileToken,
+            remoteip: clientIp(request),
+          }),
+        },
+      );
+      const result = await verifyResponse.json().catch(() => ({}));
+      const hostnames = String(env.TURNSTILE_HOSTNAMES ?? '')
+        .split(',')
+        .map((value) => value.trim())
+        .filter(Boolean);
+      if (
+        !verifyResponse.ok ||
+        result?.success !== true ||
+        (result?.action && result.action !== 'booking') ||
+        (hostnames.length > 0 && !hostnames.includes(result?.hostname))
+      )
+        return S.apiError(403, 'turnstile_failed', 'Verifikasi keamanan gagal.');
+    } catch {
+      return S.apiError(403, 'turnstile_failed', 'Verifikasi keamanan gagal.');
+    }
+  }
   if (String(body.website ?? '').trim()) return bad('Permintaan tidak valid.');
   const name = String(body.name ?? '').trim();
   const normalizedPhone = normalizePhone(body.phone) ?? '';

@@ -182,14 +182,14 @@ const securityHeaders = (_req, res, next) => {
     [
       "default-src 'self'",
       // googletagmanager: Google Tag Manager; *.clarity.ms & c.bing.com: Microsoft Clarity.
-      "script-src 'self' 'unsafe-inline' https://www.googletagmanager.com https://*.clarity.ms https://cdn.jsdelivr.net",
+      "script-src 'self' 'unsafe-inline' https://www.googletagmanager.com https://*.clarity.ms https://cdn.jsdelivr.net https://challenges.cloudflare.com",
       "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://*.clarity.ms https://cdn.jsdelivr.net",
       "img-src 'self' data: blob: https://dermave.id https://assets.dermave.id https://i.ibb.co https://www.googletagmanager.com https://*.google-analytics.com https://*.analytics.google.com https://*.clarity.ms https://c.bing.com https://cdn.jsdelivr.net",
       "font-src 'self' data: https://fonts.gstatic.com https://cdn.jsdelivr.net",
       // http://ipc.localhost: IPC Tauri (command aplikasi); https://dermave.id:
       // backend produksi Cloudflare Pages + D1 untuk aplikasi desktop.
-      "connect-src 'self' http://ipc.localhost ws://ipc.localhost https://dermave.id https://assets.dermave.id wss://dermave.id https://www.googletagmanager.com https://*.google-analytics.com https://*.analytics.google.com https://*.clarity.ms https://c.bing.com https://cdn.jsdelivr.net",
-      "frame-src https://maps.google.com https://www.google.com https://www.googletagmanager.com https://*.clarity.ms",
+      "connect-src 'self' http://ipc.localhost ws://ipc.localhost https://dermave.id https://assets.dermave.id wss://dermave.id https://www.googletagmanager.com https://*.google-analytics.com https://*.analytics.google.com https://*.clarity.ms https://c.bing.com https://cdn.jsdelivr.net https://challenges.cloudflare.com",
+      "frame-src https://maps.google.com https://www.google.com https://www.googletagmanager.com https://*.clarity.ms https://challenges.cloudflare.com",
       "object-src 'none'",
       "base-uri 'self'",
       "form-action 'self'",

@@ -363,6 +363,8 @@
   "booking.noSlot": "Belum ada jam dipilih",
   "booking.noSlotHint": "Klik salah satu jam yang tersedia, lalu tekan Book.",
   "booking.privacyTitle": "Jaminan privasi",
+  "booking.turnstileRequired": "Verifikasi keamanan (captcha) diperlukan.",
+  "booking.turnstileFailed": "Verifikasi keamanan gagal. Coba lagi.",
   "booking.privacyBody": "Data Anda dilindungi. Kunjungan privasi tidak ditampilkan di layar antrean publik.",
   "booking.formTitle": "Data pasien",
   "booking.formLead": "Pilih pasien baru atau lama, lalu lengkapi identitas dan keluhan untuk konfirmasi jadwal.",

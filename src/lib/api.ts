@@ -1054,6 +1054,7 @@ export interface PublicBookingInput {
   prescription?: { doctorName?: string; note?: string; photoName?: string; photo?: string };
   website?: string;
   skipPatient?: boolean;
+  turnstileToken?: string;
 }
 
 export type PublicBookingResult =

@@ -103,6 +103,9 @@ export default function PatientForm() {
   const [lookingUp, setLookingUp] = useState(false);
   const [needsRelookup, setNeedsRelookup] = useState(false);
   const [website, setWebsite] = useState('');
+  const [turnstileToken, setTurnstileToken] = useState('');
+  const [turnstileError, setTurnstileError] = useState('');
+  const turnstileRef = useRef<HTMLDivElement>(null);
   const [form, setForm] = useState<FormState>(BLANK);
   const [phoneValidNew, setPhoneValidNew] = useState(false);
   const [errors, setErrors] = useState<Errors>({});
@@ -112,6 +115,49 @@ export default function PatientForm() {
   const [servicesReady, setServicesReady] = useState(false);
   const lookupSeq = useRef(0);
   const formRef = useRef<HTMLFormElement>(null);
+
+  useEffect(() => {
+    const siteKey =
+      (import.meta.env.PUBLIC_TURNSTILE_SITE_KEY as string | undefined)?.trim() ||
+      '0x4AAAAAAHMS8-1R0Y2yl2hc';
+    const renderWidget = () => {
+      const turnstile = (window as unknown as { turnstile?: any }).turnstile;
+      if (!turnstile || !turnstileRef.current) return;
+      turnstile.render(turnstileRef.current, {
+        sitekey: siteKey,
+        action: 'booking',
+        callback: (token: string) => {
+          setTurnstileToken(token);
+          setTurnstileError('');
+        },
+        'expired-callback': () => setTurnstileToken(''),
+        'error-callback': () => {
+          setTurnstileToken('');
+          setTurnstileError(t('booking.turnstileFailed'));
+        },
+      });
+    };
+    if ((window as unknown as { turnstile?: any }).turnstile) {
+      renderWidget();
+    } else {
+      const script = document.createElement('script');
+      script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+      script.async = true;
+      script.defer = true;
+      script.onload = renderWidget;
+      document.head.appendChild(script);
+    }
+    return () => {
+      const turnstile = (window as unknown as { turnstile?: any }).turnstile;
+      if (turnstile && turnstileRef.current) {
+        try {
+          turnstile.remove(turnstileRef.current);
+        } catch {
+          
+        }
+      }
+    };
+  }, []);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -337,6 +383,11 @@ ${origin}/booking` : ''}`;
       return;
     }
     setSubmitting(true);
+    if (!turnstileToken) {
+      setTurnstileError(t('booking.turnstileRequired'));
+      setSubmitting(false);
+      return;
+    }
     try {
       if (mode === 'existing' && matched) {
         const remote = await createPublicBooking({
@@ -351,6 +402,7 @@ ${origin}/booking` : ''}`;
           date: slot.date,
           time: slot.time,
           website,
+          turnstileToken,
         });
         if (!remote || !remote.ok) {
           if (remote?.code === 'lookup_expired' || remote?.code === 'verification_required') {
@@ -382,6 +434,7 @@ ${origin}/booking` : ''}`;
         date: slot.date,
         time: slot.time,
         website,
+        turnstileToken,
       };
 
       const remote = await createPublicBooking(input);
@@ -408,6 +461,15 @@ ${origin}/booking` : ''}`;
       setErrors({ form: t('booking.errServer') });
     } finally {
       setSubmitting(false);
+      const turnstile = (window as unknown as { turnstile?: any }).turnstile;
+      if (turnstile && turnstileRef.current) {
+        try {
+          turnstile.reset(turnstileRef.current);
+        } catch {
+          
+        }
+      }
+      setTurnstileToken('');
     }
   };
 
@@ -762,6 +824,12 @@ ${origin}/booking` : ''}`;
             </p>
           )}
 
+          {turnstileError && (
+            <p role="alert" className="rounded-sm bg-danger-bg px-3 py-2 text-[12px] text-danger-ink">
+              {turnstileError}
+            </p>
+          )}
+          <div ref={turnstileRef} className="mt-2" />
           <div className="mt-6 flex flex-col gap-3 border-t border-border pt-4">
             {showBookingFields && (
               <button

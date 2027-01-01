@@ -360,6 +360,8 @@
   "booking.noSlot": "No time selected yet",
   "booking.noSlotHint": "Click one of the available times, then press Book.",
   "booking.privacyTitle": "Privacy guarantee",
+  "booking.turnstileRequired": "Security verification (captcha) is required.",
+  "booking.turnstileFailed": "Security verification failed. Try again.",
   "booking.privacyBody": "Your data is protected. Private visits are not shown on the public queue screen.",
   "booking.formTitle": "Patient details",
   "booking.formLead": "Choose a new or returning patient. Personal data is masked.",

@@ -1646,6 +1646,56 @@ export function createApiRouter({ store, auth, keys, audit, pdf, chat }) {
     try {
       if (limited(req, res, 'public-booking', 8, 10 * 60 * 1000)) return;
       const body = req.body ?? {};
+      const turnstileSecret = String(process.env.TURNSTILE_SECRET ?? '').trim();
+      if (turnstileSecret) {
+        const turnstileToken = String(
+          body.turnstileToken ?? body['cf-turnstile-response'] ?? '',
+        ).trim();
+        if (!turnstileToken || turnstileToken.length > 2048) {
+          res.status(403).json({
+            error: { code: 'turnstile_failed', message: 'Verifikasi keamanan gagal.' },
+          });
+          return;
+        }
+        try {
+          const clientIp = String(req.ip ?? req.headers['x-forwarded-for'] ?? '')
+            .split(',')[0]
+            .trim();
+          const verifyResponse = await fetch(
+            'https://challenges.cloudflare.com/turnstile/v0/siteverify',
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+              body: new URLSearchParams({
+                secret: turnstileSecret,
+                response: turnstileToken,
+                remoteip: clientIp,
+              }),
+            },
+          );
+          const result = await verifyResponse.json().catch(() => ({}));
+          const hostnames = String(process.env.TURNSTILE_HOSTNAMES ?? '')
+            .split(',')
+            .map((value) => value.trim())
+            .filter(Boolean);
+          if (
+            !verifyResponse.ok ||
+            result?.success !== true ||
+            (result?.action && result.action !== 'booking') ||
+            (hostnames.length > 0 && !hostnames.includes(result?.hostname))
+          ) {
+            res.status(403).json({
+              error: { code: 'turnstile_failed', message: 'Verifikasi keamanan gagal.' },
+            });
+            return;
+          }
+        } catch {
+          res.status(403).json({
+            error: { code: 'turnstile_failed', message: 'Verifikasi keamanan gagal.' },
+          });
+          return;
+        }
+      }
       if (String(body.website ?? '').trim()) {
         bad(res, 'Permintaan tidak valid.');
         return;
