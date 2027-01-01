@@ -30,6 +30,7 @@
     "@nanostores/react": "^2.0.1",
     "@tailwindcss/vite": "^4.3.5",
     "@tauri-apps/api": "^2.13.0",
+    "@tauri-apps/plugin-clipboard-manager": "^2.5.0",
     "@tauri-apps/plugin-notification": "^2.8.1",
     "@tauri-apps/plugin-opener": "^2.7.3",
     "@tauri-apps/plugin-process": "^2.4.0",

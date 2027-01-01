@@ -146,7 +146,7 @@ fn safe_token(value: &str) -> Option<String> {
 }
 
 
-const AUTH_NONCE_TTL_MS: u64 = 5 * 60 * 1000;
+const AUTH_NONCE_TTL_MS: u64 = 10 * 60 * 1000;
 const KEYRING_SERVICE: &str = "DERMA VE";
 const KEYRING_USER: &str = "desktop-session";
 const SESSION_SECRET_ACCOUNT: &str = "session-secret";
@@ -1100,6 +1100,7 @@ fn main() {
             }
             focus_existing_window(app);
         }))
+        .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_opener::init())

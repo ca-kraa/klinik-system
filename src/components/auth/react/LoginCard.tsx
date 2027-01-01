@@ -18,6 +18,7 @@ import {
 } from '../../../lib/api';
 import { useI18n, type TranslationKey } from '../../../lib/i18n';
 import { safeNextPath } from '../../../lib/safeRedirect';
+import { readClipboardText, writeClipboardText } from '../../../lib/clipboard';
 import { isDesktopApp, readDesktopDevice } from '../../../lib/platform';
 import {
   clearDesktopStoredSession,
@@ -227,6 +228,8 @@ export default function LoginCard() {
     if (notice === 'password-updated') setPasswordUpdated(true);
     setDesktopApp(isDesktopApp());
     setBrowserHandoff(params.get('from') === DESKTOP_FROM_PARAM);
+    // Clear stale expired notice on a fresh login page mount.
+    if (params.get('expired') !== '1') setExpiredNotice(false);
     
     setHandoffParams(readDesktopHandoffParams(window.location.search));
     
@@ -478,18 +481,18 @@ export default function LoginCard() {
 
   const copyBrowserLoginUrl = async () => {
     if (!browserLoginUrl) return;
-    try {
-      await navigator.clipboard.writeText(browserLoginUrl);
+    const ok = await writeClipboardText(browserLoginUrl);
+    if (ok) {
       setBrowserCopied(true);
       window.setTimeout(() => setBrowserCopied(false), 2000);
-    } catch (error) {
-      console.error('[DERMA VE] Gagal menyalin tautan:', error);
+    } else {
+      console.error('[DERMA VE] Gagal menyalin tautan');
     }
   };
 
   const pasteCodeFromClipboard = async () => {
     try {
-      const text = await navigator.clipboard.readText();
+      const text = await readClipboardText();
       setCodeValue(text.trim());
       setError('');
     } catch (error) {
@@ -746,7 +749,7 @@ export default function LoginCard() {
     return (
       <>
         {backLink}
-        <div className="anim-scale w-full max-w-[420px] rounded-md border border-border bg-surface p-5 shadow-hairline sm:p-8">
+        <div className="anim-scale w-full max-w-sm rounded-md border border-border bg-surface p-5 shadow-hairline sm:p-8">
           <div
             className="flex h-9 w-9 items-center justify-center rounded-sm bg-sand text-sand-ink"
             aria-hidden="true"
@@ -797,7 +800,7 @@ export default function LoginCard() {
     return (
       <>
         {backLink}
-        <div className="anim-scale w-full max-w-[420px] rounded-md border border-border bg-surface p-5 shadow-hairline sm:p-8">
+        <div className="anim-scale w-full max-w-sm rounded-md border border-border bg-surface p-5 shadow-hairline sm:p-8">
           <div
             className="flex h-9 w-9 items-center justify-center rounded-sm bg-sand text-sand-ink"
             aria-hidden="true"
@@ -850,7 +853,7 @@ export default function LoginCard() {
   return (
     <>
       {backLink}
-      <div className="anim-scale w-full max-w-[420px] rounded-md border border-border bg-surface p-5 shadow-hairline sm:p-8">
+      <div className="anim-scale w-full max-w-sm rounded-md border border-border bg-surface p-5 shadow-hairline sm:p-8">
         <div className="flex h-9 w-9 items-center justify-center rounded-sm bg-sand text-sand-ink" aria-hidden="true">
         <ShieldCheck size={18} strokeWidth={1.6} />
       </div>
