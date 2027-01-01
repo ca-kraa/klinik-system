@@ -227,7 +227,9 @@ export default function TicketCard() {
           <dl className="mt-4 space-y-3">
             <div className="flex items-baseline justify-between gap-3">
               <dt className="text-[11px] uppercase tracking-[0.08em] text-muted">{t('booking.date')}</dt>
-              <dd className="text-right font-mono text-[12px] tabular-nums text-ink">{formatDateLong(date, lang)}</dd>
+              <dd className="text-right font-mono text-[12px] tabular-nums text-ink">
+                {date ? formatDateLong(date, lang) : t('booking.schedulePending')}
+              </dd>
             </div>
             {booking.handledBy === 'doctor' ? (
               <div className="flex items-baseline justify-between gap-3">

@@ -1,5 +1,5 @@
 
-export const BOOKING_STATUSES = new Set(['Booked', 'Checked-In', 'In Room', 'Completed']);
+export const BOOKING_STATUSES = new Set(['Booked', 'pending_schedule', 'Checked-In', 'In Room', 'Waiting Medicine', 'Completed']);
 export const SLOT_STATES = new Set(['available', 'booked']);
 export const MAX_CONCERN_CHARS = 500;
 export const MAX_RX_NOTE_CHARS = 1000;

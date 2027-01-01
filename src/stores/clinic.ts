@@ -491,7 +491,7 @@ export interface NewBookingInput {
   handledBy?: 'doctor' | 'therapist';
   date?: string;
   day: DayKey;
-  time: string;
+  time?: string;
   online: boolean;
   
   therapistId?: string;
@@ -964,8 +964,8 @@ export const createBooking = (input: NewBookingInput): Booking => {
     name: patient?.name ?? input.name,
     phone: phoneKey,
     category: input.category,
-    time: input.time,
-    status: 'Booked',
+    time: input.time ?? '',
+    status: input.handledBy === 'doctor' ? 'pending_schedule' : 'Booked',
     day: dayKeyOfIso(date) ?? input.day,
     date,
     online: input.online,
@@ -992,7 +992,7 @@ export const createBooking = (input: NewBookingInput): Booking => {
   void api.addBooking(booking, { frontDesk: input.frontDesk === true });
   const settings = $settings.get();
   const quota = quotaFor(settings, date, input.category);
-  if (bookingsAt([...bookings, booking], date, input.time).length >= quota) {
+  if (input.time && bookingsAt([...bookings, booking], date, input.time).length >= quota) {
     setSlotState(date, input.time, 'booked');
   }
   return booking;

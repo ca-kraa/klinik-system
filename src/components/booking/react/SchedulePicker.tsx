@@ -679,7 +679,7 @@ export default function SchedulePicker() {
                                   type="button"
                                   aria-pressed={selected}
                                   onClick={() => pickService(service.id)}
-                                  className={`flex h-full flex-col items-start gap-1 rounded-sm border p-3 text-left transition-all duration-150 active:scale-[0.99] focus-visible:ring-2 focus-visible:ring-brand motion-reduce:transition-none motion-reduce:active:scale-100 ${
+                                  className={`flex flex-col items-start gap-1 rounded-sm border py-3.5 px-4 text-left transition-all duration-150 active:scale-[0.99] focus-visible:ring-2 focus-visible:ring-brand motion-reduce:transition-none motion-reduce:active:scale-100 ${
                                     selected
                                       ? 'border-brand bg-sand shadow-hairline'
                                       : 'border-border bg-surface hover:border-brand hover:bg-sand'
@@ -698,7 +698,7 @@ export default function SchedulePicker() {
                                       />
                                     )}
                                   </span>
-                                  <span className="mt-auto flex w-full items-center justify-end gap-2 pt-2">
+                                  <span className="mt-1 flex w-full items-center justify-end gap-2">
                                     <span className="rounded-sm border border-border bg-surface-alt px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-[0.06em] text-muted">
                                       {service.handledBy === 'therapist'
                                         ? t('booking.serviceTherapistBadge')
@@ -736,35 +736,17 @@ export default function SchedulePicker() {
                                   <p className="mt-1 max-w-[560px] text-[12px] leading-relaxed text-muted">
                                     {t('booking.doctorBody')}
                                   </p>
-                                  <div className="mt-3 flex flex-col gap-1">
-                                    {doctorWaHref ? (
-                                      <a
-                                        href={doctorWaHref}
-                                        target="_blank"
-                                        rel="noopener noreferrer"
-                                        aria-label={t('booking.doctorWaCta')}
-                                        className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-sm border border-brand bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface sm:w-auto sm:self-start"
-                                      >
-                                        <MessageCircle size={15} strokeWidth={1.9} aria-hidden="true" />
-                                        {t('booking.doctorWaCta')}
-                                      </a>
-                                    ) : (
-                                      <button
-                                        type="button"
-                                        disabled
-                                        title={t('booking.doctorWaNoNumber')}
-                                        aria-label={t('booking.doctorWaCta')}
-                                        className="inline-flex h-11 w-full cursor-not-allowed items-center justify-center gap-2 rounded-sm border border-brand bg-brand px-4 text-sm font-medium text-white opacity-60 focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface sm:w-auto sm:self-start"
-                                      >
-                                        <MessageCircle size={15} strokeWidth={1.9} aria-hidden="true" />
-                                        {t('booking.doctorWaCta')}
-                                      </button>
-                                    )}
-                                    {!doctorWaValid && (
-                                      <p className="text-[11px] text-danger-ink" role="status">
-                                        {t('booking.doctorWaNoNumber')}
-                                      </p>
-                                    )}
+                                  <div className="mt-3 space-y-2">
+                                    <p className="rounded-sm border border-border bg-sand px-3 py-2 text-[12px] leading-relaxed text-sand-ink">
+                                      {t('booking.doctorSchedulePending')}
+                                    </p>
+                                    <a
+                                      href={`/booking/data?service=${encodeURIComponent(panelService.id)}&handledBy=doctor`}
+                                      className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-sm border border-brand bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface sm:w-auto sm:self-start"
+                                    >
+                                      {t('booking.continueToForm')}
+                                      <ArrowRight size={15} strokeWidth={1.9} aria-hidden="true" />
+                                    </a>
                                     <button
                                       type="button"
                                       onClick={() => pickService(panelService.id)}

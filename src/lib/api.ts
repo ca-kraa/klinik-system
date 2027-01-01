@@ -1049,8 +1049,8 @@ export interface PublicBookingInput {
   serviceId?: string;
   serviceName?: string;
   handledBy?: 'doctor' | 'therapist';
-  date: string;
-  time: string;
+  date?: string;
+  time?: string;
   prescription?: { doctorName?: string; note?: string; photoName?: string; photo?: string };
   website?: string;
   skipPatient?: boolean;

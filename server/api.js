@@ -227,7 +227,7 @@ const isClock = (value) => {
   const [hour, minute] = text.split(':').map(Number);
   return hour >= 0 && hour <= 23 && minute >= 0 && minute <= 59;
 };
-const BOOKING_STATUSES = new Set(['Booked', 'Checked-In', 'In Room', 'Completed']);
+const BOOKING_STATUSES = new Set(['Booked', 'pending_schedule', 'Checked-In', 'In Room', 'Waiting Medicine', 'Completed']);
 const SLOT_STATES = new Set(['available', 'booked']);
 
 const validTimeZone = (value) => {
@@ -1707,6 +1707,8 @@ export function createApiRouter({ store, auth, keys, audit, pdf, chat }) {
       const category = String(body.category ?? 'Kulit');
       const date = String(body.date ?? '');
       const time = String(body.time ?? '');
+      const handledByInput = String(body.handledBy ?? '') === 'therapist' ? 'therapist' : 'doctor';
+      const isDoctorFlow = handledByInput === 'doctor';
       const tokenSupplied = Boolean(body.patientToken);
       const lookup = verifyLookupToken(body.patientToken);
       
@@ -1740,7 +1742,16 @@ export function createApiRouter({ store, auth, keys, audit, pdf, chat }) {
         bad(res, 'Jenis kunjungan tidak valid.');
         return;
       }
-      if (!isIsoDate(date) || !isClock(time)) {
+      if (isDoctorFlow) {
+        if (date && !isIsoDate(date)) {
+          bad(res, 'Tanggal tidak valid.');
+          return;
+        }
+        if (time && !isClock(time)) {
+          bad(res, 'Jam tidak valid.');
+          return;
+        }
+      } else if (!isIsoDate(date) || !isClock(time)) {
         bad(res, 'Tanggal atau jam tidak valid.');
         return;
       }
@@ -1789,54 +1800,57 @@ export function createApiRouter({ store, auth, keys, audit, pdf, chat }) {
       const state = await readState();
       const settings = settingsOf(state);
       const clock = clinicClockOf(settings);
-      if (date < clock.date) {
+      if (date && date < clock.date) {
         bad(res, 'Tanggal yang dipilih sudah lewat.');
         return;
       }
-      const maxDate = new Date(`${clock.date}T00:00:00Z`);
-      maxDate.setUTCDate(maxDate.getUTCDate() + 6);
-      const latestDate = maxDate.toISOString().slice(0, 10);
-      if (date > latestDate) {
-        bad(res, 'Tanggal di luar rentang booking yang tersedia.');
-        return;
+      if (date) {
+        const maxDate = new Date(`${clock.date}T00:00:00Z`);
+        maxDate.setUTCDate(maxDate.getUTCDate() + 6);
+        const latestDate = maxDate.toISOString().slice(0, 10);
+        if (date > latestDate) {
+          bad(res, 'Tanggal di luar rentang booking yang tersedia.');
+          return;
+        }
       }
-      const handledByInput = String(body.handledBy ?? '') === 'therapist' ? 'therapist' : 'doctor';
-      const availability = availabilityOf(state, date, category, handledByInput);
-      const slot = availability.slots.find((row) => row.time === time);
       const holidays = Array.isArray(settings.holidays) ? settings.holidays : [];
-      if (availability.closed || holidays.includes(date)) {
-        bad(res, 'Praktik tutup pada tanggal tersebut.');
-        return;
-      }
-      if (availability.consultationClosed && category !== 'Resep') {
-        res.status(422).json({
-          error: {
-            code: 'consultation_closed',
-            message: 'Dokter tidak membuka jam konsultasi pada tanggal tersebut.',
-          },
-        });
-        return;
-      }
-      if (!slot || slot.state === 'past') {
-        res.status(422).json({
-          error: {
-            code: 'outside_consultation_hours',
-            message:
-              category === 'Resep'
-                ? 'Jam yang dipilih sudah lewat atau di luar jam praktik.'
-                : 'Jam yang dipilih di luar jam konsultasi dokter atau sudah lewat.',
-          },
-        });
-        return;
-      }
-      if (slot.state === 'booked') {
-        res.status(409).json({
-          error: {
-            code: 'slot_full',
-            message: 'Kuota pasien pada slot ini sudah penuh.',
-          },
-        });
-        return;
+      if (!isDoctorFlow && date) {
+        const availability = availabilityOf(state, date, category, handledByInput);
+        const slot = availability.slots.find((row) => row.time === time);
+        if (availability.closed || holidays.includes(date)) {
+          bad(res, 'Praktik tutup pada tanggal tersebut.');
+          return;
+        }
+        if (availability.consultationClosed && category !== 'Resep') {
+          res.status(422).json({
+            error: {
+              code: 'consultation_closed',
+              message: 'Dokter tidak membuka jam konsultasi pada tanggal tersebut.',
+            },
+          });
+          return;
+        }
+        if (!slot || slot.state === 'past') {
+          res.status(422).json({
+            error: {
+              code: 'outside_consultation_hours',
+              message:
+                category === 'Resep'
+                  ? 'Jam yang dipilih sudah lewat atau di luar jam praktik.'
+                  : 'Jam yang dipilih di luar jam konsultasi dokter atau sudah lewat.',
+            },
+          });
+          return;
+        }
+        if (slot.state === 'booked') {
+          res.status(409).json({
+            error: {
+              code: 'slot_full',
+              message: 'Kuota pasien pada slot ini sudah penuh.',
+            },
+          });
+          return;
+        }
       }
 
       const isTherapistBooking = handledByInput === 'therapist';
@@ -1925,7 +1939,7 @@ export function createApiRouter({ store, auth, keys, audit, pdf, chat }) {
         phone: normalizePhone(patient?.phone) || phone,
         category,
         time,
-        status: 'Booked',
+        status: isDoctorFlow ? 'pending_schedule' : 'Booked',
         day: dayOf(date),
         date,
         online: true,
@@ -1953,11 +1967,12 @@ export function createApiRouter({ store, auth, keys, audit, pdf, chat }) {
           : null,
       });
     } catch (error) {
+      console.error('[public/bookings] server error:', error);
       next(error);
     }
   });
 
-  
+
   router.get('/ping', (_req, res) => {
     res.json({ ok: true });
   });

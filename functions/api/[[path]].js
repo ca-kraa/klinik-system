@@ -515,6 +515,8 @@ add('POST', '/public/bookings', { public: true }, async ({ env, request }) => {
   const category = String(body.category ?? 'Kulit');
   const date = String(body.date ?? '');
   const time = String(body.time ?? '');
+  const handledByInput = String(body.handledBy ?? '') === 'therapist' ? 'therapist' : 'doctor';
+  const isDoctorFlow = handledByInput === 'doctor';
   const tokenSupplied = Boolean(body.patientToken);
   const lookupRaw = tokenSupplied ? S.openJson(env, body.patientToken) : null;
   const lookup = lookupRaw?.kind === 'lookup' && lookupRaw.exp > Date.now() ? lookupRaw : null;
@@ -527,7 +529,12 @@ add('POST', '/public/bookings', { public: true }, async ({ env, request }) => {
   if (!lookupVerified && !phone)
     return S.apiError(422, 'invalid_phone', 'Nomor WhatsApp tidak valid. Gunakan format internasional.');
   if (!S.VISIT_CATEGORIES.has(category)) return bad('Jenis kunjungan tidak valid.');
-  if (!S.isIsoDate(date) || !S.isClock(time)) return bad('Tanggal atau jam tidak valid.');
+  if (isDoctorFlow) {
+    if (date && !S.isIsoDate(date)) return bad('Tanggal tidak valid.');
+    if (time && !S.isClock(time)) return bad('Jam tidak valid.');
+  } else if (!S.isIsoDate(date) || !S.isClock(time)) {
+    return bad('Tanggal atau jam tidak valid.');
+  }
   const concern = String(body.concern ?? '').trim();
   if (concern.length > MAX_CONCERN_CHARS)
     return bad(`Keluhan maksimal ${MAX_CONCERN_CHARS} karakter.`);
@@ -554,20 +561,23 @@ add('POST', '/public/bookings', { public: true }, async ({ env, request }) => {
   const { state } = await S.getDoc(env);
   const settings = S.settingsOf(state);
   const clock = S.clinicClockOf(settings);
-  if (date < clock.date) return bad('Tanggal yang dipilih sudah lewat.');
-  const maxDate = new Date(`${clock.date}T00:00:00Z`);
-  maxDate.setUTCDate(maxDate.getUTCDate() + 6);
-  if (date > maxDate.toISOString().slice(0, 10)) return bad('Tanggal di luar rentang booking yang tersedia.');
-  const handledByInput = String(body.handledBy ?? '') === 'therapist' ? 'therapist' : 'doctor';
-  const availability = S.availabilityOf(state, date, category, handledByInput);
-  const slot = availability.slots.find((row) => row.time === time);
-  if (availability.closed) return bad('Praktik tutup pada tanggal tersebut.');
-  if (availability.consultationClosed && category !== 'Resep')
-    return S.apiError(422, 'consultation_closed', 'Dokter tidak membuka jam konsultasi pada tanggal tersebut.');
-  if (!slot || slot.state === 'past')
-    return S.apiError(422, 'outside_consultation_hours', 'Jam yang dipilih sudah lewat atau di luar jam praktik.');
-  if (slot.state === 'booked')
-    return S.apiError(409, 'slot_full', 'Kuota pasien pada slot ini sudah penuh.');
+  if (date && date < clock.date) return bad('Tanggal yang dipilih sudah lewat.');
+  if (date) {
+    const maxDate = new Date(`${clock.date}T00:00:00Z`);
+    maxDate.setUTCDate(maxDate.getUTCDate() + 6);
+    if (date > maxDate.toISOString().slice(0, 10)) return bad('Tanggal di luar rentang booking yang tersedia.');
+  }
+  if (!isDoctorFlow && date) {
+    const availability = S.availabilityOf(state, date, category, handledByInput);
+    const slot = availability.slots.find((row) => row.time === time);
+    if (availability.closed) return bad('Praktik tutup pada tanggal tersebut.');
+    if (availability.consultationClosed && category !== 'Resep')
+      return S.apiError(422, 'consultation_closed', 'Dokter tidak membuka jam konsultasi pada tanggal tersebut.');
+    if (!slot || slot.state === 'past')
+      return S.apiError(422, 'outside_consultation_hours', 'Jam yang dipilih sudah lewat atau di luar jam praktik.');
+    if (slot.state === 'booked')
+      return S.apiError(409, 'slot_full', 'Kuota pasien pada slot ini sudah penuh.');
+  }
 
   const isTherapistBooking = handledByInput === 'therapist';
   const skipPatient = (category === 'Resep' && body.skipPatient === true) || isTherapistBooking;
@@ -644,7 +654,7 @@ add('POST', '/public/bookings', { public: true }, async ({ env, request }) => {
     phone: normalizePhone(patient?.phone) || phone,
     category,
     time,
-    status: 'Booked',
+    status: isDoctorFlow ? 'pending_schedule' : 'Booked',
     day: S.dayOf(date),
     date,
     online: true,

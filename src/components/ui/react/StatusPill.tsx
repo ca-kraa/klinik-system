@@ -3,6 +3,7 @@ import { useI18n, type TranslationKey } from '../../../lib/i18n';
 
 const BOOKING_LABEL: Record<BookingStatus, TranslationKey> = {
   Booked: 'status.booked',
+  pending_schedule: 'status.pendingSchedule',
   'Checked-In': 'status.checkedIn',
   'In Room': 'status.inRoom',
   'Waiting Medicine': 'status.waitingMedicine',
@@ -11,6 +12,7 @@ const BOOKING_LABEL: Record<BookingStatus, TranslationKey> = {
 
 const bookingStyles: Record<BookingStatus, string> = {
   Booked: 'bg-surface-alt text-muted',
+  pending_schedule: 'bg-warn-bg text-warn-ink',
   'Checked-In': 'bg-ok-bg text-ok-ink',
   'In Room': 'bg-warn-bg text-warn-ink',
   'Waiting Medicine': 'bg-violet-bg text-violet-ink',

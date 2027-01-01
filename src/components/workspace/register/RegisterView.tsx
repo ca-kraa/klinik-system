@@ -117,6 +117,7 @@ const stageOf = (booking: Booking): PatientStage => {
 
 const STATUS_KEY: Record<Booking['status'], TranslationKey> = {
   Booked: 'status.booked',
+  pending_schedule: 'status.pendingSchedule',
   'Checked-In': 'status.checkedIn',
   'In Room': 'status.inRoom',
   'Waiting Medicine': 'status.waitingMedicine',

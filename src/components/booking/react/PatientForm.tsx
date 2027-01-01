@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { navigate } from 'astro:transitions/client';
 import { ArrowLeft, ArrowRight, MessageCircle, RotateCw, Search, ShieldCheck } from 'lucide-react';
 import Segmented from '../../ui/react/Segmented';
@@ -106,6 +107,8 @@ export default function PatientForm() {
   const [turnstileToken, setTurnstileToken] = useState('');
   const [turnstileError, setTurnstileError] = useState('');
   const [captchaOpen, setCaptchaOpen] = useState(false);
+  const [modalMounted, setModalMounted] = useState(false);
+  const [modalVisible, setModalVisible] = useState(false);
   const turnstileRef = useRef<HTMLDivElement>(null);
   const [form, setForm] = useState<FormState>(BLANK);
   const [phoneValidNew, setPhoneValidNew] = useState(false);
@@ -132,11 +135,10 @@ export default function PatientForm() {
       turnstile.render(turnstileRef.current, {
         sitekey: siteKey,
         action: 'booking',
+        theme: 'light',
         callback: (token: string) => {
           setTurnstileToken(token);
           setTurnstileError('');
-          setCaptchaOpen(false);
-          void doSubmit(token);
         },
         'expired-callback': () => setTurnstileToken(''),
         'error-callback': () => {
@@ -156,6 +158,38 @@ export default function PatientForm() {
       document.head.appendChild(script);
     }
   }, [captchaOpen]);
+
+  useEffect(() => {
+    if (captchaOpen) {
+      setModalMounted(true);
+      document.body.style.overflow = 'hidden';
+      const frame = requestAnimationFrame(() => setModalVisible(true));
+      return () => cancelAnimationFrame(frame);
+    }
+    if (!modalMounted) return;
+    setModalVisible(false);
+    const timer = window.setTimeout(() => {
+      setModalMounted(false);
+      document.body.style.overflow = '';
+    }, 200);
+    return () => window.clearTimeout(timer);
+  }, [captchaOpen, modalMounted]);
+
+  useEffect(() => () => {
+    document.body.style.overflow = '';
+  }, []);
+
+  useEffect(() => {
+    if (!modalMounted) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setCaptchaOpen(false);
+        setTurnstileToken('');
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [modalMounted]);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -225,18 +259,42 @@ export default function PatientForm() {
 
   const selectedService = services.find((service) => service.id === serviceId) ?? null;
   const handledBy = selectedService?.handledBy ?? null;
+
+  useEffect(() => {
+    if (!servicesReady) return;
+    if (handledBy !== 'doctor') return;
+    if (slot) return;
+    setSlot({ date: '', time: '' });
+  }, [servicesReady, handledBy, slot]);
   const waPhone = (() => {
     let digits = String($settings.get().whatsapp ?? '').replace(/\D/g, '');
     if (digits.startsWith('0')) digits = `62${digits.slice(1)}`;
     return digits ? `+${digits}` : '';
   })();
   const origin = typeof window !== 'undefined' ? window.location.origin : '';
-  const waMessage = `${t('booking.waConfirmMessage', {
-    clinic: CLINIC.name,
-    service: selectedService?.name ?? '',
-    name: mode === 'existing' && matched ? matched.name : form.name,
-    phone: mode === 'existing' && matched ? matched.phone : form.phone,
-  })}${origin ? `
+  const patientTypeLabel =
+    mode === 'new'
+      ? handledBy === 'therapist'
+        ? t('booking.modeNewMember')
+        : t('booking.modeNewPatient')
+      : handledBy === 'therapist'
+        ? t('booking.modeExistingMember')
+        : t('booking.modeExistingPatient');
+  const waMessage = handledBy === 'doctor'
+    ? t('booking.doctorBookingWaMessage', {
+        clinic: CLINIC.name,
+        service: selectedService?.name ?? '',
+        patientType: patientTypeLabel,
+        name: mode === 'existing' && matched ? matched.name : form.name,
+        phone: mode === 'existing' && matched ? matched.phone : form.phone,
+        concern: form.concern.trim() || '-',
+      })
+    : `${t('booking.waConfirmMessage', {
+        clinic: CLINIC.name,
+        service: selectedService?.name ?? '',
+        name: mode === 'existing' && matched ? matched.name : form.name,
+        phone: mode === 'existing' && matched ? matched.phone : form.phone,
+      })}${origin ? `
 
 ${origin}/booking` : ''}`;
   const waUrl = waPhone ? buildWhatsAppTemplateUrl(waPhone, waMessage) : null;
@@ -565,8 +623,20 @@ ${origin}/booking` : ''}`;
               value={mode}
               onChange={switchMode}
               options={[
-                { value: 'new', label: t('booking.modeNew') },
-                { value: 'existing', label: t('booking.modeExisting') },
+                {
+                  value: 'new',
+                  label:
+                    handledBy === 'therapist'
+                      ? t('booking.modeNewMember')
+                      : t('booking.modeNewPatient'),
+                },
+                {
+                  value: 'existing',
+                  label:
+                    handledBy === 'therapist'
+                      ? t('booking.modeExistingMember')
+                      : t('booking.modeExistingPatient'),
+                },
               ]}
               className="!w-fit max-w-full"
             />
@@ -821,6 +891,12 @@ ${origin}/booking` : ''}`;
             </div>
           )}
 
+          {isQueue && (
+            <p className="rounded-sm border border-border bg-sand px-3 py-2 text-[12px] leading-relaxed text-sand-ink">
+              {t('booking.doctorSchedulePending')}
+            </p>
+          )}
+
           {showBookingFields && errors.form && (
             <p role="alert" className="rounded-sm bg-danger-bg px-3 py-2 text-[12px] text-danger-ink">
               {errors.form}
@@ -866,7 +942,15 @@ ${origin}/booking` : ''}`;
           <dl className="mt-3 space-y-2 border-t border-border pt-3 text-[12px]">
             <div className="flex items-baseline justify-between gap-3">
               <dt className="text-muted">{t('booking.mode')}</dt>
-              <dd className="text-right text-ink">{mode === 'new' ? t('booking.modeNew') : t('booking.modeExisting')}</dd>
+              <dd className="text-right text-ink">
+              {mode === 'new'
+                ? handledBy === 'therapist'
+                  ? t('booking.modeNewMember')
+                  : t('booking.modeNewPatient')
+                : handledBy === 'therapist'
+                  ? t('booking.modeExistingMember')
+                  : t('booking.modeExistingPatient')}
+            </dd>
             </div>
             {mode === 'existing' && matched && (
               <>
@@ -884,7 +968,9 @@ ${origin}/booking` : ''}`;
             )}
             <div className="flex items-baseline justify-between gap-3">
               <dt className="text-muted">{t('booking.date')}</dt>
-              <dd className="text-right font-mono tabular-nums text-ink">{formatDateLong(slot.date, lang)}</dd>
+              <dd className="text-right font-mono tabular-nums text-ink">
+                {slot.date ? formatDateLong(slot.date, lang) : t('booking.schedulePending')}
+              </dd>
             </div>
             <div className="flex items-baseline justify-between gap-3">
               <dt className="text-muted">{isQueue ? t('booking.queueNumber') : t('booking.time')}</dt>
@@ -917,40 +1003,103 @@ ${origin}/booking` : ''}`;
               className="btn btn-secondary mt-3 inline-flex w-full items-center justify-center gap-2"
             >
               <MessageCircle size={15} strokeWidth={1.9} aria-hidden="true" />
-              {t('booking.waConfirm')}
+              {isQueue ? t('booking.sendViaWhatsApp') : t('booking.waConfirm')}
             </a>
           )}
         </aside>
       </div>
 
-      {captchaOpen && (
-        <div
-          className="fixed inset-0 z-[80] flex items-center justify-center bg-ink/50 p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-label={t('booking.turnstileRequired')}
-        >
-          <div className="w-full max-w-[360px] rounded-md border border-border bg-surface p-5 shadow-hairline">
-            <p className="text-[13px] font-medium text-ink">{t('booking.turnstileRequired')}</p>
-            <div ref={turnstileRef} className="mt-4 flex justify-center" />
-            {turnstileError && (
-              <p role="alert" className="mt-3 rounded-sm bg-danger-bg px-3 py-2 text-[12px] text-danger-ink">
-                {turnstileError}
-              </p>
-            )}
-            <button
-              type="button"
-              onClick={() => {
-                setCaptchaOpen(false);
-                setTurnstileToken('');
-              }}
-              className="btn btn-secondary mt-4 w-full"
+      {modalMounted &&
+        createPortal(
+          <div
+            className={`fixed inset-0 z-[9999] flex items-center justify-center bg-black/40 p-4 backdrop-blur-[2px] transition-opacity duration-200 ${
+              modalVisible ? 'opacity-100' : 'opacity-0'
+            }`}
+            role="dialog"
+            aria-modal="true"
+            aria-label={t('booking.confirmationTitle')}
+            onClick={() => {
+              setCaptchaOpen(false);
+              setTurnstileToken('');
+            }}
+          >
+            <div
+              className={`w-full max-w-[420px] rounded-md border border-border bg-surface p-5 shadow-hairline transition-all duration-200 ${
+                modalVisible ? 'scale-100 opacity-100' : 'scale-95 opacity-0'
+              }`}
+              onClick={(event) => event.stopPropagation()}
             >
-              {t('common.cancel')}
-            </button>
-          </div>
-        </div>
-      )}
+              <p className="text-[13px] font-medium text-ink">{t('booking.confirmationTitle')}</p>
+              <dl className="mt-3 space-y-2 text-[12px]">
+                <div className="flex items-baseline justify-between gap-3">
+                  <dt className="text-muted">{t('booking.service')}</dt>
+                  <dd className="text-right text-ink">{selectedService?.name ?? '—'}</dd>
+                </div>
+                <div className="flex items-baseline justify-between gap-3">
+                  <dt className="text-muted">{t('booking.date')}</dt>
+                  <dd className="text-right font-mono tabular-nums text-ink">
+                    {isQueue
+                      ? t('booking.doctorSchedulePending')
+                      : slot?.date
+                        ? `${formatDateLong(slot.date, lang)}${slot.time ? ` · ${formatTime(slot.time, lang)}` : ''}`
+                        : '—'}
+                  </dd>
+                </div>
+                <div className="flex items-baseline justify-between gap-3">
+                  <dt className="text-muted">{t('booking.mode')}</dt>
+                  <dd className="text-right text-ink">
+                    {mode === 'new'
+                      ? handledBy === 'therapist'
+                        ? t('booking.modeNewMember')
+                        : t('booking.modeNewPatient')
+                      : handledBy === 'therapist'
+                        ? t('booking.modeExistingMember')
+                        : t('booking.modeExistingPatient')}
+                  </dd>
+                </div>
+                <div className="flex items-baseline justify-between gap-3">
+                  <dt className="text-muted">{t('booking.phone')}</dt>
+                  <dd className="text-right font-mono tabular-nums text-ink">
+                    {mode === 'existing' && matched ? matched.phone : form.phone || '—'}
+                  </dd>
+                </div>
+              </dl>
+              <p className="mt-3 text-[11px] text-muted">{t('booking.turnstileRequired')}</p>
+              <div ref={turnstileRef} className="mt-3 flex justify-center" />
+              {turnstileError && (
+                <p role="alert" className="mt-3 rounded-sm bg-danger-bg px-3 py-2 text-[12px] text-danger-ink">
+                  {turnstileError}
+                </p>
+              )}
+              <div className="mt-4 flex flex-col gap-2 sm:flex-row">
+                <button
+                  type="button"
+                  disabled={!turnstileToken || submitting}
+                  onClick={() => {
+                    if (!turnstileToken) return;
+                    setCaptchaOpen(false);
+                    void doSubmit(turnstileToken);
+                  }}
+                  className="btn btn-primary inline-flex w-full items-center justify-center gap-2 sm:flex-1"
+                >
+                  {submitting && <Spinner />}
+                  {t('booking.submit')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCaptchaOpen(false);
+                    setTurnstileToken('');
+                  }}
+                  className="btn btn-secondary inline-flex w-full items-center justify-center gap-2 sm:flex-1"
+                >
+                  {t('common.cancel')}
+                </button>
+              </div>
+            </div>
+          </div>,
+          document.body,
+        )}
     </div>
   );
 }
