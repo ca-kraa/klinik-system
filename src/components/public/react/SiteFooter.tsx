@@ -116,7 +116,9 @@ export default function SiteFooter() {
         <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-border pb-1 pt-3">
           <p className="text-[12px] text-muted">
             {t('footer.rights', { clinic: CLINIC.name, year: new Date().getFullYear() })}
-            {' · Didukung oleh '}
+            {' · '}
+            {t('footer.poweredBy')}
+            {' '}
             <a
               href="https://cakwe.id/"
               target="_blank"
