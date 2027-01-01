@@ -114,7 +114,7 @@ export default function SiteFooter() {
         </div>
 
         <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-border pb-1 pt-3">
-          <p className="text-[12px] text-muted">{t('footer.rights', { clinic: CLINIC.name })}</p>
+          <p className="text-[12px] text-muted">{t('footer.rights', { clinic: CLINIC.name, year: new Date().getFullYear() })}</p>
           <span className="font-mono text-[11px] tabular-nums text-muted">{settings.sip}</span>
           <a
             href="/staff-portal"

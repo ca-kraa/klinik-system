@@ -475,7 +475,7 @@
   "footer.whatsapp": "WhatsApp Service",
   "footer.hours": "Operating Hours",
   "footer.hoursValue": "{days} · {open} – {close} WIB",
-  "footer.rights": "© 2026 {clinic}. All patient data is confidential.",
+  "footer.rights": "© {year} {clinic}. All patient data is confidential.",
   "footer.staffAccess": "Staff portal",
   "map.eyebrow": "Location & access",
   "map.title": "Easy to reach, calm inside.",

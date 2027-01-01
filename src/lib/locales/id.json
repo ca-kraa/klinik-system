@@ -494,7 +494,7 @@
   "footer.whatsapp": "Layanan WhatsApp",
   "footer.hours": "Jam Operasional",
   "footer.hoursValue": "{days} · {open} – {close} WIB",
-  "footer.rights": "© 2026 {clinic}. Seluruh data pasien bersifat rahasia.",
+  "footer.rights": "© {year} {clinic}. Seluruh data pasien bersifat rahasia.",
   "footer.staffAccess": "Portal staf",
   "map.eyebrow": "Lokasi & akses",
   "map.title": "Mudah dijangkau, tenang di dalam.",
