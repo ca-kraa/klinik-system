@@ -210,7 +210,8 @@ export default function LoginCard() {
         setError(t('login.errNetwork'));
         return;
       }
-    } catch {
+    } catch (error) {
+      console.error('[DERMA VE] Verifikasi sesi desktop gagal:', error);
       setError(t('login.errUnknown'));
     } finally {
       if (!redirecting) {
@@ -561,15 +562,23 @@ export default function LoginCard() {
         });
         setError('');
         navigating = true;
-        window.location.href = needsOnboarding
-          ? changePasswordHref(nextHref(), browserHandoff)
-          : resumeTarget(nextHref(), ROLE_HOME[remote.role as StaffRole] ?? '/workspace/register');
+        try {
+          window.location.href = needsOnboarding
+            ? changePasswordHref(nextHref(), browserHandoff)
+            : resumeTarget(nextHref(), ROLE_HOME[remote.role as StaffRole] ?? '/workspace/register');
+        } catch (error) {
+          console.error('[DERMA VE] Redirect setelah login kode gagal:', error);
+          setError(t('login.errUnknown'));
+          navigating = false;
+          setCodeBusy(false);
+        }
         return;
       }
       setError(t('login.codeInvalid'));
     } catch (error) {
       console.error('[DERMA VE] Login kode gagal:', error);
       setError(t('login.codeInvalid'));
+      setCodeBusy(false);
     } finally {
       if (!navigating) setCodeBusy(false);
     }
