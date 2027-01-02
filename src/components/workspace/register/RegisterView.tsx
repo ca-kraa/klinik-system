@@ -1402,28 +1402,28 @@ export default function RegisterView() {
             type="button"
             onClick={openWalkIn}
             disabled={clinicClosedToday}
-            className="tap flex items-center gap-3 rounded-md border border-border bg-surface-alt px-3 py-2.5 text-left transition-colors hover:border-brand hover:bg-surface disabled:cursor-not-allowed disabled:opacity-50"
+            className="tap flex items-center gap-2.5 rounded-md border border-border bg-surface-alt px-3 py-2 text-left transition-colors hover:border-brand hover:bg-surface disabled:cursor-not-allowed disabled:opacity-50"
           >
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-brand/10 text-brand">
-              <Stethoscope size={17} strokeWidth={1.7} aria-hidden="true" />
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-brand/10 text-brand">
+              <Stethoscope size={16} strokeWidth={1.7} aria-hidden="true" />
             </span>
             <span className="min-w-0">
-              <span className="block text-[13px] font-semibold text-ink">{t('register.flowDoctor')}</span>
-              <span className="block text-[11px] text-muted">{t('register.flowDoctorHint')}</span>
+              <span className="block text-[12px] font-semibold text-ink">{t('register.flowDoctor')}</span>
+              <span className="block text-[10.5px] leading-snug text-muted">{t('register.flowDoctorHint')}</span>
             </span>
           </button>
           <button
             type="button"
             onClick={openTherapistBooking}
             disabled={clinicClosedToday}
-            className="tap flex items-center gap-3 rounded-md border border-border bg-surface-alt px-3 py-2.5 text-left transition-colors hover:border-brand hover:bg-surface disabled:cursor-not-allowed disabled:opacity-50"
+            className="tap flex items-center gap-2.5 rounded-md border border-border bg-surface-alt px-3 py-2 text-left transition-colors hover:border-brand hover:bg-surface disabled:cursor-not-allowed disabled:opacity-50"
           >
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-brand/10 text-brand">
-              <Sparkles size={17} strokeWidth={1.7} aria-hidden="true" />
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-brand/10 text-brand">
+              <Sparkles size={16} strokeWidth={1.7} aria-hidden="true" />
             </span>
             <span className="min-w-0">
-              <span className="block text-[13px] font-semibold text-ink">{t('register.flowTherapist')}</span>
-              <span className="block text-[11px] text-muted">{t('register.flowTherapistHint')}</span>
+              <span className="block text-[12px] font-semibold text-ink">{t('register.flowTherapist')}</span>
+              <span className="block text-[10.5px] leading-snug text-muted">{t('register.flowTherapistHint')}</span>
             </span>
           </button>
         </div>
@@ -1594,8 +1594,14 @@ export default function RegisterView() {
           <tbody>
             {queue.length === 0 && (
               <tr>
-                <td colSpan={7} className="px-4 py-10 text-center text-[12px] text-muted">
-                  {today.length === 0 ? t('register.noQueueToday') : t('register.emptyNoMatch')}
+                <td colSpan={7} className="px-4 py-5 text-center">
+                  <div className="flex flex-col items-center gap-1 text-muted">
+                    <Ticket size={18} strokeWidth={1.6} aria-hidden="true" />
+                    <span className="text-[12px] font-medium text-ink">{today.length === 0 ? t('register.noQueueToday') : t('register.emptyNoMatch')}</span>
+                    {today.length === 0 && (
+                      <span className="text-[10.5px]">{t('register.queueEmptyHint')}</span>
+                    )}
+                  </div>
                 </td>
               </tr>
             )}
@@ -1776,8 +1782,12 @@ export default function RegisterView() {
 
         <ul className="space-y-2 px-3 py-3 md:hidden">
           {queue.length === 0 && (
-            <li className="rounded-md border border-dashed border-border bg-surface px-4 py-8 text-center text-[12px] text-muted">
-              {today.length === 0 ? t('register.noQueueToday') : t('register.emptyNoMatch')}
+            <li className="rounded-md border border-dashed border-border bg-surface px-4 py-4 text-center">
+              <div className="flex flex-col items-center gap-1 text-muted">
+                <Ticket size={18} strokeWidth={1.6} aria-hidden="true" />
+                <span className="text-[12px] font-medium text-ink">{today.length === 0 ? t('register.noQueueToday') : t('register.emptyNoMatch')}</span>
+                {today.length === 0 && <span className="text-[10.5px]">{t('register.queueEmptyHint')}</span>}
+              </div>
             </li>
           )}
           {visibleQueue.map((booking) => {

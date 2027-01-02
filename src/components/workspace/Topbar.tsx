@@ -77,7 +77,7 @@ export default function Topbar({ title, subtitle }: Props) {
   return (
     <header className="sticky top-0 z-20 border-b border-border bg-surface">
       <div className="mx-auto flex min-h-16 w-full max-w-[1280px] flex-wrap items-center justify-between gap-x-4 gap-y-2 px-3 py-2 sm:px-6 lg:px-8">
-        <div className="flex min-w-0 flex-1 items-center gap-3">
+        <div className="flex shrink-0 items-center gap-3">
           <button
             type="button"
             onClick={() => $sidebarOpen.set(!sidebarOpen)}
@@ -92,12 +92,12 @@ export default function Topbar({ title, subtitle }: Props) {
             <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted">
               {shownSubtitle}
             </p>
-            <h1 className="truncate text-[15px] font-semibold text-ink">{shownTitle}</h1>
+            <h1 className="whitespace-nowrap text-[15px] font-semibold text-ink">{shownTitle}</h1>
           </div>
         </div>
         <div className="flex min-w-0 flex-wrap items-center justify-end gap-1.5 sm:gap-3">
           <div id="topbar-actions" className="flex items-center gap-2 empty:hidden"></div>
-          <div className="flex flex-col items-end gap-0.5">
+          <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={() => void handleSync()}
@@ -123,7 +123,7 @@ export default function Topbar({ title, subtitle }: Props) {
               />
               {syncing ? 'Menyinkronkan...' : syncStatus === 'online' ? 'Sinkron' : 'Menyambung'}
             </button>
-            <span className="font-mono text-[10px] tabular-nums text-muted">
+            <span className="whitespace-nowrap font-mono text-[10px] tabular-nums text-muted">
               {formatLastSync(lastSyncAt)}
             </span>
           </div>
