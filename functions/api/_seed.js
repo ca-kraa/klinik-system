@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { hashPassword, verifyPassword } from '../../server/auth.js';
 import { normalizePhone } from '../../server/phone.js';
 import { uniqueTicketId } from '../../server/ticket.js';
-import servicesSeed from '../../src/stores/services.seed.json';
+import servicesSeed from '../../src/stores/services.seed.json' with { type: 'json' };
 
 const THERAPIST_SERVICE_NAMES = [
   'Totok Aura Express',
@@ -67,6 +67,7 @@ export const createSeedState = (env) => ({
     whatsapp: '+62 823-7883-1977',
   },
   displayCode: '123456',
+  loginCodes: [],
 });
 
 const DEFAULT_ADMIN_PASSWORD = 'admin';
