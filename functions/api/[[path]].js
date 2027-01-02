@@ -2792,7 +2792,7 @@ const isAppRequest = (request) =>
   String(request.headers.get('X-Derma-App') ?? '').trim().toLowerCase() === 'tauri-desktop';
 
 
-const WEB_ALLOWED_MUTATIONS = ['/auth/', '/public/', '/booking/', '/upload/resep', '/calls'];
+const WEB_ALLOWED_MUTATIONS = ['/auth/', '/public/', '/booking/', '/upload/resep', '/upload/avatar', '/media/', '/calls'];
 
 
 const isWebBlocked = (method, path, request) => {
