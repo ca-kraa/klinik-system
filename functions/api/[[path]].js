@@ -337,7 +337,8 @@ add('GET', '/public/settings', { public: true }, async ({ env, request }) => {
     return S.apiError(429, 'rate_limited', 'Terlalu banyak permintaan. Coba lagi nanti.');
   const { state } = await S.getDoc(env);
   const settings = S.settingsOf(state);
-  return S.json({
+  return S.json(
+    {
     openTime: settings.openTime,
     closeTime: settings.closeTime,
     slotMinutes: settings.slotMinutes,
@@ -349,7 +350,10 @@ add('GET', '/public/settings', { public: true }, async ({ env, request }) => {
     whatsapp: settings.whatsapp,
     sip: settings.sip,
     consultation: settings.consultation,
-  });
+  },
+  200,
+  { 'Cache-Control': 'public, max-age=60, stale-while-revalidate=300' },
+);
 });
 
 add('GET', '/public/services', { public: true }, async ({ env, request }) => {
@@ -811,6 +815,31 @@ add('POST', '/auth/login-code', { public: true }, async ({ env, request }) => {
   res.headers.append('Set-Cookie', S.secureCookie('dv_session', sessionPayload(env, member, ttl), ttl / 1000));
   res.headers.append('Set-Cookie', S.secureCookie('dv_refresh', refreshPayload(env, member, ttl), ttl / 1000));
   return res;
+});
+
+const loginCodeStatusHandler = async ({ env, request }) => {
+  const url = new URL(request.url);
+  const code = String(url.searchParams.get('code') ?? '').replace(/\s+/g, '').trim().toUpperCase();
+  if (!code) return S.json({ ok: false, error: 'code_required' }, 400);
+  const codeHash = createHash('sha256').update(code).digest('hex');
+  const { state } = await S.getDoc(env);
+  const matches = (state.loginCodes ?? []).filter((row) => row?.codeHash === codeHash);
+  const now = Date.now();
+  const used = matches.some((row) => row?.used === true);
+  const active = matches.some((row) => row?.used !== true && Number(row?.expiresAt) > now);
+  return S.json({ ok: true, used, expired: !used && !active }, 200, {
+    'Cache-Control': 'no-store',
+  });
+};
+add('GET', '/auth/login-code/status', { public: true }, loginCodeStatusHandler);
+add('GET', '/auth/device-code/status', { public: true }, loginCodeStatusHandler);
+add('POST', '/auth/login-code/status', { public: true }, async ({ env, request }) => {
+  const body = await request.json().catch(() => ({}));
+  const req = new Request(request.url, { method: 'GET' });
+  const url = new URL(request.url);
+  url.searchParams.set('code', String(body?.code ?? ''));
+  const fakeReq = new Request(url.toString(), { method: 'GET' });
+  return loginCodeStatusHandler({ env, request: fakeReq });
 });
 
 add('POST', '/auth/refresh', { public: true }, async ({ env, request, session }) => {

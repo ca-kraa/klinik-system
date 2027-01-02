@@ -1496,7 +1496,7 @@ export function createApiRouter({ store, auth, keys, audit, pdf, chat }) {
   router.get('/public/settings', async (req, res, next) => {
     try {
       if (limited(req, res, 'public-settings', 120, 60 * 1000)) return;
-      res.setHeader('Cache-Control', 'no-store');
+      res.setHeader('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
       res.json(publicSettingsOf(settingsOf(await readState())));
     } catch (error) {
       next(error);
@@ -2524,6 +2524,34 @@ export function createApiRouter({ store, auth, keys, audit, pdf, chat }) {
       next(error);
     }
   });
+
+  const loginCodeStatusHandler = async (req, res, next) => {
+    try {
+      if (limited(req, res, 'auth-login-code-status', 120, 60 * 1000)) return;
+      const code = String(req.query?.code ?? req.body?.code ?? '')
+        .replace(/\s+/g, '')
+        .trim()
+        .toUpperCase();
+      if (!code) {
+        bad(res, 'Kode wajib diisi.');
+        return;
+      }
+      const codeHash = createHash('sha256').update(code).digest('hex');
+      const state = await readState();
+      const matches = (state.loginCodes ?? []).filter((row) => row?.codeHash === codeHash);
+      const now = Date.now();
+      const used = matches.some((row) => row?.used === true);
+      const active = matches.some((row) => row?.used !== true && Number(row?.expiresAt) > now);
+      res.setHeader('Cache-Control', 'no-store');
+      res.json({ ok: true, used, expired: !used && !active });
+    } catch (error) {
+      next(error);
+    }
+  };
+  router.get('/auth/login-code/status', loginCodeStatusHandler);
+  router.get('/auth/device-code/status', loginCodeStatusHandler);
+  router.post('/auth/login-code/status', loginCodeStatusHandler);
+  router.post('/auth/device-code/status', loginCodeStatusHandler);
 
   router.post('/auth/logout', (req, res) => {
     res.locals.auditActor = auth.get(req) ?? null;

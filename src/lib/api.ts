@@ -439,6 +439,25 @@ export const loginRemote = async (
 };
 
 
+export const fetchDeviceCodeStatus = async (
+  code: string,
+): Promise<{ used: boolean; expired: boolean } | null> => {
+  try {
+    const response = await fetchWithTimeout(
+      `${ENDPOINT}/auth/login-code/status?code=${encodeURIComponent(code)}`,
+      { cache: 'no-store' },
+    );
+    if (!response.ok) return null;
+    const data = (await response.json().catch(() => ({}))) as {
+      used?: boolean;
+      expired?: boolean;
+    };
+    return { used: data.used === true, expired: data.expired === true };
+  } catch {
+    return null;
+  }
+};
+
 export const generateDeviceCode = async (): Promise<string | null> => {
   try {
     const response = await apiFetch(`${ENDPOINT}/auth/device-code`, {
@@ -928,7 +947,7 @@ export interface PublicClinicSettings {
 
 export const fetchPublicSettings = async (): Promise<PublicClinicSettings | null> => {
   try {
-    const response = await fetchWithTimeout(`${ENDPOINT}/public/settings`, { cache: 'no-store' });
+    const response = await fetchWithTimeout(`${ENDPOINT}/public/settings`, { cache: 'default' });
     if (!response.ok) return null;
     return (await response.json()) as PublicClinicSettings;
   } catch {

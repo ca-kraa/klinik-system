@@ -1,4 +1,5 @@
 import { atom } from 'nanostores';
+import { persistentAtom } from '@nanostores/persistent';
 import {
   $activeCall,
   $bookings,
@@ -68,6 +69,17 @@ const BASE_BACKOFF_MS = 5_000;
 
 export type SyncStatus = 'online' | 'reconnecting' | 'offline';
 export const $syncStatus = atom<SyncStatus>('reconnecting');
+export const $lastSyncedAt = persistentAtom<number | null>('dv_clinic:lastSyncedAt', null, {
+  encode: (value) => JSON.stringify(value),
+  decode: (value) => {
+    try {
+      const parsed = JSON.parse(value);
+      return typeof parsed === 'number' ? parsed : null;
+    } catch {
+      return null;
+    }
+  },
+});
 
 interface SyncMetrics {
   pulls: number;
@@ -178,6 +190,7 @@ export async function refreshFromServer(): Promise<boolean> {
     const data = (await response.json()) as { state?: Record<string, unknown> | null };
     if (!data.state) return false;
     applySnapshot(data.state);
+    $lastSyncedAt.set(Date.now());
     return true;
   } catch {
     return false;
@@ -329,6 +342,7 @@ export function startSync(): void {
       if (typeof data.version === 'number') lastVersion = data.version;
       lastPushedSnapshot = body;
       lastPushAt = Date.now();
+      $lastSyncedAt.set(Date.now());
       ok = true;
       resetBackoff();
       metrics.pushes += 1;
@@ -391,6 +405,7 @@ export function startSync(): void {
       };
       if (!data.changed || typeof data.version !== 'number') throw new Error('invalid payload');
       metrics.pulls += 1;
+      $lastSyncedAt.set(Date.now());
       resetBackoff();
       if (!webEmergency) $syncStatus.set('online');
       if (data.version <= lastVersion) return true;
@@ -521,6 +536,7 @@ export function startSync(): void {
         lastVersion = typeof data.version === 'number' ? data.version : 0;
       }
       metrics.pulls += 1;
+      $lastSyncedAt.set(Date.now());
       resetBackoff();
       if (!webEmergency) $syncStatus.set('online');
     } catch {

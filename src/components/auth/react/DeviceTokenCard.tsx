@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Globe, KeyRound, Copy, Check, Clock } from 'lucide-react';
-import { fetchActiveSession, generateDeviceCode } from '../../../lib/api';
+import { fetchActiveSession, fetchDeviceCodeStatus, generateDeviceCode } from '../../../lib/api';
 import { useI18n } from '../../../lib/i18n';
 import { pushToast } from '../../ui/react/Toast';
 import { writeClipboardText } from '../../../lib/clipboard';
@@ -66,6 +66,7 @@ export default function DeviceTokenCard() {
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
   const [autoCopiedBadge, setAutoCopiedBadge] = useState(false);
+  const [used, setUsed] = useState(false);
   const [now, setNow] = useState(Date.now());
   const hasGeneratedRef = useRef(false);
 
@@ -138,6 +139,48 @@ export default function DeviceTokenCard() {
     }
   }, [expired, code]);
 
+  // Poll token status every 4s while the code is displayed.
+  useEffect(() => {
+    if (!code || expired || used) return;
+    let cancelled = false;
+    let timer: number | null = null;
+    const poll = async () => {
+      if (cancelled || document.visibilityState === 'hidden') return;
+      const status = await fetchDeviceCodeStatus(code);
+      if (cancelled) return;
+      if (status?.used) {
+        setUsed(true);
+        clearStored();
+        return;
+      }
+      if (status?.expired) {
+        // stop polling; countdown handles expiry
+      }
+    };
+    const schedule = () => {
+      if (cancelled || document.visibilityState === 'hidden') return;
+      timer = window.setTimeout(async () => {
+        await poll();
+        if (!cancelled && !used && !expired) schedule();
+      }, 4000);
+    };
+    const handleVisibility = () => {
+      if (document.visibilityState === 'hidden') {
+        if (timer) window.clearTimeout(timer);
+        timer = null;
+      } else if (!used && !expired) {
+        void poll().then(() => schedule());
+      }
+    };
+    void poll().then(() => schedule());
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => {
+      cancelled = true;
+      if (timer) window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, [code, expired, used]);
+
   if (checking) {
     return (
       <div className="w-full max-w-sm rounded-md border border-border bg-surface p-5 shadow-hairline sm:p-8">
@@ -173,7 +216,13 @@ export default function DeviceTokenCard() {
         </div>
       )}
 
-      {code && !expired && (
+      {used && (
+        <p role="status" aria-live="polite" className="mt-5 rounded-sm border border-ok-ink/25 bg-ok-bg px-3 py-2 text-[12.5px] leading-relaxed text-ok-ink">
+          {t('login.deviceCodeUsedSuccess')}
+        </p>
+      )}
+
+      {code && !expired && !used && (
         <>
           <div className="mt-5 rounded-md border border-border bg-bg p-6 text-center">
             <span className="block font-mono text-[28px] font-semibold tracking-[0.2em] text-ink">

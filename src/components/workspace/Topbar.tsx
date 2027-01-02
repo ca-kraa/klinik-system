@@ -4,7 +4,7 @@ import { Menu, RefreshCw } from 'lucide-react';
 import LangSwitcher from '../ui/react/LangSwitcher';
 import { $sidebarOpen } from '../../stores/ui';
 import { useI18n, type TranslationKey } from '../../lib/i18n';
-import { $syncStatus, refreshFromServer } from '../../lib/sync';
+import { $lastSyncedAt, $syncStatus, refreshFromServer } from '../../lib/sync';
 import { isDesktopApp } from '../../lib/platform';
 
 interface Props {
@@ -45,17 +45,31 @@ export default function Topbar({ title, subtitle }: Props) {
   const { t } = useI18n();
   const sidebarOpen = useStore($sidebarOpen);
   const syncStatus = useStore($syncStatus);
+  const lastSyncAt = useStore($lastSyncedAt);
   const [syncing, setSyncing] = useState(false);
-  const [lastSyncAt, setLastSyncAt] = useState<number | null>(null);
   const handleSync = async () => {
     if (syncing) return;
     setSyncing(true);
     try {
-      const ok = await refreshFromServer();
-      if (ok) setLastSyncAt(Date.now());
+      await refreshFromServer();
+      $lastSyncedAt.set(Date.now());
     } finally {
       setSyncing(false);
     }
+  };
+  const formatLastSync = (value: number | null): string => {
+    if (!value) return '';
+    const parts = new Intl.DateTimeFormat('id-ID', {
+      timeZone: 'Asia/Jakarta',
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    }).formatToParts(new Date(value));
+    const get = (type: string) => parts.find((part) => part.type === type)?.value ?? '';
+    return `Sinkron terakhir: ${get('day')} ${get('month')} ${get('year')}, ${get('hour')}:${get('minute')} WIB`;
   };
   const shownTitle = TITLE_KEYS[title] ? t(TITLE_KEYS[title]) : title;
   const shownSubtitle = subtitle
@@ -88,31 +102,38 @@ export default function Topbar({ title, subtitle }: Props) {
         <div className="flex min-w-0 flex-wrap items-center justify-end gap-1.5 sm:gap-3">
           <div id="topbar-actions" className="flex items-center gap-2 empty:hidden"></div>
           {typeof window !== 'undefined' && isDesktopApp() && (
-            <button
-              type="button"
-              onClick={() => void handleSync()}
-              disabled={syncing}
-              title={
-                syncing
-                  ? 'Menyinkronkan data...'
-                  : lastSyncAt
-                    ? `Terakhir sinkron: ${new Date(lastSyncAt).toLocaleTimeString('id-ID', {
-                        hour: '2-digit',
-                        minute: '2-digit',
-                        timeZone: 'Asia/Jakarta',
-                      })} WIB`
-                    : 'Sinkronkan data'
-              }
-              className="tap inline-flex h-9 items-center gap-1.5 rounded-sm border border-border bg-surface px-2.5 text-[11px] font-medium text-muted transition-colors hover:bg-sand hover:text-ink disabled:cursor-not-allowed disabled:opacity-60 sm:h-7 sm:px-2 sm:text-[10px]"
-            >
-              <RefreshCw
-                size={12}
-                strokeWidth={1.8}
-                aria-hidden="true"
-                className={syncing ? 'animate-spin' : ''}
-              />
-              {syncing ? 'Menyinkronkan...' : syncStatus === 'online' ? 'Sinkron' : 'Menyambung'}
-            </button>
+            <div className="flex flex-col items-end gap-0.5">
+              <button
+                type="button"
+                onClick={() => void handleSync()}
+                disabled={syncing}
+                title={
+                  syncing
+                    ? 'Menyinkronkan data...'
+                    : lastSyncAt
+                      ? `Terakhir sinkron: ${new Date(lastSyncAt).toLocaleTimeString('id-ID', {
+                          hour: '2-digit',
+                          minute: '2-digit',
+                          timeZone: 'Asia/Jakarta',
+                        })} WIB`
+                      : 'Sinkronkan data'
+                }
+                className="tap inline-flex h-9 items-center gap-1.5 rounded-sm border border-border bg-surface px-2.5 text-[11px] font-medium text-muted transition-colors hover:bg-sand hover:text-ink disabled:cursor-not-allowed disabled:opacity-60 sm:h-7 sm:px-2 sm:text-[10px]"
+              >
+                <RefreshCw
+                  size={12}
+                  strokeWidth={1.8}
+                  aria-hidden="true"
+                  className={syncing ? 'animate-spin' : ''}
+                />
+                {syncing ? 'Menyinkronkan...' : syncStatus === 'online' ? 'Sinkron' : 'Menyambung'}
+              </button>
+              {lastSyncAt ? (
+                <span className="hidden font-mono text-[10px] tabular-nums text-muted sm:inline">
+                  {formatLastSync(lastSyncAt)}
+                </span>
+              ) : null}
+            </div>
           )}
           <LangSwitcher />
           <span className="hidden items-center gap-1 font-mono text-[12px] tabular-nums text-muted sm:inline-flex">

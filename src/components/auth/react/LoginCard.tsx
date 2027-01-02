@@ -156,6 +156,7 @@ export default function LoginCard() {
   const [loginTab, setLoginTab] = useState<'password' | 'code'>('password');
   const [codeValue, setCodeValue] = useState('');
   const [codeBusy, setCodeBusy] = useState(false);
+  const [codeBrowserOpened, setCodeBrowserOpened] = useState(false);
   
   
   const [checkingSession, setCheckingSession] = useState(false);
@@ -226,10 +227,13 @@ export default function LoginCard() {
     const params = new URLSearchParams(window.location.search);
     const notice = params.get('notice');
     if (notice === 'password-updated') setPasswordUpdated(true);
+    else setPasswordUpdated(false);
     setDesktopApp(isDesktopApp());
     setBrowserHandoff(params.get('from') === DESKTOP_FROM_PARAM);
-    // Clear stale expired notice on a fresh login page mount.
-    if (params.get('expired') !== '1') setExpiredNotice(false);
+    // Clear stale auth/error state on a fresh login page mount.
+    setError('');
+    setExpiredNotice(params.get('expired') === '1');
+    setCodeBrowserOpened(false);
     
     setHandoffParams(readDesktopHandoffParams(window.location.search));
     
@@ -502,16 +506,24 @@ export default function LoginCard() {
 
   const openBrowserForCode = async () => {
     const url = 'https://dermave.id/login/token';
+    let opened = false;
     if (isDesktopApp()) {
       try {
         const { openUrl } = await import('@tauri-apps/plugin-opener');
         await openUrl(url);
+        opened = true;
       } catch (error) {
         console.error('[DERMA VE] Gagal membuka browser:', error);
         setError(t('login.browserErr'));
       }
     } else {
-      window.open(url, '_blank', 'noopener,noreferrer');
+      const win = window.open(url, '_blank', 'noopener,noreferrer');
+      opened = Boolean(win);
+      if (!opened) setError(t('login.browserErr'));
+    }
+    if (opened) {
+      setCodeBrowserOpened(true);
+      setError('');
     }
   };
 
@@ -749,7 +761,7 @@ export default function LoginCard() {
     return (
       <>
         {backLink}
-        <div className="anim-scale w-full max-w-sm rounded-md border border-border bg-surface p-5 shadow-hairline sm:p-8">
+        <div className="anim-scale w-full max-w-[360px] rounded-md border border-border bg-surface p-5 shadow-hairline sm:p-8">
           <div
             className="flex h-9 w-9 items-center justify-center rounded-sm bg-sand text-sand-ink"
             aria-hidden="true"
@@ -800,7 +812,7 @@ export default function LoginCard() {
     return (
       <>
         {backLink}
-        <div className="anim-scale w-full max-w-sm rounded-md border border-border bg-surface p-5 shadow-hairline sm:p-8">
+        <div className="anim-scale w-full max-w-[360px] rounded-md border border-border bg-surface p-5 shadow-hairline sm:p-8">
           <div
             className="flex h-9 w-9 items-center justify-center rounded-sm bg-sand text-sand-ink"
             aria-hidden="true"
@@ -853,7 +865,7 @@ export default function LoginCard() {
   return (
     <>
       {backLink}
-      <div className="anim-scale w-full max-w-sm rounded-md border border-border bg-surface p-5 shadow-hairline sm:p-8">
+      <div className="anim-scale w-full max-w-[360px] rounded-md border border-border bg-surface p-5 shadow-hairline sm:p-8">
         <div className="flex h-9 w-9 items-center justify-center rounded-sm bg-sand text-sand-ink" aria-hidden="true">
         <ShieldCheck size={18} strokeWidth={1.6} />
       </div>
@@ -890,7 +902,7 @@ export default function LoginCard() {
         <button
           type="button"
           onClick={() => setLoginTab('password')}
-          className={`tap flex-1 rounded-sm px-3 py-2 text-sm font-medium transition-colors ${
+          className={`tap flex-1 whitespace-nowrap rounded-sm px-3 py-2 text-sm font-medium transition-colors ${
             loginTab === 'password' ? 'bg-brand text-white' : 'text-ink hover:bg-surface'
           }`}
         >
@@ -899,7 +911,7 @@ export default function LoginCard() {
         <button
           type="button"
           onClick={() => setLoginTab('code')}
-          className={`tap flex-1 rounded-sm px-3 py-2 text-sm font-medium transition-colors ${
+          className={`tap flex-1 whitespace-nowrap rounded-sm px-3 py-2 text-sm font-medium transition-colors ${
             loginTab === 'code' ? 'bg-brand text-white' : 'text-ink hover:bg-surface'
           }`}
         >
@@ -1060,54 +1072,74 @@ export default function LoginCard() {
 
       {loginTab === 'code' && (
         <div className="mt-6 space-y-4">
-          <label className="block">
-            <span className="mb-1.5 block text-[13px] font-medium text-ink">{t('login.codeLabel')}</span>
-            <div className="relative">
-              <input
-                value={codeValue}
-                onChange={(event) => {
-                  setCodeValue(event.target.value);
-                  setError('');
-                }}
-                placeholder={t('login.codePlaceholder')}
-                autoComplete="one-time-code"
-                className={inputClass}
-              />
+          {!codeBrowserOpened && (
+            <>
               <button
                 type="button"
-                onClick={() => void pasteCodeFromClipboard()}
-                className="absolute right-2 top-1/2 -translate-y-1/2 rounded-sm border border-border bg-surface px-2 py-1 text-[11px] font-medium text-brand hover:border-brand"
+                onClick={() => void openBrowserForCode()}
+                className="tap flex h-10 w-full items-center justify-center gap-2 rounded-sm border border-brand bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
               >
-                {t('login.paste')}
+                <Globe size={15} strokeWidth={1.8} aria-hidden="true" />
+                {t('login.openBrowserForCode')}
               </button>
-            </div>
-          </label>
-
-          {error && (
-            <p role="alert" className="rounded-sm bg-danger-bg px-3 py-2 text-[12px] text-danger-ink">
-              {error}
-            </p>
+              <p className="text-center text-[11px] leading-relaxed text-muted">
+                {t('login.codeTabHint')}
+              </p>
+            </>
           )}
 
-          <button
-            type="button"
-            onClick={() => void submitCode()}
-            disabled={codeBusy}
-            aria-busy={codeBusy}
-            className="tap flex h-10 w-full items-center justify-center gap-2 rounded-sm border border-brand bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg disabled:cursor-not-allowed disabled:opacity-60"
-          >
-            {codeBusy ? <Spinner /> : null}
-            {codeBusy ? t('login.processing') : t('login.pasteAndLogin')}
-          </button>
+          {codeBrowserOpened && (
+            <>
+              <label className="block">
+                <span className="mb-1.5 block text-[13px] font-medium text-ink">{t('login.codeLabel')}</span>
+                <div className="relative">
+                  <input
+                    value={codeValue}
+                    onChange={(event) => {
+                      setCodeValue(event.target.value);
+                      setError('');
+                    }}
+                    placeholder={t('login.codePlaceholder')}
+                    autoComplete="one-time-code"
+                    className={inputClass}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => void pasteCodeFromClipboard()}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 rounded-sm border border-border bg-surface px-2 py-1 text-[11px] font-medium text-brand hover:border-brand"
+                  >
+                    {t('login.paste')}
+                  </button>
+                </div>
+              </label>
 
-          <button
-            type="button"
-            onClick={() => void openBrowserForCode()}
-            className="tap flex h-10 w-full items-center justify-center gap-2 rounded-sm border border-border bg-surface px-4 text-sm font-medium text-ink hover:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
-          >
-            <Globe size={15} strokeWidth={1.8} aria-hidden="true" />
-            {t('login.openBrowserForCode')}
-          </button>
+              {error && (
+                <p role="alert" className="rounded-sm bg-danger-bg px-3 py-2 text-[12px] text-danger-ink">
+                  {error}
+                </p>
+              )}
+
+              <button
+                type="button"
+                onClick={() => void submitCode()}
+                disabled={codeBusy}
+                aria-busy={codeBusy}
+                className="tap flex h-10 w-full items-center justify-center gap-2 rounded-sm border border-brand bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {codeBusy ? <Spinner /> : null}
+                {codeBusy ? t('login.processing') : t('login.pasteAndLogin')}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => void openBrowserForCode()}
+                className="tap flex h-10 w-full items-center justify-center gap-2 rounded-sm border border-border bg-surface px-4 text-sm font-medium text-ink hover:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
+              >
+                <Globe size={15} strokeWidth={1.8} aria-hidden="true" />
+                {t('login.openBrowserForCode')}
+              </button>
+            </>
+          )}
         </div>
       )}
       </div>
