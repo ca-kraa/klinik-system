@@ -1485,7 +1485,7 @@
   "settings.rateSlow": "Slow (0.8×)",
   "settings.rateNormal": "Normal (1×)",
   "settings.rateFast": "Fast (1.2×)",
-  "settings.voiceFallbackId": "No Indonesian female voice is available on this device. Calls use another available female voice; install a female id-ID voice (e.g. “Microsoft Gadis”) in Windows language settings for an Indonesian accent.",
+  "settings.voiceFallbackId": "Indonesian female voice is not available on this device. Calls use an available Indonesian voice; open the call screen in Microsoft Edge for the Gadis Natural voice, or install an Indonesian language pack in Windows.",
   "settings.voiceFallbackEn": "No English female voice is available on this device. Calls use another available female voice.",
   "settings.testVoice": "Test voice",
   "settings.voiceCount": "{count} female {lang} voices",

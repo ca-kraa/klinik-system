@@ -1544,7 +1544,7 @@
   "settings.rateSlow": "Lambat (0.8×)",
   "settings.rateNormal": "Normal (1×)",
   "settings.rateFast": "Cepat (1.2×)",
-  "settings.voiceFallbackId": "Belum ada suara Indonesia di perangkat ini. Buka layar Panggilan lewat Microsoft Edge untuk memakai suara Gadis Natural, atau pasang paket bahasa Indonesia di Windows.",
+  "settings.voiceFallbackId": "Suara perempuan Indonesia tidak tersedia di perangkat ini. Panggilan memakai suara Indonesia yang tersedia; buka layar Panggilan di Microsoft Edge untuk suara Gadis Natural, atau pasang paket bahasa Indonesia di Windows.",
   "settings.voiceFallbackEn": "Belum ada suara perempuan Inggris di perangkat ini. Panggilan memakai suara perempuan lain yang tersedia.",
   "settings.testVoice": "Tes suara",
   "settings.voiceCount": "{count} suara perempuan {lang}",

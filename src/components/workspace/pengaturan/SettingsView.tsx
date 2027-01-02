@@ -997,11 +997,14 @@ export default function SettingsView() {
           </div>
         </div>
 
-        {canSpeak() && callLanguageVoices.length === 0 && (
-          <p className="mt-3 rounded-sm bg-sand px-3 py-2 text-[11px] leading-relaxed text-sand-ink">
-            {callPrefs.lang === 'id' ? t('settings.voiceFallbackId') : t('settings.voiceFallbackEn')}
-          </p>
-        )}
+        {canSpeak() &&
+          (callPrefs.lang === 'id'
+            ? !voices.some((voice) => isIndonesianVoice(voice) && isFemaleVoice(voice))
+            : !voices.some((voice) => voice.lang.toLowerCase().startsWith('en') && isFemaleVoice(voice))) && (
+            <p className="mt-3 rounded-sm bg-sand px-3 py-2 text-[11px] leading-relaxed text-sand-ink">
+              {callPrefs.lang === 'id' ? t('settings.voiceFallbackId') : t('settings.voiceFallbackEn')}
+            </p>
+          )}
 
         <div className="mt-3 flex flex-wrap items-center gap-2">
           <button

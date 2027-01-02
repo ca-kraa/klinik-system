@@ -190,14 +190,20 @@ export const bestVoice = (
   lang: CallLanguage,
   voices: SpeechSynthesisVoice[] = listVoices(),
 ): SpeechSynthesisVoice | null => {
-  const idOrEn = voices.filter((voice) => {
-    const code = voice.lang.toLowerCase();
-    return code.startsWith('id') || code.startsWith('en');
-  });
-  const pool = idOrEn.length > 0 ? idOrEn : voices;
+  if (lang === 'id') {
+    const idVoices = voices.filter(isIndonesianVoice);
+    if (idVoices.length === 0) return null;
+    const femaleId = idVoices.filter(isFemaleVoice);
+    if (femaleId.length > 0) {
+      return femaleId.slice().sort((a, b) => scoreVoice(b, lang) - scoreVoice(a, lang))[0] ?? null;
+    }
+    // No female Indonesian voice: fall back to any available id-ID voice (e.g. Microsoft Andika).
+    return idVoices.slice().sort((a, b) => a.name.localeCompare(b.name))[0] ?? null;
+  }
+  const enVoices = voices.filter((voice) => voice.lang.toLowerCase().startsWith('en'));
+  const pool = enVoices.length > 0 ? enVoices : voices;
   const best = (list: SpeechSynthesisVoice[]): SpeechSynthesisVoice | null =>
     list.slice().sort((a, b) => scoreVoice(b, lang) - scoreVoice(a, lang))[0] ?? null;
-
   const femaleInPool = pool.filter(isFemaleVoice);
   if (femaleInPool.length > 0) return best(femaleInPool);
   const femaleAny = voices.filter(isFemaleVoice);
@@ -230,7 +236,10 @@ export const speak = (text: string, options: SpeakOptions = {}): boolean => {
       voiceURI && voiceURI !== 'auto'
         ? voices.find((voice) => voice.voiceURI === voiceURI) ?? null
         : null;
-    const voice = saved && !isMaleVoice(saved) ? saved : bestVoice(lang, voices);
+    const savedAllowed =
+      saved !== null &&
+      (isFemaleVoice(saved) || (lang === 'id' && isIndonesianVoice(saved)));
+    const voice = savedAllowed ? saved : bestVoice(lang, voices);
     const female = voice !== null && isFemaleVoice(voice);
 
     const utterance = new SpeechSynthesisUtterance(text);
