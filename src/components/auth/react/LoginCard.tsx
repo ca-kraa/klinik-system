@@ -42,6 +42,7 @@ import { focusFirstInvalid } from '../../../lib/formFocus';
 import PasswordInput from '../../ui/react/PasswordInput';
 import { unlockNotifAudio } from '../../../lib/notifAudio';
 import Spinner from '../../ui/react/Spinner';
+import Avatar from '../../ui/react/Avatar';
 
 const inputClass =
   'h-10 w-full rounded-sm border border-border bg-surface pl-9 pr-3 text-sm text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-bg';
@@ -291,6 +292,18 @@ export default function LoginCard() {
     void (async () => {
       let result: Awaited<ReturnType<typeof fetchActiveSession>>;
       let desktopHadToken = false;
+      // Local cache first: redirect instantly when a cached staff session exists.
+      if (!isDesktopApp() && !pageHandoff) {
+        const localId = $sessionId.get();
+        const localMember = localId
+          ? $staff.get().find((row) => row.id === localId && row.active !== false)
+          : undefined;
+        if (localMember) {
+          adoptSession(localMember);
+          go(redirectFor(localMember));
+          return;
+        }
+      }
       try {
         
         
@@ -773,9 +786,13 @@ export default function LoginCard() {
           </h1>
           <p className="mt-2 text-[12.5px] leading-relaxed text-muted">{t('login.confirmHint')}</p>
           <div className="mt-5 flex items-center gap-3 rounded-md border border-border bg-bg p-4">
-            <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand/10 text-[12px] font-semibold text-brand">
-              {initialsOf(handoffStaff.name)}
-            </span>
+            <Avatar
+              src={handoffStaff.avatarUrl}
+              alt={handoffStaff.name}
+              className="h-10 w-10 shrink-0 rounded-full object-cover"
+              fallback={initialsOf(handoffStaff.name)}
+              fallbackClassName="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand/10 text-[12px] font-semibold text-brand"
+            />
             <span className="min-w-0 flex-1">
               <span className="block truncate text-sm font-semibold text-ink">{handoffStaff.name}</span>
               <span className="mt-0.5 block truncate font-mono text-[11px] text-muted">
@@ -862,6 +879,23 @@ export default function LoginCard() {
     );
   }
 
+  if (checkingSession) {
+    return (
+      <>
+        {backLink}
+        <div className="anim-scale w-full max-w-[360px] rounded-md border border-border bg-surface p-5 shadow-hairline sm:p-8">
+          <div className="flex h-9 w-9 items-center justify-center rounded-sm bg-sand text-sand-ink" aria-hidden="true">
+            <ShieldCheck size={18} strokeWidth={1.6} />
+          </div>
+          <h1 className="mt-5 text-[22px] font-semibold leading-tight text-ink">{t('login.title')}</h1>
+          <div className="mt-4 flex justify-center" role="status" aria-live="polite">
+            <Spinner className="h-4 w-4" />
+          </div>
+        </div>
+      </>
+    );
+  }
+
   return (
     <>
       {backLink}
@@ -871,9 +905,9 @@ export default function LoginCard() {
       </div>
       <h1 className="mt-5 text-[22px] font-semibold leading-tight text-ink">{t('login.title')}</h1>
       {checkingSession && (
-        <p role="status" className="mt-2 text-[12px] text-muted">
-          {t('login.checkingSession')}
-        </p>
+        <div className="mt-4 flex justify-center" role="status" aria-live="polite">
+          <Spinner className="h-4 w-4" />
+        </div>
       )}
       {verifyingAccount && (
         <p role="status" className="mt-2 text-[12px] text-muted">
