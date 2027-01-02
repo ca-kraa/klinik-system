@@ -35,7 +35,7 @@ import { CLINIC, DOCTOR, type InvoiceItem } from '../../../stores/seed';
 import { addDays, formatDmy, todayIso } from '../../../lib/date';
 import { formatIDR } from '../../../lib/format';
 import { localeOf, useI18n } from '../../../lib/i18n';
-import { isDesktopApp } from '../../../lib/platform';
+import { isDesktopApp, openExternalUrl } from '../../../lib/platform';
 import {
   buildTransactionPage,
   transactionMethodBucket,
@@ -447,7 +447,7 @@ export default function LogTransaksiView() {
       pushToast(t('whatsapp.invalid'), 'warning');
       return;
     }
-    window.open(url, '_blank', 'noopener,noreferrer');
+    void openExternalUrl(url);
     pushToast(t('whatsapp.opening'), 'success');
     closeWhatsApp();
   };

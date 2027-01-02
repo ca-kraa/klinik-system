@@ -184,6 +184,13 @@ function MedicineExtras({ value, candidates, t, onChange }: MedicineExtrasProps)
           <input
             value={newDose}
             onChange={(event) => setNewDose(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') {
+                event.preventDefault();
+                addDose(newDose);
+                setNewDose('');
+              }
+            }}
             placeholder={t('stock.dosageAddPlaceholder')}
             aria-label={t('stock.dosageAddPlaceholder')}
             className="h-8 min-w-0 flex-1 rounded-sm border border-border bg-surface px-2 text-[11px] text-ink placeholder:text-muted focus:border-brand focus-visible:ring-2 focus-visible:ring-brand"

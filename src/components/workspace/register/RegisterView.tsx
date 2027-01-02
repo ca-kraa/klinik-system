@@ -18,7 +18,6 @@ import {
   Search,
   ShieldCheck,
   Ticket,
-  UserPlus,
   Venus,
   X,
 } from 'lucide-react';
@@ -1337,42 +1336,12 @@ export default function RegisterView() {
     <div className="flex items-center gap-1.5">
       <button
         type="button"
-        onClick={openWalkIn}
-        disabled={clinicClosedToday}
-        className="btn btn-secondary btn-sm disabled:cursor-not-allowed disabled:opacity-50"
-        title={clinicClosedToday ? t('register.closedButtonHint') : t('register.takeQueue')}
-      >
-        <Ticket size={14} strokeWidth={1.8} aria-hidden="true" />
-        <span className="hidden xl:inline">{t('register.takeQueue')}</span>
-      </button>
-      <button
-        type="button"
-        onClick={openTherapistBooking}
-        disabled={clinicClosedToday}
-        className="btn btn-secondary btn-sm disabled:cursor-not-allowed disabled:opacity-50"
-        title={clinicClosedToday ? t('register.closedButtonHint') : t('register.therapistBooking')}
-      >
-        <CalendarClock size={14} strokeWidth={1.8} aria-hidden="true" />
-        <span className="hidden xl:inline">{t('register.therapistBooking')}</span>
-      </button>
-      <button
-        type="button"
         onClick={() => setScanOpen(true)}
         className="btn btn-secondary btn-sm"
         title={t('register.scanQr')}
       >
         <ScanLine size={14} strokeWidth={1.8} aria-hidden="true" />
         <span className="hidden xl:inline">{t('register.scanQr')}</span>
-      </button>
-      <button
-        type="button"
-        onClick={openWalkIn}
-        disabled={clinicClosedToday}
-        className="btn btn-primary btn-sm disabled:cursor-not-allowed disabled:opacity-50"
-        title={clinicClosedToday ? t('register.closedButtonHint') : t('register.addPatient')}
-      >
-        <UserPlus size={14} strokeWidth={1.8} aria-hidden="true" />
-        <span className="hidden xl:inline">{t('register.addPatient')}</span>
       </button>
     </div>
   );

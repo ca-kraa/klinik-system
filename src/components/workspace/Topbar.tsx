@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Menu, RefreshCw } from 'lucide-react';
 import LangSwitcher from '../ui/react/LangSwitcher';
 import { $sidebarOpen } from '../../stores/ui';
+import { isDesktopApp } from '../../lib/platform';
 import { useI18n, type TranslationKey } from '../../lib/i18n';
 import { $lastSyncedAt, $syncStatus, refreshFromServer } from '../../lib/sync';
 
@@ -97,7 +98,8 @@ export default function Topbar({ title, subtitle }: Props) {
         </div>
         <div className="flex min-w-0 flex-wrap items-center justify-end gap-1.5 sm:gap-3">
           <div id="topbar-actions" className="flex items-center gap-2 empty:hidden"></div>
-          <div className="flex items-center gap-2">
+          {isDesktopApp() && (
+            <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={() => void handleSync()}
@@ -127,6 +129,7 @@ export default function Topbar({ title, subtitle }: Props) {
               {formatLastSync(lastSyncAt)}
             </span>
           </div>
+          )}
           <LangSwitcher />
           <span className="hidden items-center gap-1 font-mono text-[12px] tabular-nums text-muted sm:inline-flex">
             <span data-live-clock>--:--:--</span>

@@ -8,6 +8,7 @@ export interface PdfDownloadDetail {
   status?: number;
   code?: string;
   message?: string;
+  path?: string;
 }
 
 const filenameFromDisposition = (header: string | null): string | null => {
@@ -90,7 +91,7 @@ export const downloadPdfDetailed = async (
           return { ok: false, status: response.status, code: 'cancelled', message: 'Penyimpanan dibatalkan.' };
         }
         console.info('[pdf] tersimpan', { url, path: savedPath });
-        return { ok: true, status: response.status };
+        return { ok: true, status: response.status, path: savedPath };
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error ?? '');
         console.error('[pdf] gagal menyimpan di desktop', { url, message, error });

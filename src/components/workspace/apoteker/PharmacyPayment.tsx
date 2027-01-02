@@ -43,7 +43,7 @@ import {
   downloadReceiptPdfDetailed,
 } from '../../../lib/receiptPdf';
 import { buildWhatsAppTemplateUrl } from '../../../lib/whatsapp';
-import { isDesktopApp } from '../../../lib/platform';
+import { isDesktopApp, openExternalUrl } from '../../../lib/platform';
 
 const METHOD_ICONS: Record<PaymentMethod, typeof Banknote> = {
   'Cash (Tunai)': Banknote,
@@ -372,7 +372,7 @@ export default function PharmacyPayment({
       pushToast(t('whatsapp.invalid'), 'warning');
       return;
     }
-    window.open(url, '_blank', 'noopener,noreferrer');
+    void openExternalUrl(url);
     pushToast(t('whatsapp.opening'), 'success');
   };
 

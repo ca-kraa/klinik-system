@@ -25,6 +25,7 @@ fn main() {
     let attributes = tauri_build::Attributes::new().app_manifest(
         tauri_build::AppManifest::new().commands(&[
             "app_ready",
+            "save_pdf_file",
             "show_splash",
             "sidecar_port",
             "update_install_custom",

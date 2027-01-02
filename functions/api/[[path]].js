@@ -2797,10 +2797,10 @@ const WEB_ALLOWED_MUTATIONS = ['/auth/', '/public/', '/booking/', '/upload/resep
 
 const isWebBlocked = (method, path, request) => {
   if (isAppRequest(request)) return false;
+  // Only desktop-specific features (native PDF save / local file actions)
+  // are blocked on the web. Data APIs (drugs, stock, sync, etc.) are allowed.
   if (path.startsWith('/pdf/')) return true;
-  if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS') return false;
-  if (WEB_ALLOWED_MUTATIONS.some((prefix) => path === prefix || path.startsWith(prefix))) return false;
-  return true;
+  return false;
 };
 
 

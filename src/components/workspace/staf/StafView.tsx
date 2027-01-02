@@ -376,9 +376,23 @@ export default function StafView() {
               className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3 transition-colors last:border-b-0 hover:bg-surface-alt"
             >
               <div className="flex min-w-0 items-center gap-3">
+                {member.avatarUrl ? (
+                  <img
+                    src={member.avatarUrl}
+                    alt={member.name || member.id}
+                    className="h-9 w-9 shrink-0 rounded-full object-cover"
+                    onError={(event) => {
+                      const image = event.currentTarget;
+                      image.style.display = 'none';
+                      const fallback = image.nextElementSibling as HTMLElement | null;
+                      if (fallback) fallback.style.display = 'flex';
+                    }}
+                  />
+                ) : null}
                 <span
                   className="flex h-9 w-9 shrink-0 items-center justify-center rounded-sm bg-surface-alt text-[11px] font-semibold text-brand"
-                  aria-hidden="true"
+                  aria-hidden={Boolean(member.avatarUrl)}
+                  style={member.avatarUrl ? { display: 'none' } : undefined}
                 >
                   {initialsOf(member.name, member.id)}
                 </span>

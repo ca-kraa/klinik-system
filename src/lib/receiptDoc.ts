@@ -83,7 +83,7 @@ export const receiptStyles = `
 .nota-left { display: flex; flex: 0 0 auto; gap: 4mm; align-items: flex-start; }
 .nota-table-wrap { position: relative; margin-top: 4mm; }
 .nota-table { position: relative; z-index: 1; width: 100%; border-collapse: collapse; margin-top: 0; table-layout: fixed; }
-.nota-watermark { position: absolute; z-index: 0; top: 50%; left: 50%; transform: translate(-50%, -50%) rotate(-18deg); border: 1.4mm double #3F624D; border-radius: 2.5mm; padding: 3mm 7mm; text-align: center; color: #3F624D; opacity: 0.16; pointer-events: none; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+.nota-watermark { position: absolute; z-index: 0; top: 50%; left: 50%; transform: translate(-50%, -50%) rotate(-15deg); border: 1.4mm double #3F624D; border-radius: 2.5mm; padding: 3mm 7mm; text-align: center; color: #3F624D; opacity: 0.16; pointer-events: none; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
 .nota-watermark strong { display: block; font-size: 30pt; font-weight: 700; letter-spacing: 0.18em; line-height: 1; }
 .nota-watermark span { display: block; margin-top: 1.5mm; font-size: 7.4pt; font-weight: 600; letter-spacing: 0.06em; }
 .nota-sign { width: 48mm; text-align: center; font-size: 7.6pt; color: #6E5D4F; }

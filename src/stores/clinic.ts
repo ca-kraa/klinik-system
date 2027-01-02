@@ -18,7 +18,6 @@ import {
   DOCTOR,
   DRUG_CATALOG,
   isValidMedicineCode,
-  nextMedicineCodeFrom,
   normalizeMedicineCode,
   ROLE_HOME,
   ROLE_LABEL,
@@ -2507,11 +2506,22 @@ export const toggleStaffActive = (id: string): void => {
   if (updated) void api.updateStaff(id, { active: updated.active });
 };
 
-export const nextMedicineCode = (): string =>
-  nextMedicineCodeFrom([
-    ...$catalog.get().map((drug) => drug.code ?? ''),
-    ...$stock.get().map((item) => item.code ?? ''),
+export const nextMedicineCode = (): string => {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const used = new Set([
+    ...$catalog.get().map((drug) => normalizeMedicineCode(drug.code ?? '')),
+    ...$stock.get().map((item) => normalizeMedicineCode(item.code ?? '')),
   ]);
+  let code = '';
+  do {
+    let suffix = '';
+    for (let i = 0; i < 6; i += 1) {
+      suffix += chars[Math.floor(Math.random() * chars.length)];
+    }
+    code = `OBT-${suffix}`;
+  } while (used.has(code));
+  return code;
+};
 
 export const medicineCodeExists = (
   code: string,

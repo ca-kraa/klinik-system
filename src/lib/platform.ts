@@ -18,6 +18,19 @@ export const isDesktopApp = (): boolean => {
 
 export const isWebEmergency = (): boolean => !isDesktopApp();
 
+export const openExternalUrl = async (url: string): Promise<void> => {
+  if (isDesktopApp()) {
+    try {
+      const { openUrl } = await import('@tauri-apps/plugin-opener');
+      await openUrl(url);
+      return;
+    } catch {
+      // fall through to window.open
+    }
+  }
+  if (typeof window !== 'undefined') window.open(url, '_blank', 'noopener,noreferrer');
+};
+
 
 export interface DesktopSession {
   token: string;
