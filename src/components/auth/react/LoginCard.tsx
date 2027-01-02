@@ -898,26 +898,28 @@ export default function LoginCard() {
         </p>
       )}
 
-      <div className="mt-6 flex gap-2 rounded-sm border border-border bg-bg p-1">
-        <button
-          type="button"
-          onClick={() => setLoginTab('password')}
-          className={`tap flex-1 whitespace-nowrap rounded-sm px-3 py-2 text-sm font-medium transition-colors ${
-            loginTab === 'password' ? 'bg-brand text-white' : 'text-ink hover:bg-surface'
-          }`}
-        >
-          {t('login.passwordTab')}
-        </button>
-        <button
-          type="button"
-          onClick={() => setLoginTab('code')}
-          className={`tap flex-1 whitespace-nowrap rounded-sm px-3 py-2 text-sm font-medium transition-colors ${
-            loginTab === 'code' ? 'bg-brand text-white' : 'text-ink hover:bg-surface'
-          }`}
-        >
-          {t('login.codeTab')}
-        </button>
-      </div>
+      {desktopApp === true && (
+        <div className="mt-6 flex gap-2 rounded-sm border border-border bg-bg p-1">
+          <button
+            type="button"
+            onClick={() => setLoginTab('password')}
+            className={`tap flex-1 whitespace-nowrap rounded-sm px-3 py-2 text-sm font-medium transition-colors ${
+              loginTab === 'password' ? 'bg-brand text-white' : 'text-ink hover:bg-surface'
+            }`}
+          >
+            {t('login.passwordTab')}
+          </button>
+          <button
+            type="button"
+            onClick={() => setLoginTab('code')}
+            className={`tap flex-1 whitespace-nowrap rounded-sm px-3 py-2 text-sm font-medium transition-colors ${
+              loginTab === 'code' ? 'bg-brand text-white' : 'text-ink hover:bg-surface'
+            }`}
+          >
+            {t('login.codeTab')}
+          </button>
+        </div>
+      )}
 
       {loginTab === 'password' && desktopApp === true && (
         <div className="mt-6 space-y-3">
@@ -1070,7 +1072,7 @@ export default function LoginCard() {
         </form>
       )}
 
-      {loginTab === 'code' && (
+      {desktopApp === true && loginTab === 'code' && (
         <div className="mt-6 space-y-4">
           {!codeBrowserOpened && (
             <>
