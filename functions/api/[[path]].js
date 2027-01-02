@@ -473,6 +473,7 @@ add('POST', '/booking/lookup', { public: true }, async ({ env, request }) => {
 });
 
 add('POST', '/public/bookings', { public: true }, async ({ env, request }) => {
+  try {
   if (!hit(`public-booking:${clientIp(request)}`, 8, 10 * 60 * 1000))
     return S.apiError(429, 'rate_limited', 'Terlalu banyak permintaan. Coba lagi nanti.');
   const body = await request.json().catch(() => ({}));
@@ -650,7 +651,7 @@ add('POST', '/public/bookings', { public: true }, async ({ env, request }) => {
     }
   }
   const booking = {
-    code: S.nextQueueCode(state.bookings, category, date),
+    code: S.nextQueueCode(state.bookings, category),
     publicId: uniqueTicketId(state.bookings),
     rm: isTherapistBooking ? undefined : patient?.rm,
     ...(therapistMemberNo ? { memberNo: therapistMemberNo } : {}),
@@ -686,6 +687,10 @@ add('POST', '/public/bookings', { public: true }, async ({ env, request }) => {
     },
     201,
   );
+  } catch (error) {
+    console.error('[public/bookings] server error:', error?.stack || error);
+    return S.apiError(500, 'server_error', 'Terjadi kesalahan server.');
+  }
 });
 
 

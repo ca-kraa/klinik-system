@@ -121,7 +121,7 @@ export default function PatientForm() {
   const formRef = useRef<HTMLFormElement>(null);
 
   useEffect(() => {
-    if (!captchaOpen) return;
+    if (!captchaOpen || !modalMounted) return;
     setTurnstileToken('');
     setTurnstileError('');
     const container = turnstileRef.current;
@@ -132,6 +132,12 @@ export default function PatientForm() {
     const renderWidget = () => {
       const turnstile = (window as unknown as { turnstile?: any }).turnstile;
       if (!turnstile || !turnstileRef.current) return;
+      try {
+        turnstile.reset(turnstileRef.current);
+      } catch {
+        // container may not have a widget yet
+      }
+      turnstileRef.current.innerHTML = '';
       turnstile.render(turnstileRef.current, {
         sitekey: siteKey,
         action: 'booking',
@@ -157,7 +163,10 @@ export default function PatientForm() {
       script.onload = renderWidget;
       document.head.appendChild(script);
     }
-  }, [captchaOpen]);
+    return () => {
+      if (turnstileRef.current) turnstileRef.current.innerHTML = '';
+    };
+  }, [captchaOpen, modalMounted]);
 
   useEffect(() => {
     if (captchaOpen) {
@@ -1039,7 +1048,7 @@ ${origin}/booking` : ''}`;
                   <dt className="text-muted">{t('booking.date')}</dt>
                   <dd className="text-right font-mono tabular-nums text-ink">
                     {isQueue
-                      ? t('booking.doctorSchedulePending')
+                      ? t('booking.doctorScheduleConfirmed')
                       : slot?.date
                         ? `${formatDateLong(slot.date, lang)}${slot.time ? ` · ${formatTime(slot.time, lang)}` : ''}`
                         : '—'}

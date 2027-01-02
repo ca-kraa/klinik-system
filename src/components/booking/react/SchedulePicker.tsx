@@ -679,26 +679,24 @@ export default function SchedulePicker() {
                                   type="button"
                                   aria-pressed={selected}
                                   onClick={() => pickService(service.id)}
-                                  className={`flex flex-col items-start gap-1 rounded-sm border py-3.5 px-4 text-left transition-all duration-150 active:scale-[0.99] focus-visible:ring-2 focus-visible:ring-brand motion-reduce:transition-none motion-reduce:active:scale-100 ${
+                                  className={`flex items-center justify-between gap-3 rounded-sm border py-3 px-4 text-left transition-all duration-150 active:scale-[0.99] focus-visible:ring-2 focus-visible:ring-brand motion-reduce:transition-none motion-reduce:active:scale-100 ${
                                     selected
                                       ? 'border-brand bg-sand shadow-hairline'
                                       : 'border-border bg-surface hover:border-brand hover:bg-sand'
                                   }`}
                                 >
-                                  <span className="flex w-full items-start justify-between gap-2">
-                                    <span className="text-[13px] font-medium leading-snug text-ink">
-                                      {service.name}
-                                    </span>
+                                  <span className="text-[13px] font-medium leading-snug text-ink">
+                                    {service.name}
+                                  </span>
+                                  <span className="flex shrink-0 items-center gap-2">
                                     {selected && (
                                       <Check
                                         size={13}
                                         strokeWidth={2.4}
-                                        className="mt-0.5 shrink-0 text-brand"
+                                        className="shrink-0 text-brand"
                                         aria-hidden="true"
                                       />
                                     )}
-                                  </span>
-                                  <span className="mt-1 flex w-full items-center justify-end gap-2">
                                     <span className="rounded-sm border border-border bg-surface-alt px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-[0.06em] text-muted">
                                       {service.handledBy === 'therapist'
                                         ? t('booking.serviceTherapistBadge')
@@ -733,9 +731,6 @@ export default function SchedulePicker() {
                                   <p className="mt-0.5 text-[11px] text-muted">
                                     {panelService.category?.trim() || t('booking.doctorCategoryFallback')}
                                   </p>
-                                  <p className="mt-1 max-w-[560px] text-[12px] leading-relaxed text-muted">
-                                    {t('booking.doctorBody')}
-                                  </p>
                                   <div className="mt-3 space-y-2">
                                     <p className="rounded-sm border border-border bg-sand px-3 py-2 text-[12px] leading-relaxed text-sand-ink">
                                       {t('booking.doctorSchedulePending')}
@@ -747,14 +742,6 @@ export default function SchedulePicker() {
                                       {t('booking.continueToForm')}
                                       <ArrowRight size={15} strokeWidth={1.9} aria-hidden="true" />
                                     </a>
-                                    <button
-                                      type="button"
-                                      onClick={() => pickService(panelService.id)}
-                                      className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-sm border border-border bg-surface px-4 text-[12px] font-medium text-ink hover:bg-sand focus-visible:ring-2 focus-visible:ring-brand sm:w-auto sm:self-start"
-                                    >
-                                      <ArrowLeft size={14} strokeWidth={1.9} aria-hidden="true" />
-                                      {t('common.cancel')}
-                                    </button>
                                   </div>
                                 </div>
                               </div>

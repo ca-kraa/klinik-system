@@ -1438,17 +1438,25 @@ export function createApiRouter({ store, auth, keys, audit, pdf, chat }) {
     return candidate;
   };
 
-  const nextQueueCode = (bookings, category, date) => {
+  const nextQueueCode = (bookings, category) => {
     const prefix = prefixOf(category);
-    
-    const highest = bookings
-      .filter((booking) => booking.date === date)
-      .filter((booking) => String(booking.code ?? '').startsWith(`${prefix}-`))
+    const taken = new Set(
+      (Array.isArray(bookings) ? bookings : [])
+        .map((booking) => String(booking?.code ?? '').trim())
+        .filter((code) => code.startsWith(`${prefix}-`)),
+    );
+    let highest = (Array.isArray(bookings) ? bookings : [])
+      .filter((booking) => String(booking?.code ?? '').startsWith(`${prefix}-`))
       .reduce((max, booking) => {
         const value = Number.parseInt(String(booking.code).slice(prefix.length + 1), 10);
         return Number.isNaN(value) ? max : Math.max(max, value);
       }, 0);
-    return `${prefix}-${String(highest + 1).padStart(3, '0')}`;
+    let candidate = `${prefix}-${String(highest + 1).padStart(3, '0')}`;
+    while (taken.has(candidate)) {
+      highest += 1;
+      candidate = `${prefix}-${String(highest + 1).padStart(3, '0')}`;
+    }
+    return candidate;
   };
 
   router.post('/public/display/unlock', async (req, res, next) => {
@@ -1931,7 +1939,7 @@ export function createApiRouter({ store, auth, keys, audit, pdf, chat }) {
       }
 
       const booking = {
-        code: nextQueueCode(state.bookings, category, date),
+        code: nextQueueCode(state.bookings, category),
         publicId: uniqueTicketId(state.bookings),
         rm: isTherapistBooking ? undefined : patient?.rm,
         ...(therapistMemberNo ? { memberNo: therapistMemberNo } : {}),

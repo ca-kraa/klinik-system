@@ -62,19 +62,25 @@ export const prefixOf = (category: VisitCategory): string =>
 export const generateQueueCode = (
   bookings: Booking[],
   category: VisitCategory,
-  date: string,
 ): string => {
   const prefix = prefixOf(category);
-  const queueToday = bookings.filter(
-    (booking) => (booking.date ?? DATE_BY_DAY[booking.day]?.iso) === date,
+  const taken = new Set(
+    (bookings ?? [])
+      .map((booking) => String(booking?.code ?? '').trim())
+      .filter((code) => code.startsWith(`${prefix}-`)),
   );
-  const highest = queueToday
-    .filter((booking) => booking.code.startsWith(`${prefix}-`))
+  let highest = (bookings ?? [])
+    .filter((booking) => String(booking?.code ?? '').startsWith(`${prefix}-`))
     .reduce((max, booking) => {
-      const value = Number.parseInt(booking.code.slice(prefix.length + 1), 10);
+      const value = Number.parseInt(String(booking.code).slice(prefix.length + 1), 10);
       return Number.isNaN(value) ? max : Math.max(max, value);
     }, 0);
-  return `${prefix}-${String(highest + 1).padStart(3, '0')}`;
+  let candidate = `${prefix}-${String(highest + 1).padStart(3, '0')}`;
+  while (taken.has(candidate)) {
+    highest += 1;
+    candidate = `${prefix}-${String(highest + 1).padStart(3, '0')}`;
+  }
+  return candidate;
 };
 
 export const queueOf = (bookings: Booking[], day: Booking['day']): Booking[] => {

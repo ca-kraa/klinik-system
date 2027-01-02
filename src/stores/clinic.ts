@@ -955,7 +955,7 @@ export const createBooking = (input: NewBookingInput): Booking => {
     : undefined;
   const actorName = $staff.get().find((row) => row.id === $sessionId.get())?.name;
   const booking: Booking = {
-    code: generateQueueCode(bookings, input.category, date),
+    code: generateQueueCode(bookings, input.category),
     createdAt: new Date().toISOString(),
     createdBy: input.online ? undefined : actorName,
     publicId: input.publicId ?? uniqueTicketId(bookings),
