@@ -954,18 +954,21 @@ export const createBooking = (input: NewBookingInput): Booking => {
       nextMemberNo($patients.get(), memberNosTaken)
     : undefined;
   const actorName = $staff.get().find((row) => row.id === $sessionId.get())?.name;
+  const publicId = input.publicId ?? uniqueTicketId(bookings);
+  const isDoctorBooking = input.handledBy === 'doctor';
+  const isOnlineDoctor = isDoctorBooking && input.online === true;
   const booking: Booking = {
-    code: generateQueueCode(bookings, input.category),
+    code: isOnlineDoctor ? publicId : generateQueueCode(bookings, input.category, date),
     createdAt: new Date().toISOString(),
     createdBy: input.online ? undefined : actorName,
-    publicId: input.publicId ?? uniqueTicketId(bookings),
+    publicId,
     rm: isTherapist ? undefined : patient?.rm,
     ...(memberNoForTherapist ? { memberNo: memberNoForTherapist } : {}),
     name: patient?.name ?? input.name,
     phone: phoneKey,
     category: input.category,
     time: input.time ?? '',
-    status: input.handledBy === 'doctor' ? 'pending_schedule' : 'Booked',
+    status: isDoctorBooking ? (input.online ? 'pending_wa' : 'pending_schedule') : 'Booked',
     day: dayKeyOfIso(date) ?? input.day,
     date,
     online: input.online,
@@ -1074,6 +1077,22 @@ const archiveVisit = (code: string): void => {
       return { ...item, history: [{ date, diagnosis, note, code }, ...history] };
     }),
   );
+};
+
+export const confirmDoctorBooking = (code: string): Booking | null => {
+  const bookings = $bookings.get();
+  const target = bookings.find((booking) => booking.code === code);
+  if (!target || target.handledBy !== 'doctor' || target.status !== 'pending_wa') return null;
+  const queueCode = generateQueueCode(
+    bookings,
+    target.category,
+    target.date ?? dateOfBooking(target),
+  );
+  const next: Booking = { ...target, code: queueCode, status: 'Booked' };
+  $bookings.set(bookings.map((booking) => (booking.code === code ? next : booking)));
+  void api.deleteBooking(code);
+  void api.addBooking(next);
+  return next;
 };
 
 export const updateBookingStatus = (code: string, status: BookingStatus): void => {

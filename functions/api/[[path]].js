@@ -650,16 +650,17 @@ add('POST', '/public/bookings', { public: true }, async ({ env, request }) => {
       );
     }
   }
+  const publicId = uniqueTicketId(state.bookings);
   const booking = {
-    code: S.nextQueueCode(state.bookings, category),
-    publicId: uniqueTicketId(state.bookings),
+    code: isDoctorFlow ? publicId : S.nextQueueCode(state.bookings, category, date),
+    publicId,
     rm: isTherapistBooking ? undefined : patient?.rm,
     ...(therapistMemberNo ? { memberNo: therapistMemberNo } : {}),
     name: patient?.name || name,
     phone: normalizePhone(patient?.phone) || phone,
     category,
     time,
-    status: isDoctorFlow ? 'pending_schedule' : 'Booked',
+    status: isDoctorFlow ? 'pending_wa' : 'Booked',
     day: S.dayOf(date),
     date,
     online: true,

@@ -45,6 +45,7 @@ import {
   availableSlotsOn,
   cancelBooking,
   completeBookingProfile,
+  confirmDoctorBooking,
   createBooking,
   findActiveQueue,
   findPatientByNik,
@@ -86,6 +87,9 @@ const initialsOf = (name: string) =>
 
 
 const stageOf = (booking: Booking): PatientStage => {
+  if (booking.status === 'pending_wa') {
+    return { labelKey: 'status.pendingWa', tone: 'bg-warn-bg text-warn-ink' };
+  }
   if (booking.status === 'Completed') {
     return { labelKey: 'status.completed', tone: 'bg-ok-bg text-ok-ink' };
   }
@@ -118,6 +122,7 @@ const stageOf = (booking: Booking): PatientStage => {
 const STATUS_KEY: Record<Booking['status'], TranslationKey> = {
   Booked: 'status.booked',
   pending_schedule: 'status.pendingSchedule',
+  pending_wa: 'status.pendingWa',
   'Checked-In': 'status.checkedIn',
   'In Room': 'status.inRoom',
   'Waiting Medicine': 'status.waitingMedicine',
@@ -1681,6 +1686,21 @@ export default function RegisterView() {
                           {t('register.verifyRx')}
                         </button>
                       )}
+                      {booking.status === 'pending_wa' && booking.handledBy === 'doctor' && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const updated = confirmDoctorBooking(booking.code);
+                            if (updated) pushToast(t('register.walkInCreated', { code: updated.code }));
+                          }}
+                          className="h-8 rounded-sm border border-brand bg-brand px-2.5 text-[11px] font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
+                        >
+                          <span className="inline-flex items-center gap-1">
+                            <Check size={11} strokeWidth={2.2} aria-hidden="true" />
+                            {t('register.confirmAndCreateTicket')}
+                          </span>
+                        </button>
+                      )}
                       {booking.status === 'Booked' && booking.category !== 'Resep' && (
                         <button
                           type="button"
@@ -1845,6 +1865,18 @@ export default function RegisterView() {
                       className="h-9 rounded-sm border border-brand bg-brand px-2.5 text-[11px] font-medium text-white hover:bg-brand-hover"
                     >
                       {t('register.verifyRx')}
+                    </button>
+                  )}
+                  {booking.status === 'pending_wa' && booking.handledBy === 'doctor' && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const updated = confirmDoctorBooking(booking.code);
+                        if (updated) pushToast(t('register.walkInCreated', { code: updated.code }));
+                      }}
+                      className="h-9 rounded-sm border border-brand bg-brand px-2.5 text-[11px] font-medium text-white hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
+                    >
+                      {t('register.confirmAndCreateTicket')}
                     </button>
                   )}
                   {booking.status === 'Booked' && booking.category !== 'Resep' && (

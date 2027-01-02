@@ -62,19 +62,21 @@ export const prefixOf = (category: VisitCategory): string =>
 export const generateQueueCode = (
   bookings: Booking[],
   category: VisitCategory,
+  date?: string,
 ): string => {
   const prefix = prefixOf(category);
-  const taken = new Set(
-    (bookings ?? [])
-      .map((booking) => String(booking?.code ?? '').trim())
-      .filter((code) => code.startsWith(`${prefix}-`)),
-  );
-  let highest = (bookings ?? [])
-    .filter((booking) => String(booking?.code ?? '').startsWith(`${prefix}-`))
-    .reduce((max, booking) => {
-      const value = Number.parseInt(String(booking.code).slice(prefix.length + 1), 10);
-      return Number.isNaN(value) ? max : Math.max(max, value);
-    }, 0);
+  const targetDate = String(date ?? '').trim();
+  const scoped = (bookings ?? []).filter((booking) => {
+    if ((booking as { deletedAt?: string })?.deletedAt) return false;
+    if (String(booking?.status ?? '') === 'Cancelled') return false;
+    if (targetDate && String(booking?.date ?? '') !== targetDate) return false;
+    return String(booking?.code ?? '').startsWith(`${prefix}-`);
+  });
+  const taken = new Set(scoped.map((booking) => String(booking?.code ?? '').trim()));
+  let highest = scoped.reduce((max, booking) => {
+    const value = Number.parseInt(String(booking.code).slice(prefix.length + 1), 10);
+    return Number.isNaN(value) ? max : Math.max(max, value);
+  }, 0);
   let candidate = `${prefix}-${String(highest + 1).padStart(3, '0')}`;
   while (taken.has(candidate)) {
     highest += 1;

@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react';
 import { useStore } from '@nanostores/react';
-import { ArrowRight, CalendarClock, Check, Copy, Download, Printer } from 'lucide-react';
+import { ArrowRight, CalendarClock, Check, Copy, Download, MessageCircle, Printer } from 'lucide-react';
 import QRCode from 'qrcode';
 import BookingSteps from './BookingSteps';
 import QrCode from './QrCode';
 import { pushToast } from '../../ui/react/Toast';
 import Skeleton, { SkeletonScreen } from '../../ui/react/Skeleton';
 import { $bookings } from '../../../stores/clinic';
+import { $settings } from '../../../stores/settings';
+import { buildWhatsAppTemplateUrl } from '../../../lib/whatsapp';
 import { CLINIC, DOCTOR, type Booking } from '../../../stores/seed';
 import { formatDateLong } from '../../../lib/date';
 import { categoryKey, useI18n } from '../../../lib/i18n';
@@ -18,6 +20,7 @@ import { downloadPdfFromEndpoint } from '../../../lib/pdfDownload';
 export default function TicketCard() {
   const { lang, t } = useI18n();
   const bookings = useStore($bookings);
+  const settings = useStore($settings);
   const [code, setCode] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
   const [downloading, setDownloading] = useState(false);
@@ -97,6 +100,24 @@ export default function TicketCard() {
   }
 
   const date = booking.date ?? '';
+  const isPendingDoctor = booking.handledBy === 'doctor' && booking.status === 'pending_wa';
+  const waPhone = (() => {
+    let digits = String(settings.whatsapp ?? '').replace(/\D/g, '');
+    if (digits.startsWith('0')) digits = `62${digits.slice(1)}`;
+    return digits ? `+${digits}` : '';
+  })();
+  const patientName = booking.name;
+  const waMessage = isPendingDoctor
+    ? t('booking.doctorBookingWaMessage', {
+        clinic: CLINIC.name,
+        service: booking.serviceName ?? '',
+        patientType: t('booking.modeNewPatient'),
+        name: patientName,
+        phone: booking.phone,
+        concern: booking.concern ?? '-',
+      })
+    : '';
+  const waUrl = isPendingDoctor && waPhone ? buildWhatsAppTemplateUrl(waPhone, waMessage) : null;
   const alreadyRescheduled = (booking.rescheduleCount ?? 0) >= 1;
   const canReschedule = booking.status === 'Booked' && !alreadyRescheduled;
 
@@ -234,7 +255,9 @@ export default function TicketCard() {
             {booking.handledBy === 'doctor' ? (
               <div className="flex items-baseline justify-between gap-3">
                 <dt className="text-[11px] uppercase tracking-[0.08em] text-muted">{t('booking.queueNumber')}</dt>
-                <dd className="text-right font-mono text-[12px] tabular-nums text-ink">{booking.code}</dd>
+                <dd className="text-right font-mono text-[12px] tabular-nums text-ink">
+                  {isPendingDoctor ? '-' : booking.code}
+                </dd>
               </div>
             ) : (
               <div className="flex items-baseline justify-between gap-3">
@@ -287,6 +310,17 @@ export default function TicketCard() {
         </div>
 
         <aside className="anim-fade-up anim-delay-1 no-print space-y-2">
+          {waUrl && (
+            <a
+              href={waUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="btn btn-primary inline-flex w-full items-center justify-center gap-2"
+            >
+              <MessageCircle size={15} strokeWidth={1.9} aria-hidden="true" />
+              {t('booking.sendViaWhatsApp')}
+            </a>
+          )}
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
             <button
               type="button"

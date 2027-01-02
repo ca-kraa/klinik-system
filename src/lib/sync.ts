@@ -61,7 +61,7 @@ const EVENTS_ENDPOINT = '/api/events';
 const PUSH_DELAY_MS = 220;
 const MIN_PUSH_INTERVAL_MS = 1_000;
 
-const SAFETY_POLL_MS = 25_000;
+const SAFETY_POLL_MS = 30_000;
 const WEB_SAFETY_POLL_MS = 0;
 const MAX_BACKOFF_MS = 60_000;
 const BASE_BACKOFF_MS = 5_000;
@@ -225,7 +225,7 @@ export function startSync(): void {
   
   const webEmergency = !isDesktopApp();
   
-  const continuousPoll = isDesktopApp() && Boolean(apiBaseUrl());
+  const continuousPoll = Boolean(apiBaseUrl()) || !isDesktopApp();
   const pollInterval = webEmergency ? WEB_SAFETY_POLL_MS : SAFETY_POLL_MS;
 
   const canPush = () => {
@@ -492,6 +492,11 @@ export function startSync(): void {
     });
   };
 
+  const handleFocus = () => {
+    if (document.visibilityState !== 'visible') return;
+    void pull().then(() => scheduleSafetyPoll());
+  };
+
   const handleOnline = () => {
     if ($syncStatus.get() === 'offline') $syncStatus.set('reconnecting');
     void pull().then(() => scheduleSafetyPoll());
@@ -550,6 +555,7 @@ export function startSync(): void {
       unsubscribers = KEYS.map((key) => ATOMS[key].subscribe(() => schedulePush()));
     }
     document.addEventListener('visibilitychange', handleVisibility);
+    window.addEventListener('focus', handleFocus);
     window.addEventListener('online', handleOnline);
     window.addEventListener('offline', handleOffline);
     if (webEmergency) {
@@ -574,6 +580,7 @@ export function startSync(): void {
     unsubscribers = [];
     stopTimers();
     document.removeEventListener('visibilitychange', handleVisibility);
+    window.removeEventListener('focus', handleFocus);
     window.removeEventListener('online', handleOnline);
     window.removeEventListener('offline', handleOffline);
     events?.close();

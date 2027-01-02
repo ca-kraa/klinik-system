@@ -227,7 +227,7 @@ const isClock = (value) => {
   const [hour, minute] = text.split(':').map(Number);
   return hour >= 0 && hour <= 23 && minute >= 0 && minute <= 59;
 };
-const BOOKING_STATUSES = new Set(['Booked', 'pending_schedule', 'Checked-In', 'In Room', 'Waiting Medicine', 'Completed']);
+const BOOKING_STATUSES = new Set(['Booked', 'pending_schedule', 'pending_wa', 'Checked-In', 'In Room', 'Waiting Medicine', 'Completed']);
 const SLOT_STATES = new Set(['available', 'booked']);
 
 const validTimeZone = (value) => {
@@ -1438,19 +1438,20 @@ export function createApiRouter({ store, auth, keys, audit, pdf, chat }) {
     return candidate;
   };
 
-  const nextQueueCode = (bookings, category) => {
+  const nextQueueCode = (bookings, category, date) => {
     const prefix = prefixOf(category);
-    const taken = new Set(
-      (Array.isArray(bookings) ? bookings : [])
-        .map((booking) => String(booking?.code ?? '').trim())
-        .filter((code) => code.startsWith(`${prefix}-`)),
-    );
-    let highest = (Array.isArray(bookings) ? bookings : [])
-      .filter((booking) => String(booking?.code ?? '').startsWith(`${prefix}-`))
-      .reduce((max, booking) => {
-        const value = Number.parseInt(String(booking.code).slice(prefix.length + 1), 10);
-        return Number.isNaN(value) ? max : Math.max(max, value);
-      }, 0);
+    const targetDate = String(date ?? '').trim();
+    const scoped = (Array.isArray(bookings) ? bookings : []).filter((booking) => {
+      if (booking?.deletedAt) return false;
+      if (String(booking?.status ?? '') === 'Cancelled') return false;
+      if (targetDate && String(booking?.date ?? '') !== targetDate) return false;
+      return String(booking?.code ?? '').startsWith(`${prefix}-`);
+    });
+    const taken = new Set(scoped.map((booking) => String(booking?.code ?? '').trim()));
+    let highest = scoped.reduce((max, booking) => {
+      const value = Number.parseInt(String(booking.code).slice(prefix.length + 1), 10);
+      return Number.isNaN(value) ? max : Math.max(max, value);
+    }, 0);
     let candidate = `${prefix}-${String(highest + 1).padStart(3, '0')}`;
     while (taken.has(candidate)) {
       highest += 1;
@@ -1938,16 +1939,17 @@ export function createApiRouter({ store, auth, keys, audit, pdf, chat }) {
         }
       }
 
+      const publicId = uniqueTicketId(state.bookings);
       const booking = {
-        code: nextQueueCode(state.bookings, category),
-        publicId: uniqueTicketId(state.bookings),
+        code: isDoctorFlow ? publicId : nextQueueCode(state.bookings, category, date),
+        publicId,
         rm: isTherapistBooking ? undefined : patient?.rm,
         ...(therapistMemberNo ? { memberNo: therapistMemberNo } : {}),
         name: patient?.name || name,
         phone: normalizePhone(patient?.phone) || phone,
         category,
         time,
-        status: isDoctorFlow ? 'pending_schedule' : 'Booked',
+        status: isDoctorFlow ? 'pending_wa' : 'Booked',
         day: dayOf(date),
         date,
         online: true,
